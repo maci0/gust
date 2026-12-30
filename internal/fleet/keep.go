@@ -307,7 +307,7 @@ type kept struct {
 }
 
 func validNames(names []string) bool {
-	return len(names) > 0 && !slices.ContainsFunc(names, func(s string) bool { return !namePattern.MatchString(s) })
+	return len(names) > 0 && !slices.ContainsFunc(names, func(s string) bool { return !machinePattern.MatchString(s) })
 }
 
 type keeper struct {

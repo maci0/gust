@@ -31,6 +31,7 @@ audience: users, operators, contributors
 | Understand the language split | [Decision 0002](decisions/0002-implementation.md) |
 | Keep tests off the desktop, including cross-compiles | [Headless checks and Gamescope](cookbook/headless.md) |
 | Set up trusted Sortie workers | [Sortie setup](cookbook/sortie.md) |
+| Use SSH hosts, containers or pods as workers | [Other providers](cookbook/providers.md) |
 | Route C and C++ cache misses to the same machines | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
 | Test a change and reproduce a cache hit | [Verification](cookbook/verification.md) |
@@ -75,7 +76,7 @@ A design explains how a feature works before and after it is built. The list is 
 | --- | --- |
 | [Compile Zig on Gust workers](designs/zig-workers.md) | In progress |
 | [One connection for any number of machines](designs/large-fleets.md) | In progress |
-| [Build on anything that can run a command](designs/providers.md) | Planned |
+| [Build on anything that can run a command](designs/providers.md) | In progress |
 | [Run several jobs per worker](designs/worker-slots.md) | Implemented |
 | [Compile where it finishes first](designs/scheduling.md) | Implemented |
 | [Prove Gust on real Zig projects](designs/project-coverage.md) | Planned |

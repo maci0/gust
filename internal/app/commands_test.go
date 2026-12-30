@@ -146,7 +146,7 @@ func TestDoctor(t *testing.T) {
 	}
 	put("zig", "echo 0.16.0")
 	t.Setenv("GUST_WORKERS", "gust-1")
-	if got := run(1); got["workers"].Status != "problem" || !strings.Contains(got["workers"].Detail, "Sortie") {
+	if got := run(1); got["workers"].Status != "problem" || !strings.Contains(got["workers"].Detail, "sortie provider") {
 		t.Fatalf("%+v", got)
 	}
 	// A diagnosis must never open a session. This stand-in records any use.

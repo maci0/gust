@@ -2,7 +2,7 @@
 kind: design
 topic: providers for any kind of machine
 audience: contributors, operators
-status: planned
+status: in progress
 ---
 
 # Build on anything that can run a command
@@ -13,7 +13,7 @@ Gust distributes work to any Linux machine it can reach: Sortie sessions, SSH ho
 
 ## Current behavior
 
-Almost nothing in Gust knows about Sortie. The [streams](../../internal/relay/stream.go), the [scheduler](../../internal/fleet/schedule.go), the worker and the cache need only a command's input and output. A single function, `Exec` in [transport.go](../../internal/fleet/transport.go), builds `sortie exec NAME -- SCRIPT`. The configuration, the `gust-` name rule and the messages assume Sortie too.
+Gust reaches workers with Sortie, with SSH or with [any command from the user's configuration](../cookbook/providers.md). One file, [provider.go](../../internal/fleet/provider.go), builds the command. The [streams](../../internal/relay/stream.go), the [scheduler](../../internal/fleet/schedule.go), the worker and the cache need only its input and output. One build uses one provider so far.
 
 ## Design
 
@@ -40,7 +40,7 @@ The [large fleet design](large-fleets.md#several-gateways) already divides machi
   "groups": [
     {"workers": ["gust-1", "gust-2"], "via": "buildhost"},
     {"provider": "ssh", "workers": ["office-1", "office-2"]},
-    {"provider": ["kubectl", "exec", "-i", "{name}", "--", "sh", "-c", "{script}"], "workers": ["builder-0"]}
+    {"provider": "kubectl exec -i {name} -- sh -c {script}", "workers": ["builder-0"]}
   ]
 }
 ```
@@ -65,8 +65,8 @@ Some fleets change size. A provider could then have a second command that lists 
 
 | Setting | Meaning |
 | --- | --- |
-| `groups` in the worker file | Machines with their provider and gateway |
-| `gust workers set --provider=ssh NAME...` | Enroll machines of one provider |
+| `GUST_PROVIDER`, `provider` in the worker file | `sortie`, `ssh` or a command. `gust workers set` saves it |
+| `groups` in the worker file | Planned. Machines with their provider and gateway |
 
 ## Failure handling
 
@@ -79,11 +79,11 @@ Some fleets change size. A provider could then have a second command that lists 
 
 ## Implementation steps
 
-1. Move the Sortie command behind a provider type. Send the finished argument list to the relay.
-2. Read groups and custom commands from the worker file.
-3. Add the `ssh` provider with quoting for the remote shell.
-4. Extend `gust workers` and `gust doctor`.
-5. Write a cookbook with SSH, containers and Kubernetes.
+1. ~~Move the Sortie command behind a provider. Send the finished argument list to the relay.~~ Done.
+2. ~~Add the `ssh` provider with quoting for the remote shell, and custom commands.~~ Done.
+3. ~~Show the provider in `gust workers` and `gust doctor`, and write the cookbook.~~ Done.
+4. Read groups from the worker file, so that one build can mix providers.
+5. Test Kubernetes.
 6. Try a small Remote Execution client against one open-source server, and decide with a written record.
 
 ## Checks

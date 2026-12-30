@@ -41,7 +41,7 @@ type schemaDocument struct {
 var globals = []option{
 	{Name: "--trace", Type: "string", Values: []string{"", "json"}, Description: "Report each compiler decision on stderr. json applies to Zig builds"},
 	{Name: "--workers", Type: "string", Description: "Comma-separated gust- sessions, or off"},
-	{Name: "--via", Type: "string", Description: "SSH host that runs Sortie"},
+	{Name: "--via", Type: "string", Description: "SSH host that reaches the workers"},
 	{Name: "--local", Type: "boolean", Default: false, Description: "Skip automatic remote builds"},
 	{Name: "--no-cache", Type: "boolean", Default: false, Description: "Run the underlying tool directly"},
 	{Name: "--version", Type: "boolean", Default: false, Description: "Show the version"},

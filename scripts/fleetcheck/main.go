@@ -29,6 +29,7 @@ const usage = `USAGE
 
 OPTIONS
   --live             Use only already-enrolled Sortie workers
+  --custom-provider  Reach the simulated workers by a custom command
   --workers NAMES    Select one to four comma-separated gust- names
   --gust PATH        Check a packaged executable (default bin/gust)
   --timeout TIME     Bound the entire run (default 15m)
@@ -497,9 +498,11 @@ func run(args []string, out io.Writer) error {
 	var gust, names string
 	var limit time.Duration
 	var compareSlots int
+	var custom bool
 	fs := flag.NewFlagSet("fleetcheck", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(out, usage) }
 	fs.BoolVar(&s.live, "live", false, "connect to enrolled workers")
+	fs.BoolVar(&custom, "custom-provider", false, "use a provider other than Sortie")
 	fs.StringVar(&names, "workers", "", "worker names")
 	fs.StringVar(&gust, "gust", "bin/gust", "binary")
 	fs.DurationVar(&limit, "timeout", 15*time.Minute, "time limit")
@@ -523,6 +526,12 @@ func run(args []string, out io.Writer) error {
 	s.cfg, err = configuration(s.live, names)
 	if err != nil {
 		return err
+	}
+	if custom {
+		if s.live || names != "" {
+			return errors.New("--custom-provider works only with its own simulated workers")
+		}
+		s.cfg = fleet.Config{Workers: []string{"machine-1", "machine-2", "user@machine-3", "machine-4"}, Provider: "other-tool run {name} now {script}"}
 	}
 	if compareSlots != 0 {
 		s.cfg.WorkerSlots = compareSlots

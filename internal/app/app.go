@@ -56,14 +56,15 @@ OPTIONS
   -v, --trace          Show each compiler decision on stderr
       --trace=json     Write Zig action events to stderr
       --workers=NAMES  Use comma-separated gust- sessions
-      --via=HOST       Run Sortie on an SSH host
+      --via=HOST       Reach workers through an SSH host
       --local          Skip automatic remote builds
       --no-cache       Run the underlying tool directly
   -h, --help           Show this page
 
 ENVIRONMENT
   GUST_WORKERS      Session names, or off for local compilation
-  GUST_VIA          SSH alias of the Sortie host
+  GUST_VIA          SSH alias of the host that reaches the workers
+  GUST_PROVIDER     sortie, ssh or a command with {name} and {script}
   GUST_SORTIE       Sortie executable path on that host
   GUST_ROUTE        Where Zig compiles: auto, remote or local
   GUST_LOCAL_JOBS   Limit for client compilers while workers are enrolled

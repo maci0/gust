@@ -66,12 +66,12 @@ func start(t *testing.T) *link {
 	l := &link{in: in, out: out, started: make(chan string, 20_000), done: make(chan error, 1)}
 	go func() {
 		l.done <- Serve(fromClient, toClient, func(r Request) (*Command, error) {
-			if r.Program == "refused" {
+			if r.Args[0] == "refused" {
 				return nil, errors.New("not an enrolled worker")
 			}
 			l.started <- r.Name
 			cmd := exec.Command(os.Args[0])
-			cmd.Env = append(os.Environ(), "RELAY_TEST_COMMAND="+r.Program)
+			cmd.Env = append(os.Environ(), "RELAY_TEST_COMMAND="+r.Args[0])
 			return Process(cmd)
 		})
 		fromClient.Close()
@@ -106,7 +106,7 @@ func (l *link) greet(t *testing.T) {
 
 func (l *link) open(t *testing.T, program string) *Stream {
 	t.Helper()
-	s, _, err := l.Open(t.Context(), Request{Key: program, Name: "gust-1", Program: program, Idle: 60})
+	s, _, err := l.Open(t.Context(), Request{Key: program, Name: "gust-1", Args: []string{program}, Idle: 60})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestManyStreamsKeepTheirBytes(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 40 {
 		wg.Go(func() {
-			s, _, err := l.Open(t.Context(), Request{Name: "gust-1", Program: "echo", Fresh: true})
+			s, _, err := l.Open(t.Context(), Request{Name: "gust-1", Args: []string{"echo"}, Fresh: true})
 			if err != nil {
 				t.Error(err)
 				return
@@ -198,7 +198,7 @@ func TestIdleCommandsServeLaterClients(t *testing.T) {
 			t.Fatal("used a connection after handing it over")
 		}
 		l.greet(t) // Another process continues on the same pipes.
-		s, reused, err := l.Open(t.Context(), Request{Key: "lines", Name: "gust-1", Program: "lines", Idle: 60})
+		s, reused, err := l.Open(t.Context(), Request{Key: "lines", Name: "gust-1", Args: []string{"lines"}, Idle: 60})
 		if err != nil || !reused || ask(t, s, fmt.Sprint(i)) != pid {
 			t.Fatal("did not reuse the idle command", reused, err)
 		}
@@ -206,12 +206,12 @@ func TestIdleCommandsServeLaterClients(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	other, reused, err := l.Open(t.Context(), Request{Key: "other", Name: "gust-1", Program: "lines"})
+	other, reused, err := l.Open(t.Context(), Request{Key: "other", Name: "gust-1", Args: []string{"lines"}})
 	if err != nil || reused {
 		t.Fatal("reused a command with another key", err)
 	}
 	other.Close()
-	fresh, reused, err := l.Open(t.Context(), Request{Key: "lines", Name: "gust-1", Program: "lines", Fresh: true})
+	fresh, reused, err := l.Open(t.Context(), Request{Key: "lines", Name: "gust-1", Args: []string{"lines"}, Fresh: true})
 	if err != nil || reused || ask(t, fresh, "new") == pid {
 		t.Fatal("did not start a fresh command", err)
 	}
@@ -220,7 +220,7 @@ func TestIdleCommandsServeLaterClients(t *testing.T) {
 
 func TestIdleCommandExpires(t *testing.T) {
 	l := start(t)
-	s, _, err := l.Open(t.Context(), Request{Key: "lines", Name: "gust-1", Program: "lines", Idle: 1})
+	s, _, err := l.Open(t.Context(), Request{Key: "lines", Name: "gust-1", Args: []string{"lines"}, Idle: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestHandoverIsClean(t *testing.T) {
 
 func TestErrorsReachTheirStream(t *testing.T) {
 	l := start(t)
-	if _, _, err := l.Open(t.Context(), Request{Program: "refused"}); err == nil || !strings.Contains(err.Error(), "not an enrolled worker") {
+	if _, _, err := l.Open(t.Context(), Request{Args: []string{"refused"}}); err == nil || !strings.Contains(err.Error(), "not an enrolled worker") {
 		t.Fatal("lost the reason", err)
 	}
 	s := l.open(t, "fail")
@@ -270,7 +270,7 @@ func TestErrorsReachTheirStream(t *testing.T) {
 	ok.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, _, err := l.Open(ctx, Request{Program: "echo"}); !errors.Is(err, context.Canceled) {
+	if _, _, err := l.Open(ctx, Request{Args: []string{"echo"}}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

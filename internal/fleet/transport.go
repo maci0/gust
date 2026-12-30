@@ -14,8 +14,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -112,35 +110,6 @@ else
   trap - EXIT
 fi
 exec "$bin" %[3]s`, bin.id, helloSize, mode)
-}
-
-// Exec constructs a command for one explicitly enrolled Sortie session.
-func (c Config) Exec(ctx context.Context, name, script string) (*exec.Cmd, error) {
-	if err := c.Validate(); err != nil {
-		return nil, err
-	}
-	if !namePattern.MatchString(name) || !slices.Contains(c.Workers, name) {
-		return nil, errors.New("unsafe session name")
-	}
-	cli := c.Sortie
-	if cli == "" {
-		cli = "sortie"
-	}
-	if c.Via != "" {
-		if strings.Contains(script, "'") {
-			return nil, errors.New("unsafe worker bootstrap")
-		}
-		remote := cli + " exec " + name + " -- '" + script + "'"
-		return ssh(ctx, c.Via, remote), nil
-	}
-	if c.Sortie == "" {
-		if _, err := exec.LookPath(cli); err != nil {
-			if home, err := os.UserHomeDir(); err == nil {
-				cli = filepath.Join(home, "go", "bin", "sortie")
-			}
-		}
-	}
-	return exec.CommandContext(ctx, cli, "exec", name, "--", script), nil
 }
 
 type transport struct {

@@ -24,8 +24,9 @@ Setting `GUST_WORKERS` or `--workers` ignores the saved file completely, includi
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `GUST_WORKERS` | saved list | Comma- or space-separated `gust-` sessions. `off` compiles locally |
-| `GUST_VIA` | saved value | SSH alias of the machine that runs Sortie |
-| `GUST_SORTIE` | `sortie` | Path of the Sortie executable on that machine |
+| `GUST_PROVIDER` | `sortie` | How Gust reaches the workers: `sortie`, `ssh` or a [command of your own](../cookbook/providers.md) with `{name}` and `{script}` |
+| `GUST_VIA` | saved value | SSH alias of a gateway that runs the provider's command |
+| `GUST_SORTIE` | `sortie` | Path of the Sortie executable, on the gateway if there is one |
 | `GUST_WORKER_BIN` | this executable | Linux x86-64 Gust binary to install on workers. Required when the client runs another platform |
 | `GUST_ROUTE` | `auto` | Where Zig cache misses compile while workers are enrolled. `auto` fills the client first and sends the overflow to workers. `remote` sends every miss to a worker, which keeps the client free but is often slower. `local` uses no workers |
 | `GUST_LOCAL_JOBS` | calculated | How many Zig compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
@@ -56,7 +57,7 @@ Variables beginning with `GUST_INTERNAL_` pass state between Gust's own processe
 }
 ```
 
-Worker names must begin with `gust-`. Duplicate names, unsafe host names and shell syntax are rejected.
+An optional `provider` field uses the same values as `GUST_PROVIDER`. Without it, the workers are Sortie sessions, and their names must begin with `gust-`. Other providers accept host and pod names. Duplicate names, unsafe names and shell syntax are rejected.
 The optional `slots` field uses the same values as `GUST_WORKER_SLOTS`, which overrides it.
 
 ## Files

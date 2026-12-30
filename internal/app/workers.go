@@ -162,10 +162,7 @@ func show(c fleet.Config, asJSON bool) (int, error) {
 	links := fleet.Links()
 	r := workerReport{Via: c.Via, Workers: []workerStatus{}}
 	for _, name := range c.Workers {
-		w := workerStatus{Name: name, Status: "closed", Detail: "local"}
-		if c.Via != "" {
-			w.Detail = c.Via
-		}
+		w := workerStatus{Name: name, Status: "closed", Detail: c.Reach()}
 		for _, l := range links {
 			if l.Worker == name && l.Via == c.Via && w.Status != "in use" {
 				w.Status = "open"
@@ -176,7 +173,7 @@ func show(c fleet.Config, asJSON bool) (int, error) {
 		}
 		r.Workers = append(r.Workers, w)
 	}
-	return r.print(asJSON, "SORTIE HOST")
+	return r.print(asJSON, "PROVIDER")
 }
 
 func disconnect(asJSON bool) (int, error) {

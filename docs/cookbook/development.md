@@ -47,6 +47,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | `make check` | Check formatting, modules, vet, race tests and documentation |
 | `make smoke` | Build the Zig example end to end |
 | `make fleetcheck` | Test distribution with simulated workers |
+| `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
 | `make shimcheck` | Test the embedded Zig shim |

@@ -23,6 +23,7 @@ type Config struct {
 	Workers     []string `json:"workers"`
 	Via         string   `json:"via,omitempty"`
 	Sortie      string   `json:"sortie,omitempty"`
+	Provider    string   `json:"provider,omitempty"`
 	WorkerSlots int      `json:"slots,omitempty"`
 	// Idle is how long an unused session stays open for the next build.
 	Idle time.Duration `json:"-"`
@@ -37,9 +38,15 @@ var hostPattern = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9]
 var binPattern = regexp.MustCompile(`^[a-zA-Z0-9_./][a-zA-Z0-9_./+-]*$`)
 
 func (c Config) Validate() error {
+	if err := c.validateProvider(); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	for _, name := range c.Workers {
-		if !namePattern.MatchString(name) {
+		if !c.validName(name) {
+			if c.provider() != sortieProvider {
+				return fmt.Errorf("invalid worker name %q", name)
+			}
 			return fmt.Errorf("invalid worker %q, expected gust- followed by a session name", name)
 		}
 		if seen[name] {
@@ -117,6 +124,11 @@ func Load(names, via string) (Config, error) {
 	if bin := os.Getenv("GUST_SORTIE"); bin != "" {
 		c.Sortie = bin
 	}
+	if provider := os.Getenv("GUST_PROVIDER"); provider != "" {
+		if c.Provider = provider; provider != sortieProvider && os.Getenv("GUST_SORTIE") == "" {
+			c.Sortie = "" // A saved path belongs to the saved provider.
+		}
+	}
 	var err error
 	if slots := os.Getenv("GUST_WORKER_SLOTS"); slots != "" {
 		c.WorkerSlots, err = strconv.Atoi(slots)
@@ -155,7 +167,7 @@ func (c Config) Ready() error {
 			return cmd.Err
 		}
 		if _, err := exec.LookPath(cmd.Path); err != nil {
-			return fmt.Errorf("cannot run Sortie: %w", err)
+			return fmt.Errorf("cannot run the %s provider: %w", c.provider(), err)
 		}
 		break
 	}

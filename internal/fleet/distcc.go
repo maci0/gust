@@ -17,6 +17,9 @@ func (c Config) DistccHosts() (string, error) {
 	if len(c.Workers) == 0 {
 		return "", errors.New("no Sortie workers enrolled for distcc")
 	}
+	if c.provider() != sortieProvider {
+		return "", errors.New("the distcc transport supports only Sortie workers")
+	}
 	hosts := make([]string, 0, len(c.Workers))
 	for _, name := range c.Workers {
 		hosts = append(hosts, "@"+name+"/1")

@@ -60,6 +60,13 @@ cd "$home"
 exec env -i HOME="$home" PATH="$PATH" LC_ALL=C sh -c "$4"
 `
 
+// A provider with another command and other names, ending in the same session.
+const otherTool = `#!/bin/sh
+set -eu
+test "$1 $3 $#" = 'run now 4' || exit 64
+exec sortie exec "gust-${2#user@}" -- "$4"
+`
+
 const outage = `#!/bin/sh
 set -eu
 test "$#" = 4 && test "$1" = exec && test "$3" = -- || exit 64
@@ -93,7 +100,7 @@ func (s *suite) setup() error {
 	}
 	bin := filepath.Join(s.root, "bin")
 	for name, script := range map[string]string{
-		"sortie": fakeSortie, "sortie-down": outage, "curl": denyNetwork, "wget": denyNetwork, "ssh": denyNetwork,
+		"sortie": fakeSortie, "other-tool": otherTool, "sortie-down": outage, "curl": denyNetwork, "wget": denyNetwork, "ssh": denyNetwork,
 	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0700); err != nil {
 			return err

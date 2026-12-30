@@ -74,6 +74,20 @@ Use one enrolled worker to compare a single stream with four streams. Both build
 scripts/headless.sh go run ./scripts/fleetcheck --live --workers=gust-1 --compare-slots=4
 ```
 
+## Check other providers
+
+The same offline suite can reach its simulated workers by a [custom command](providers.md) with other machine names.
+
+```sh
+scripts/headless.sh go run ./scripts/fleetcheck --custom-provider
+```
+
+This one builds in two real Docker containers. It starts and removes them itself.
+
+```sh
+make containercheck
+```
+
 ## Read the result
 
 Expect a final **PASS** and exit status zero. The checker uses four

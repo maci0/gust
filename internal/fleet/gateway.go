@@ -86,18 +86,11 @@ func (g *gateway) close(c Config) {
 	g.t.close()
 }
 
-func ssh(ctx context.Context, via, remote string) *exec.Cmd {
-	return exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=12", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", "--", via, remote)
-}
-
 func (c Config) openRelay(ctx context.Context, bin binary) (*transport, *relay.Client, error) {
 	return c.dial(ctx, bin, func(ctx context.Context) (*exec.Cmd, error) {
 		// The gateway's login shell may not be a POSIX shell.
 		script := bootstrap(bin, len(relay.Hello()), "__relay")
-		if strings.Contains(script, "'") {
-			return nil, errors.New("unsafe relay bootstrap")
-		}
-		return ssh(ctx, c.Via, "sh -c '"+script+"'"), nil
+		return ssh(ctx, c.Via, "sh -c "+quote(script)), nil
 	})
 }
 
@@ -174,11 +167,14 @@ func converse(ctx context.Context, m *relay.Client, name string, h worker.Hello)
 // through reaches a machine by a stream on the gateway's relay. The relay may
 // still run its worker from an earlier build.
 func (c Config) through(ctx context.Context, r *relay.Client, name string, bin binary) (*transport, *relay.Client, error) {
+	args, err := c.arguments(name, bootstrap(bin, len(relay.Hello()), "__worker"))
+	if err != nil {
+		return nil, nil, err
+	}
 	request := relay.Request{
-		Name: name, Program: c.Sortie, Script: bootstrap(bin, len(relay.Hello()), "__worker"),
+		Name: name, Args: args, Key: store.Sum([]byte(strings.Join(args, "\x00"))),
 		Fresh: c.Idle <= 0, Idle: int64(c.Idle / time.Second),
 	}
-	request.Key = store.Sum([]byte(strings.Join([]string{name, c.Sortie, request.Script}, "\x00")))
 	for {
 		s, reused, err := r.Open(ctx, request)
 		if err != nil {
@@ -270,11 +266,11 @@ func (t *transport) greet(ctx context.Context, bin binary, running bool) (client
 	return client, err
 }
 
-// Relay serves one client on a gateway. It runs Sortie only for names that
-// Gust may use, although its client could run anything there over SSH.
+// Relay serves one client on a gateway. The client chose the command from the
+// user's configuration, and could run it there over SSH just as well.
 func Relay(ctx context.Context, in io.Reader, out io.Writer) error {
 	return relay.Serve(in, out, func(r relay.Request) (*relay.Command, error) {
-		cmd, err := Config{Workers: []string{r.Name}, Sortie: r.Program}.Exec(ctx, r.Name, r.Script)
+		cmd, err := command(ctx, r.Args)
 		if err != nil {
 			return nil, err
 		}

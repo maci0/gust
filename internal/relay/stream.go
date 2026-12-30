@@ -44,12 +44,11 @@ type greeting struct{ Version int }
 // Request names the command for a stream. The relay can hand out an idle
 // command that an earlier stream with the same key left behind.
 type Request struct {
-	Key     string
-	Name    string
-	Program string
-	Script  string
-	Fresh   bool  // never reuse an idle command
-	Idle    int64 // seconds an idle command may wait
+	Key   string
+	Name  string
+	Args  []string
+	Fresh bool  // never reuse an idle command
+	Idle  int64 // seconds an idle command may wait
 }
 
 type response struct{ Reused bool }

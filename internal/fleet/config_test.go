@@ -14,7 +14,7 @@ func isolatedConfig(t *testing.T) string {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "settings"))
-	for _, key := range []string{"GUST_VIA", "GUST_SORTIE", "GUST_CONFIG", "GUST_WORKERS", "GUST_WORKER_BIN", "GUST_WORKER_SLOTS", "GUST_ROUTE", "GUST_LOCAL_JOBS"} {
+	for _, key := range []string{"GUST_VIA", "GUST_SORTIE", "GUST_CONFIG", "GUST_WORKERS", "GUST_WORKER_BIN", "GUST_WORKER_SLOTS", "GUST_PROVIDER", "GUST_ROUTE", "GUST_LOCAL_JOBS"} {
 		t.Setenv(key, "")
 	}
 	return dir
@@ -162,8 +162,8 @@ func TestExecOnlyEnrolledSessions(t *testing.T) {
 		!slices.Equal(cmd.Args[len(cmd.Args)-3:], []string{"--", cfg.Via, "go/bin/sortie exec " + name + " -- '" + script + "'"}) {
 		t.Fatalf("unexpected gateway command %q", cmd.Args)
 	}
-	if _, err := cfg.Exec(t.Context(), name, "unescaped'quote"); err == nil {
-		t.Fatal("accepted an unquoted apostrophe in a remote command")
+	if cmd, err := cfg.Exec(t.Context(), name, "a'quote"); err != nil || !strings.HasSuffix(cmd.Args[len(cmd.Args)-1], ` 'a'\''quote'`) {
+		t.Fatalf("an apostrophe could end the argument: %q %v", cmd.Args, err)
 	}
 	for _, via := range []string{"", "gateway"} {
 		cfg.Via = via
