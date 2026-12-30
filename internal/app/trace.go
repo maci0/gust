@@ -48,6 +48,8 @@ func (b *build) report(e event) {
 		fmt.Fprintf(os.Stderr, "gust: retrying %s locally after %s (%s)\n", e.Name, e.Worker, e.Reason)
 	case "unavailable":
 		fmt.Fprintf(os.Stderr, "gust: continuing without %s (%s)\n", e.Worker, e.Reason)
+	case "script":
+		fmt.Fprintf(os.Stderr, "gust: script    %.12s   build.zig   cached=%t   %s\n", e.Key, e.Cached, d)
 	case "local", "hit":
 		note := ""
 		if e.Reason != "" {
@@ -64,6 +66,20 @@ func (b *build) trace(format string, args ...any) {
 }
 
 func (b *build) record(start time.Time, kind, key string, p zig.Plan, done fleet.Done, reason string) {
+	// The build script is Zig's own overhead, so it is not counted among the
+	// project's compilations.
+	if p.Script {
+		b.report(event{Event: "script", Key: key, Command: p.Args[0], Name: p.Name, Cached: kind == "hit", Duration: time.Since(start).Milliseconds()})
+		return
+	}
+	switch kind {
+	case "hit":
+		b.hits.Add(1)
+	case "local":
+		b.local.Add(1)
+	case "remote":
+		b.remote.Add(1)
+	}
 	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: done.Worker, Cached: kind == "hit" || done.Cached, Sent: done.Sent, Received: done.Received, Reason: reason, Duration: time.Since(start).Milliseconds()})
 }
 

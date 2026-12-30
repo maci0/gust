@@ -41,7 +41,8 @@ For 0.7.0, in this order:
 1. ~~Remember `zig env`, the CPU query and the build runner under complete keys.~~ Done on Linux. See the [measurements](../reports/startup.md).
 2. ~~Skip restoring outputs that are already correct.~~ Done. See the [measurements](../reports/outputs.md).
 3. ~~Measure copy-on-write clones for a first restore.~~ Done on Linux, with a normal copy wherever the file system cannot clone.
-4. Record time, CPU, memory and I/O against 0.6.0 and publish the report.
+4. ~~Cache the compiled `build.zig`.~~ Done for Zig 0.17 on Linux. It was the largest remaining cost of a build with an empty project cache.
+5. Record time, CPU, memory and I/O against 0.6.0 and publish the report.
 
 For 0.8.0, in this order:
 

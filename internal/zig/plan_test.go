@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -301,5 +302,64 @@ func TestLimitsJobs(t *testing.T) {
 		if got := LimitsJobs(strings.Fields(args)); got != want {
 			t.Errorf("%q: %t", args, got)
 		}
+	}
+}
+
+func TestBuildScript(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("other systems leave the build script to Zig")
+	}
+	dir, lib := scratch(t), scratch(t)
+	put(t, lib, "compiler/configurer.zig", "")
+	put(t, dir, "build.zig", `const h = @import("helper.zig"); const d = @import("dep");`)
+	put(t, dir, "helper.zig", "")
+	put(t, dir, "dep/build.zig", "")
+	put(t, dir, ".zig-cache/o/x/dependencies.zig", "")
+	tool := Tool{Version: "0.17.1", Target: "x86_64-linux-gnu", CPU: "znver4", Lib: lib}
+	root := "-Mroot=" + filepath.Join(lib, "compiler/configurer.zig")
+	args := func(root string) []string {
+		return []string{"build-exe", "--zig-lib-dir", lib, "--name", "configurer", "-fsingle-threaded", "--dep", "@build", "--dep", "@dependencies", root,
+			"-Mdep/sub=dep/build.zig", "--dep", "dep=dep/sub", "-M@dependencies=.zig-cache/o/x/dependencies.zig", "--dep", "dep=dep/sub", "-M@build=build.zig", "--listen=-"}
+	}
+	p, err := PlanCompile(tool, "id", dir, args(root), true)
+	if err != nil || !p.Script {
+		t.Fatal(p, err)
+	}
+	var files []string
+	for _, f := range p.Files {
+		files = append(files, f.Path)
+	}
+	if want := []string{".zig-cache/o/x/dependencies.zig", "build.zig", "dep/build.zig", "helper.zig"}; !slices.Equal(files, want) {
+		t.Fatalf("inputs %q, expected %q", files, want)
+	}
+	for _, arg := range p.Args {
+		if strings.Contains(arg, lib) || strings.Contains(arg, dir) {
+			t.Errorf("%q ties the result to one directory", arg)
+		}
+	}
+	put(t, dir, "helper.zig", "// changed")
+	if q, err := PlanCompile(tool, "id", dir, args(root), true); err != nil || q.Key() == p.Key() {
+		t.Fatal("an edited helper kept the key", err)
+	}
+	// Neither a similar project file nor the internal spelling is a script,
+	// and a worker that receives one must refuse it.
+	put(t, dir, "compiler/configurer.zig", "")
+	for _, other := range []string{"-Mroot=compiler/configurer.zig", scriptRoot, "-Mroot=" + filepath.Join(lib, "compiler/other.zig")} {
+		if q, err := PlanCompile(tool, "id", dir, args(other), true); err == nil || q.Script {
+			t.Errorf("%s was accepted as a build script", other)
+		}
+	}
+	if q, err := PlanCompile(tool, "id", dir, []string{"build-exe", "--name", "configurer", "helper.zig"}, false); err != nil || q.Script {
+		t.Error("a program called configurer is an ordinary program", err)
+	}
+
+	r := Report{Inputs: []string{"\x01build.zig", "\x04b/x/builtin.zig"}}
+	tool.Global = scratch(t)
+	if r.HasGenerated(tool) == nil {
+		t.Error("missed a deleted generated file")
+	}
+	put(t, tool.Global, "b/x/builtin.zig", "")
+	if err := r.HasGenerated(tool); err != nil {
+		t.Error(err)
 	}
 }

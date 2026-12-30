@@ -25,6 +25,7 @@ status: in progress
 | Local retry when a worker fails | Released |
 | Sessions that stay open between builds | [Implemented](sessions.md) |
 | Modules, generated Zig files, embedded files and fetched packages | Works |
+| The compiled `build.zig`, with its imports and packages | [Cached on the client](../architecture/build.md#the-build-script) with Zig 0.17 on Linux |
 | C sources, `@cImport` and system libraries | Zig handles these locally, without caching |
 | Clients other than Linux x86-64 | Local cache only |
 
@@ -55,7 +56,7 @@ In order of expected value for real projects:
 
 ### 1. Use workers only when they help
 
-Today every miss goes to a worker. The [scheduling design](scheduling.md) adds the client's own cores and compares both routes.
+**Done.** The client compiles first, and only the overflow goes to workers. See the [scheduling design](scheduling.md).
 
 ### 2. C sources and `@cImport`
 
@@ -94,7 +95,7 @@ A new version needs its archive checksum, a check of the compiler protocol and t
 
 ## Settings
 
-The existing [worker settings](../contracts/configuration.md) apply. The scheduler adds `GUST_ROUTE` and `GUST_LOCAL_JOBS`.
+The existing [worker settings](../contracts/configuration.md) apply. `GUST_ROUTE` and `GUST_LOCAL_JOBS` control the split.
 
 ## Failure handling
 
@@ -109,7 +110,7 @@ The existing [worker settings](../contracts/configuration.md) apply. The schedul
 
 ## Implementation steps
 
-1. Local and remote scheduling, with live measurements.
+1. ~~Local and remote scheduling, with live measurements.~~ Done.
 2. The [larger Zig project](project-coverage.md) as a test, with expected coverage for each case above.
 3. C sources with project headers on the local cache, then on workers.
 4. System libraries on the local cache.

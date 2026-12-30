@@ -51,17 +51,17 @@ The tool uses private caches, checks every cache key and output, and fails if a 
 
 For workers, compare on the enrolled machines as well. Open a session before timing, or say that you did not.
 
-The [route benchmark](../../scripts/routebench/main.go) times complete Zig builds on several routes. It generates the programs, changes every source before each run so that no cache can answer, rotates the order and checks that every program compiled exactly once. `none` uses no workers, and `remote` and `auto` are the values of `GUST_ROUTE`. A number limits the compilers on the client, so `none-8` passes `-j8` and `auto-8` sets `GUST_LOCAL_JOBS=8`.
+The [route benchmark](../../scripts/routebench/main.go) times complete Zig builds on several routes. It generates the programs, changes every source before each run so that no cache can answer, rotates the order and checks that every program compiled exactly once. `plain` runs Zig without Gust, `none` uses no workers, and `remote` and `auto` are the values of `GUST_ROUTE`. A number limits the compilers on the client, so `none-8` passes `-j8` and `auto-8` sets `GUST_LOCAL_JOBS=8`.
 
 ```sh
 scripts/headless.sh go run ./scripts/routebench --routes none,remote,auto --parts 1,4,16 --rounds 3
 ```
 
-With `--warm`, it also times repeated builds that the client cache answers. Projects are created in `TMPDIR`. **Check its file system**, because `/tmp` is often in memory and hides the cost of writing files.
+With `--repeat`, it also times unchanged builds, builds after deleting the project's outputs, and builds after one edit. It reports CPU time, the largest process and the bytes written. To compare with an older version, pass it as `--baseline` and add routes such as `none@old`. Projects are created in `TMPDIR`. **Check its file system**, because `/tmp` is often in memory and hides the cost of writing files.
 
 ```sh
 mkdir -p .scratch/bench
-scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes none --parts 8 --rounds 3 --warm 20
+scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes plain,none --parts 8 --rounds 3 --repeat 10
 ```
 
 ## 4. Avoid common mistakes

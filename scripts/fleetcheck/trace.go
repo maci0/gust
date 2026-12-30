@@ -44,7 +44,7 @@ func parse(stderr []byte) (trace, error) {
 			continue
 		}
 		switch e.Event {
-		case "":
+		case "", "script":
 			continue
 		case "summary":
 			if result.summary.Event != "" {

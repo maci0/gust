@@ -44,4 +44,75 @@ if "$gust" --local zig build 2>bad.log; then
     exit 1
 fi
 verify 'east.zig.*error:' bad.log
+
+# Zig 0.17 compiles build.zig with the ordinary compiler, so on Linux the
+# result is cached too. Every input of the script has to invalidate it.
+script() {
+    want=$1 answer=$2
+    rm -rf .zig-cache zig-out
+    "$gust" --local zig build 2>script.log || { cat script.log >&2; exit 1; }
+    verify "gust: script .*cached=$want" script.log
+    verify '0 pass-through' script.log
+    test "$(zig-out/bin/app 2>&1)" = "$answer"
+}
+if [[ "$(uname -s)" == Linux && "$("$gust" zig version)" == 0.17.* ]]; then
+    mkdir -p "$stage/script/dep" "$stage/script/build"
+    cd "$stage/script"
+    cat > build.zig <<'ZIG'
+const std = @import("std");
+const helper = @import("build/helper.zig");
+pub fn build(b: *std.Build) void {
+    const options = b.addOptions();
+    options.addOption(u32, "value", helper.value + @import("dep").value);
+    const exe = b.addExecutable(.{ .name = "app", .root_module = b.createModule(.{
+        .root_source_file = b.path("main.zig"),
+        .target = b.graph.host,
+    }) });
+    exe.root_module.addOptions("options", options);
+    exe.root_module.addImport("dep", b.dependency("dep", .{}).module("dep"));
+    b.installArtifact(exe);
+}
+ZIG
+    cat > build.zig.zon <<'ZIG'
+.{
+    .name = .app,
+    .version = "0.0.0",
+    .fingerprint = 0xc96e70cf00001234,
+    .dependencies = .{ .dep = .{ .path = "dep" } },
+    .paths = .{""},
+}
+ZIG
+    cat > dep/build.zig <<'ZIG'
+const std = @import("std");
+pub const value = 20;
+pub fn build(b: *std.Build) void {
+    _ = b.addModule("dep", .{ .root_source_file = b.path("dep.zig") });
+}
+ZIG
+    printf '.{ .name = .dep, .version = "0.0.0", .fingerprint = 0xf810543000001234, .paths = .{""} }\n' > dep/build.zig.zon
+    printf 'pub const name = "value";\n' > dep/dep.zig
+    printf 'pub const value = 1;\n' > build/helper.zig
+    cat > main.zig <<'ZIG'
+const std = @import("std");
+pub fn main() void {
+    std.debug.print("{s} {d}\n", .{ @import("dep").name, @import("options").value });
+}
+ZIG
+    script false 'value 21'
+    script true 'value 21'
+    printf 'pub const value = 2;\n' > build/helper.zig
+    script false 'value 22'
+    sed -i 's/value = 20/value = 30/' dep/build.zig
+    script false 'value 32'
+    printf 'pub const value = 1;\n' > build/helper.zig
+    sed -i 's/value = 30/value = 20/' dep/build.zig
+    script true 'value 21'
+    printf 'broken\n' >> build.zig
+    rm -rf .zig-cache
+    if "$gust" --local zig build 2>script.log; then
+        echo 'broken build script incorrectly reported as success' >&2
+        exit 1
+    fi
+    verify 'build.zig.*error:' script.log
+fi
 echo "Zig smoke passed with $("$gust" zig version)"

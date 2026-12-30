@@ -20,7 +20,6 @@ fn compile(init: std.process.Init, args: []const []const u8) !Reply {
         if (std.mem.eql(u8, args[0], name)) eligible = true;
     }
     if (!eligible) return error.Pass;
-    for (args) |arg| if (std.mem.eql(u8, arg, "configurer")) return error.Pass;
     const address = try std.Io.net.UnixAddress.init(init.environ_map.get(socket_env) orelse return error.Pass);
     const stream = try address.connect(io);
     errdefer stream.close(io);

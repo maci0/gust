@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gust/internal/store"
@@ -14,6 +15,9 @@ import (
 
 func (a Action) Compile(ctx context.Context, t Tool, dir, cache string, s *store.Store) (store.Result, error) {
 	args := append([]string(nil), a.Args...)
+	if i := slices.Index(args, scriptRoot); i >= 0 {
+		args[i] = "-Mroot=" + t.scriptRoot()
+	}
 	args = append(args, "--cache-dir", cache, "--global-cache-dir", t.Global, "--zig-lib-dir", t.Lib)
 	if strings.HasPrefix(t.Version, "0.17.") {
 		args = append(args, "--build-root", ".")

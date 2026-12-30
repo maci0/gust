@@ -363,7 +363,6 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		reply, path, err := b.restore(p, hit, true, true)
 		if err == nil {
 			b.store.Touch(key)
-			b.hits.Add(1)
 			b.record(start, "hit", key, p, fleet.Done{}, "")
 			return reply, path, nil
 		}
@@ -377,10 +376,13 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	}
 	var done fleet.Done
 	var err error
-	if b.pool != nil {
-		done, err = b.pool.Do(p, local, retry)
-	} else {
+	switch {
+	case b.pool == nil:
 		done.Result, err = local(b.ctx)
+	case p.Script:
+		done, err = b.pool.Local(local)
+	default:
+		done, err = b.pool.Do(p, local, retry)
 	}
 	for {
 		if err != nil {
@@ -409,9 +411,6 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		kind, reason := "local", ""
 		if remote {
 			kind = "remote"
-			b.remote.Add(1)
-		} else {
-			b.local.Add(1)
 		}
 		if done.Overtook != "" {
 			reason = "finished before " + done.Overtook
@@ -430,12 +429,24 @@ func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]
 		return nil, "", err
 	}
 	dir := filepath.Join(p.Cache, "o", report.Digest)
+	if stage && p.Script {
+		if err := report.HasGenerated(b.tool); err != nil {
+			return nil, "", err
+		}
+	}
 	if stage {
 		if err := b.store.Restore(result.Files, dir, filepath.Join(p.Cache, "gust", report.Digest+".json")); err != nil {
 			return nil, "", err
 		}
 		if cached {
 			result.Reply = report.Cached(result.Reply)
+		}
+		// Zig writes the script's result here and expects its compiler to have
+		// created the directory.
+		if p.Script {
+			if err := os.MkdirAll(filepath.Join(p.Cache, "tmp"), 0755); err != nil {
+				return nil, "", err
+			}
 		}
 	}
 	if p.Listen {

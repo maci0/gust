@@ -34,7 +34,7 @@ scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go test -run '^$' -bench Ou
 The complete build had eight independent Zig 0.17.1 programs on Btrfs. The [route benchmark](../../scripts/routebench/main.go) ran twice per version, in alternating order, with two projects and 20 timed builds each. The medians were 60.6 and 61.0 ms for 0.6.0 and 10.2 and 10.4 ms for the new version. The saving also contains the [faster startup](startup.md), which accounts for about 7 ms.
 
 ```sh
-scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes none --parts 8 --rounds 2 --warm 20
+scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes none --parts 8 --rounds 2 --repeat 20
 ```
 
 An earlier version of this report gave 35.4 and 11.2 ms and named Btrfs. That run had used `/tmp`, which is in memory on this computer.

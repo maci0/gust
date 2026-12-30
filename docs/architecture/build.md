@@ -27,6 +27,17 @@ A local miss rechecks the declared inputs after the compiler finishes and before
 
 Zig may report a cache or library directory relative to the current project. Gust resolves these paths before starting any helper in a different directory. Maker discovery accepts quoted arguments for paths containing spaces, and checks the compiler, library, cache, digest and seed before launching anything.
 
+## The build script
+
+Zig 0.17 compiles `build.zig` into a program called `configurer`, together with a root file from its own library, the scripts of all packages and a generated list of dependencies. It uses the ordinary compiler, so the call reaches Gust like any other. On Linux, Gust [plans it](../../internal/zig/plan.go) as a normal action with two differences:
+
+- **It never goes to a worker**, because the program only ever runs on the client.
+- **Its root file is outside the project.** The toolchain fingerprint already covers it, so the action names it relative to the library instead of by its path.
+
+Running the script is still up to Zig, and its result is never cached by Gust. Zig reopens a file it generated in its global cache. If that file is gone, Gust compiles the script again. The [smoke test](../../scripts/zig-smoke.sh) edits the script, an import and a package's script, and breaks the script. A [unit test](../../internal/zig/plan_test.go) covers the missing file.
+
+Zig 0.16 compiles the script inside its own process, where Gust cannot see it. On macOS, the script links files that the toolchain fingerprint leaves out, so Zig handles it.
+
 ## Worker lifecycle
 
 [The pool](../../internal/fleet/pool.go) opens a connection only on a cache miss. One slot represents one Sortie session. When a build ends, the [keeper](../../internal/fleet/keep.go) can [hold the session for the next one](../designs/sessions.md). [The transport](../../internal/fleet/transport.go) verifies the worker executable by SHA-256 and uploads it on the same stream if absent. The worker verifies its Zig distribution before requesting any project files.

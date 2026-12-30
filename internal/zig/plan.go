@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -35,7 +36,20 @@ type Plan struct {
 	Output           string
 	Run              bool
 	RunArgs          []string
+	// Script marks the program Zig builds from build.zig. It only ever runs
+	// on this machine, so it is never sent to a worker.
+	Script bool
 }
+
+// ErrScript leaves the build script to Zig, as on every system but Linux.
+var ErrScript = errors.New("project build script")
+
+// The root of the build script belongs to the Zig library, which the toolchain
+// fingerprint covers. No project path can begin with two dots, so this
+// argument is unmistakable. Compile replaces it with the real location.
+const scriptRoot = "-Mroot=../compiler/configurer.zig"
+
+func (t Tool) scriptRoot() string { return filepath.Join(t.Lib, "compiler", "configurer.zig") }
 
 func abs(dir, name string) string {
 	if filepath.IsAbs(name) {
@@ -148,9 +162,6 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 				}
 				continue
 			case "--name":
-				if val == "configurer" {
-					return p, errors.New("project configurer")
-				}
 				if !safePath(val) || strings.Contains(val, "/") {
 					return p, errors.New("invalid output name")
 				}
@@ -181,7 +192,8 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 				}
 				val = path
 			}
-			if strings.ContainsAny(val, "/\\") && arg != "--test-runner" {
+			// Zig names the modules of a package's build script after its path.
+			if strings.ContainsAny(val, "/\\") && arg != "--test-runner" && !(p.Script && arg == "--dep") {
 				return p, errors.New("path in compiler flag")
 			}
 			p.Args = append(p.Args, arg, val)
@@ -200,8 +212,19 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 		switch {
 		case strings.HasPrefix(arg, "-M"):
 			name, path, ok := strings.Cut(arg, "=")
-			if !ok || path == "" || !strings.HasSuffix(path, ".zig") || strings.ContainsAny(name, "/\\") {
+			if !ok || path == "" || !strings.HasSuffix(path, ".zig") || (strings.ContainsAny(name, "/\\") && !p.Script) {
 				return p, errors.New("non-Zig module")
+			}
+			if listen && name == "-Mroot" && abs(dir, path) == t.scriptRoot() {
+				if runtime.GOOS != "linux" {
+					return p, ErrScript
+				}
+				p.Script = true
+				clear(aliases)
+				addTarget()
+				hasModule, hasTarget, nativeTarget, hasCPU = true, false, false, false
+				p.Args = append(p.Args, scriptRoot)
+				continue
 			}
 			local, err := src.local(path)
 			if err != nil {
@@ -316,6 +339,19 @@ func portableFlag(arg string) bool {
 		}
 	}
 	return false
+}
+
+// HasGenerated reports whether the files that Zig generated in its global
+// cache for this result still exist. Zig opens them when it runs the script.
+func (r Report) HasGenerated(t Tool) error {
+	for _, input := range r.Inputs {
+		if input[0] == 4 {
+			if _, err := os.Stat(filepath.Join(t.Global, input[1:])); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // CheckInputs requires that the staged manifest cover every project file Zig
