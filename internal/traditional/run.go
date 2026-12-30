@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 type Options struct {
@@ -54,7 +55,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		opts.trace(tool, "pass through")
 	case tool == "cargo":
 		configureCargo(cmd, args, opts)
-		if opts.CargoWrapper != "" {
+		if opts.CargoWrapper != "" && !terminalInput() {
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			cmd.WaitDelay = 2 * time.Second
 			cmd.Cancel = func() error {
@@ -116,6 +117,14 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		return 126
 	}
 	return 0
+}
+
+func terminalInput() bool {
+	// A character-device check would also accept /dev/null. A terminal
+	// window-size ioctl works for real terminals and pseudo-terminals.
+	var size [4]uint16
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&size)))
+	return errno == 0
 }
 
 // Only use tools found by absolute PATH entries. A project-local ./ccache

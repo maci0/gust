@@ -28,6 +28,10 @@ pub fn answer() -> usize {
 const proceduralMacro = `
 #[proc_macro]
 pub fn package_length(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    if let Some(marker) = std::env::var_os("FIXTURE_INTERRUPT_PID") {
+        std::fs::write(marker, std::process::id().to_string()).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
     let parent = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let manifest = std::fs::read_to_string(parent.join("Cargo.toml")).unwrap();
     let private = std::env::var("FIXTURE_PRIVATE").unwrap_or_default();
@@ -246,7 +250,13 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 	if err := c.checkDispatch(); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "PASS  Rust worker parity, replay, input edits, private macro inputs, compiler error, outage and dispatch while local slots are full")
+	if err := c.checkTerminal(); err != nil {
+		return err
+	}
+	if err := c.checkInterrupt(); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "PASS  Rust worker parity, replay, edits, private inputs, errors, outage, dispatch, terminal input and interruption")
 	return nil
 }
 

@@ -74,7 +74,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | Performance | A [paired comparison](verification.md#compare-two-gust-revisions) |
 | Release tooling | The [release rehearsal](../../RELEASES.md) |
 
-Run the offline Rust worker checks on Linux x86-64 with Bubblewrap, a native Rust toolchain and the usual C compiler and archive tools. Build Gust first. The fixture checks real output bytes, clean replay, source, extern and build-script environment edits, compiler errors and worker loss. Supply the installed compiler directly when your search path uses a toolchain dispatcher.
+Run the offline Rust worker checks on Linux x86-64 with Bubblewrap, a native Rust toolchain, the usual C compiler and archive tools, and util-linux `script`. Build Gust first. The fixtures check output bytes, clean replay, input edits, compiler errors, worker loss, dispatch with a full local queue, terminal input and interruption. Supply the installed compiler directly when your search path uses a toolchain dispatcher.
 
 ```sh
 scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/rustc -cargo /usr/bin/cargo
