@@ -51,6 +51,12 @@ The tool uses private caches, checks every cache key and output, and fails if a 
 
 For workers, compare on the enrolled machines as well. Open a session before timing, or say that you did not.
 
+The [route benchmark](../../scripts/routebench/main.go) times complete Zig builds on several routes. It generates the programs, changes every source before each run so that no cache can answer, rotates the order and checks that every program compiled exactly once. `none` uses no workers, and `remote` and `auto` are the values of `GUST_ROUTE`. A number limits the compilers on the client, so `none-8` passes `-j8` and `auto-8` sets `GUST_LOCAL_JOBS=8`.
+
+```sh
+scripts/headless.sh go run ./scripts/routebench --routes none,remote,auto --parts 1,4,16 --rounds 3
+```
+
 ## 4. Avoid common mistakes
 
 - **Load.** Check that the machine is idle. Never run two benchmarks at once.
