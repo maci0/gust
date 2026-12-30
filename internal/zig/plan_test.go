@@ -1,0 +1,144 @@
+package zig
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"gust/internal/store"
+)
+
+func put(t *testing.T, dir, name, data string) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(data), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+func scratch(t *testing.T) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestDependencies(t *testing.T) {
+	dir := scratch(t)
+	tool := Tool{Target: "x86_64-linux", CPU: "znver4", Version: "0.17.1"}
+	put(t, dir, "src/main.zig", `// @import("ignored.zig")
+const ignored = "@embedFile(\"missing\")";
+const other = @import("other.zig");
+const example =
+    \\@import("ignored.zig")
+;
+const more = @import("dep");
+const meta = @import("package.zon");`)
+	put(t, dir, "src/other.zig", `const message = @embedFile( // explanation
+  "message.txt",
+); const m=@import("main.zig");`)
+	put(t, dir, "src/message.txt", "before")
+	put(t, dir, "src/package.zon", ".{}")
+	put(t, dir, ".zig-cache/o/generated/options.zig", "pub const option = 1;")
+	args := []string{"build-exe", "-Odebug", "--dep", "dep", "-Mroot=src/main.zig", "-Mdep=.zig-cache/o/generated/options.zig", "--name", "app", "--listen=-"}
+	plan := func() Plan {
+		p, err := PlanCompile(tool, "zig", dir, args, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := plan()
+	if len(p.Files) != 5 || strings.Count(strings.Join(p.Args, " "), "znver4") != 2 {
+		t.Fatalf("%+v", p)
+	}
+	put(t, dir, "unrelated.zig", "nothing")
+	if p.Key() != plan().Key() {
+		t.Fatal("unrelated edit changed key")
+	}
+	put(t, dir, "src/message.txt", "after!")
+	if p.Key() == plan().Key() {
+		t.Fatal("missed @embedFile edit")
+	}
+	p = plan()
+	put(t, dir, ".zig-cache/o/generated/options.zig", "pub const option = 2;")
+	if p.Key() == plan().Key() {
+		t.Fatal("missed generated file edit")
+	}
+}
+
+func TestLocalOnly(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "secret.key", "not a source")
+	put(t, dir, "raw", "text")
+	if err := os.Symlink("raw", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{`@embedFile("link")`, `@embedFile("secret.key")`, `@import("../outside.zig")`, `@embedFile(prefix++"x")`, `@cImport({})`, `@embedFile("a" ++ "b")`, `@embedFile("/etc/issue")`} {
+		put(t, dir, "a.zig", text)
+		if _, err := PlanCompile(Tool{}, "zig", dir, []string{"test", "a.zig"}, false); err == nil {
+			t.Fatalf("accepted %s", text)
+		}
+	}
+	for _, s := range []string{"--watch", "--listen=-", "--webui=localhost", "-fincremental"} {
+		if BuildSupported([]string{s}) {
+			t.Fatal(s)
+		}
+	}
+}
+
+func TestExplicitCrossTarget(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "main.zig", "pub fn main() void {}")
+	tool := Tool{CPU: "localcpu", Target: "localhost"}
+	p, err := PlanCompile(tool, "zig", dir, []string{"build-obj", "main.zig", "-target", "aarch64-linux-musl", "-femit-bin=out.o"}, false)
+	if err != nil || slices.Contains(p.Args, "localcpu") || !slices.Contains(p.Args, "aarch64-linux-musl") || p.Output != "out.o" {
+		t.Fatalf("%v %v", p, err)
+	}
+}
+
+func TestRealCompiler(t *testing.T) {
+	name := os.Getenv("GUST_TEST_ZIG")
+	if name == "" {
+		t.Skip("set GUST_TEST_ZIG to exercise Zig")
+	}
+	exe, err := exec.LookPath(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(scratch(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool, err := Discover(context.Background(), exe, s.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := tool.Fingerprint(s.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := scratch(t)
+	put(t, dir, "x.zig", "export fn one() usize { return 1; }")
+	for _, args := range [][]string{{"build-obj", "x.zig"}, {"build-obj", "-Mroot=x.zig", "--listen=-"}, {"build-obj", "x.zig", "-target", "aarch64-linux-musl"}} {
+		p, err := PlanCompile(tool, id, dir, args, args[len(args)-1] == "--listen=-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := p.Compile(t.Context(), tool, dir, p.Cache, s)
+		if err != nil {
+			t.Fatalf("%v: %v", p.Args, err)
+		}
+		if f, err := p.Primary(r.Files); err != nil || f.Size == 0 {
+			t.Fatalf("unexpected output for %v: %+v", p.Args, r.Files)
+		}
+	}
+}

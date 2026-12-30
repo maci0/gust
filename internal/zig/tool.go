@@ -1,0 +1,156 @@
+package zig
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gust/internal/store"
+)
+
+//go:embed native.zig
+var nativeSource []byte
+
+type Tool struct {
+	Exe, Lib, Global, Version string
+	Target, CPU               string
+}
+
+var zonField = regexp.MustCompile(`(?m)^    \.([a-z_]+) = ("(?:[^"\\]|\\.)*"),$`)
+var versionPattern = regexp.MustCompile(`^0\.(16|17)\.[0-9]+$`)
+var seedPattern = regexp.MustCompile(`^0x[0-9a-f]+$`)
+
+func Discover(ctx context.Context, exe, cache string) (Tool, error) {
+	var tool Tool
+	out, err := exec.CommandContext(ctx, exe, "env").Output()
+	if err != nil {
+		return tool, err
+	}
+	fields := map[string]string{}
+	for _, m := range zonField.FindAllSubmatch(out, -1) {
+		val, err := strconv.Unquote(string(m[2]))
+		if err != nil {
+			return tool, err
+		}
+		fields[string(m[1])] = val
+	}
+	tool = Tool{Exe: fields["zig_exe"], Lib: filepath.Clean(fields["lib_dir"]), Global: fields["global_cache_dir"], Version: fields["version"]}
+	if !versionPattern.MatchString(tool.Version) || !filepath.IsAbs(tool.Exe) || !filepath.IsAbs(tool.Lib) || !filepath.IsAbs(tool.Global) {
+		return tool, errors.New("unsupported zig env or compiler version")
+	}
+	// Use the matching Zig standard library to serialize all host CPU feature
+	// additions and subtractions. A model name alone can miss disabled features.
+	src, err := writeSource(cache, "native.zig", nativeSource)
+	if err != nil {
+		return tool, err
+	}
+	cmd := exec.CommandContext(ctx, tool.Exe, "run", src)
+	cmd.Dir = filepath.Dir(src)
+	cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=", "ZIG_DEBUG_CMD=")
+	out, err = cmd.CombinedOutput()
+	if err != nil {
+		return tool, fmt.Errorf("native target query: %w", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) < 2 || lines[len(lines)-2] != fields["target"] {
+		return tool, errors.New("cannot determine native target")
+	}
+	tool.Target, tool.CPU = lines[len(lines)-2], lines[len(lines)-1]
+	return tool, nil
+}
+
+func writeSource(cache, name string, data []byte) (string, error) {
+	path := filepath.Join(cache, "support", store.Sum(data), name)
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
+		return path, nil
+	}
+	return path, store.Atomic(path, 0600, func(w io.Writer) error { _, err := w.Write(data); return err })
+}
+
+func BuildSupported(args []string) bool {
+	for _, s := range args {
+		if s == "--" {
+			break
+		}
+		switch strings.SplitN(s, "=", 2)[0] {
+		case "--watch", "--webui", "--fuzz", "--listen", "--time-report", "-fincremental", "--build-runner", "--zig-lib", "--zig-lib-dir", "--help", "-h", "--list-steps", "-l", "--fetch", "--print-configuration", "--print-configuration-path":
+			return false
+		}
+	}
+	return os.Getenv("ZIG_BUILD_RUNNER") == ""
+}
+
+// Runner replaces only the compiler path used for child processes. The build
+// graph, package manager, install steps and executed programs stay on the host.
+func (t Tool) Runner(ctx context.Context, shim, cache string, args []string) (*exec.Cmd, error) {
+	if strings.HasPrefix(t.Version, "0.16.") {
+		// Zig 0.16 has a build-runner override. Patch a private copy of the
+		// installed source, only if the exact expected assignment is present.
+		data, err := os.ReadFile(filepath.Join(t.Lib, "compiler", "build_runner.zig"))
+		if err != nil {
+			return nil, err
+		}
+		needle := []byte(".zig_exe = zig_exe,")
+		if bytes.Count(data, needle) != 1 {
+			return nil, errors.New("unsupported Zig build runner")
+		}
+		replacement := []byte(".zig_exe = val: { _ = zig_exe; break :val " + strconv.Quote(shim) + "; },")
+		path, err := writeSource(cache, "build_runner.zig", bytes.Replace(data, needle, replacement, 1))
+		if err != nil {
+			return nil, err
+		}
+		return exec.CommandContext(ctx, t.Exe, append([]string{"build", "--build-runner", path}, args...)...), nil
+	}
+
+	// Ask Zig itself to locate or build the matching Maker. The deliberately
+	// unknown option stops it before looking for a project or running build.zig.
+	const probe = "--gust-find-maker"
+	cmd := exec.CommandContext(ctx, t.Exe, "build", probe)
+	cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=1")
+	out, _ := cmd.CombinedOutput()
+	maker, seed, err := t.makerLine(string(out))
+	if err != nil {
+		return nil, err
+	}
+	argv := []string{"build", "--zig-lib=" + t.Lib, "--zig=" + shim, "--global-cache=" + t.Global, "--seed=" + seed}
+	return exec.CommandContext(ctx, maker, append(argv, args...)...), nil
+}
+
+func (t Tool) makerLine(out string) (string, string, error) {
+	suffix := " build --zig-lib=" + t.Lib + " --zig=" + t.Exe + " --global-cache=" + t.Global + " --seed="
+	for line := range strings.SplitSeq(out, "\n") {
+		line, ok := strings.CutPrefix(line, "info: ")
+		if !ok {
+			continue
+		}
+		maker, rest, ok := strings.Cut(line, suffix)
+		if !ok {
+			continue
+		}
+		seed, _, _ := strings.Cut(rest, " ")
+		dir := filepath.Dir(maker)
+		if !seedPattern.MatchString(seed) || filepath.Base(maker) != "maker" || filepath.Dir(dir) != filepath.Join(t.Global, "o") || !digestDir(filepath.Base(dir)) {
+			continue
+		}
+		return maker, seed, nil
+	}
+	return "", "", errors.New("cannot locate the matching Zig Maker")
+}
+
+func digestDir(name string) bool {
+	return len(name) == 32 && strings.Trim(name, "0123456789abcdef") == ""
+}
+
+func IsCompile(args []string) bool {
+	return len(args) > 0 && slices.Contains([]string{"build-exe", "build-lib", "build-obj", "test", "test-obj"}, args[0])
+}
