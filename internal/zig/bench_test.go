@@ -1,8 +1,11 @@
 package zig
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -47,4 +50,31 @@ func BenchmarkPreflight(b *testing.B) {
 			}
 		}
 	})
+}
+
+// Plan one action of a project in which every action imports the same tree.
+func BenchmarkSharedSources(b *testing.B) {
+	dir, err := filepath.EvalSymlinks(b.TempDir())
+	if err != nil {
+		b.Fatal(err)
+	}
+	body := strings.Repeat("// A comment.\nfn value(x: u32) u32 { return x + 1; }\n", 300)
+	var root strings.Builder
+	for i := range 300 {
+		name := fmt.Sprintf("part%d.zig", i)
+		fmt.Fprintf(&root, "const p%d = @import(%q);\n", i, name)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.zig"), []byte(root.String()), 0600); err != nil {
+		b.Fatal(err)
+	}
+	tool := Tool{Version: "0.17.1", Target: "x86_64-linux-musl", CPU: "x86_64"}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := PlanCompile(tool, "id", dir, []string{"build-obj", "main.zig"}, false); err != nil {
+			b.Fatal(err)
+		}
+	}
 }

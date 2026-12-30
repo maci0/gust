@@ -34,6 +34,19 @@ The client was an AMD Ryzen 9 7950X with 32 hardware threads. Four Sortie virtua
 
 Each debug program compiles in about half a second but produces 12.6 MB of output. Downloading that takes longer than compiling it, so the client finished every program itself. Differences of a few tenths of a second are within the noise of two rounds.
 
+## Release builds
+
+With `-Doptimize=ReleaseFast`, one program keeps a client CPU busy for about 10 seconds and produces little output. This is the work that workers are for. The table shows a single round of 16 programs with open sessions.
+
+| Route | Time | On the client | On workers |
+| --- | ---: | ---: | ---: |
+| `none-4` | 51.5 s | 16 | 0 |
+| `auto-4` | **37.5 s** | 12 | 4 |
+
+**Four workers cut 27% from this build.** An earlier test with six programs and two local compilers shows the limit. Before the client could overtake workers, `auto-2` took 31.0 seconds and `none-2` took 29.7 seconds. The workers needed roughly 25 seconds for a program, more than twice as long as the client.
+
+Expect a gain when a build has many slow compilations and small outputs, and little or none for debug builds on a fast computer.
+
 ## Compilers on the client
 
 The first design allowed one compiler for every four hardware threads. Three rounds with 32 programs showed that this would slow builds down.
