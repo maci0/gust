@@ -4,7 +4,7 @@ Gust means **Give Us Spare Threads**. Zig is the first priority. The user should
 
 ## Start here every session
 
-1. Read [the brief](docs/brief.md). It holds the owner's requirements and standing instructions. **Never make the owner repeat one.**
+1. Read [the brief](docs/brief.md). It holds the owner's requirements and standing instructions. **Never make the owner repeat one.** The [PRD](docs/prds/0001-gust.md) turns them into numbered requirements with their current state. Update that state together with the work.
 2. Run `make plan`. Run it again **during the current session after every checkpoint** and when resuming after a context change.
 3. Take the next open task in order of dependency, with Zig first. Finish its code, tests, documentation and roadmap entry together.
 4. Commit, push and return to step 2.

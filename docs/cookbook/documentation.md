@@ -14,6 +14,7 @@ Documentation is part of a change, not a step after it. A new session has to be 
 | --- | --- |
 | Something the owner asked for | [The brief](../brief.md) |
 | A rule for working in this repository | [AGENTS.md](../../AGENTS.md) |
+| What the product must do, and whether it does | The [PRD](../prds/0001-gust.md). A new one starts from [this template](../templates/prd.md) |
 | A task, its order or its state | [The plan](../roadmaps/plan.md) |
 | How a feature works or will work | A design, from [this template](../templates/design.md) |
 | A choice between real alternatives | A decision, from [this template](../templates/decision.md) |

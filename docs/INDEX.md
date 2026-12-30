@@ -49,6 +49,19 @@ audience: users, operators, contributors
 | Contribute a change or report a security problem | [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md) |
 | Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |
 
+## Requirements and decisions
+
+| Document | Answers |
+| --- | --- |
+| [The brief](brief.md) | What did the owner ask for, in which way of working? |
+| [PRD 0001 · Gust](prds/0001-gust.md) | Who is Gust for, what must it do, and what is done? |
+| [0001 · Distribute whole compiler invocations](decisions/0001-compiler-boundary.md) | Why is one compilation never split? |
+| [0002 · Zig for the shim, Go for the service](decisions/0002-implementation.md) | Why two languages? |
+| [0003 · Keep Sortie sessions open](decisions/0003-kept-sessions.md) | Why is there a background process? |
+| [0004 · Use Go's SIMD package](decisions/0004-simd-scanner.md) | Why depend on an experimental package? |
+
+Decisions are Gust's architecture decision records, often called ADRs. Questions that are still open live at the end of the [design](#designs) they affect.
+
 ## Designs
 
 A design explains how a feature works before and after it is built. The list is in order of priority, and **Zig comes first**. Its `status` is `planned`, `in progress` or `implemented`.
@@ -84,6 +97,7 @@ Copy one of these when you add a page. Each explains what belongs in it.
 
 | Page | Template |
 | --- | --- |
+| Product requirements | [templates/prd.md](templates/prd.md) |
 | Design | [templates/design.md](templates/design.md) |
 | Decision | [templates/decision.md](templates/decision.md) |
 | Cookbook | [templates/cookbook.md](templates/cookbook.md) |
