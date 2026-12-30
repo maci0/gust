@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-31
+
 ### Added
 
 - Describe every command as JSON with `gust schema`. With `--json`, failures print one error object with a kind, a hint and whether trying again can help.
