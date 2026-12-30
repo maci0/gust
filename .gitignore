@@ -4,3 +4,4 @@
 .zig-cache/
 zig-out/
 /internal/shim/generated/
+/examples/rust/target/

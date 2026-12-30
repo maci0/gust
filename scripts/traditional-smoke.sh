@@ -273,6 +273,42 @@ if ((require_shim)); then
 fi
 echo 'Standalone Ninja C and C++ compilation passed'
 
+mkdir "$stage/rust example"
+cp -R "$repo"/examples/rust/{Cargo.toml,Cargo.lock,src} "$stage/rust example/"
+(
+    cd "$stage/rust example"
+    for run in first second; do
+        cargo clean --offline --quiet
+        export RECORD="$stage/rust-$run.record"
+        runlog "cargo-$run.log" "$gust" cargo build -vv --locked --offline
+        verify '(RUSTC_WRAPPER=sccache|sccache via Zig shim) CARGO_INCREMENTAL=0' "cargo-$run.log"
+        if ((require_shim)); then
+            verify 'gust: +cargo +sccache via Zig shim CARGO_INCREMENTAL=0' "cargo-$run.log"
+            verify 'Running .*gust-rustc.* --crate-name gust_compass ' "cargo-$run.log"
+        fi
+        for direction in north east south west; do
+            actual=$("./target/debug/$direction")
+            if [[ $actual != "$direction" ]]; then
+                printf 'expected %s from the %s Cargo build, got %s\n' "$direction" "$run" "$actual" >&2
+                exit 1
+            fi
+        done
+        if ((installed)); then
+            runlog "rust-$run.stats" sccache --show-stats
+        else
+            verify '^sccache rustc$' "$RECORD"
+        fi
+    done
+    if ((installed)); then
+        verify '^Cache hits +0[[:space:]]*$' rust-first.stats
+        verify '^Cache misses \(Rust\) +[1-9]' rust-first.stats
+        verify '^Cache hits \(Rust\) +[1-9]' rust-second.stats
+        echo 'Rust example cache miss and clean rebuild cache hit verified'
+    else
+        echo 'Rust example builds and wrapper calls verified'
+    fi
+)
+
 cat >Cargo.toml <<'TOML'
 [package]
 name = "gust_fixture"
@@ -280,18 +316,6 @@ version = "0.1.0"
 edition = "2021"
 TOML
 printf 'pub fn answer() -> u32 { 42 }\n' > src/lib.rs
-for run in first second; do
-    cargo clean --offline --quiet
-    runlog "cargo-$run.log" "$gust" cargo build -vv --offline --lib
-    verify '(RUSTC_WRAPPER=sccache|sccache via Zig shim) CARGO_INCREMENTAL=0' "cargo-$run.log"
-    if ((require_shim)); then
-        verify 'gust: +cargo +sccache via Zig shim CARGO_INCREMENTAL=0' "cargo-$run.log"
-        verify 'Running .*gust-rustc' "cargo-$run.log"
-    fi
-    test -s target/debug/libgust_fixture.rlib
-done
-if ((!installed)); then verify '^sccache rustc$' "$RECORD"; fi
-cargo clean --offline --quiet
 runlog cargo-incremental.log env CARGO_INCREMENTAL=1 "$gust" cargo build -vv --offline --lib
 verify 'gust: +cargo +no automatic sccache' cargo-incremental.log
 verify 'Running .* -C .?incremental=' cargo-incremental.log
@@ -312,15 +336,13 @@ test -s target/debug/libgust_fixture.rlib
 runlog rustc.log "$gust" rustc --crate-type=lib --crate-name gust_direct src/lib.rs -o direct.rlib
 if ((require_shim)); then verify 'gust: +gust-rustc +sccache \[Zig shim\]' rustc.log; fi
 test -s direct.rlib
-echo 'Cargo automatic wrapper, incremental build, explicit wrapper and direct rustc passed'
+echo 'Cargo incremental build, explicit wrapper and direct rustc passed'
 
 if ((installed)); then
     ccache --print-stats > cc.stats
     awk '/^direct_cache_hit|^preprocessed_cache_hit/ {n+=$2} END {exit !(n>=2)}' cc.stats || { cat cc.stats >&2; exit 1; }
     verify 'localhost' "$DISTCC_LOG"
-    sccache --show-stats > rust.stats
-    verify '^Cache hits \(Rust\) +[1-9]' rust.stats
-    echo 'C and C++ cache hits, local distcc and Rust cache hits verified'
+    echo 'C and C++ cache hits and local distcc verified'
 else
     verify '^ccache cc$' "$RECORD"
     verify '^distcc cc$' "$RECORD"

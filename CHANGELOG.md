@@ -7,6 +7,7 @@
 - Update an installed release with `gust update`. Check first with `--check`, select a version with `--version`, install verified local files with `--from`, and read the result with `--json`.
 - Install the agent skill with `make install-skill`.
 - Document the project brief, configuration, trust model, vocabulary, troubleshooting and development workflow. Tests reject undocumented commands, settings, trace events, Make targets and packages.
+- Build the Rust compass example twice to see sccache reuse the shared library compilation.
 
 ### Changed
 
