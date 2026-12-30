@@ -210,6 +210,20 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 		return fmt.Errorf("private macro environment must affect the opted-out local compile: %v", err)
 	}
 	c.settings = nil
+	if err := c.write("src/lib.rs", consumer+"pub fn explicit_route() {}\n"); err != nil {
+		return err
+	}
+	for _, route := range []string{"local", "auto"} {
+		c.settings = []string{"GUST_ROUTE=" + route}
+		_, events, err := c.build(true, true)
+		if err != nil {
+			return err
+		}
+		if err := expectedActions(events, "hit", "local"); err != nil {
+			return fmt.Errorf("GUST_ROUTE=%s: %w", route, err)
+		}
+	}
+	c.settings = nil
 	if err := c.write("src/lib.rs", consumer+"compile_error!(\"fixture compile failure\");\n"); err != nil {
 		return err
 	}

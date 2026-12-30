@@ -66,7 +66,7 @@ ENVIRONMENT
   GUST_VIA          SSH alias of the host that reaches the workers
   GUST_PROVIDER     sortie, ssh or a command with {name} and {script}
   GUST_SORTIE       Sortie executable path on that host
-  GUST_ROUTE        Where Zig compiles: auto, remote or local
+  GUST_ROUTE        Compiler placement: auto, remote or local
   GUST_LOCAL_JOBS   Limit for client compilers while workers are enrolled
   GUST_KEEPALIVE    Idle time for open sessions (default 10m), or off
   GUST_WORKER_SLOTS Streams per worker (0 selects automatically)

@@ -171,6 +171,8 @@ func Environment(env []string) map[string]string {
 
 func reservedEnvironment(name string) bool {
 	return strings.HasPrefix(name, "LD_") || strings.HasPrefix(name, "RUSTC_") ||
+		strings.HasPrefix(name, "CARGO_REGISTRIES_") || strings.HasPrefix(name, "CARGO_REGISTRY_") ||
+		strings.HasPrefix(name, "CARGO_BUILD_") || name == "CARGO_TARGET_DIR" ||
 		strings.HasPrefix(name, "GUST_INTERNAL_") || name == "TMPDIR" || name == "LC_ALL" ||
 		name == "GLIBC_TUNABLES"
 }

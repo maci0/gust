@@ -39,7 +39,7 @@ The [configuration reference](configuration.md) lists precedence, defaults and f
 | `GUST_PROVIDER` | Reach workers with `sortie`, `ssh` or [your own command](../cookbook/providers.md) |
 | `--via=HOST`, `GUST_VIA` | SSH host that reaches the workers |
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
-| `GUST_ROUTE` | Where Zig compiles with workers enrolled: `auto`, `remote` or `local` |
+| `GUST_ROUTE` | Where Zig and Cargo jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
 | `GUST_LOCAL_JOBS` | Limit for Zig compilers on the client while workers are enrolled |
 | `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |
 | `GUST_WORKER_SLOTS` | Override the maximum number of concurrent streams per enrolled worker. See [configuration](configuration.md#environment-variables) |

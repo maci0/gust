@@ -116,7 +116,7 @@ type rustBuild struct {
 	store         *store.Store
 	opts          options
 	tools         sync.Map
-	localSlots    chan struct{}
+	localSlots    *fleet.LocalSlots
 	scanSlots     chan struct{}
 	localPackages []string
 	parentEnv     map[string]string
@@ -141,10 +141,16 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 	if len(cfg.Workers) == 0 || !traditional.CargoAllowsWrapper(args) {
 		return native()
 	}
-	localJobs, err := strconv.Atoi(getenv("GUST_RUST_LOCAL_JOBS", "2"))
-	if err != nil || localJobs < 1 || localJobs > 64 {
-		fmt.Fprintln(os.Stderr, "gust: GUST_RUST_LOCAL_JOBS must be between 1 and 64")
-		return 2
+	localJobs := 2
+	if cfg.LocalJobs > 0 {
+		localJobs = cfg.Slots()
+	}
+	if setting := os.Getenv("GUST_RUST_LOCAL_JOBS"); setting != "" {
+		localJobs, err = strconv.Atoi(setting)
+		if err != nil || localJobs < 1 || localJobs > 64 {
+			fmt.Fprintln(os.Stderr, "gust: GUST_RUST_LOCAL_JOBS must be between 1 and 64")
+			return 2
+		}
 	}
 	scanJobs, err := strconv.Atoi(getenv("GUST_RUST_SCAN_JOBS", "2"))
 	if err != nil || scanJobs < 1 || scanJobs > 64 {
@@ -184,7 +190,7 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 		return 2
 	}
 	buildCtx, cancel := context.WithCancel(ctx)
-	b := rustBuild{Context: buildCtx, cfg: cfg, store: s, opts: opts, localSlots: make(chan struct{}, localJobs),
+	b := rustBuild{Context: buildCtx, cfg: cfg, store: s, opts: opts, localSlots: fleet.NewLocalSlots(localJobs),
 		scanSlots: make(chan struct{}, scanJobs), parentEnv: rustcompile.Environment(os.Environ()),
 		localPackages: strings.FieldsFunc(os.Getenv("GUST_RUST_LOCAL_PACKAGES"), func(c rune) bool { return c == ',' || c == ' ' })}
 	done := make(chan struct{})
@@ -223,18 +229,17 @@ func (b *rustBuild) handle(conn net.Conn) {
 		return
 	}
 	_ = conn.SetReadDeadline(time.Time{})
-	reply := b.compile(req)
 	encoder := json.NewEncoder(conn)
+	local := func(context.Context) (store.Result, error) {
+		if err := encoder.Encode(rustResponse{Local: true}); err != nil {
+			return store.Result{}, err
+		}
+		_, err := io.Copy(io.Discard, conn)
+		return store.Result{}, err
+	}
+	reply := b.compile(req, local)
 	if reply != nil {
 		_ = encoder.Encode(rustResponse{Reply: reply})
-		return
-	}
-	if !b.acquire(b.localSlots) {
-		return
-	}
-	defer func() { <-b.localSlots }()
-	if err := encoder.Encode(rustResponse{Local: true}); err == nil {
-		_, _ = io.Copy(io.Discard, conn)
 	}
 }
 
@@ -252,7 +257,7 @@ func (b *rustBuild) report(e event) {
 	(&build{opts: b.opts}).report(e)
 }
 
-func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
+func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) (store.Result, error)) *rustcompile.Reply {
 	start := time.Now()
 	args, removed := rustcompile.ForRemote(req.Args)
 	p, err := rustcompile.Parse(args)
@@ -260,11 +265,13 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 		if err.Error() != "compiler query" {
 			b.report(event{Event: "local", Name: p.Name, Reason: err.Error()})
 		}
+		_, _ = b.localSlots.Run(b.Context, executeLocal)
 		return nil
 	}
 	var scan, scanWait, probe int64
 	local := func(err error) *rustcompile.Reply {
 		b.report(event{Event: "local", Name: p.Name, Reason: err.Error(), Scan: scan, ScanWait: scanWait, Probe: probe})
+		_, _ = b.localSlots.Run(b.Context, executeLocal)
 		return nil
 	}
 	pkg := rustcompile.Environment(req.Env)["CARGO_PKG_NAME"]
@@ -279,7 +286,7 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 		if err != nil {
 			return nil, err
 		}
-		return &rustPool{tool: tool, pool: fleet.NewRust(b.Context, b.cfg, b.store, tool)}, nil
+		return &rustPool{tool: tool, pool: fleet.NewRust(b.Context, b.cfg, b.store, tool, b.localSlots)}, nil
 	}))
 	tools, err := value.(func() (*rustPool, error))()
 	if err != nil {
@@ -319,10 +326,26 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 			return &reply
 		}
 	}
-	out, host, err := tools.pool.CompileRust(a)
-	if err != nil {
-		return local(fmt.Errorf("worker %s: %w", host, err))
+	reason := "remote worker unavailable"
+	switch b.cfg.Route {
+	case "local":
+		reason = "GUST_ROUTE=local"
+	case "auto":
+		reason = "automatic route selected the client"
 	}
+	done, err := tools.pool.DoRust(a, func(ctx context.Context) (store.Result, error) {
+		b.report(event{Event: "local", Name: p.Name, Reason: reason, Scan: scan, ScanWait: scanWait, Probe: probe})
+		return executeLocal(ctx)
+	}, func(host string, err error) {
+		reason = fmt.Sprintf("worker %s: %v", host, err)
+	})
+	if done.Worker == "" {
+		return nil
+	}
+	if err != nil {
+		return local(err)
+	}
+	out, host := done.Outcome, done.Worker
 	reply, err := restore(out.Result)
 	if err != nil {
 		return local(err)
