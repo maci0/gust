@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"debug/elf"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -15,6 +14,7 @@ import (
 	"sync"
 
 	"gust/internal/zig"
+	"gust/scripts/internal/objectcheck"
 )
 
 const version = "0.17.1"
@@ -32,45 +32,6 @@ func source(i int, large bool) (job, []byte) {
 	}
 	id := sha256.Sum256(src)
 	return job{name: fmt.Sprintf("unit%d.zig", i), key: hex.EncodeToString(id[:]), symbol: symbol}, src
-}
-
-// Inspect code instead of executing objects. ELF debug sections contain
-// per-run staging paths, so compare the exact exported function bytes.
-func machineCode(obj []byte, symbol string) ([]byte, error) {
-	f, err := elf.NewFile(bytes.NewReader(obj))
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	if f.Machine != elf.EM_X86_64 || f.Type != elf.ET_REL || f.Class != elf.ELFCLASS64 {
-		return nil, errors.New("wrong object target")
-	}
-	syms, err := f.Symbols()
-	if err != nil {
-		return nil, err
-	}
-	for _, s := range syms {
-		if s.Name != symbol || elf.ST_BIND(s.Info) != elf.STB_GLOBAL || elf.ST_TYPE(s.Info) != elf.STT_FUNC {
-			continue
-		}
-		if s.Size == 0 || int(s.Section) >= len(f.Sections) {
-			return nil, errors.New("invalid function section")
-		}
-		section := f.Sections[s.Section]
-		if section.Flags&elf.SHF_EXECINSTR == 0 {
-			return nil, errors.New("function in non-code section")
-		}
-		data, err := section.Data()
-		if err != nil {
-			return nil, err
-		}
-		start := s.Value - section.Addr
-		if start > uint64(len(data)) || s.Size > uint64(len(data))-start {
-			return nil, errors.New("bad symbol bounds")
-		}
-		return data[start : start+s.Size], nil
-	}
-	return nil, fmt.Errorf("missing exported symbol %s", symbol)
 }
 
 func record(reply, obj []byte) []byte {
@@ -98,7 +59,7 @@ func verifyRecord(raw, reply []byte, j job) (int, error) {
 		return 0, err
 	}
 	obj := raw[36+n:]
-	code, err := machineCode(obj, j.symbol)
+	code, err := objectcheck.AMD64Code(obj, j.symbol)
 	if err != nil {
 		return 0, err
 	}
@@ -188,7 +149,7 @@ func (s *suite) prepare(ctx context.Context, count int) error {
 		if err != nil {
 			return err
 		}
-		j.text, err = machineCode(obj, j.symbol)
+		j.text, err = objectcheck.AMD64Code(obj, j.symbol)
 		if err != nil {
 			return err
 		}

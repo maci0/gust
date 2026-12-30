@@ -10,7 +10,8 @@ runtime=$(
         test "$WINEPREFIX" = "$XDG_RUNTIME_DIR/wine"
         printf "%s" "$XDG_RUNTIME_DIR"'
 )
-test -n "$runtime" && test ! -e "$runtime"
+test -n "$runtime"
+test ! -e "$runtime"
 if ./headless.sh bash -c 'exit 23'; then
     echo 'lost child exit code' >&2
     exit 1
