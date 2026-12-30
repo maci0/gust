@@ -20,6 +20,9 @@ audience: users, operators, contributors
 | Test a change and reproduce a cache hit | [Verification](cookbook/verification.md) |
 | Compare a Zig shim with the Go executable | [Compiler shim measurements](reports/shim.md) |
 | Compare all eight Go and Zig combinations | [Component and network measurements](reports/engines.md) |
+| Compare warm Make and Cargo dispatch | [Shared compiler shim measurements](reports/delegation.md) |
+| Check whether preprocessed input is enough for C or C++ | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
+| Check the inputs and outputs a native Rust worker would need | [Rust dependency and artifact checks](reports/rust-inputs.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |

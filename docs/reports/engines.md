@@ -86,6 +86,10 @@ There is **no stable language winner on the live network**. For example, the mix
 
 The [network driver](../../scripts/enginebench/network.go) opened persistent Sortie streams on all four machines before timing and used the same local Go bridge for every design. It primed each worker cache. Fresh jobs changed a trailing comment to force new keys. It verified each response against the reference machine code. These batches include uncompressed object transfer. They exclude session bootstrap and provisioning. Production uses gzip, starts streams on demand and verifies toolchains. A first remote build can take several seconds longer. Use a local build for very small jobs when latency matters.
 
+### Production connection setup
+
+An independent [eight-pair comparison](handshake.json) timed `gust workers check` from launch through shutdown on four enrolled VMs. Each binary warmed the worker executable cache once. Queuing the compiler identity at startup removes a protocol exchange on an executable hit. The 0.3.0 median was 4.473 s and the new median was 4.487 s. The new path won four pairs. We measured no consistent wall-time gain on this gateway. The [worker comparison](../cookbook/verification.md#compare-worker-startup) checks every selected worker's status, compiler version and fingerprint.
+
 ## Reproduce
 
 Read the archived results offline. The summary checks all 640 series and shows matched effects. Use `-view variants` for every combination, `-view effects` for the VM range or `-view hosts` for individual machines. Use `-metric ready` to measure launch through the coordinator's ready signal and `-metric after` for the remaining interval. The ready signal follows worker process creation. The workers may still be starting.

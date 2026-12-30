@@ -19,6 +19,7 @@ check:
 	test -z "$$(gofmt -l cmd internal scripts docs)"
 	scripts/headless.sh $(GO) vet ./...
 	scripts/headless.sh $(GO) test -race ./...
+	@if command -v uv >/dev/null; then scripts/headless.sh uv run --offline --no-project scripts/compare-builds-test.py; fi
 
 clean:
 	rm -rf bin dist
@@ -63,3 +64,8 @@ enginecheck: engines
 
 enginebench: engines
 	scripts/headless.sh bin/enginebench --jobs 32 --slots 4 --samples 24
+
+.PHONY: input-check
+input-check:
+	scripts/headless.sh $(GO) run ./scripts/cppcheck
+	scripts/headless.sh $(GO) run ./scripts/rustcheck

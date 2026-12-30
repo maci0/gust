@@ -40,6 +40,30 @@ scripts/headless.sh uv run --no-project scripts/compare-builds.py "$HOME/.local/
 
 The comparison uses a new home and private Zig and Gust caches. It warms the four-executable example and a direct object build, alternates the order of the two programs and checks all action keys and output digests after each sample. An unexpected fallback or cache miss fails the run. Use `--zig zig16` for 0.16.0 or `--out` with a new file for paired timings in nanoseconds. Use [the component comparison](../reports/engines.md) when changing one role at a time.
 
+## Compare worker startup
+
+The same driver can time `workers check` for two executables. It validates an explicit absolute configuration file, freezes the selection and alternates the binaries. This uses the [enrolled sessions](sortie.md) on the live provider. A check can install the worker and its Zig toolchain. It sends no project.
+
+For a Linux user with the default worker configuration and an installed baseline, run eight pairs.
+
+```sh
+scripts/headless.sh uv run --offline --no-project scripts/compare-builds.py "$HOME/.local/bin/gust" bin/gust --live-workers "$HOME/.config/gust/workers.json"
+```
+
+Run the measurement driver's regression tests without contacting a worker.
+
+```sh
+scripts/headless.sh uv run --offline --no-project scripts/compare-builds-test.py
+```
+
+## Verify future compiler inputs
+
+On Linux x86-64 with GCC, G++, Clang, Clang++ and rustc, reproduce the [C and C++](../reports/cpp-preprocessing.md) and [Rust](../reports/rust-inputs.md) counterexamples before changing eligibility or cache keys. Both probes inspect synthetic outputs locally.
+
+```sh
+make input-check
+```
+
 ## Adding a check
 
 When an outcome has a deterministic test, make it a repeatable assertion. Use the same entry point locally and in CI. Reserve manual inspection for properties the program cannot check. A measurable failure belongs in the test suite with its inputs, expected output and an informative failure message. See [the automation policy](../../AGENTS.md#deterministic-automation-is-the-default).

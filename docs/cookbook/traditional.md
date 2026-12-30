@@ -10,6 +10,8 @@ Gust runs Make, Ninja, CMake and Cargo locally. Go selects the backend when the 
 
 The installed tools keep their own caches and worker settings. The [Sortie pool](fleet.md) handles Zig. Setting up Sortie does not create distcc hosts or an sccache server.
 
+The [Make and Cargo measurements](../reports/delegation.md) compare these routes with using a cache directly.
+
 ## Make and Ninja
 
 From a Make project, keep the usual targets and job count. The trace on stderr shows each automatic wrapper call.
