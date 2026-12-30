@@ -333,7 +333,7 @@ func (a Action) Validate() (Invocation, error) {
 	}
 	linkFiles := map[string]bool{}
 	if p.isNativeLink() {
-		if a.Link == nil || a.Link.validate(a.Files) != nil {
+		if a.Link == nil || a.Link.validate(a.Files, Bundle{Exe: a.Compiler}) != nil {
 			return p, errors.New("invalid Rust native link manifest")
 		}
 		for _, f := range a.Link.Files {
@@ -436,9 +436,14 @@ func (a Action) CheckTool(t Tool) error {
 		return errors.New("different Rust toolchain")
 	}
 	std := t.StdDir()
+	linkerPaths := t.bundledLinkerPaths()
 	for _, f := range a.Files {
-		if below("/"+f.Path, std) && !slices.Contains(t.Standard, f) {
+		path := "/" + f.Path
+		if below(path, std) && !slices.Contains(t.Standard, f) {
 			return errors.New("Rust sysroot input differs from compiler manifest")
+		}
+		if slices.Contains(linkerPaths[:], path) && !slices.Contains(t.LinkTools, f) {
+			return errors.New("Rust linker input differs from compiler manifest")
 		}
 		for _, runtime := range t.Files {
 			if runtime.Path == f.Path && runtime != f {

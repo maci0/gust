@@ -77,7 +77,7 @@ Gust removes the incremental directory option for eligible distributed jobs when
 
 Use `--trace` to see the worker for each remote job and the reason a job runs locally. Crates can use compatible proc macros linked on either the client or a worker. The worker receives the macro libraries, the package files and the workspace manifest. Use `GUST_RUST_LOCAL_PACKAGES` for packages whose macros rely on extra files or inherited environment variables.
 
-Supported executables, build scripts and proc-macro libraries link on a worker using the client's system GNU driver, linker, startup files and libraries. The worker receives them by content hash and runs with those files inside its sandbox. Links configured to use a self-contained linker or whose inputs Gust cannot verify run locally.
+Supported executables, build scripts and proc-macro libraries link on a worker using the client's GNU driver, startup files, libraries and selected linker. When the Rust toolchain selects its bundled LLD, Gust includes `rust-lld` and its `gcc-ld` wrapper by content hash. Other self-contained link components and links with unverified inputs run locally.
 
 Direct Rust events identify the command as `rustc`. JSON events record planning and probe time, the client scheduling delay, worker queue, staging and compiler time, and send and receive time. `sent_bytes` and `received_bytes` count uncompressed action files. `wire_sent_bytes` and `wire_received_bytes` count stream bytes including control messages and compressed files, before SSH overhead. `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` and `tool_wire_sent_bytes` describe the separate connection and runtime setup. A verified runtime already on a worker yields zero `tool_sent_bytes`.
 

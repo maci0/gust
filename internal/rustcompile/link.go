@@ -32,7 +32,7 @@ func linkerPath(path string) bool {
 	return sandboxPath(path) && (below(path, "/usr/bin") || systemPath(path))
 }
 
-func (n NativeLink) validate(manifest []store.File) error {
+func (n NativeLink) validate(manifest []store.File, b Bundle) error {
 	if store.Validate(n.Files) != nil {
 		return errors.New("invalid Rust linker manifest")
 	}
@@ -41,9 +41,10 @@ func (n NativeLink) validate(manifest []store.File) error {
 		declared[f.Path] = f
 	}
 	linkFiles := make(map[string]bool, len(n.Files))
+	linkTools := b.bundledLinkerPaths()
 	for _, f := range n.Files {
 		path := "/" + f.Path
-		if !linkerPath(path) || declared[f.Path] != f {
+		if (!linkerPath(path) && !slices.Contains(linkTools[:], path)) || declared[f.Path] != f {
 			return errors.New("undeclared Rust linker input")
 		}
 		linkFiles[path] = true
@@ -66,6 +67,7 @@ type linkerManifest struct {
 	files   map[string]bool
 	aliases map[string]string
 	runtime map[string]Library
+	bundled []store.File
 }
 
 func (m *linkerManifest) add(path string) (string, error) {
@@ -74,7 +76,8 @@ func (m *linkerManifest) add(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !linkerPath(real) || !linkerPath(path) && path != "/lib64/ld-linux-x86-64.so.2" {
+	bundled := real == path && slices.ContainsFunc(m.bundled, func(f store.File) bool { return "/"+f.Path == real })
+	if !bundled && (!linkerPath(real) || !linkerPath(path) && path != "/lib64/ld-linux-x86-64.so.2") {
 		return "", errors.New("native linker input outside the supported system directories")
 	}
 	if path != real {
@@ -116,6 +119,9 @@ func (m *linkerManifest) dynamic(ctx context.Context, path string, t Tool, env [
 		return err
 	}
 	for _, lib := range libs {
+		if slices.Contains(t.Runtime, lib) {
+			continue
+		}
 		if previous, ok := m.runtime[lib.Name]; ok && previous.Path != lib.Path {
 			return errors.New("native tools resolve different versions of a runtime library")
 		}
@@ -151,8 +157,17 @@ func planNativeLink(ctx context.Context, t Tool, p Invocation, env []string, dep
 	if spec.Linker == "" {
 		spec.Linker = "cc"
 	}
-	if (spec.Flavor != "gnu-cc" && spec.Flavor != "gnu-lld-cc") || len(spec.SelfContained) != 0 && string(spec.SelfContained) != "false" {
+	if spec.Flavor != "gnu-cc" && spec.Flavor != "gnu-lld-cc" {
 		return nil, errors.New("unsupported Rust linker flavor")
+	}
+	var bundled []store.File
+	if len(spec.SelfContained) != 0 && string(spec.SelfContained) != "false" {
+		var components map[string][]string
+		if spec.Flavor != "gnu-lld-cc" || json.Unmarshal(spec.SelfContained, &components) != nil ||
+			len(components) != 1 || !slices.Equal(components["components"], []string{"linker"}) || len(t.LinkTools) == 0 {
+			return nil, errors.New("unsupported self-contained Rust linker")
+		}
+		bundled = t.LinkTools
 	}
 	if p.linker != "" {
 		spec.Linker = p.linker
@@ -199,12 +214,21 @@ func planNativeLink(ctx context.Context, t Tool, p Invocation, env []string, dep
 	if err != nil {
 		return nil, errors.New("unsupported native linker driver")
 	}
-	ld, err := get(linker)
-	if err != nil {
-		return nil, err
+	programs := []string{driver, collect}
+	if len(bundled) != 0 {
+		for _, f := range bundled {
+			programs = append(programs, "/"+f.Path)
+		}
+		flags = append(flags, "-B"+filepath.Dir("/"+bundled[0].Path)+"/")
+	} else {
+		ld, err := get(linker)
+		if err != nil {
+			return nil, err
+		}
+		programs = append(programs, ld)
 	}
-	m := linkerManifest{files: map[string]bool{}, aliases: map[string]string{}, runtime: map[string]Library{}}
-	for _, path := range []string{driver, collect, ld} {
+	m := linkerManifest{files: map[string]bool{}, aliases: map[string]string{}, runtime: map[string]Library{}, bundled: bundled}
+	for _, path := range programs {
 		real, err := m.add(path)
 		if err != nil {
 			return nil, err
@@ -288,6 +312,13 @@ func planNativeLink(ctx context.Context, t Tool, p Invocation, env []string, dep
 	}
 	n := &NativeLink{}
 	for path := range m.files {
+		if i := slices.IndexFunc(bundled, func(f store.File) bool { return "/"+f.Path == path }); i >= 0 {
+			if !t.unchanged(path) {
+				return nil, errors.New("bundled Rust linker changed")
+			}
+			n.Files = append(n.Files, bundled[i])
+			continue
+		}
 		f, err := store.Describe(path, strings.TrimPrefix(path, "/"))
 		if err != nil {
 			return nil, err

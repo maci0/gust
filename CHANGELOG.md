@@ -14,6 +14,7 @@
 - Link supported Rust executables on workers using the client's native linker files. Trace compressed transfer sizes, connection and runtime setup, scheduling, and compilation separately.
 - Compile supported Cargo build scripts and proc macros on workers using the same verified linker inputs. Cargo still runs build scripts on the client.
 - Explain Rust compiler or linker CPU mismatches once per Cargo build and compile the affected jobs locally.
+- Use the selected Rust toolchain’s bundled LLD for supported GNU links when rustc selects it.
 
 ### Changed
 
