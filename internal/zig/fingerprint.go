@@ -9,12 +9,27 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gust/internal/store"
 )
 
-// WalkToolchain describes the portable distribution. The source checkout and
-// global cache never belong in an upload of the compiler.
+// Pure Zig jobs do not use C runtimes or C++ headers. A compiler report
+// referring to any skipped path disqualifies the entire result (CheckInputs).
+func inToolchain(name string) bool {
+	if !fs.ValidPath(name) || name == "." {
+		return false
+	}
+	part, _, _ := strings.Cut(name, "/")
+	switch part {
+	case "libc", "libcxx", "libcxxabi", "libtsan", "libunwind":
+		return false
+	}
+	return true
+}
+
+// WalkToolchain describes the compiler and the library tree that is eligible
+// for pure Zig actions. Empty directories do not affect the identity.
 func (t Tool) WalkToolchain(visit func(name, path string, info fs.FileInfo) error) error {
 	info, err := os.Stat(t.Exe)
 	if err != nil {
@@ -31,6 +46,9 @@ func (t Tool) WalkToolchain(visit func(name, path string, info fs.FileInfo) erro
 			return err
 		}
 		if d.IsDir() {
+			if filepath.Dir(path) == t.Lib && !inToolchain(d.Name()) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !d.Type().IsRegular() {
@@ -48,12 +66,12 @@ func (t Tool) WalkToolchain(visit func(name, path string, info fs.FileInfo) erro
 	})
 }
 
-// Fingerprint hashes the executable and complete standard library. Reuse the
+// Fingerprint hashes the executable and eligible library files. Reuse the
 // result while every path, size, mode and change timestamp stays the same.
 // The fingerprint itself is content based so it also works on another host.
 func (t Tool) Fingerprint(cache string) (string, error) {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00", t.Exe, t.Lib)
+	fmt.Fprintf(h, "zig-only-v2\x00%s\x00%s\x00", t.Exe, t.Lib)
 	err := t.WalkToolchain(func(name, path string, info fs.FileInfo) error {
 		fmt.Fprintf(h, "%s\x00%d/%d/%d/%d\n", name, info.Size(), info.Mode(), info.ModTime().UnixNano(), changeTime(info))
 		return nil

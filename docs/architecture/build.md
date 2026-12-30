@@ -14,3 +14,7 @@ audience: contributors
 6. [The store](../../internal/store/store.go) keeps a checksummed action record and SHA-256 blobs for the entire digest directory. Restoration verifies the bytes and stages files before publishing. The shim returns the original protocol reply with the cache-hit bit set on a replay. Zig can then install, link against or execute its expected outputs.
 
 Direct compilation uses the same plan. A direct `build-obj` can leave intermediate files in its digest directory. Only the primary object is copied to the requested path.
+
+## Toolchain identity
+
+The pure Zig path hashes the compiler, Zig standard library, compiler runtime and supporting files. Its metadata index skips `libc`, `libcxx`, `libcxxabi`, `libtsan` and `libunwind`. These directories were responsible for most of the cold metadata reads. If the compiler reports a dependency under one of them, Gust discards that result and hands the original invocation back to Zig. A changed compiler, file size, mode, modification time or status change time invalidates the memoized identity.

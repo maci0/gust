@@ -24,7 +24,7 @@ type Action struct {
 
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
-	return store.Sum(append([]byte("gust-zig-v1\x00"), data...))
+	return store.Sum(append([]byte("gust-zig-v2\x00"), data...))
 }
 
 type Plan struct {
@@ -270,6 +270,9 @@ func (a Action) CheckInputs(r Report, dir, cache string) error {
 		path := input[1:]
 		switch input[0] {
 		case 2:
+			if !inToolchain(path) {
+				return fmt.Errorf("unverified Zig library input %q", path)
+			}
 			continue
 		case 3:
 			path = abs(cache, path)
