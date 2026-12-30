@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gust/internal/store"
@@ -25,6 +26,9 @@ pub fn answer() -> usize {
 }
 const DATA: &[u8] = include_bytes!("fixture.data");
 `
+
+const dependency = `pub const VALUE: usize = include_bytes!("../../shared.data").len();`
+const editedDependency = dependency + "\npub const EXTRA: usize = 27;\n"
 
 const proceduralMacro = `
 #[proc_macro]
@@ -127,11 +131,11 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLin
 		return err
 	}
 	fixture := []struct{ name, data string }{
-		{"Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndep={path='dep'}\nfixture_macro={path='macros'}\n[profile.release]\nincremental=true\n"},
+		{"Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[workspace]\nmembers=['dep','macros']\n[dependencies]\ndep={path='dep'}\nfixture_macro={path='macros'}\n[profile.release]\nincremental=true\n"},
 		{"src/lib.rs", consumer}, {"src/fixture.data", "cargo-data"}, {"build.rs", buildScript}, {"value.txt", "alpha"},
 		{"native.c", "unsigned long fixture_native(void) { return 1; }\n"},
 		{"dep/Cargo.toml", "[package]\nname='dep'\nversion='0.1.0'\nedition='2021'\n"},
-		{"dep/src/lib.rs", "pub const VALUE: usize = 10;\n"},
+		{"dep/src/lib.rs", dependency}, {"shared.data", "workspace-data"},
 		{"macros/Cargo.toml", "[package]\nname='fixture_macro'\nversion='0.1.0'\nedition='2021'\n[lib]\nproc-macro=true\n"},
 		{"macros/src/lib.rs", proceduralMacro},
 	}
@@ -187,7 +191,8 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLin
 	}
 	for _, edit := range []struct{ path, value, dep string }{
 		{"src/lib.rs", consumer + "pub fn new_api() {}\n", "hit"},
-		{"dep/src/lib.rs", "pub const VALUE: usize = 27;\n", "remote"},
+		{"dep/src/lib.rs", editedDependency, "remote"},
+		{"shared.data", "changed-workspace-data", "remote"},
 		{"src/fixture.data", "changed-cargo-data", "hit"},
 		{"value.txt", "changed-variable", "hit"},
 	} {
@@ -205,6 +210,24 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLin
 			return fmt.Errorf("edit %s kept stale outputs", edit.path)
 		}
 		initial = got
+	}
+	if err := os.WriteFile(filepath.Join(c.root, "outside.data"), []byte("outside workspace"), 0600); err != nil {
+		return err
+	}
+	if err := c.write("dep/src/lib.rs", strings.Replace(dependency, "../../shared.data", "../../../outside.data", 1)); err != nil {
+		return err
+	}
+	_, events, err = c.build(true, true)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(events, func(e compilerEvent) bool {
+		return e.Name == "dep" && e.Event == "local" && e.Reason == "unverified Rust dependency path (.data)"
+	}) {
+		return errors.New("Rust input outside the Cargo workspace did not stay local")
+	}
+	if err := c.write("dep/src/lib.rs", editedDependency); err != nil {
+		return err
 	}
 	c.settings = []string{"GUST_RUST_LOCAL_PACKAGES=sample", "FIXTURE_PRIVATE=local-only"}
 	private, events, err := c.build(true, true)

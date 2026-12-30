@@ -16,11 +16,15 @@ import (
 	"gust/internal/store"
 )
 
-func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, parent map[string]string) (Action, error) {
+func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, parent map[string]string, workspace string) (Action, error) {
 	a := Action{ToolID: t.ID, Dir: dir, Compiler: t.Exe, Interpreter: t.Interpreter, Args: p.Args, Toolchain: &t.Bundle}
 	request := Environment(env)
 	a.PackageDir = request["CARGO_MANIFEST_DIR"]
-	if !absolute(dir) || !sandboxPath(a.PackageDir) || !below(sourceAt(dir, p.Source), a.PackageDir) {
+	a.WorkspaceDir = workspace
+	if !a.insideWorkspace(a.PackageDir) {
+		a.WorkspaceDir = ""
+	}
+	if !absolute(dir) || !sandboxPath(a.PackageDir) || !a.sourceInput(sourceAt(dir, p.Source)) {
 		return a, errors.New("crate source outside working directory")
 	}
 	libs, err := t.libraries(ctx, env)
@@ -83,12 +87,16 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 			if strings.HasSuffix(path, ".so") {
 				macros = append(macros, path)
 			}
-		case sourcePath(path, a.PackageDir, a.GeneratedDir):
+		case a.sourceInput(path):
 			a.SourceFiles = append(a.SourceFiles, path)
 			files = append(files, path)
 		default:
 			return a, fmt.Errorf("unverified Rust dependency path (%s)", filepath.Ext(path))
 		}
+	}
+	outsidePackage := func(path string) bool { return !sourcePath(path, a.PackageDir, a.GeneratedDir) }
+	if !slices.ContainsFunc(a.SourceFiles, outsidePackage) && !slices.ContainsFunc(a.PathDirs, outsidePackage) {
+		a.WorkspaceDir = ""
 	}
 	files = append(files, p.externs...)
 	native := map[string]store.File{}

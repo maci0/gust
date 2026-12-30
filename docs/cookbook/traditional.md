@@ -71,7 +71,7 @@ gust --trace cargo build
 
 Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to the selected backend. Direct `gust rustc` delegates to sccache when eligible.
 
-Direct workers accept supported native compilations on Linux x86-64. Install Bubblewrap on each worker. Gust fingerprints the selected compiler, its runtime and native sysroot on the client. The worker receives the compiler runtime by hash and reuses its verified installation across connections. The compiler's dependency scan selects the declared package and generated files, externs and sysroot files needed by each job.
+Direct workers accept supported native compilations on Linux x86-64. Install Bubblewrap on each worker. Gust fingerprints the selected compiler, its runtime and native sysroot on the client. The worker receives the compiler runtime by hash and reuses its verified installation across connections. The compiler's dependency scan selects the declared files within the package, the Cargo workspace root or `OUT_DIR`, along with needed externs and sysroot files.
 
 Gust removes the incremental directory option for eligible distributed jobs when Cargo enabled it through a profile. Set `CARGO_INCREMENTAL=1` to keep those jobs local and incremental. A local fallback uses the original invocation. Adjust `GUST_RUST_SCAN_JOBS` and `GUST_RUST_LOCAL_JOBS` independently. Build scripts execute under Cargo on the client.
 

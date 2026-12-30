@@ -300,6 +300,7 @@ type Action struct {
 	PathDirs                           []string
 	GeneratedDir                       string
 	PackageDir                         string
+	WorkspaceDir                       string `json:",omitempty"`
 	PackageFiles                       []string
 	WorkspaceManifest                  string
 	Link                               *NativeLink
@@ -321,7 +322,7 @@ func (a Action) Validate() (Invocation, error) {
 	root := filepath.Dir(filepath.Dir(a.Compiler))
 	source := sourceAt(a.Dir, p.Source)
 	if !sandboxPath(a.Dir) || !sandboxPath(root) || !strings.HasSuffix(a.Compiler, "/bin/rustc") ||
-		p.incremental || !sandboxPath(a.PackageDir) || !sandboxPath(p.OutDir) || !below(source, a.PackageDir) ||
+		p.incremental || !sandboxPath(a.PackageDir) || !sandboxPath(p.OutDir) || !a.sourceInput(source) ||
 		below(a.Dir, p.OutDir) || a.Dir == p.OutDir ||
 		below(a.Compiler, p.OutDir) || p.OutDir == root ||
 		!slices.Contains([]string{"/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-x86-64.so.2"}, a.Interpreter) ||
@@ -330,6 +331,9 @@ func (a Action) Validate() (Invocation, error) {
 	}
 	if a.GeneratedDir != "" && (!sandboxPath(a.GeneratedDir) || filepath.Base(a.GeneratedDir) != "out") {
 		return p, errors.New("invalid Rust generated directory")
+	}
+	if a.WorkspaceDir != "" && !a.insideWorkspace(a.PackageDir) {
+		return p, errors.New("invalid Rust workspace directory")
 	}
 	linkFiles := map[string]bool{}
 	if p.isNativeLink() {
@@ -343,14 +347,14 @@ func (a Action) Validate() (Invocation, error) {
 		return p, errors.New("unexpected native link inputs")
 	}
 	for _, path := range a.PathDirs {
-		if !sourcePath(path, a.PackageDir, a.GeneratedDir) {
+		if !a.sourceInput(path) {
 			return p, errors.New("invalid Rust dependency directory")
 		}
 	}
 	std := (Bundle{Exe: a.Compiler}).StdDir()
 	sources := make(map[string]bool, len(a.SourceFiles))
 	for _, path := range a.SourceFiles {
-		if !sourcePath(path, a.PackageDir, a.GeneratedDir) || sources[path] {
+		if !a.sourceInput(path) || sources[path] {
 			return p, errors.New("invalid Rust source manifest")
 		}
 		sources[path] = true
@@ -403,6 +407,14 @@ func (a Action) Validate() (Invocation, error) {
 
 func sourcePath(path, dir, generated string) bool {
 	return sandboxPath(path) && (below(path, dir) || generated != "" && below(path, generated))
+}
+
+func (a Action) insideWorkspace(path string) bool {
+	return sandboxPath(a.WorkspaceDir) && sourcePath(path, a.WorkspaceDir, "")
+}
+
+func (a Action) sourceInput(path string) bool {
+	return sourcePath(path, a.PackageDir, a.GeneratedDir) || a.insideWorkspace(path)
 }
 
 func (p Invocation) binaryInput(path string) bool {

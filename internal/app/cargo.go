@@ -122,6 +122,7 @@ type rustBuild struct {
 	localPackages []string
 	parentEnv     map[string]string
 	cpuWarning    sync.Once
+	workspace     func() string
 }
 
 type rustPool struct {
@@ -194,6 +195,7 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 	buildCtx, cancel := context.WithCancel(ctx)
 	b := rustBuild{Context: buildCtx, cfg: cfg, store: s, opts: opts, localSlots: fleet.NewLocalSlots(localJobs),
 		scanSlots: make(chan struct{}, scanJobs), parentEnv: rustcompile.Environment(os.Environ()),
+		workspace:     sync.OnceValue(func() string { return locateCargoWorkspace(buildCtx, args) }),
 		localPackages: strings.FieldsFunc(os.Getenv("GUST_RUST_LOCAL_PACKAGES"), func(c rune) bool { return c == ',' || c == ' ' })}
 	done := make(chan struct{})
 	var handlers sync.WaitGroup
@@ -219,6 +221,35 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 		return true
 	})
 	return code
+}
+
+func locateCargoWorkspace(ctx context.Context, args []string) string {
+	var locate []string
+	if len(args) != 0 && strings.HasPrefix(args[0], "+") {
+		locate = append(locate, args[0])
+	}
+	locate = append(locate, "locate-project", "--workspace", "--message-format", "plain")
+	for i, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "--manifest-path" && i+1 < len(args) {
+			locate = append(locate, arg, args[i+1])
+		} else if strings.HasPrefix(arg, "--manifest-path=") {
+			locate = append(locate, arg)
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	data, err := exec.CommandContext(ctx, "cargo", locate...).Output()
+	manifest := strings.TrimSuffix(string(data), "\n")
+	if err != nil || !filepath.IsAbs(manifest) || filepath.Base(manifest) != "Cargo.toml" {
+		return ""
+	}
+	if actual, err := filepath.EvalSymlinks(manifest); err != nil || actual != manifest {
+		return ""
+	}
+	return filepath.Dir(manifest)
 }
 
 func (b *rustBuild) handle(conn net.Conn) {
@@ -300,7 +331,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	}
 	scanStart := time.Now()
 	scanWait = scanStart.Sub(waitStart).Milliseconds()
-	a, err := rustcompile.Plan(b.Context, tools.tool, req.Dir, p, req.Env, b.parentEnv)
+	a, err := rustcompile.Plan(b.Context, tools.tool, req.Dir, p, req.Env, b.parentEnv, b.workspace())
 	scan = time.Since(scanStart).Milliseconds()
 	probe = a.ProbeTime.Milliseconds()
 	<-b.scanSlots

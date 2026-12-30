@@ -55,6 +55,18 @@ func TestProcMacroOutput(t *testing.T) {
 	}
 }
 
+func TestWorkspaceSourceBoundary(t *testing.T) {
+	a := Action{PackageDir: "/project/member", WorkspaceDir: "/project", GeneratedDir: "/target/build/out"}
+	for path, want := range map[string]bool{
+		"/project/shared.data": true, "/project/member/data": true, "/target/build/out/item": true,
+		"/other-project/data": false, "/project-neighbor/data": false,
+	} {
+		if a.sourceInput(path) != want {
+			t.Errorf("source input eligibility for %s should be %t", path, want)
+		}
+	}
+}
+
 func TestRustDependencyReport(t *testing.T) {
 	report := "/target/leaf.d: lib.rs /src/leaf/sub.rs\n\nlib.rs:\n/src/leaf/sub.rs:\n\n" +
 		"# env-dep:GITHUB_SHA\n# env-dep:CARGO_PKG_NAME=leaf\n"

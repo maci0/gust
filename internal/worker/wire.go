@@ -25,7 +25,7 @@ import (
 	"gust/internal/zig"
 )
 
-const Protocol = 7
+const Protocol = 8
 
 const failureRustCPU = "rust-cpu"
 
