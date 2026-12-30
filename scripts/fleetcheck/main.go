@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"gust/internal/fleet"
+	"gust/internal/store"
+	"gust/internal/zig"
 )
 
 const usage = `USAGE
@@ -97,7 +99,7 @@ func (s *suite) invoke(ctx context.Context, label, cache string, args ...string)
 		sent += a.Sent
 		received += a.Received
 	}
-	fmt.Fprintf(s.out, "%-10s %6d %6d %6d %6d %6d %10d %10d %10s\n", label, tr.summary.Remote, remoteHits, tr.summary.Hits, tr.summary.Local, len(tr.retries), sent, received, elapsed)
+	fmt.Fprintf(s.out, "%-10s %6d %6d %6d %6d %6d %5d %10d %10d %10s\n", label, tr.summary.Remote, remoteHits, tr.summary.Hits, tr.summary.Local, len(tr.retries), tr.summary.Pass, sent, received, elapsed)
 	if len(tr.retries) > 0 && !offline {
 		return tr, fmt.Errorf("%s: unexpected retry\n%s", label, diagnostics.String())
 	}
@@ -232,7 +234,7 @@ func (s *suite) objects(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		a, err := tr.solo(s.cfg.Workers[0])
+		a, err := tr.solo(s.cfg.Workers[0], "build-obj", "north")
 		if err != nil {
 			return err
 		}
@@ -250,6 +252,74 @@ func (s *suite) objects(ctx context.Context) error {
 			first, original = a, data
 		} else if !a.Cached || a.Sent != 0 || a.Key != first.Key || !bytes.Equal(data, original) {
 			return errors.New("fresh client failed to retrieve identical object bytes from worker cache without resending inputs")
+		}
+	}
+	return nil
+}
+
+// The object check put all of north's source blobs on the first worker.
+// A new executable key forces a compile there, then the same request hits
+// its cache. Both can finish without reading the client's changed input.
+func (s *suite) overlappingEdit(ctx context.Context, version string) error {
+	run := func(label string) (trace, error) {
+		return s.invoke(ctx, label, label, "build-exe", "src/north.zig", "-O"+s.opt,
+			"--name", "snapshot", "--cache-dir", label+"-zig", "-femit-bin="+label)
+	}
+	phases := []string{"race-new", "race-hit"}
+	for _, label := range phases {
+		// The fake Sortie connects only after planning. Its atomic edit
+		// changes the content without changing the size or using a timer.
+		if err := os.WriteFile(filepath.Join(s.root, "next-north.txt"), []byte("south\n"), 0600); err != nil {
+			return err
+		}
+		tr, err := run(label)
+		if err != nil {
+			return err
+		}
+		if err := tr.changedInput("src/north.txt"); err != nil {
+			return fmt.Errorf("%s: %w", label, err)
+		}
+		if err := s.checkNative(ctx, filepath.Join(s.project, label), "south"); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(s.project, "src", "north.txt"), []byte("north\n"), 0600); err != nil {
+			return err
+		}
+	}
+	// Recover the old key and digest from a clean client. The worker's
+	// result is valid for the original source, never for the edited one.
+	tr, err := run("original")
+	if err != nil {
+		return err
+	}
+	a, err := tr.solo(s.cfg.Workers[0], "build-exe", "snapshot")
+	if err != nil {
+		return err
+	}
+	if !a.Cached || a.Sent != 0 {
+		return errors.New("expected a worker hit for the original source without uploading inputs")
+	}
+	if err := s.checkNative(ctx, filepath.Join(s.project, "original"), "north"); err != nil {
+		return err
+	}
+	client := store.Store{Dir: filepath.Join(s.root, "original")}
+	result, ok := client.Lookup(a.Key)
+	if !ok {
+		return errors.New("original action absent from control client")
+	}
+	report, err := zig.Parse(result.Reply, version)
+	if err != nil {
+		return err
+	}
+	for _, label := range phases {
+		stale := store.Store{Dir: filepath.Join(s.root, label)}
+		if _, ok := stale.Lookup(a.Key); ok {
+			return fmt.Errorf("%s: saved a stale action", label)
+		}
+		if _, err := os.Lstat(filepath.Join(s.project, label+"-zig", "o", report.Digest)); err == nil {
+			return fmt.Errorf("%s: staged the stale worker output", label)
+		} else if !os.IsNotExist(err) {
+			return err
 		}
 	}
 	return nil
@@ -352,9 +422,10 @@ func run(args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "Fleet check (%s), Zig %s, %s\n", mode, bytes.TrimSpace(version), strings.Join(s.cfg.Workers, ", "))
 	fmt.Fprintln(out, "W-HIT counts the worker cache hits included in REMOTE.")
-	fmt.Fprintln(out, "C-HIT counts client cache hits. Transfers show uncompressed file bytes.")
+	fmt.Fprintln(out, "C-HIT counts client cache hits. PASS counts compiler pass-throughs.")
+	fmt.Fprintln(out, "Transfers show uncompressed file bytes for accepted actions.")
 	fmt.Fprintln(out)
-	header := "CHECK      REMOTE  W-HIT  C-HIT  LOCAL  RETRY       SENT   RECEIVED       TIME"
+	header := "CHECK      REMOTE  W-HIT  C-HIT  LOCAL  RETRY  PASS       SENT   RECEIVED       TIME"
 	fmt.Fprintln(out, header)
 	if err := s.graph(ctx); err != nil {
 		return err
@@ -362,6 +433,11 @@ func run(args []string, out io.Writer) error {
 	fmt.Fprintln(out, "\n"+header)
 	if err := s.objects(ctx); err != nil {
 		return err
+	}
+	if !s.live {
+		if err := s.overlappingEdit(ctx, strings.TrimSpace(string(version))); err != nil {
+			return err
+		}
 	}
 	if err := s.failure(ctx); err != nil {
 		return err

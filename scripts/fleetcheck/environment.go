@@ -51,6 +51,9 @@ set -eu
 test "$#" = 4 && test "$1" = exec && test "$3" = -- || exit 64
 case "$2" in gust-*) ;; *) exit 64 ;; esac
 printf '%s\n' "$2" >> "$FLEET_ROOT/contacts"
+if test -f "$FLEET_ROOT/next-north.txt"; then
+    mv "$FLEET_ROOT/next-north.txt" "$FLEET_ROOT/project/src/north.txt"
+fi
 home="$FLEET_ROOT/homes/$2"
 mkdir -p "$home"
 cd "$home"

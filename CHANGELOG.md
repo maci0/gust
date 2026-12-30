@@ -10,6 +10,11 @@
 
 - Queue the compiler identity while Sortie starts the worker. A cached Gust executable can validate it immediately, saving one round trip before the first job.
 
+### Fixed
+
+- Respect project-relative Zig library and cache paths, including cache paths with spaces.
+- Discard remote replies if a local input changed during compilation or cache retrieval. Let Zig rebuild the edited source before installing an output.
+
 ## 0.3.0 - 2026-12-30
 
 ### Added

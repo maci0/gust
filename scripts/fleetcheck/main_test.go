@@ -161,6 +161,32 @@ func TestTraceChecks(t *testing.T) {
 	}
 }
 
+func TestChangedInputTrace(t *testing.T) {
+	const pass = `{"event":"pass","reason":"input changed during compilation: \"src/north.txt\""}` + "\n"
+	const summary = `{"event":"summary","pass":1}`
+	check := func(data string) error {
+		tr, err := parse([]byte(data))
+		if err != nil {
+			return err
+		}
+		return tr.changedInput("src/north.txt")
+	}
+	if err := check(pass + summary); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		strings.Replace(pass, "north", "west", 1) + summary,
+		pass + `{"event":"summary"}`,
+		pass + pass + `{"event":"summary","pass":2}`,
+		`{"event":"retry"}` + "\n" + pass + summary,
+		fmt.Sprintf(`{"event":"remote","name":"snapshot","command":"build-exe","key":%q}`, store.Sum(nil)) + "\n" + pass + `{"event":"summary","pass":1,"remote":1}`,
+	} {
+		if err := check(bad); err == nil {
+			t.Errorf("accepted incorrect changed-input trace %q", bad)
+		}
+	}
+}
+
 func TestInspectCrossOnly(t *testing.T) {
 	var header elf.Header64
 	copy(header.Ident[:], "\x7fELF")

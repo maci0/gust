@@ -79,9 +79,19 @@ func environment(ctx context.Context, exe string) (Tool, error) {
 		}
 		fields[string(m[1])] = val
 	}
-	tool = Tool{Exe: fields["zig_exe"], Lib: filepath.Clean(fields["lib_dir"]), Global: fields["global_cache_dir"], Version: fields["version"]}
-	if !versionPattern.MatchString(tool.Version) || !filepath.IsAbs(tool.Exe) || !filepath.IsAbs(tool.Lib) || !filepath.IsAbs(tool.Global) {
+	tool = Tool{Exe: fields["zig_exe"], Version: fields["version"]}
+	if !versionPattern.MatchString(tool.Version) || !filepath.IsAbs(tool.Exe) || fields["lib_dir"] == "" || fields["global_cache_dir"] == "" {
 		return tool, errors.New("unsupported zig env or compiler version")
+	}
+	// Zig 0.16 and 0.17 shorten paths inside the project, even for
+	// absolute environment overrides. Resolve before any helper changes cwd.
+	tool.Lib, err = filepath.Abs(fields["lib_dir"])
+	if err != nil {
+		return Tool{}, err
+	}
+	tool.Global, err = filepath.Abs(fields["global_cache_dir"])
+	if err != nil {
+		return Tool{}, err
 	}
 	tool.Target = fields["target"]
 	return tool, nil
@@ -96,7 +106,8 @@ func (tool Tool) nativeTarget(ctx context.Context, cache string) (Tool, error) {
 	}
 	cmd := exec.CommandContext(ctx, tool.Exe, "run", src)
 	cmd.Dir = filepath.Dir(src)
-	cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=", "ZIG_DEBUG_CMD=")
+	cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=", "ZIG_DEBUG_CMD=",
+		"ZIG_LIB_DIR="+tool.Lib, "ZIG_GLOBAL_CACHE_DIR="+tool.Global)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return tool, fmt.Errorf("native target query: %w", err)
@@ -167,24 +178,52 @@ func (t Tool) Runner(ctx context.Context, shim, cache string, args []string) (*e
 }
 
 func (t Tool) makerLine(out string) (string, string, error) {
-	suffix := " build --zig-lib=" + t.Lib + " --zig=" + t.Exe + " --global-cache=" + t.Global + " --seed="
 	for line := range strings.SplitSeq(out, "\n") {
 		line, ok := strings.CutPrefix(line, "info: ")
 		if !ok {
 			continue
 		}
-		maker, rest, ok := strings.Cut(line, suffix)
-		if !ok {
+		// The probe uses the same cwd-relative spelling as zig env. Validate
+		// all three resolved paths against the selected toolchain before use.
+		maker, rest := makerArg(line)
+		build, rest := makerArg(rest)
+		libArg, rest := makerArg(rest)
+		exeArg, rest := makerArg(rest)
+		globalArg, rest := makerArg(rest)
+		lib, foundLib := strings.CutPrefix(libArg, "--zig-lib=")
+		global, foundGlobal := strings.CutPrefix(globalArg, "--global-cache=")
+		if build != "build" || exeArg != "--zig="+t.Exe || !foundLib || !foundGlobal || maker == "" || lib == "" || global == "" {
 			continue
 		}
-		seed, _, _ := strings.Cut(rest, " ")
+		maker, makerErr := filepath.Abs(maker)
+		lib, libErr := filepath.Abs(lib)
+		global, globalErr := filepath.Abs(global)
+		if makerErr != nil || libErr != nil || globalErr != nil || lib != t.Lib || global != t.Global {
+			continue
+		}
+		seedArg, _ := makerArg(rest)
+		seed, ok := strings.CutPrefix(seedArg, "--seed=")
 		dir := filepath.Dir(maker)
-		if !seedPattern.MatchString(seed) || filepath.Base(maker) != "maker" || filepath.Dir(dir) != filepath.Join(t.Global, "o") || !digestDir(filepath.Base(dir)) {
+		if !ok || !seedPattern.MatchString(seed) || filepath.Base(maker) != "maker" || filepath.Dir(dir) != filepath.Join(t.Global, "o") || !digestDir(filepath.Base(dir)) {
 			continue
 		}
 		return maker, seed, nil
 	}
 	return "", "", errors.New("cannot locate the matching Zig Maker")
+}
+
+// Zig quotes a whole argument when its value contains spaces. Only consume
+// ordinary and double-quoted arguments, never evaluate shell syntax.
+func makerArg(line string) (string, string) {
+	if tail, quoted := strings.CutPrefix(line, `"`); quoted {
+		arg, rest, ok := strings.Cut(tail, `" `)
+		if !ok || strings.Contains(arg, `"`) {
+			return "", ""
+		}
+		return arg, rest
+	}
+	arg, rest, _ := strings.Cut(line, " ")
+	return arg, rest
 }
 
 func digestDir(name string) bool {

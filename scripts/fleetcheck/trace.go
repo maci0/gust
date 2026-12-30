@@ -13,6 +13,7 @@ import (
 
 type event struct {
 	Event, Key, Name, Command, Worker string
+	Reason                            string
 	Cached                            bool
 	Sent                              int64 `json:"sent_bytes"`
 	Received                          int64 `json:"received_bytes"`
@@ -23,12 +24,13 @@ type event struct {
 type trace struct {
 	actions map[string]event
 	retries []event
+	passes  []event
 	summary event
 }
 
 func parse(stderr []byte) (trace, error) {
 	result := trace{actions: map[string]event{}}
-	var hits, remote, local, pass int
+	var hits, remote, local int
 	for line := range bytes.SplitSeq(stderr, []byte{'\n'}) {
 		line = bytes.TrimSpace(line)
 		if !bytes.HasPrefix(line, []byte("{")) {
@@ -52,7 +54,7 @@ func parse(stderr []byte) (trace, error) {
 		case "retry":
 			result.retries = append(result.retries, e)
 		case "pass":
-			pass++
+			result.passes = append(result.passes, e)
 		case "hit", "remote", "local":
 			if !store.ValidHash(e.Key) || e.Name == "" || e.Command == "" || e.Duration < 0 {
 				return result, errors.New("incomplete compile event")
@@ -74,7 +76,7 @@ func parse(stderr []byte) (trace, error) {
 		}
 	}
 	sum := result.summary
-	if sum.Event == "" || sum.Hits != hits || sum.Local != local || sum.Remote != remote || sum.Pass != pass {
+	if sum.Event == "" || sum.Hits != hits || sum.Local != local || sum.Remote != remote || sum.Pass != len(result.passes) {
 		return result, errors.New("trace summary missing or inconsistent with individual actions")
 	}
 	return result, nil
@@ -124,12 +126,22 @@ func (tr trace) checkGraph(label string, workers []string, first trace) error {
 	return nil
 }
 
-func (tr trace) solo(worker string) (event, error) {
-	a := tr.actions["north"]
-	if len(tr.actions) != 1 || tr.summary.Pass != 0 || len(tr.retries) > 0 || a.Event != "remote" || a.Command != "build-obj" || a.Worker != worker || a.Received <= 0 {
-		return a, fmt.Errorf("expected one remote object from %s", worker)
+func (tr trace) solo(worker, command, name string) (event, error) {
+	a := tr.actions[name]
+	if len(tr.actions) != 1 || tr.summary.Pass != 0 || len(tr.retries) > 0 || a.Event != "remote" || a.Command != command || a.Worker != worker || a.Received <= 0 {
+		return a, fmt.Errorf("expected one remote %s for %s from %s", command, name, worker)
 	}
 	return a, nil
+}
+
+func (tr trace) changedInput(path string) error {
+	if len(tr.actions) != 0 || len(tr.retries) != 0 || len(tr.passes) != 1 {
+		return fmt.Errorf("expected a source-change pass-through, got %d actions, %d retries and %d pass-throughs", len(tr.actions), len(tr.retries), len(tr.passes))
+	}
+	if tr.passes[0].Reason != fmt.Sprintf("input changed during compilation: %q", path) {
+		return fmt.Errorf("unexpected pass-through reason %q", tr.passes[0].Reason)
+	}
+	return nil
 }
 
 func (tr trace) outage(invalid bool) error {

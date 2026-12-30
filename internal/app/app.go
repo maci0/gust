@@ -289,6 +289,12 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	if b.pool != nil {
 		result, host, err := b.pool.Compile(p)
 		if err == nil {
+			// The worker may already have every input. Recheck the local
+			// snapshot before staging its reply or saving this action.
+			// On an edit, let Zig start over with the original arguments.
+			if err := p.VerifySources(b.dir); err != nil {
+				return nil, "", err
+			}
 			var reply []byte
 			var path string
 			reply, path, err = b.restore(p, result.Result, true, result.Cached)

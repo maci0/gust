@@ -83,14 +83,17 @@ between phases unless a row below requests a fresh client.
 | Tests | Four remote test binaries compile and all four tests pass locally. |
 | Cross | Four remote builds for `aarch64-linux-musl` produce AArch64 ELF executables. The checker inspects them without running them. |
 | Object and replay | Two fresh clients request the same object on the first worker. The second request hits the worker cache, sends zero source bytes and restores identical bytes. |
+| Race-new and race-hit, offline | The simulated transport changes an embedded file after planning. For both a new worker compile and a worker hit, the client rejects the outdated reply before installation or cache publication. Ordinary Zig builds the current source. |
+| Original, offline | Restoring the source restores the original worker result. The discarded reply left no stale client action or installed digest directory. |
 | Outage | A failed local transport triggers one local retry and a working native program. |
 | Invalid | A source error during the simulated outage returns a failing compiler status and a diagnostic naming the source. |
 
 **REMOTE** includes worker cache hits, shown separately as **W-HIT**.
-**C-HIT** counts client hits. Live workers can already hold earlier
+**C-HIT** counts client hits. **PASS** counts requests handed back to the
+original compiler. Live workers can already hold earlier
 results, including on the first build. The action list records worker
 assignments, which can change with scheduling. Transfer totals count
-uncompressed file bytes and exclude the handshake and worker bootstrap.
+uncompressed file bytes for accepted actions and exclude the handshake and worker bootstrap.
 
 Time is elapsed wall time per Gust invocation. There is no speed threshold.
 The entire check has a 15-minute limit. Use `--timeout` with a Go duration
