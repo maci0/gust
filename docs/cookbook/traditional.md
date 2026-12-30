@@ -97,7 +97,7 @@ gust --no-cache cargo build
 
 ## Verify the integration
 
-From the Gust checkout, run the offline smoke tests with recording wrappers. They need Make, Ninja, CMake, C and C++ compilers, Cargo and rustc. They check real objects, recursive Make, a plain CMake rebuild, explicit launchers, Cargo with and without incremental compilation and direct compiler invocations.
+From the Gust checkout, run the offline smoke tests with recording wrappers. They need Make, Ninja, CMake, C and C++ compilers, Cargo and rustc. They check real objects, recursive Make, a plain CMake rebuild, explicit launchers, Cargo with and without incremental compilation and direct compiler invocations. A recording stub fails the check if these projects invoke an external Zig compiler, even when a build ignores its failure.
 
 ```sh
 make traditional-smoke

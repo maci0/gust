@@ -65,6 +65,14 @@ mkdir -p "$HOME" "$DISTCC_DIR" "$stage/project with spaces/src" "$stage/tools"
 export PATH="$stage/tools:$PATH" RECORD="$stage/launchers.log" EXPLICIT="$stage/explicit.log"
 : > "$RECORD"
 : > "$EXPLICIT"
+# Non-Zig projects must only need their own compilers. Make even a
+# successful, silently ignored probe of an external Zig visible to this test.
+cat > "$stage/tools/zig" <<'DENY'
+#!/bin/sh
+printf 'unexpected Zig invocation\n' >> "${0%/*}/zig-called"
+exit 78
+DENY
+chmod +x "$stage/tools/zig"
 if ((installed)); then
     for tool in ccache distcc sccache; do "$tool" --version | sed -n '1p'; done
 else
@@ -318,3 +326,8 @@ else
     verify '^distcc cc$' "$RECORD"
     echo 'Recording wrappers verified'
 fi
+if [[ -e "$stage/tools/zig-called" ]]; then
+    echo 'Traditional compiler delegation launched an external Zig toolchain.' >&2
+    exit 1
+fi
+echo 'No external Zig toolchain invoked'
