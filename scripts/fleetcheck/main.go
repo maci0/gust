@@ -67,6 +67,9 @@ func (s *suite) invoke(ctx context.Context, label, cache string, args ...string)
 	if err != nil {
 		return trace{}, err
 	}
+	if strings.HasPrefix(label, "auto") {
+		env = append(env, "GUST_ROUTE=auto", "GUST_LOCAL_JOBS=1")
+	}
 	cmd := s.command(ctx, env, s.gust, append([]string{"--trace=json", "zig"}, args...)...)
 	var out, diagnostics bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &diagnostics
@@ -215,6 +218,38 @@ func (s *suite) graph(ctx context.Context) error {
 		fmt.Fprintf(s.out, "  %s\n", name)
 		for _, route := range routes[name] {
 			fmt.Fprintln(s.out, "   ", route)
+		}
+	}
+	return nil
+}
+
+// automatic checks the route that shares work between client and workers.
+// Speed decides the split, so check only that each action completes once and
+// that the next build finds every result, wherever it came from.
+func (s *suite) automatic(ctx context.Context) error {
+	for _, label := range []string{"auto", "auto-warm"} {
+		if err := s.clean(); err != nil {
+			return err
+		}
+		tr, err := s.invoke(ctx, label, "auto-cache", "build", "-j4", "-Doptimize="+s.opt)
+		if err != nil {
+			return err
+		}
+		sum, hits := tr.summary, 0
+		if label == "auto-warm" {
+			hits = len(directions)
+		}
+		if len(tr.actions) != len(directions) || sum.Pass != 0 || sum.Hits != hits {
+			return fmt.Errorf("%s: %d actions, %d hits, %d pass-throughs", label, len(tr.actions), sum.Hits, sum.Pass)
+		}
+		for _, dir := range directions {
+			want := dir
+			if dir == "east" {
+				want = "sunrise" // The graph checks edited this input.
+			}
+			if err := s.checkNative(ctx, filepath.Join(s.project, "zig-out", "bin", dir), want); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -492,6 +527,9 @@ func run(args []string, out io.Writer) error {
 	}
 	fmt.Fprintln(out, "\n"+header)
 	if err := s.objects(ctx); err != nil {
+		return err
+	}
+	if err := s.automatic(ctx); err != nil {
 		return err
 	}
 	if err := s.connections(ctx); err != nil {

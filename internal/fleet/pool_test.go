@@ -76,6 +76,9 @@ func TestWorkerPeer(t *testing.T) {
 			send(worker.Ready{ToolID: action.ToolID})
 			continue
 		}
+		if name == "gust-stuck" {
+			read() // Never answer. The client has to close the stream.
+		}
 		if name == "gust-drop" {
 			os.Exit(8)
 		}
@@ -123,6 +126,20 @@ exec "$FLEET_TEST_BIN" -test.run='^TestWorkerPeer$' -- "$2"
 	p.binary = sync.OnceValues(func() (binary, error) { return binary{id: store.Sum(nil)}, nil })
 	t.Cleanup(p.Close)
 	return p
+}
+
+// Compile runs one action on a worker, without the client's local slots.
+func (p *Pool) Compile(plan zig.Plan) (worker.Outcome, string, error) {
+	w, err := p.take()
+	name := ""
+	if w != nil {
+		name = w.name
+	}
+	if err != nil {
+		return worker.Outcome{}, name, err
+	}
+	out, err := p.submit(w, plan)
+	return out, name, err
 }
 
 func contacts(t *testing.T, want ...string) {

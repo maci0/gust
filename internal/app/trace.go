@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"gust/internal/worker"
+	"gust/internal/fleet"
 	"gust/internal/zig"
 )
 
@@ -49,7 +49,11 @@ func (b *build) report(e event) {
 	case "unavailable":
 		fmt.Fprintf(os.Stderr, "gust: continuing without %s (%s)\n", e.Worker, e.Reason)
 	case "local", "hit":
-		fmt.Fprintf(os.Stderr, "gust: %-9s %.12s   %s %s   %s\n", e.Event, e.Key, e.Command, e.Name, d)
+		note := ""
+		if e.Reason != "" {
+			note = "   " + e.Reason
+		}
+		fmt.Fprintf(os.Stderr, "gust: %-9s %.12s   %s %s   %s%s\n", e.Event, e.Key, e.Command, e.Name, d, note)
 	default:
 		fmt.Fprintf(os.Stderr, "gust: %-9s %s\n", e.Event, e.Reason)
 	}
@@ -59,8 +63,8 @@ func (b *build) trace(format string, args ...any) {
 	b.report(event{Event: "cache", Reason: fmt.Sprintf(format, args...)})
 }
 
-func (b *build) record(start time.Time, kind, key string, p zig.Plan, host string, out worker.Outcome) {
-	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: host, Cached: kind == "hit" || out.Cached, Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds()})
+func (b *build) record(start time.Time, kind, key string, p zig.Plan, done fleet.Done, reason string) {
+	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: done.Worker, Cached: kind == "hit" || done.Cached, Sent: done.Sent, Received: done.Received, Reason: reason, Duration: time.Since(start).Milliseconds()})
 }
 
 func (b *build) fallback(err error) {

@@ -23,7 +23,6 @@ import (
 	"gust/internal/store"
 	"gust/internal/traditional"
 	"gust/internal/upgrade"
-	"gust/internal/worker"
 	"gust/internal/zig"
 )
 
@@ -364,60 +363,61 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		if err == nil {
 			b.store.Touch(key)
 			b.hits.Add(1)
-			b.record(start, "hit", key, p, "", worker.Outcome{})
+			b.record(start, "hit", key, p, fleet.Done{}, "")
 			return reply, path, nil
 		}
 		b.trace("discard   %.12s   %v", key, err)
 	}
+	local := func(ctx context.Context) (store.Result, error) {
+		return p.Compile(ctx, b.tool, b.dir, p.Cache, b.store)
+	}
+	retry := func(host string, err error) {
+		b.report(event{Event: "retry", Key: key, Name: p.Name, Command: p.Args[0], Worker: host, Reason: err.Error()})
+	}
+	var done fleet.Done
+	var err error
 	if b.pool != nil {
-		result, host, err := b.pool.Compile(p)
-		if err == nil {
-			// The worker may already have every input. Recheck the local
-			// snapshot before staging its reply or saving this action.
-			// On an edit, let Zig start over with the original arguments.
-			if err := p.VerifySources(b.dir); err != nil {
+		done, err = b.pool.Do(p, local, retry)
+	} else {
+		done.Result, err = local(b.ctx)
+	}
+	for {
+		if err != nil {
+			return nil, "", err
+		}
+		// Recheck the inputs before staging a reply or saving this action.
+		// On an edit, let Zig start over with the original arguments.
+		if err := p.VerifySources(b.dir); err != nil {
+			return nil, "", err
+		}
+		remote := done.Worker != ""
+		reply, path, err := b.restore(p, done.Result, remote, done.Cached)
+		if err != nil {
+			if !remote {
 				return nil, "", err
 			}
-			var reply []byte
-			var path string
-			reply, path, err = b.restore(p, result.Result, true, result.Cached)
-			if err == nil {
-				if e := b.store.Save(key, result.Result); e != nil {
-					b.trace("cache write failed: %v", e)
-				}
-				b.remote.Add(1)
-				b.record(start, "remote", key, p, host, result)
-				return reply, path, nil
-			}
-		}
-		if b.ctx.Err() != nil {
-			return nil, "", b.ctx.Err()
-		}
-		if !errors.Is(err, fleet.ErrLocal) {
-			b.report(event{Event: "retry", Key: key, Name: p.Name, Command: p.Args[0], Worker: host, Reason: err.Error()})
-			if err := b.pool.AcquireLocal(); err != nil {
+			retry(done.Worker, err)
+			if done, err = b.pool.Local(local); err != nil {
 				return nil, "", err
 			}
+			continue
 		}
-		defer b.pool.ReleaseLocal()
+		if err := b.store.Save(key, done.Result); err != nil {
+			b.trace("cache write failed: %v", err)
+		}
+		kind, reason := "local", ""
+		if remote {
+			kind = "remote"
+			b.remote.Add(1)
+		} else {
+			b.local.Add(1)
+		}
+		if done.Overtook != "" {
+			reason = "finished before " + done.Overtook
+		}
+		b.record(start, kind, key, p, done, reason)
+		return reply, path, nil
 	}
-	result, err := p.Compile(b.ctx, b.tool, b.dir, p.Cache, b.store)
-	if err != nil {
-		return nil, "", err
-	}
-	if err := p.VerifySources(b.dir); err != nil {
-		return nil, "", err
-	}
-	reply, path, err := b.restore(p, result, false, false)
-	if err != nil {
-		return nil, "", err
-	}
-	if err := b.store.Save(key, result); err != nil {
-		b.trace("cache write failed: %v", err)
-	}
-	b.local.Add(1)
-	b.record(start, "local", key, p, "", worker.Outcome{})
-	return reply, path, nil
 }
 
 func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]byte, string, error) {

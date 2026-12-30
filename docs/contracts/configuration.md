@@ -28,7 +28,7 @@ Setting `GUST_WORKERS` or `--workers` ignores the saved file completely, includi
 | `GUST_SORTIE` | `sortie` | Path of the Sortie executable on that machine |
 | `GUST_WORKER_BIN` | this executable | Linux x86-64 Gust binary to install on workers. Required when the client runs another platform |
 | `GUST_ROUTE` | `remote` | Where Zig cache misses compile while workers are enrolled. `auto` fills the client first and sends the overflow to workers. `remote` sends every miss to a worker. `local` uses no workers |
-| `GUST_LOCAL_JOBS` | calculated | How many Zig compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is a quarter of the CPUs, at most one per GiB of available memory and never less than one |
+| `GUST_LOCAL_JOBS` | calculated | How many Zig compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
 | `GUST_KEEPALIVE` | `10m` | How long an unused worker session stays open for the next build, from `1s` to `24h`. `off` closes sessions with each build |
 | `GUST_CONFIG` | see [files](#files) | Location of the worker file |
 | `GUST_CACHE_DIR` | see [files](#files) | Location of the client cache |

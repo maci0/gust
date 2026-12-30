@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gust/internal/worker"
+	"gust/internal/store"
 	"gust/internal/zig"
 )
 
@@ -32,7 +32,7 @@ func TestFreeLocalSlotOpensNoSession(t *testing.T) {
 		if _, _, err := p.Compile(fixturePlan()); !errors.Is(err, ErrLocal) {
 			t.Fatal("a free client sent work away", err)
 		}
-		p.ReleaseLocal()
+		p.local.release()
 	}
 	contacts(t)
 }
@@ -67,7 +67,7 @@ func TestOverflowUsesEverySlot(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 	// The remaining two finish as soon as any slot is free again.
-	p.ReleaseLocal()
+	p.local.release()
 	<-got
 	for w := range workers {
 		p.release(w)
@@ -82,7 +82,7 @@ func TestSlowWorkerDelaysNothing(t *testing.T) {
 	if _, err := p.take(); !errors.Is(err, ErrLocal) {
 		t.Fatal(err)
 	}
-	time.AfterFunc(50*time.Millisecond, p.ReleaseLocal)
+	time.AfterFunc(50*time.Millisecond, p.local.release)
 	if _, err := p.take(); !errors.Is(err, ErrLocal) {
 		t.Fatal(err)
 	}
@@ -103,35 +103,112 @@ func TestRandomFailuresCompleteOnce(t *testing.T) {
 		down.Add(1)
 	}
 	random := rand.New(rand.NewPCG(1, 2))
-	var running, local, remote atomic.Int32
+	var running, local atomic.Int32
 	var wg sync.WaitGroup
+	var retries atomic.Int32
 	for range 100 {
 		work := time.Duration(random.IntN(4)) * time.Millisecond
 		wg.Go(func() {
-			_, _, err := p.Compile(fixturePlan())
-			// The stand-in worker answers every action it completes with this.
-			if errors.Is(err, worker.ErrAction) {
-				remote.Add(1)
-				return
-			}
-			if !errors.Is(err, ErrLocal) {
-				if err := p.AcquireLocal(); err != nil {
-					t.Error(err)
-					return
+			finished := 0
+			done, err := p.Do(fixturePlan(), func(ctx context.Context) (store.Result, error) {
+				if n := running.Add(1); n > limit {
+					t.Errorf("%d compilers exceed the local limit", n)
 				}
+				defer running.Add(-1)
+				finished++
+				time.Sleep(work)
+				return store.Result{Reply: []byte("here")}, nil
+			}, func(name string, err error) {
+				// The stand-in worker rejects each action it receives.
+				if name == "" || err == nil {
+					t.Error("incomplete retry")
+				}
+				retries.Add(1)
+			})
+			if err != nil || finished != 1 || string(done.Result.Reply) != "here" || done.Worker != "" {
+				t.Errorf("finished %d times, %+v, %v", finished, done, err)
 			}
-			defer p.ReleaseLocal()
-			if n := running.Add(1); n > limit {
-				t.Errorf("%d compilers exceed the local limit", n)
-			}
-			time.Sleep(work)
-			running.Add(-1)
 			local.Add(1)
 		})
 	}
 	wg.Wait()
-	if local.Load()+remote.Load() != 100 || local.Load() < limit || down.Load() > 1 {
-		t.Fatalf("%d local, %d remote, %d unavailable", local.Load(), remote.Load(), down.Load())
+	if local.Load() != 100 || down.Load() > 1 {
+		t.Fatalf("%d actions, %d unavailable", local.Load(), down.Load())
+	}
+	if p.local.free != limit || len(p.local.first)+len(p.local.idle) != 0 {
+		t.Fatalf("local slots were lost: %+v", p.local)
+	}
+	t.Logf("%d actions reached a worker first", retries.Load())
+}
+
+// A worker that never answers costs nothing once the client is idle.
+func TestIdleClientOvertakesWorker(t *testing.T) {
+	p := autoPool(t, 1, "gust-stuck")
+	if _, err := p.take(); !errors.Is(err, ErrLocal) {
+		t.Fatal(err)
+	}
+	type reply struct {
+		done Done
+		err  error
+	}
+	got := make(chan reply, 1)
+	go func() {
+		done, err := p.Do(fixturePlan(), func(context.Context) (store.Result, error) {
+			return store.Result{Reply: []byte("here")}, nil
+		}, func(string, error) { t.Error("an overtaken worker is not a failure") })
+		got <- reply{done, err}
+	}()
+	// Free the client only after the worker holds the action.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		p.local.mu.Lock()
+		waiting := len(p.local.idle)
+		p.local.mu.Unlock()
+		if waiting == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the worker never received the action")
+		}
+	}
+	p.local.release()
+	r := <-got
+	if r.err != nil || r.done.Overtook != "gust-stuck" || r.done.Worker != "" || string(r.done.Result.Reply) != "here" {
+		t.Fatalf("%+v %v", r.done, r.err)
+	}
+	start := time.Now()
+	p.Close()
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("closing waited %s for an overtaken worker", d)
+	}
+}
+
+func TestWaitingActionsGoBeforeCopies(t *testing.T) {
+	l := &limit{free: 1}
+	open := func(c chan struct{}) bool {
+		select {
+		case <-c:
+			return true
+		default:
+			return false
+		}
+	}
+	held, copied, first := l.request(false), l.request(true), l.request(false)
+	if !open(held) || open(copied) || open(first) {
+		t.Fatal("wrong initial grants")
+	}
+	l.release()
+	if !open(first) || open(copied) {
+		t.Fatal("a copy delayed a waiting action")
+	}
+	l.withdraw(first) // It already owned the slot, which moves on.
+	if !open(copied) {
+		t.Fatal("an idle slot stayed unused")
+	}
+	gone := l.request(false)
+	l.withdraw(gone)
+	l.release()
+	if l.free != 1 || open(gone) {
+		t.Fatalf("lost or duplicated a slot: %+v", l)
 	}
 }
 
@@ -150,7 +227,7 @@ func TestLostWorkersLeaveLocalSlots(t *testing.T) {
 		t.Fatal("a lost worker released a waiting action", err)
 	case <-time.After(20 * time.Millisecond):
 	}
-	p.ReleaseLocal()
+	p.local.release()
 	if err := <-next; !errors.Is(err, ErrLocal) {
 		t.Fatal(err)
 	}
@@ -159,13 +236,14 @@ func TestLostWorkersLeaveLocalSlots(t *testing.T) {
 func TestCancelStopsWaiting(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
-		p := New(ctx, Config{Route: "auto", LocalJobs: 1}, nil, zig.Tool{}, "")
-		if err := p.AcquireLocal(); err != nil {
+		p := New(ctx, Config{Route: "auto", LocalJobs: 1, Workers: []string{"gust-1"}}, nil, zig.Tool{}, "")
+		p.cold = nil // Opening a worker would leave the simulated clock.
+		if _, err := p.take(); !errors.Is(err, ErrLocal) {
 			t.Fatal(err)
 		}
 		done := make(chan error, 2)
 		go func() { _, err := p.take(); done <- err }()
-		go func() { done <- p.AcquireLocal() }()
+		go func() { _, err := p.Local(nil); done <- err }()
 		synctest.Wait()
 		cancel()
 		for range 2 {

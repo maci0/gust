@@ -27,22 +27,22 @@ type Pool struct {
 	// background, where no action is waiting for that worker's error.
 	Unavailable func(name string, err error)
 
-	ctx       context.Context
-	spare     context.Context // for workers opened in the background
-	cancel    context.CancelFunc
-	opening   sync.WaitGroup
-	auto      bool
-	local     chan struct{} // one entry per compiler running on the client
-	cold      chan *slot    // workers the automatic route has not opened yet
-	config    Config
-	hello     worker.Hello
-	s         *store.Store
-	binary    func() (binary, error)
-	all       []*slot
-	available chan *slot
-	remaining atomic.Int64
-	exhausted chan struct{}
-	last      *slot // published by closing exhausted
+	ctx        context.Context
+	spare      context.Context // for work the build can finish without
+	cancel     context.CancelFunc
+	background sync.WaitGroup
+	auto       bool
+	local      *limit
+	cold       chan *slot // workers the automatic route has not opened yet
+	config     Config
+	hello      worker.Hello
+	s          *store.Store
+	binary     func() (binary, error)
+	all        []*slot
+	available  chan *slot
+	remaining  atomic.Int64
+	exhausted  chan struct{}
+	last       *slot // published by closing exhausted
 }
 
 func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *Pool {
@@ -51,7 +51,7 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 		Unavailable: func(string, error) {},
 		ctx:         ctx, spare: spare, cancel: cancel, config: c, s: s,
 		auto:      cmp.Or(c.Route, defaultRoute) == "auto",
-		local:     make(chan struct{}, c.Slots()),
+		local:     &limit{free: c.Slots()},
 		cold:      make(chan *slot, len(c.Workers)),
 		hello:     worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id},
 		binary:    sync.OnceValues(loadBinary),
@@ -71,11 +71,11 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 	return p
 }
 
-// Close must follow the last Compile. It abandons connections that are still
-// opening, so a finished build never waits for a worker it did not need.
+// Close must follow the last Do. It abandons connections and actions that are
+// still open, so a finished build never waits for a worker it did not need.
 func (p *Pool) Close() {
 	p.cancel()
-	p.opening.Wait()
+	p.background.Wait()
 	var wg sync.WaitGroup
 	for _, w := range p.all {
 		if w.conn != nil {
@@ -132,39 +132,28 @@ func (p *Pool) Check() []error {
 	return result
 }
 
-// Compile runs the action on a worker. ErrLocal means the client is the
-// better place and that the caller now holds a local slot.
-func (p *Pool) Compile(plan zig.Plan) (worker.Outcome, string, error) {
+// submit runs one action on a worker the caller took, then frees the worker.
+func (p *Pool) submit(w *slot, plan zig.Plan) (worker.Outcome, error) {
 	var zero worker.Outcome
-	if len(p.all) == 0 {
-		return zero, "", errors.New("no workers configured")
-	}
-	w, err := p.take()
-	if err != nil {
-		if errors.Is(err, ErrLocal) || p.ctx.Err() != nil {
-			return zero, "", err
-		}
-		return zero, p.last.name, err
-	}
 	defer p.release(w)
 	if err := p.connect(p.ctx, w); err != nil {
-		return zero, w.name, err
+		return zero, err
 	}
 	timer := time.AfterFunc(20*time.Minute, w.conn.cancel)
-	stop := context.AfterFunc(p.ctx, w.conn.cancel)
+	stop := context.AfterFunc(p.spare, w.conn.cancel)
 	out, err := w.conn.conn.Submit(p.s, plan)
 	timer.Stop()
 	if !stop() && (err == nil || errors.Is(err, worker.ErrAction)) {
-		err = context.Cause(p.ctx)
+		err = context.Cause(p.spare)
 	}
 	if errors.Is(err, worker.ErrAction) {
-		return zero, w.name, err
+		return zero, err
 	}
 	if err != nil {
 		w.conn.cancel()
 		w.conn.close()
 		w.failed = fmt.Errorf("connection retired: %w", w.conn.detail(err))
-		return zero, w.name, w.failed
+		return zero, w.failed
 	}
-	return out, w.name, nil
+	return out, nil
 }
