@@ -1,0 +1,23 @@
+---
+kind: index
+topic: gust
+audience: users, operators, contributors
+---
+
+# Gust documentation
+
+| Task | Page |
+| --- | --- |
+| Run a complete example | [Quick start](../README.md#quick-start) |
+| Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
+| Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
+| Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |
+| Test a change and reproduce a cache hit | [Verification](cookbook/verification.md) |
+| Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
+| Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |
+
+## Where a new fact belongs
+
+A cookbook gives a repeatable procedure and a way to check it. A contract defines externally visible behavior. Architecture maps running code to the files that implement it. A decision records a choice and its consequences. Preserve accepted decisions and supersede them with a linked record when needed. Reports keep dated evidence and reproduction details. Roadmaps track future work separately from shipped behavior.
+
+Every page under `docs/` carries `kind`, `topic` and `audience` metadata. Link to the page that owns a fact rather than keeping multiple copies in sync.

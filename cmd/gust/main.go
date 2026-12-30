@@ -1,0 +1,23 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"gust/internal/app"
+)
+
+var version = "dev"
+var revision = "unknown"
+
+func main() {
+	if app.IsShim() {
+		os.Exit(app.Shim(os.Args[1:]))
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := app.Main(ctx, os.Args[1:], version, revision)
+	stop()
+	os.Exit(code)
+}

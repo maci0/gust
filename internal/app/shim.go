@@ -1,0 +1,155 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+
+	"gust/internal/store"
+	"gust/internal/zig"
+)
+
+const (
+	socketEnv = "GUST_INTERNAL_SOCKET"
+	realEnv   = "GUST_INTERNAL_ZIG"
+)
+
+type request struct {
+	Dir  string
+	Args []string
+}
+
+func IsShim() bool {
+	return filepath.Base(os.Args[0]) == "zig" && os.Getenv(realEnv) != ""
+}
+
+func execZig(args []string) int {
+	real := os.Getenv(realEnv)
+	env := slices.DeleteFunc(os.Environ(), func(s string) bool {
+		return strings.HasPrefix(s, realEnv+"=") || strings.HasPrefix(s, socketEnv+"=")
+	})
+	err := syscall.Exec(real, append([]string{real}, args...), env)
+	fmt.Fprintln(os.Stderr, "gust:", err)
+	return 126
+}
+
+// The shim leaves stdin untouched until the coordinator has a complete result.
+// An unsupported invocation, a broken socket or a compiler error therefore
+// resumes ordinary Zig, including its original diagnostics and exit behavior.
+func Shim(args []string) int {
+	if !zig.IsCompile(args) || args[len(args)-1] != "--listen=-" || slices.Contains(args, "configurer") {
+		return execZig(args)
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return execZig(args)
+	}
+	conn, err := net.DialTimeout("unix", os.Getenv(socketEnv), 2*time.Second)
+	if err != nil {
+		return execZig(args)
+	}
+	defer conn.Close()
+	var data []byte
+	if json.NewEncoder(conn).Encode(request{dir, args}) != nil ||
+		json.NewDecoder(io.LimitReader(conn, store.MaxRecord)).Decode(&data) != nil || len(data) == 0 {
+		return execZig(args)
+	}
+	var input [16]byte
+	if _, err := io.ReadFull(os.Stdin, input[:]); err != nil || !bytes.Equal(input[:], zig.UpdateExit[:]) {
+		fmt.Fprintln(os.Stderr, "gust: unexpected Zig compiler request")
+		return 1
+	}
+	if _, err := os.Stdout.Write(data); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func shimPath(cache string) (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(cache, "shims", store.Sum([]byte(exe)), "zig")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return "", err
+	}
+	if err := os.Symlink(exe, path); err != nil {
+		got, readErr := os.Readlink(path)
+		if readErr != nil || got != exe {
+			return "", errors.New("cannot create private Zig shim")
+		}
+	}
+	return path, nil
+}
+
+func (b *build) handle(c net.Conn) {
+	defer c.Close()
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	var req request
+	if err := json.NewDecoder(io.LimitReader(c, 4<<20)).Decode(&req); err != nil {
+		return
+	}
+	dir, err := filepath.EvalSymlinks(req.Dir)
+	if err != nil || dir != b.dir {
+		return
+	}
+	p, err := zig.PlanCompile(b.tool, b.id, b.dir, req.Args, true)
+	var reply []byte
+	if err == nil {
+		reply, _, err = b.compile(p)
+	}
+	if err != nil {
+		b.fallback(err)
+		reply = nil
+	}
+	_ = json.NewEncoder(c).Encode(reply)
+}
+
+func (b *build) runGraph(args []string) (int, error) {
+	shim, err := shimPath(b.store.Dir)
+	if err != nil {
+		return 0, err
+	}
+	cmd, err := b.tool.Runner(b.ctx, shim, b.store.Dir, args)
+	if err != nil {
+		return 0, err
+	}
+	tmp, err := os.MkdirTemp("", "gust-")
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(tmp)
+	addr := filepath.Join(tmp, "s")
+	ln, err := net.Listen("unix", addr)
+	if err != nil {
+		return 0, err
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			b.handlers.Go(func() { b.handle(c) })
+		}
+	}()
+	cmd.Env = append(os.Environ(), socketEnv+"="+addr, realEnv+"="+b.tool.Exe)
+	code := run(cmd)
+	ln.Close()
+	<-done
+	b.cancel()
+	b.handlers.Wait()
+	return code, nil
+}

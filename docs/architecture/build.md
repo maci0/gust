@@ -1,0 +1,16 @@
+---
+kind: architecture
+topic: Zig build graph
+audience: contributors
+---
+
+# How a Zig build runs
+
+1. [The launcher](../../internal/app/app.go) resolves the installed Zig and reads its environment. A [small native Zig program](../../internal/zig/native.zig) asks the same standard library for the host target triple and CPU model with feature adjustments.
+2. [Runner selection](../../internal/zig/tool.go) asks Zig 0.17 to locate its own Maker. Gust starts that executable with a private compiler shim as its `--zig=` argument. Zig 0.16 instead accepts a private copy of its standard build runner through `--build-runner`. The copy changes one assignment. The installed files stay untouched.
+3. [The shim](../../internal/app/shim.go) sends each compile command over a private Unix socket to the process that launched the build. Configuration, package fetching, installation, running tests and running user programs stay with Zig. The shim can still execute the original compiler because it leaves stdin untouched until a complete result arrives.
+4. [Planning](../../internal/zig/plan.go) resolves native targets per module and preserves explicit cross targets. [Dependency scanning](../../internal/zig/source.go) starts from declared module roots and recursively follows literal imports and embedded files. Gust hashes the ordered flags, source paths and bytes, compiler version and [toolchain fingerprint](../../internal/zig/fingerprint.go).
+5. [The compiler adapter](../../internal/zig/compile.go) sends one update followed by exit over Zig's stdio protocol. It checks the file input report against the planned files. [The decoder](../../internal/zig/protocol.go) requires the matching version, output digest and a final empty error bundle. A zero process status alone is insufficient.
+6. [The store](../../internal/store/store.go) keeps a checksummed action record and SHA-256 blobs for the entire digest directory. Restoration verifies the bytes and stages files before publishing. The shim returns the original protocol reply with the cache-hit bit set on a replay. Zig can then install, link against or execute its expected outputs.
+
+Direct compilation uses the same plan. A direct `build-obj` can leave intermediate files in its digest directory. Only the primary object is copied to the requested path.
