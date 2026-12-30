@@ -72,7 +72,7 @@ Run the online check before packaging. It compares the release pin to the newest
 make go-latest
 ```
 
-The offline tests check for drift between the module, CI and package tool. Release builds reset workspace, Go flags, experiments and CPU defaults and require the portable amd64 v1 or arm64 v8.0 setting. Verification reads the minimum macOS version from both Mach-O executables.
+The offline tests check for drift between the module, CI and package tool. Release builds reset workspace, Go flags, experiments and CPU defaults and require the portable amd64 v1 or arm64 v8.0 setting. The only experiment allowed is `simd`, and only for x86-64, as [decision 0004](docs/decisions/0004-simd-scanner.md) explains. Verification reads the minimum macOS version from both Mach-O executables.
 
 ## Rehearse locally
 

@@ -10,7 +10,7 @@ Gust connects to running Sortie shell sessions through `sortie exec`. The host r
 
 ## Enroll sessions once
 
-First reserve capacity with the fleet owner. For an allocated Grok slot, start a fresh session from a clean, pushed, private repository the provider can access. Sortie sends the repository identity to the provider. This example needs an existing no-turn keepalive service. Launch one session at a time and always use the `gust-` prefix.
+First reserve capacity with the fleet owner. For an allocated Grok slot, start a fresh session from a clean, pushed repository the provider can access. Sortie sends the repository identity to the provider. This example needs an existing no-turn keepalive service. Launch one session at a time and always use the `gust-` prefix.
 
 ```sh
 sortie run --backend=grok --rendezvous=gitref --no-hold -d --name gust-1 shell

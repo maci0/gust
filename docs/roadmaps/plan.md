@@ -32,7 +32,8 @@ For 0.6.0, in this order:
 4. Compare two clean builds and add the component list.
 5. Follow the README in an empty home directory, from installation to a cached build.
 6. Repeat the worker steps on the four allocated VMs, including `gust workers disconnect`.
-7. Rehearse, tag, publish and check the released files. Then update from 0.5.0's installed location to 0.6.0.
+7. Remove the README's note about unreleased commands. Rehearse, tag, publish and check the released files.
+8. Install 0.6.0 over an existing 0.5.0, and test `gust update` with the published files.
 
 For 0.7.0, in this order:
 
@@ -112,8 +113,8 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 
 ## Release readiness
 
-- [x] **Documentation coverage**. Keep the [brief](../brief.md), [configuration](../contracts/configuration.md), [trust model](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development guide](../cookbook/development.md) and [agent skill](../../skills/gust/SKILL.md) complete. [Tests](../docs_test.go) reject undocumented commands, settings, trace events, Make targets and packages.
-- [ ] **Install and update**. [Design](../designs/install.md). `gust update` supports checks, pinned versions, local packages, rollback and JSON. See [the guide](../cookbook/update.md). **Remaining:** verify the published binary end to end, update without requiring the GitHub CLI now that releases are public, and install with one command without a checkout. Verify `make install`, custom directories, a binary-only installation, version checks, atomic updates, pinned rollback, invalid packages and preservation of a working installation. Support offline releases and authenticated downloads. Follow [the release process](../../RELEASES.md).
+- [x] **Documentation coverage**. Keep the [brief](../brief.md), [PRD](../prds/0001-gust.md), [designs, research and templates](../INDEX.md), [configuration](../contracts/configuration.md), [trust model](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development guide](../cookbook/development.md) and [agent skill](../../skills/gust/SKILL.md) complete. [Tests](../docs_test.go) reject undocumented commands, settings, trace events, Make targets and packages.
+- [ ] **Install and update**. [Design](../designs/install.md). One command installs a public release without a checkout or login. `gust update` supports checks, pinned versions, local packages, rollback and JSON. Tests cover custom directories, damaged packages and keeping a working installation. See [the guide](../cookbook/update.md). **Remaining:** update a real installation to a published release, script the README's installation for every release, and add `gust uninstall`.
 - [x] **Diagnostics**. [`gust doctor`](../contracts/cli.md#installation-check) shows tools, versions, shim, cache and worker configuration without a network request. It has JSON output and a next step for each problem. [Tests](../../internal/app/commands_test.go) cover missing and broken tools, invalid settings and the absence of worker contact.
 - [x] **Cache care**. [`gust cache`](../contracts/cli.md#cache-maintenance) shows usage, verifies content and bounds disk use. [Tests](../../internal/store/maintain_test.go) cover corrupt records and contents, shared outputs, running builds, abandoned writes and unrelated files.
 - [ ] **Worker cache care**. Show and bound the cache on enrolled workers. Consider an automatic client limit only if it cannot delay a build.

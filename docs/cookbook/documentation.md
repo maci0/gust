@@ -52,7 +52,13 @@ scripts/headless.sh go test ./docs
 
 The test finds missing index entries, broken links, missing headers, comments in README commands and tasks without a milestone. It also compares the documentation with the program, so a new command, setting, trace event, Make target or package cannot be forgotten.
 
-It cannot judge whether a page is useful. Read it once as someone who knows nothing about the change.
+Check the links to other websites separately, because that needs the network.
+
+```sh
+make links
+```
+
+Neither check can judge whether a page is useful. Read it once as someone who knows nothing about the change.
 
 ## Publish it
 

@@ -103,6 +103,8 @@ To work on Gust itself, start with [AGENTS.md](AGENTS.md) and [the brief](docs/b
 | `gust completion fish` | Set up [completion](docs/contracts/cli.md#shell-completion) for Bash, Zsh or Fish |
 | `gust --help` | Show all commands and settings |
 
+`doctor`, `cache`, `completion`, `update` and sessions that stay open arrive with version 0.6.0. Until it is published, [build from source](docs/cookbook/development.md) to use them.
+
 ## Compatibility
 
 Gust runs on Linux and macOS 13 or newer, on x86-64 and ARM64. It supports Zig 0.17.1 and 0.16.0. Remote Zig compilation currently needs a Linux x86-64 client and workers. It can cross-compile for other targets. Linux x86-64 is tested by running it. The other release binaries are cross-compiled and inspected.

@@ -53,6 +53,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | `make enginebench` | Time the Go and Zig component combinations |
 | `make shimbench` | Time the compiler shim |
 | `make input-check` | Reproduce the C++ and Rust input experiments |
+| `make links` | Request every external link in the documentation |
 | `make go-latest` | Compare the pinned Go version with the official feed |
 | `make clean` | Remove `bin` and `dist` |
 

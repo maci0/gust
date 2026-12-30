@@ -14,7 +14,7 @@ You need Go 1.27.5, Git, Make and Bash. Add Zig 0.17.1 for the compiler tests.
 
 ## Before you start
 
-1. Read [the brief](docs/brief.md) for what Gust is meant to do.
+1. Read the [product requirements](docs/prds/0001-gust.md) for what Gust must do, and [the brief](docs/brief.md) for how the owner wants the work done.
 2. Pick an open task from the [milestones](docs/roadmaps/plan.md#milestones).
 3. Read its [design](docs/INDEX.md#designs). Write or update one before a larger change.
 

@@ -37,6 +37,7 @@ The [configuration reference](configuration.md) lists precedence, defaults and f
 | `--workers=NAMES`, `GUST_WORKERS` | Replace saved workers with a comma-separated list or `off`. Supply gateway and executable overrides again if needed |
 | `--via=HOST`, `GUST_VIA` | SSH host running Sortie |
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
+| `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
 | `GUST_DISTCC=sortie` | Use the [opt-in Sortie transport](../cookbook/distcc.md) when distcc is available and no distcc host or SSH setting is explicit |
 | `GUST_DISTCCD` | Absolute path to a compatible distccd on each selected worker |
@@ -65,9 +66,23 @@ The `key` identifies a compile action. A remote event carries `worker`, `cached`
 
 Tested with Zig 0.17.1 and 0.16.0. A `hit` restores a previous successful action. A `local` line means Gust drove the local compiler. A `pass` line gives the reason Gust returned the original request to Zig.
 
-Pure Zig files, declared modules, generated Zig sources inside the project and literal imports and embedded files are eligible. Computed paths, symlinks, external dependencies, C imports, native system libraries and unsupported flags stay with the original tool. Watching, incremental and interactive build-server modes use ordinary Zig. When a compiler reply cannot be verified, Gust reruns the original command so the normal error is visible.
+Pure Zig files, declared modules, generated Zig sources inside the project, fetched packages in `zig-pkg`, and literal imports and embedded files are eligible. Computed paths, symlinks, files outside the project, C sources and imports, native system libraries and unsupported flags stay with the original tool. Watching, incremental and interactive build-server modes use ordinary Zig. When a compiler reply cannot be verified, Gust reruns the original command so the normal error is visible.
 
 Gust keeps compiled output in the user's cache. Assume debug binaries can contain paths and data embedded by your build. The cache has no automatic size limit. Use [`gust cache prune`](#cache-maintenance) to set one yourself.
+
+## Worker status
+
+`gust workers list` shows the enrolled sessions without contacting them.
+
+| Status | Meaning |
+| --- | --- |
+| `open` | A verified session is waiting for the next build |
+| `in use` | A build is using the session |
+| `closed` | The next build has to open one |
+
+`gust workers check` connects to each worker, compares its Zig with yours and leaves the session open. A worker is `ready` or `failed`, and the last column gives the reason. The exit status is 1 if any worker failed.
+
+With `--json`, both print one object with `via` and a `workers` list. Each entry has `name`, `status` and `detail`. A check adds `zig` and `toolchain`.
 
 ## Cache maintenance
 

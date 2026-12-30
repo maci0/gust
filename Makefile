@@ -89,3 +89,7 @@ enginebench: engines
 input-check:
 	scripts/headless.sh $(GO) run ./scripts/cppcheck
 	scripts/headless.sh $(GO) run ./scripts/rustcheck
+
+.PHONY: links
+links:
+	scripts/check-links.sh
