@@ -19,7 +19,8 @@
 
 - Scan Zig sources with SIMD on x86-64 processors that have AVX2, and with a lookup table elsewhere. Zig's standard library scans in [3 instead of 131 ms](docs/reports/scanner.md).
 - Confine headless checks to a scope with memory and process limits, and stop anything they leave behind.
-- Plan the coming releases as milestones with design documents.
+- Plan the coming releases as milestones, with Zig first. Add complete designs, research notes with sources, templates, an incident report, and cookbooks for performance, new Zig versions and documentation.
+- Turn off agent memory for this project and run slow commands in the background.
 - Start the native CPU query alongside `zig env`. A warm single-object build dropped from about 11.4 to 8.6 ms in [paired runs](docs/reports/native.md).
 - Replace the installed executable atomically with `make install`, and refuse to overwrite a symlink or directory.
 - Skip compression of Gust's Linux worker executable when the enrolled machines already hold the matching binary. Verify the executable again during an upload.

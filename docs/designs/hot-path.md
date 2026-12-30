@@ -46,7 +46,7 @@ Store the parsed `zig env` result, the CPU query and the runner path in the clie
 | --- | --- |
 | `zig env` | Compiler path and file identity, working directory if any Zig path is relative, `HOME`, every `ZIG_*` and `XDG_*` variable, `PATH` |
 | CPU and target | Compiler file identity, library fingerprint, kernel release, boot ID, the kernel's CPU model and feature list, Gust version |
-| Build runner | Compiler file identity, library fingerprint, build options that affect the runner, global cache path |
+| Build runner | Compiler file identity, library fingerprint, `ZIG_DEBUG_CMD`, global cache path. Zig 0.17 builds the runner once per installation, independent of `build.zig` |
 
 On macOS the CPU key uses the `hw.optional` and `machdep.cpu` system values. A container or virtual machine can change CPUs without a reboot, which is why the feature list is part of the key.
 
@@ -62,7 +62,11 @@ Before restoring, check whether each destination already holds the right file. R
 
 ### 5. Clone instead of copying
 
-Btrfs, XFS and APFS can clone a file without copying its data. Verify the cached file, clone it, then verify that the source did not change meanwhile. Fall back to a normal copy on any error. Hard links are never used, because a later write to the output would change the cache.
+Btrfs, XFS, APFS and some network file systems can clone a file without copying its data. Clone into a temporary file, hash the clone, then rename it into place. That checks the exact bytes the build receives. Try the clone and fall back to a normal copy on any error, instead of guessing from the file system's name.
+
+Go does this on its own only for a plain copy between two files. Gust hashes while it copies, so it needs a direct call. On macOS, set the permissions after cloning.
+
+Hard links are never used, because a later write to the output would change the cache.
 
 ### 6. Smaller costs
 
@@ -116,6 +120,10 @@ A damaged, missing or unreadable remembered value counts as absent. A remembered
 ## Measurement
 
 Compare each change with the previous commit in alternating pairs, using the [comparison tool](../cookbook/verification.md#compare-two-gust-revisions). Extend it to record user and system CPU time, peak memory, bytes read and written, and process count. Publish every result, including changes that did not help.
+
+## Out of scope
+
+Changing Zig itself, skipping the final input check, and keeping build results only in memory.
 
 ## Limits
 

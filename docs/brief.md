@@ -14,7 +14,7 @@ Gust means **Give Us Spare Threads**. distcc and ccache were the old way. A smal
 
 | Requirement | Where it lives |
 | --- | --- |
-| Transparent distributed compilation and caching for Zig. **Zig comes first.** | [Architecture](architecture/build.md) |
+| Transparent distributed compilation and caching for Zig. **Zig comes first**, before C, C++ and Rust, in the code, the plan and the documentation. | [Zig workers](designs/zig-workers.md) · [Architecture](architecture/build.md) |
 | Prefix the usual command with `gust zig`, `gust make` or `gust cargo`. Gust does whatever it takes. | [Command line](contracts/cli.md) |
 | Cross-compilation works the same way | [Fleet checks](cookbook/fleet.md) |
 | Use distcc, ccache and sccache transparently for traditional projects | [Compiler wrappers](cookbook/traditional.md) |

@@ -17,6 +17,10 @@ audience: users, operators, contributors
 | Decide which machines to trust and see what is sent | [Trust and privacy](architecture/trust.md) |
 | Look up a term | [Glossary](glossary.md) |
 | Find the code, Make target or check for a change | [Development guide](cookbook/development.md) |
+| Measure whether a change made builds faster or cheaper | [Performance cookbook](cookbook/performance.md) |
+| Support a new Zig version | [Zig version cookbook](cookbook/zig-version.md) |
+| Add or change documentation | [Documentation cookbook](cookbook/documentation.md) |
+| Learn from an earlier failure | [Runaway test, 2026-12-31](incidents/2026-12-31-runaway-test.md) |
 | Wrap Make, CMake, Ninja, Cargo and compiler drivers | [Traditional compiler tools](cookbook/traditional.md) |
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
@@ -47,15 +51,16 @@ audience: users, operators, contributors
 
 ## Designs
 
-A design explains how a feature works before and after it is built. Its `status` is `planned`, `in progress` or `implemented`.
+A design explains how a feature works before and after it is built. The list is in order of priority, and **Zig comes first**. Its `status` is `planned`, `in progress` or `implemented`.
 
 | Design | Status |
 | --- | --- |
-| [Reuse Sortie sessions](designs/sessions.md) | Implemented |
+| [Compile Zig on Gust workers](designs/zig-workers.md) | In progress |
 | [Compile where it finishes first](designs/scheduling.md) | Planned |
-| [Make the hot path do less](designs/hot-path.md) | In progress |
-| [Install and update without a checkout](designs/install.md) | In progress |
 | [Prove Gust on real Zig projects](designs/project-coverage.md) | Planned |
+| [Make the hot path do less](designs/hot-path.md) | In progress |
+| [Reuse Sortie sessions](designs/sessions.md) | Implemented |
+| [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | Planned |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | Planned |
@@ -67,7 +72,22 @@ Research notes record what outside sources say, when they were read and what fol
 | Note | Question |
 | --- | --- |
 | [Go 1.27](research/go-1.27.md) | Which language, runtime and library changes should Gust use? |
+| [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
+| [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
+
+## Templates
+
+Copy one of these when you add a page. Each explains what belongs in it.
+
+| Page | Template |
+| --- | --- |
+| Design | [templates/design.md](templates/design.md) |
+| Decision | [templates/decision.md](templates/decision.md) |
+| Cookbook | [templates/cookbook.md](templates/cookbook.md) |
+| Report | [templates/report.md](templates/report.md) |
+| Incident | [templates/incident.md](templates/incident.md) |
+| Research | [templates/research.md](templates/research.md) |
 
 ## Where a new fact belongs
 

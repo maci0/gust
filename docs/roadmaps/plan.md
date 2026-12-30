@@ -15,8 +15,8 @@ Work through these in order. Each one ends in a verified release. The version nu
 | Release | What users get | Tasks | Design | Done when |
 | --- | --- | --- | --- | --- |
 | **0.6.0** Everyday use | Update, doctor, cache care, completion and fast repeat connections | **Operational path**, **Install and update**, **Human and agent experience**, **Release checks** | [Sessions](../designs/sessions.md) · [Install](../designs/install.md) | A new user can install, build, connect workers and update by following the README alone |
-| **0.7.0** Never slower | Work runs wherever it finishes first, with less overhead per build | **Local and remote scheduling**, **Efficient transfers and routing**, **Zig startup**, **Hot cache**, **Coordinator overhead** | [Scheduling](../designs/scheduling.md) · [Hot path](../designs/hot-path.md) | Automatic routing matches the better fixed route in paired live builds, and warm builds use less time and CPU than 0.6.0 |
-| **0.8.0** Real projects | Large Zig projects benefit, with evidence | **Project coverage**, **Go 1.27**, **SIMD**, **Resource evidence**, **Worker cache care** | [Project coverage](../designs/project-coverage.md) | The generated project passes on both Zig versions with fixed coverage counts and published resource figures |
+| **0.7.0** Never slower | Work runs wherever it finishes first, with less overhead per build | **Local and remote scheduling**, **Efficient transfers and routing**, **Zig startup**, **Hot cache**, **Coordinator overhead** | [Zig workers](../designs/zig-workers.md) · [Scheduling](../designs/scheduling.md) · [Hot path](../designs/hot-path.md) | Automatic routing matches the better fixed route in paired live builds, and warm builds use less time and CPU than 0.6.0 |
+| **0.8.0** Real Zig projects | Zig projects with C code and system libraries benefit too, with evidence | **Project coverage**, **Zig with C sources**, **Zig with system libraries**, **Go 1.27**, **SIMD**, **Resource evidence**, **Worker cache care** | [Zig workers](../designs/zig-workers.md) · [Project coverage](../designs/project-coverage.md) | The generated project passes on both Zig versions with fixed coverage counts and published resource figures |
 | **0.9.0** Faster links | Opt-in fast linking for native C, C++ and Rust | **Faster C and C++ linking** | [Linking](../designs/linking.md) | Linked programs pass the behavior and symbol checks for every supported linker |
 | **0.10.0** C and C++ workers | Enrolled machines compile C and C++ without distcc | **Direct C and C++ workers** | [C and C++ workers](../designs/cpp-workers.md) | Remote objects match local ones across the listed header, option and target cases |
 | **0.11.0** Rust workers | Enrolled machines compile Rust crates | **Direct Rust workers** | [Rust workers](../designs/rust-workers.md) | A multi-crate workspace matches plain Cargo through edits, failures and lost workers |
@@ -26,8 +26,8 @@ Work through these in order. Each one ends in a verified release. The version nu
 
 For 0.6.0, in this order:
 
-1. Let `scripts/release-install.sh` download public releases with `curl`, without a checkout or GitHub login. Test it against a local stand-in.
-2. Give `gust update` the same public route. Keep the GitHub CLI as the fallback.
+1. ~~Install public releases with `curl`, without a checkout or GitHub login.~~ Done.
+2. ~~Give `gust update` the same public route, with the GitHub CLI as the fallback.~~ Done.
 3. Follow the README in an empty home directory, from installation to a cached build.
 4. Repeat the worker steps on the four allocated VMs, including `gust workers disconnect`.
 5. Rehearse, tag, publish and check the released files. Then update from 0.5.0's installed location to 0.6.0.
@@ -40,6 +40,16 @@ For 0.7.0, in this order:
 4. Remember `zig env`, the CPU query and the build runner under complete keys.
 5. Skip restoring outputs that are already correct, then measure copy-on-write clones.
 6. Record time, CPU, memory and I/O against 0.6.0 and publish the report.
+
+For 0.8.0, in this order:
+
+1. Write the generated Zig project and its coverage table.
+2. Cache Zig compilations with project C files on the client, then run them on workers.
+3. Cache compilations with system libraries on the client.
+4. Survey public Zig projects, and rank what still falls back to Zig by lost time.
+5. Add cache limits for workers.
+
+C, C++ and Rust workers follow after that. **Zig stays first.**
 
 ### Risks
 
@@ -63,6 +73,9 @@ Use `make plan` at the start of work, after each checkpoint and after restoring 
 - [x] **Verified input and output cache**. Key compiler identity, target, options, imports and embedded files. Stage complete outputs, validate hashes, discard overlapping edits and pass unsupported work to Zig. See [architecture](../architecture/build.md) and [the fleet fixture](../cookbook/fleet.md).
 - [ ] **Project coverage**. [Design](../designs/project-coverage.md). Exercise a larger multi-module Zig project with generated sources, tests, a library and consumer, and independent artifacts. Compare with a direct build. Track exact accelerated and deferred actions, edits, deleted outputs, diagnostics, paths with spaces, concurrency and foreign object formats.
 
+- [ ] **Zig with C sources**. [Design](../designs/zig-workers.md#2-c-sources-and-cimport). Cache Zig compilations that include project C files or `@cImport`, then run them on workers. Key every header, flag and bundled C library source. Test changed, added, removed and shadowed headers.
+- [ ] **Zig with system libraries**. [Design](../designs/zig-workers.md#3-system-libraries). Cache compilations that link system libraries on the client only. Hash the libraries Zig reports. Test an upgraded library, a changed search path and a missing file.
+
 ### 2. Sortie distribution
 
 - [x] **Enrollment and placement**. Use [Sortie shell sessions](../cookbook/sortie.md) locally or over SSH. Persist explicit enrollment. Test four VMs, matching toolchains, client hits without connections, worker hits, lost workers, errors and AArch64 in [the fleet suite](../cookbook/fleet.md).
@@ -76,10 +89,10 @@ Use `make plan` at the start of work, after each checkpoint and after restoring 
 
 The stretch targets are **10,000× lower wall time** and **99% lower resource use**. Always name the comparison, workload and resource. A faster microbenchmark cannot establish a faster build. A cache hit that sends zero bytes says nothing about peak memory. Publish the actual ratios, including regressions and misses. Never trade away source checks, diagnostics or tests to meet a number.
 
-- [ ] **Go 1.27**. Follow the [Go adoption checks](go.md). Keep the latest verified stable patch in sync across source, tests and release artifacts. Cover compiler defaults, JSON, timers, leak checks, portable CPU features and platform requirements.
+- [ ] **Go 1.27**. The complete changelog has been [reviewed](../research/go-1.27.md). The version pin, SIMD and leak checks are done. **Remaining:** the open items on the [Go adoption page](go.md).
 - [ ] **Zig startup**. [Design](../designs/hot-path.md). Measure compiler discovery, native CPU probing, fingerprint scans, Maker, shim dispatch and parallelism separately. Check exact target and CPU feature parity on both supported lines. Preserve cold builds and cache invalidation after changing the compiler or its library. **Done:** the CPU query runs alongside `zig env`, which cut a warm object build from 11.4 to 8.6 ms. **Next:** avoid the remaining compiler launches where the result can be proven unchanged. See [the measurements](../reports/native.md).
 - [ ] **Hot cache**. [Design](../designs/hot-path.md). Profile hashing, source scanning, manifest handling, staging and restoration. Reduce repeated reads, allocations and writes. Verify digest corruption, concurrent edits, symlinks, hard links, mismatched modes, deleted files and output isolation. Never use a writable hard link into the cache.
-- [ ] **SIMD**. [Design](../designs/hot-path.md#simd). Compare scalar and hardware-accelerated scans with boundary, Unicode, malformed-input and randomized equivalence tests. Check native SHA and compression performance using the [codec harness](../reports/codecs.md). Ship portable fallbacks and record why a measured candidate was kept or rejected.
+- [x] **SIMD**. The Zig source scanner uses Go 1.27's vector instructions and is about 42 times faster, with a table as the portable fallback. See the [decision](../decisions/0004-simd-scanner.md), the [report](../reports/scanner.md) and the [equivalence tests](../../internal/zig/scan_test.go). Go already accelerates hashing and byte search. Look for further candidates in profiles as part of **Hot cache**.
 - [ ] **Coordinator overhead**. [Design](../designs/hot-path.md). Count processes, file reads and system calls per warm action. Remove work repeated between actions of the same build, such as hashing a shared input more than once. Preserve the final input check.
 - [ ] **Resource evidence**. Run alternating paired comparisons with a released baseline, ordinary compilers and candidate. Cover cold, warm, edited and distributed builds. Measure elapsed and CPU time, peak resident memory, disk I/O, allocation counts and transfers where available. Save sanitized results with hardware, versions, sample counts and limits.
 

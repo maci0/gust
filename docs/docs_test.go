@@ -276,6 +276,12 @@ func TestPlanAndDesignsAgree(t *testing.T) {
 		if !strings.Contains(idx, "]("+path+") | "+label+" |") {
 			t.Errorf("%s is %s, but docs/INDEX.md disagrees", path, status)
 		}
+		data := read(t, path)
+		for _, name := range []string{"Goal", "Current behavior", "Design", "Settings", "Failure handling", "Implementation steps", "Checks", "Measurement", "Out of scope"} {
+			if status != "implemented" && !strings.Contains(data, "\n## "+name+"\n") {
+				t.Errorf("%s needs a section called %s", path, name)
+			}
+		}
 		if !strings.Contains(plan, "../"+path) {
 			t.Errorf("%s is missing from the plan", path)
 		}

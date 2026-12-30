@@ -32,7 +32,8 @@ A Go program in `scripts/projectcheck` writes a complete project into an empty d
 | One static and one shared library with consumers | Linking against project outputs |
 | Unit tests, with one that fails on request | Exit status and test output |
 | Embedded text and binary files | Inputs that are not Zig code |
-| A local package | Dependencies through `build.zig.zon` |
+| A local package and a fetched one | Dependencies through `build.zig.zon`. Fetched packages unpack into `zig-pkg` and [already work](zig-workers.md#current-behavior) |
+| An edited file inside `zig-pkg` | Zig allows this, so it has to cause a new compilation |
 | One C source file | An action Gust cannot cache today |
 | One system library | An action Gust cannot cache today |
 | Names with spaces and non-ASCII letters | Path handling |
@@ -67,7 +68,7 @@ Build for Linux, macOS, Windows and WebAssembly. Inspect foreign files with Go's
 
 ### Comparing outputs
 
-Compare installed files byte for byte. Zig can embed paths or identifiers that differ between two plain builds. Build twice with plain Zig first, and exclude only the differences that this reveals. Compare the remaining sections, symbols and program behavior for those files.
+Compare installed files byte for byte. Zig can embed paths or identifiers that differ between two plain builds. Build twice with plain Zig first, at the same absolute path, and exclude only the differences that this reveals. Debug information contains absolute paths, so test a different directory separately. Compare the remaining sections, symbols and program behavior for those files.
 
 ## Settings
 
@@ -92,8 +93,8 @@ The checker stops at the first unexpected result. It prints the phase, the seed,
 
 | Reason today | What support needs |
 | --- | --- |
-| Packages in Zig's global package directory | Treat a package directory as an input root that is named by its content hash |
-| C sources and `@cImport` | The input discovery from the [C and C++ design](cpp-workers.md) |
+| C sources and `@cImport` | The input discovery from the [C and C++ design](cpp-workers.md), as planned for [Zig workers](zig-workers.md#2-c-sources-and-cimport) |
+| Packages outside the project, through `--pkg-dir`, `--system` or `--fork` | Treat the directory as another input root and hash the files that are read. Its name proves nothing about its content |
 | System libraries | The library file and its headers as inputs, on the local cache only |
 | Computed embed paths | Probably never. The compiler could report the file only after reading it |
 

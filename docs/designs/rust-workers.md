@@ -23,13 +23,14 @@ Cargo stays in charge of features, build order, build scripts and linking. Gust 
 
 ### Eligible calls
 
-Accept a call that builds one library crate of type `lib` or `rlib` and requests only link output, metadata and dependency information. Every option must be known.
+Accept a call that builds one library crate of type `lib`, `rlib` or `staticlib` and requests only link output, metadata and dependency information. Every option must be known. That list has to include `-C embed-metadata=no`, which Cargo plans to pass by default from version 1.103.
 
 These stay on the existing route:
 
 - build scripts and the programs they run
 - procedural macro crates, because the client's compiler must load them
-- binaries, tests, dynamic libraries and static libraries, because they use the system linker
+- binaries, tests and dynamic libraries, because they use the system linker
+- calls whose project path contains `=`, because rustc cannot remap it
 - incremental builds, unless the user turns incremental compilation off
 - crates with `-C linker-plugin-lto`, profile data, compiler plugins or an unresolved `target-cpu=native`
 - unstable `-Z` options
@@ -42,11 +43,13 @@ These stay on the existing route:
 | Files that would change module lookup | Both `name.rs` and `name/mod.rs`, including the missing one |
 | Other crates | Every `--extern` and matching files in `-L dependency=` directories |
 | Native libraries | `-l` and `-L native=` |
-| Environment | Variables listed as `env-dep` in dependency information, plus all `CARGO_*` variables and `OUT_DIR` |
+| Environment | Variables listed as `env-dep` in dependency information, `OUT_DIR` and the `CARGO_*` variables that describe the crate. An unset variable differs from an empty one |
 | Generated files | Files below `OUT_DIR` that the crate reads |
 | Options | All arguments, with output paths normalized |
 
-The dependency list is known only after a compilation. The first build of a crate therefore records it, and later builds use the recorded list to calculate the full key. A changed listed file leads to a new compilation, which records a new list.
+**Never include or send `CARGO_REGISTRIES_*`, because it can contain access tokens.** Also leave out variables that do not affect a crate's result: `CARGO_MAKEFLAGS`, `CARGO_TARGET_DIR` and `CARGO_BUILD_*`. sccache [does the same](../research/rust.md).
+
+A recorded dependency list is enough on a machine that has built the crate before. On a fresh one, run rustc for dependency information only, which is much cheaper than compiling. That lets a worker's cached result be used at once.
 
 ### Procedural macros
 
@@ -56,7 +59,7 @@ A worker must load the same macro library, so those jobs need the same operating
 
 ### Compiler identity
 
-Hash `rustc`, the libraries in its `lib` directory and the standard library of the target. The version text alone is not enough, because distributions modify the compiler.
+Hash `rustc`, the shared libraries it loads and the `rustlib` directory of the target. Do not hash its whole `lib` directory, which is `/usr/lib` in many distributions. The version text alone is not enough, because distributions modify the compiler.
 
 ### Compiler on the worker
 
@@ -66,7 +69,7 @@ Install the official toolchain with the matching version from Rust's distributio
 
 Return `.rlib`, `.rmeta`, the dependency file and the JSON messages. Cargo starts dependent crates as soon as it sees the metadata message, so the worker sends `.rmeta` first. The shim passes that message on once the file is in place.
 
-Remap source paths so panics and debug information contain the client's paths.
+Compile at the client's exact paths in a private root, as in the [C and C++ design](cpp-workers.md#running-a-job). Generated code can contain absolute paths, so remapping alone is not enough. Provide a job server, so one rustc does not use every CPU of a worker.
 
 ## Settings
 
@@ -75,7 +78,7 @@ Remap source paths so panics and debug information contain the client's paths.
 | `GUST_RUST=auto` | Use the native route for eligible crates, then sccache |
 | `GUST_RUST=wrappers` | Use only sccache, as today |
 
-The first release keeps `wrappers` as the default. An explicit `RUSTC_WRAPPER` always wins. The trace gives the reason for each ineligible crate.
+The first release keeps `wrappers` as the default. An explicit wrapper in `RUSTC_WRAPPER`, `CARGO_BUILD_RUSTC_WRAPPER` or `build.rustc-wrapper` always wins. The trace gives the reason for each ineligible crate.
 
 ## Failure handling
 

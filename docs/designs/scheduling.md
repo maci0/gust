@@ -34,7 +34,12 @@ The route never changes the action key or the checks on the result.
 
 ### Local slots
 
-A Zig compiler can use several threads, so one slot per CPU could overload the client. The starting value is the CPU count divided by four, with a minimum of one. Measurements have to confirm or replace that figure. Available memory also limits the count, with the peak use of recent actions as the guide.
+One slot per CPU could overload the client, because each Zig compiler may use as many threads as there are CPUs. How many it really uses [depends on the code generator](../research/zig-and-scheduling.md#zig):
+
+- With Zig's own code generators, several threads work at once. Start with the CPU count divided by four.
+- With LLVM, most of the work happens on one thread. Start with half the CPU count.
+
+The minimum is one. Measurements have to confirm or replace both figures. Zig does not limit memory by default, so Gust also limits the count by free memory, with the peak use of recent actions as the guide.
 
 ### More parallel work
 
@@ -50,11 +55,13 @@ If the user gave no `-j` option, pass the runner a limit of the local slots plus
 | Transfer rate | Moving average for this worker | 2 MB/s |
 | Worker speed | Ratio of worker to local compile time for the same work | 1 |
 
-`remote = setup + upload + compile × speed + download`
+`remote = wait for a worker + setup + upload + compile × speed + download`
 
 `local = wait for a slot + compile`
 
-A worker must be at least 10% faster to be chosen while a local slot is free. That margin avoids sending source away for no real benefit.
+A worker must be at least 30% faster to be chosen while a local slot is free. icecream uses a similar margin. It avoids sending source away for a doubtful benefit, and it can shrink once estimates prove reliable.
+
+When several actions wait, start the one with the longest expected compile time first. Short ones fill the gaps at the end. After a worker fails to connect, do not try it again for 60 seconds.
 
 ### Stored timings
 
@@ -111,7 +118,7 @@ Compare `local`, `remote` and `auto` on the four allocated workers with 1, 4, 16
 
 ## Out of scope
 
-Running the same action on both routes at once could shorten the end of a build but wastes CPU. Splitting one compilation across machines is impossible with Zig's compiler, as [decision 0001](../decisions/0001-compiler-boundary.md) explains.
+Running the same action on both routes at once, as Bazel and FASTBuild can, may shorten the end of a build but wastes CPU. Consider it only for the moment when nothing else is waiting. Splitting one compilation across machines is impossible with Zig's compiler, as [decision 0001](../decisions/0001-compiler-boundary.md) explains.
 
 ## Open questions
 
