@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -17,17 +18,80 @@ import (
 	"gust/internal/store"
 )
 
-const Version = "1.101.0"
+// Version identifies the Rust toolchain exchange, independently of rustc's release.
+const Version = "bundle-v1"
 
-type Tool struct {
-	Exe, Root, ID, Interpreter string
+type Bundle struct {
+	Exe, Interpreter string
+	Runtime          []Library
+	Files, Standard  []store.File
 }
 
-// Inspect fingerprints the official compiler, its shared objects and the
-// complete native standard library. The worker uses its own installation.
+type Tool struct {
+	Bundle
+	Root, ID, Staged string
+	state            map[string]fs.FileInfo
+	standard         map[string]store.File
+}
+
+func (b Bundle) Key() string {
+	data, _ := json.Marshal(b)
+	return store.Sum(append([]byte("gust-rust-tool-v1\x00"), data...))
+}
+
+func (b Bundle) Root() string { return filepath.Dir(filepath.Dir(b.Exe)) }
+
+func (b Bundle) StdDir() string {
+	return filepath.Join(b.Root(), "lib", "rustlib", Host, "lib")
+}
+
+// Check constrains the manifest to the compiler and its dynamic libraries.
+// The native sysroot manifest is fingerprinted up front and its files are
+// selected for individual actions by the compiler's dependency scan.
+func (b Bundle) Check() error {
+	if !sandboxPath(b.Exe) || !strings.HasSuffix(b.Exe, "/bin/rustc") || !sandboxPath(b.Root()) ||
+		!slices.Contains([]string{"/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-x86-64.so.2"}, b.Interpreter) ||
+		store.Validate(b.Files) != nil || store.Validate(b.Standard) != nil {
+		return errors.New("invalid Rust toolchain manifest")
+	}
+	needed := map[string]bool{b.Exe: true}
+	names := map[string]bool{}
+	for _, lib := range b.Runtime {
+		if !sandboxPath(lib.Path) || !libraryName.MatchString(lib.Name) || !runtimeFile(lib.Name, lib.Path) ||
+			names[lib.Name] || !systemPath(lib.Path) && !below(lib.Path, filepath.Join(b.Root(), "lib")) {
+			return errors.New("invalid Rust compiler library")
+		}
+		needed[lib.Path], names[lib.Name] = true, true
+	}
+	if !names["ld-linux-x86-64.so.2"] {
+		return errors.New("missing Rust runtime loader")
+	}
+	for _, f := range b.Files {
+		if path := "/" + f.Path; !needed[path] {
+			return errors.New("undeclared Rust toolchain file")
+		} else {
+			delete(needed, path)
+		}
+	}
+	if len(needed) != 0 {
+		return errors.New("incomplete Rust toolchain manifest")
+	}
+	for _, f := range b.Standard {
+		if !below("/"+f.Path, b.StdDir()) {
+			return errors.New("invalid Rust sysroot file")
+		}
+	}
+	return nil
+}
+
+var libraryName = regexp.MustCompile(`^[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*\.so(?:\.[A-Za-z0-9_+-]+)*$`)
+
+// Inspect fingerprints the resolved native compiler and associated files once
+// per Cargo invocation. Neither a version string nor a compiler's package
+// name establishes interchangeability.
 func Inspect(ctx context.Context, compiler string) (Tool, error) {
 	var t Tool
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || !filepath.IsAbs(compiler) || filepath.Base(compiler) != "rustc" {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || !sandboxPath(compiler) || filepath.Base(compiler) != "rustc" {
 		return t, errors.New("unsupported Rust compiler host")
 	}
 	exe, err := filepath.EvalSymlinks(compiler)
@@ -37,66 +101,89 @@ func Inspect(ctx context.Context, compiler string) (Tool, error) {
 	cmd := exec.CommandContext(ctx, exe, "-vV")
 	cmd.Env = []string{"LC_ALL=C"}
 	v, err := cmd.Output()
-	if err != nil || !slices.Contains(strings.Split(string(v), "\n"), "host: "+Host) ||
-		!slices.Contains(strings.Split(string(v), "\n"), "release: "+Version) ||
-		!slices.Contains(strings.Split(string(v), "\n"), "commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25") {
-		return t, errors.New("unsupported Rust compiler release")
+	if err != nil || !slices.Contains(strings.Split(string(v), "\n"), "host: "+Host) {
+		return t, errors.New("unsupported native Rust compiler")
 	}
 	t.Exe = exe
-	t.Root = filepath.Dir(filepath.Dir(exe))
-	var files []store.File
-	add := func(path string) error {
-		name, err := filepath.Rel(t.Root, path)
-		if err != nil {
-			return err
-		}
-		f, err := store.Describe(path, name)
-		if err == nil {
-			files = append(files, f)
-		}
-		return err
+	t.Root = t.Bundle.Root()
+	cmd = exec.CommandContext(ctx, exe, "--print", "sysroot")
+	cmd.Env = []string{"LC_ALL=C"}
+	path, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(path)) != t.Root {
+		return t, errors.New("Rust compiler uses an unsupported sysroot layout")
 	}
-	if err := add(exe); err != nil {
-		return t, err
-	}
-	lib := filepath.Join(t.Root, "lib")
-	entries, err := os.ReadDir(lib)
+	t.Interpreter, err = interpreter(exe)
 	if err != nil {
 		return t, err
 	}
-	for _, d := range entries {
-		if !d.IsDir() {
-			if !d.Type().IsRegular() {
-				return t, errors.New("unexpected Rust compiler library")
-			}
-			if err := add(filepath.Join(lib, d.Name())); err != nil {
-				return t, err
-			}
-		}
+	t.Runtime, err = t.libraries(ctx, nil)
+	if err != nil {
+		return t, err
 	}
-	std := filepath.Join(lib, "rustlib", Host, "lib")
-	if err := filepath.WalkDir(std, func(path string, d fs.DirEntry, err error) error {
+	t.state = make(map[string]fs.FileInfo)
+	t.standard = make(map[string]store.File)
+	describe := func(path string) (store.File, error) {
+		st, err := os.Lstat(path)
+		if err != nil {
+			return store.File{}, err
+		}
+		if !st.Mode().IsRegular() {
+			return store.File{}, errors.New("Rust toolchain contains a special file")
+		}
+		t.state[path] = st
+		return store.Describe(path, strings.TrimPrefix(path, "/"))
+	}
+	paths := []string{exe}
+	for _, lib := range t.Runtime {
+		paths = append(paths, lib.Path)
+	}
+	slices.Sort(paths)
+	for _, path := range slices.Compact(paths) {
+		f, err := describe(path)
+		if err != nil {
+			return t, err
+		}
+		t.Files = append(t.Files, f)
+	}
+	if err := filepath.WalkDir(t.StdDir(), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if !d.Type().IsRegular() {
-			return errors.New("unexpected Rust standard library file")
+		if !rustArtifact(path) && !strings.HasSuffix(path, ".a") && !strings.HasSuffix(path, ".o") && !strings.HasSuffix(path, ".so") {
+			return nil
 		}
-		return add(path)
+		f, err := describe(path)
+		if err == nil {
+			t.Standard = append(t.Standard, f)
+			t.standard[path] = f
+		}
+		return err
 	}); err != nil {
 		return t, err
 	}
-	interp, err := interpreter(exe)
-	if err != nil {
+	if err := t.Bundle.Check(); err != nil {
 		return t, err
 	}
-	t.Interpreter = interp
-	data, err := json.Marshal(files)
-	if err != nil {
+	if err := t.VerifyRuntime(); err != nil {
 		return t, err
 	}
-	t.ID = store.Sum(data)
+	t.ID = t.Bundle.Key()
 	return t, nil
+}
+
+func (t Tool) VerifyRuntime() error {
+	for _, f := range t.Files {
+		if !t.unchanged("/" + f.Path) {
+			return errors.New("Rust compiler or runtime changed")
+		}
+	}
+	return nil
+}
+
+func (t Tool) unchanged(path string) bool {
+	before := t.state[path]
+	now, err := os.Lstat(path)
+	return err == nil && before != nil && sameToolFile(before, now)
 }
 
 func interpreter(path string) (string, error) {
@@ -114,8 +201,6 @@ func interpreter(path string) (string, error) {
 	return "", errors.New("missing Rust ELF interpreter")
 }
 
-// libraries reports only the compiler's platform runtime libraries. The
-// toolchain's own libraries are verified by Inspect and never uploaded.
 func (t Tool) libraries(ctx context.Context, env []string) ([]Library, error) {
 	cmd := exec.CommandContext(ctx, "/usr/bin/ldd", t.Exe)
 	cmd.Env = []string{"LC_ALL=C"}
@@ -153,11 +238,9 @@ func (t Tool) libraries(ctx context.Context, env []string) ([]Library, error) {
 		if err != nil {
 			return nil, err
 		}
-		if below(real, t.Root) {
-			continue
-		}
 		name := filepath.Base(fields[0])
-		if !systemLibrary(name) || !systemPath(real) || !runtimeFile(name, real) {
+		if !libraryName.MatchString(name) || !runtimeFile(name, real) ||
+			!systemPath(real) && !below(real, filepath.Join(t.Root, "lib")) {
 			return nil, errors.New("unverified Rust runtime library")
 		}
 		libs = append(libs, Library{Name: name, Path: real})

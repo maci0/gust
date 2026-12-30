@@ -1,0 +1,294 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"gust/internal/store"
+)
+
+const consumer = `
+include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+unsafe extern "C" { fn fixture_native() -> usize; }
+pub fn answer() -> usize {
+    dep::VALUE + GENERATED + env!("FIXTURE_VALUE").len() + unsafe { fixture_native() }
+}
+`
+
+const buildScript = `
+fn main() {
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let value = std::fs::read_to_string("value.txt").unwrap();
+    println!("cargo:rustc-env=FIXTURE_VALUE={}", value.trim());
+    std::fs::write(out.join("generated.rs"), "const GENERATED: usize = 2;").unwrap();
+    assert!(std::process::Command::new("cc").args(["-c", "native.c", "-o"])
+        .arg(out.join("native.o")).status().unwrap().success());
+    assert!(std::process::Command::new("ar").arg("crs").arg(out.join("libfixture.a"))
+        .arg(out.join("native.o")).status().unwrap().success());
+    println!("cargo:rustc-link-search=native={}", out.display());
+    println!("cargo:rustc-link-lib=static=fixture");
+}
+`
+
+const workerStandIn = `#!/bin/sh
+set -eu
+test "$#" = 4 && test "$1" = exec && test "$2" = gust-rust-fixture && test "$3" = --
+printf 'contact\n' >> "$FIXTURE_ROOT/contacts"
+if test -f "$FIXTURE_ROOT/down"; then
+    exit 75
+fi
+home="$FIXTURE_ROOT/worker"
+mkdir -p "$home"
+cd "$home"
+exec env -i HOME="$home" PATH=/usr/bin:/bin LC_ALL=C sh -c "$4"
+`
+
+// Keep Cargo's artifact naming and compare the same rustc options as the
+// worker. Setting CARGO_INCREMENTAL=0 changes Cargo's artifact disambiguator.
+const directCompiler = `#!/usr/bin/bash
+set -euo pipefail
+compiler=$1
+shift
+args=()
+while (($#)); do
+    if [[ $1 == -C && ${2:-} == incremental=* ]]; then
+        shift 2
+        continue
+    fi
+    args+=("$1")
+    shift
+done
+exec "$compiler" "${args[@]}"
+`
+
+type workerCheck struct {
+	root, gust, rustc, cargo string
+	ctx                      context.Context
+}
+
+type compilerEvent struct {
+	Event, Command, Name string
+	IncrementalDisabled  bool `json:"incremental_disabled"`
+}
+
+func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Writer) error {
+	var err error
+	resolve := func(name string) string {
+		if err != nil {
+			return ""
+		}
+		var path string
+		path, err = exec.LookPath(name)
+		if err != nil {
+			return ""
+		}
+		path, err = filepath.Abs(path)
+		return path
+	}
+	c := workerCheck{ctx: ctx, gust: resolve(gust), rustc: resolve(rustc), cargo: resolve(cargo)}
+	if err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(tmp, "gust-rust-workers-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	c.root, err = filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	fixture := []struct{ name, data string }{
+		{"Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndep={path='dep'}\n[profile.release]\nincremental=true\n"},
+		{"src/lib.rs", consumer}, {"build.rs", buildScript}, {"value.txt", "alpha"},
+		{"native.c", "unsigned long fixture_native(void) { return 1; }\n"},
+		{"dep/Cargo.toml", "[package]\nname='dep'\nversion='0.1.0'\nedition='2021'\n"},
+		{"dep/src/lib.rs", "pub const VALUE: usize = 10;\n"},
+		{"sortie", workerStandIn},
+		{"direct-rustc", directCompiler},
+	}
+	for _, f := range fixture {
+		if err := c.write(f.name, f.data); err != nil {
+			return err
+		}
+	}
+	for _, path := range []string{"sortie", "direct-rustc"} {
+		if err := os.Chmod(filepath.Join(c.root, path), 0700); err != nil {
+			return err
+		}
+	}
+	direct, _, err := c.build(false, true)
+	if err != nil {
+		return err
+	}
+	initial, events, err := c.build(true, true)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(initial, direct) || len(initial) < 4 {
+		for name, digest := range direct {
+			if initial[name] != digest {
+				return fmt.Errorf("worker artifact %s differs from direct rustc", name)
+			}
+		}
+		return errors.New("worker artifact set differs from direct rustc")
+	}
+	if err := expectedActions(events, "remote", "remote"); err != nil {
+		return err
+	}
+	if err := c.write("down", "offline"); err != nil {
+		return err
+	}
+	contacts, err := os.ReadFile(filepath.Join(c.root, "contacts"))
+	if err != nil {
+		return err
+	}
+	warm, events, err := c.build(true, true)
+	if err != nil {
+		return err
+	}
+	after, err := os.ReadFile(filepath.Join(c.root, "contacts"))
+	if err != nil || string(contacts) != string(after) || !maps.Equal(initial, warm) {
+		return errors.New("clean replay changed the outputs or contacted a worker")
+	}
+	if err := expectedActions(events, "hit", "hit"); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(c.root, "down")); err != nil {
+		return err
+	}
+	for _, edit := range []struct{ path, value, dep string }{
+		{"src/lib.rs", consumer + "pub fn new_api() {}\n", "hit"},
+		{"dep/src/lib.rs", "pub const VALUE: usize = 27;\n", "remote"},
+		{"value.txt", "changed-variable", "hit"},
+	} {
+		if err := c.write(edit.path, edit.value); err != nil {
+			return err
+		}
+		got, events, err := c.build(true, true)
+		if err != nil {
+			return err
+		}
+		if err := expectedActions(events, edit.dep, "remote"); err != nil {
+			return fmt.Errorf("edit %s: %w", edit.path, err)
+		}
+		if maps.Equal(initial, got) {
+			return fmt.Errorf("edit %s kept stale outputs", edit.path)
+		}
+		initial = got
+	}
+	if err := c.write("src/lib.rs", consumer+"compile_error!(\"fixture compile failure\");\n"); err != nil {
+		return err
+	}
+	if _, _, err := c.build(true, false); err != nil {
+		return err
+	}
+	if err := c.write("src/lib.rs", consumer+"pub fn after_outage() {}\n"); err != nil {
+		return err
+	}
+	if err := c.write("down", "offline"); err != nil {
+		return err
+	}
+	_, events, err = c.build(true, true)
+	if err != nil {
+		return err
+	}
+	if err := expectedActions(events, "hit", "local"); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "PASS  Rust worker parity, client replay, source, extern and environment edits, compiler error and outage")
+	return nil
+}
+
+func (c workerCheck) write(name, text string) error {
+	path := filepath.Join(c.root, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(text), 0600)
+}
+
+func (c workerCheck) build(distributed, succeed bool) (map[string]string, []compilerEvent, error) {
+	target := filepath.Join(c.root, "target")
+	if err := os.RemoveAll(target); err != nil {
+		return nil, nil, err
+	}
+	args := []string{"build", "--release", "--offline", "--lib", "-j", "2"}
+	env := []string{"HOME=" + c.root, "CARGO_HOME=" + filepath.Join(c.root, "cargo"),
+		"CARGO_TARGET_DIR=" + target, "RUSTC=" + c.rustc, "LC_ALL=C",
+		"PATH=" + filepath.Dir(c.cargo) + ":" + filepath.Dir(c.rustc) + ":/usr/bin:/bin"}
+	program := c.cargo
+	if distributed {
+		program = c.gust
+		args = append([]string{"--trace=json", "cargo"}, args...)
+		env = append(env, "GUST_WORKERS=gust-rust-fixture", "GUST_SORTIE="+filepath.Join(c.root, "sortie"),
+			"GUST_CONFIG="+filepath.Join(c.root, "workers.json"), "GUST_CACHE_DIR="+filepath.Join(c.root, "cache"),
+			"FIXTURE_ROOT="+c.root)
+	} else {
+		env = append(env, "RUSTC_WRAPPER="+filepath.Join(c.root, "direct-rustc"))
+	}
+	cmd := exec.CommandContext(c.ctx, program, args...)
+	cmd.Dir, cmd.Env = c.root, env
+	log, err := cmd.CombinedOutput()
+	if !succeed {
+		if err == nil || !strings.Contains(string(log), "fixture compile failure") {
+			return nil, nil, fmt.Errorf("expected a Rust error, got %v\n%s", err, log)
+		}
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("compile fixture: %w\n%s", err, log)
+	}
+	var events []compilerEvent
+	for line := range strings.SplitSeq(string(log), "\n") {
+		var e compilerEvent
+		if json.Unmarshal([]byte(line), &e) == nil && e.Command == "rustc" {
+			events = append(events, e)
+		}
+	}
+	files := map[string]string{}
+	err = filepath.WalkDir(target, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if ext := filepath.Ext(path); ext != ".rlib" && ext != ".rmeta" {
+			return nil
+		}
+		name, err := filepath.Rel(target, path)
+		if err != nil {
+			return err
+		}
+		f, err := store.Describe(path, name)
+		if err == nil {
+			files[name] = f.Hash
+		}
+		return err
+	})
+	return files, events, err
+}
+
+func expectedActions(events []compilerEvent, dep, sample string) error {
+	want := map[string]string{"dep": dep, "sample": sample, "build_script_build": "local"}
+	for _, e := range events {
+		if want[e.Name] != e.Event {
+			return fmt.Errorf("unexpected %s event for %s, expected %s", e.Event, e.Name, want[e.Name])
+		}
+		if (e.Event == "remote" || e.Event == "hit") && !e.IncrementalDisabled {
+			return fmt.Errorf("%s did not strip Cargo's incremental option", e.Name)
+		}
+		delete(want, e.Name)
+	}
+	if len(want) > 0 {
+		return fmt.Errorf("missing Rust actions: %v", want)
+	}
+	return nil
+}

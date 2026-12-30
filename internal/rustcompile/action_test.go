@@ -25,9 +25,8 @@ func TestLeafCompilerBoundary(t *testing.T) {
 		option []string
 		reason string
 	}{
-		{[]string{"--extern", "dep=/target/libdep.rlib"}, "external crate"},
-		{[]string{"-L", "native=/target/build"}, "library search path"},
-		{[]string{"-C", "incremental=/target"}, "unsupported code generation option"},
+		{[]string{"--extern", "derive=/target/libderive.so"}, "procedural macro dependency"},
+		{[]string{"-L", "all=/target/build"}, "unsupported library search path"},
 		{[]string{"-C", "linker=/usr/bin/cc"}, "unsupported code generation option"},
 		{[]string{"--crate-type", "proc-macro"}, "procedural macro"},
 		{[]string{"--print", "file-names", "--crate-type", "proc-macro"}, "compiler query"},
@@ -36,6 +35,12 @@ func TestLeafCompilerBoundary(t *testing.T) {
 		if err == nil || err.Error() != tc.reason {
 			t.Errorf("%v: got %v, want %s", tc.option, err, tc.reason)
 		}
+	}
+	args := append(leafArgs(), "-C", "incremental=/target", "--extern", "dep=/target/libdep.rmeta", "-L", "dependency=/target")
+	clean, removed := ForRemote(args)
+	p, err = Parse(clean)
+	if err != nil || !removed || p.incremental || len(p.externs) != 1 || len(p.deps) != 1 {
+		t.Fatalf("remote invocation = %+v, %v", p, err)
 	}
 }
 
@@ -56,11 +61,11 @@ func TestRustDependencyReport(t *testing.T) {
 	unsetKey := a.Key()
 	revision := strings.Repeat("a", 40)
 	a.Env[1].Value = &revision
-	if a.Key() == unsetKey || !shareVariable(a.Env[1], "/src/leaf") {
+	if a.Key() == unsetKey {
 		t.Fatal("setting a previously absent revision must change the key")
 	}
 	credential := "fixture-secret"
-	if shareVariable(Variable{Name: "GITHUB_TOKEN", Value: &credential}, "/src/leaf") {
+	if _, err := compileEnvironment([]Variable{{Name: "GITHUB_TOKEN", Value: &credential}}, map[string]string{"GITHUB_TOKEN": credential}, nil); err == nil {
 		t.Fatal("compile-time credentials must stay local")
 	}
 	a.Files = []store.File{{Path: "src/leaf/lib.rs", Hash: store.Sum([]byte("old"))}}
@@ -71,7 +76,7 @@ func TestRustDependencyReport(t *testing.T) {
 	}
 
 	for _, changed := range []string{
-		strings.ReplaceAll(report, "/src/leaf/sub.rs", "/outside/sub.rs"),
+		strings.ReplaceAll(report, "/src/leaf/sub.rs", "/proc/sub.rs"),
 		strings.ReplaceAll(report, "sub.rs", "sub\\ file.rs"),
 		strings.Replace(report, "\n/src/leaf/sub.rs:\n", "\n", 1),
 	} {

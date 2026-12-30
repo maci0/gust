@@ -18,13 +18,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/zig"
 )
 
-const Protocol = 2
+const Protocol = 3
 
 // ErrAction marks a complete worker rejection. The next action can safely
 // reuse this connection. Other errors can leave a partially consumed frame.
@@ -65,10 +66,12 @@ type Conn struct {
 	out *bufio.Writer
 	// Each direction processes exactly one gzip member at a time. Reset
 	// the codec between files to avoid allocating its tables for every input.
-	encoder *gzip.Writer
-	decoder *gzip.Reader
-	scratch []byte
-	cpus    int
+	encoder     *gzip.Writer
+	decoder     *gzip.Reader
+	scratch     []byte
+	cpus        int
+	rustID      string
+	ConnectTime time.Duration
 }
 
 func NewConn(in io.Reader, out io.Writer) *Conn {
@@ -234,9 +237,11 @@ func (c *Conn) AwaitReady(h Hello) error {
 func (c *Conn) CPUs() int { return c.cpus }
 
 type Outcome struct {
-	Result         store.Result
-	Cached         bool
-	Sent, Received int64
+	Result             store.Result
+	Cached             bool
+	Sent, Received     int64
+	ToolSent           int64
+	ToolSetup, Connect time.Duration
 }
 
 // Submit is serialized per connection. A worker can request only hashes that
@@ -248,10 +253,47 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 }
 
 func (c *Conn) SubmitRust(s *store.Store, a rustcompile.Action) (Outcome, error) {
-	return c.submit(s, a, "/", a.Files, func(result store.Result) error {
+	var setup time.Duration
+	var toolSent int64
+	connect := c.ConnectTime
+	c.ConnectTime = 0
+	if c.rustID != a.ToolID {
+		start := time.Now()
+		var err error
+		toolSent, err = c.setupRust(s, a)
+		if err != nil {
+			return Outcome{}, err
+		}
+		setup = time.Since(start)
+		c.rustID = a.ToolID
+	}
+	out, err := c.submit(s, a, "/", a.Files, func(result store.Result) error {
 		_, err := a.CheckResult(result)
 		return err
 	})
+	out.ToolSetup, out.ToolSent, out.Connect = setup, toolSent, connect
+	return out, err
+}
+
+func (c *Conn) setupRust(s *store.Store, a rustcompile.Action) (int64, error) {
+	t := a.Toolchain
+	if t == nil || t.Key() != a.ToolID {
+		return 0, errors.New("missing Rust toolchain manifest")
+	}
+	if err := c.send(t); err != nil {
+		return 0, err
+	}
+	response, sent, err := c.receiveAnswer(s, "/", t.Files)
+	if err != nil {
+		return sent, err
+	}
+	if response.Error != "" {
+		return sent, fmt.Errorf("Rust toolchain setup: %s", response.Error)
+	}
+	if response.Hit || len(response.Result.Reply) != 0 || len(response.Result.Files) != 0 {
+		return sent, errors.New("unexpected Rust toolchain setup response")
+	}
+	return sent, nil
 }
 
 func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File, check func(store.Result) error) (Outcome, error) {
@@ -262,49 +304,10 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 	if err := c.send(action); err != nil {
 		return out, err
 	}
-	var response answer
-	if err := c.recv(&response); err != nil {
+	response, sent, err := c.receiveAnswer(s, dir, files)
+	out.Sent = sent
+	if err != nil {
 		return out, err
-	}
-	if len(response.Need) > 0 {
-		if response.Error != "" || response.Hit || len(response.Result.Reply) != 0 ||
-			len(response.Result.Files) != 0 || len(response.Need) > len(files) {
-			return out, errors.New("contradictory worker input request")
-		}
-		inputs := make(map[string]store.File, len(files))
-		for _, f := range files {
-			inputs[f.Hash] = f
-		}
-		needed := make([]store.File, 0, len(response.Need))
-		for _, hash := range response.Need {
-			f, ok := inputs[hash]
-			if !ok {
-				return out, errors.New("worker requested an undeclared input")
-			}
-			delete(inputs, hash)
-			needed = append(needed, f)
-		}
-		root, err := os.OpenRoot(dir)
-		if err != nil {
-			return out, err
-		}
-		defer root.Close()
-		for _, f := range needed {
-			if err := c.upload(s, root, f); err != nil {
-				return out, err
-			}
-			out.Sent += f.Size
-		}
-		if err := c.out.Flush(); err != nil {
-			return out, err
-		}
-		response = answer{}
-		if err := c.recv(&response); err != nil {
-			return out, err
-		}
-		if response.Hit || len(response.Need) > 0 {
-			return out, errors.New("unexpected worker response after upload")
-		}
 	}
 	if response.Error != "" {
 		if response.Hit || len(response.Need) != 0 || len(response.Result.Reply) != 0 || len(response.Result.Files) != 0 {
@@ -327,6 +330,55 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 	out.Cached = response.Hit
 	out.Result = response.Result
 	return out, nil
+}
+
+func (c *Conn) receiveAnswer(s *store.Store, dir string, files []store.File) (answer, int64, error) {
+	var response answer
+	var sent int64
+	if err := c.recv(&response); err != nil {
+		return response, sent, err
+	}
+	if len(response.Need) > 0 {
+		if response.Error != "" || response.Hit || len(response.Result.Reply) != 0 ||
+			len(response.Result.Files) != 0 || len(response.Need) > len(files) {
+			return response, sent, errors.New("contradictory worker input request")
+		}
+		inputs := make(map[string]store.File, len(files))
+		for _, f := range files {
+			inputs[f.Hash] = f
+		}
+		needed := make([]store.File, 0, len(response.Need))
+		for _, hash := range response.Need {
+			f, ok := inputs[hash]
+			if !ok {
+				return response, sent, errors.New("worker requested an undeclared input")
+			}
+			delete(inputs, hash)
+			needed = append(needed, f)
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return response, sent, err
+		}
+		defer root.Close()
+		for _, f := range needed {
+			if err := c.upload(s, root, f); err != nil {
+				return response, sent, err
+			}
+			sent += f.Size
+		}
+		if err := c.out.Flush(); err != nil {
+			return response, sent, err
+		}
+		response = answer{}
+		if err := c.recv(&response); err != nil {
+			return response, sent, err
+		}
+		if response.Hit || len(response.Need) > 0 {
+			return response, sent, errors.New("unexpected worker response after upload")
+		}
+	}
+	return response, sent, nil
 }
 
 // Validate the compiler report independently of the worker. Zig 0.16 reports

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -29,6 +30,11 @@ type rustRequest struct {
 	Args, Env     []string
 }
 
+type rustResponse struct {
+	Reply *rustcompile.Reply
+	Local bool
+}
+
 func IsRustShim() bool {
 	return filepath.Base(os.Args[0]) == rustLauncher
 }
@@ -45,48 +51,73 @@ func RustShim(args []string) int {
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return strings.HasPrefix(kv, rustSocket+"=")
 	})
-	if addr := os.Getenv(rustSocket); addr != "" {
-		dir, err := os.Getwd()
-		if err == nil {
-			if answer := requestRust(addr, rustRequest{Dir: dir, Compiler: exe, Args: args[1:], Env: env}); answer != nil {
-				_, outErr := os.Stdout.Write(answer.Stdout)
-				_, errErr := os.Stderr.Write(answer.Stderr)
-				if outErr != nil || errErr != nil {
-					return 1
-				}
-				return 0
-			}
-		}
+	dir, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 126
 	}
+	reply, lease, err := requestRust(os.Getenv(rustSocket), rustRequest{Dir: dir, Compiler: exe, Args: args[1:], Env: env})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust: Rust coordinator:", err)
+		return 126
+	}
+	if reply != nil {
+		_, outErr := os.Stdout.Write(reply.Stdout)
+		_, errErr := os.Stderr.Write(reply.Stderr)
+		if outErr != nil || errErr != nil {
+			return 1
+		}
+		return 0
+	}
+	defer lease.Close()
 	if err := syscall.Exec(exe, args, env); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	return 126
 }
 
-func requestRust(addr string, req rustRequest) *rustcompile.Reply {
+func requestRust(addr string, req rustRequest) (*rustcompile.Reply, *os.File, error) {
 	conn, err := net.DialTimeout("unix", addr, 2*time.Second)
 	if err != nil {
-		return nil
+		return nil, nil, err
 	}
 	defer conn.Close()
 	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if err := json.NewEncoder(conn).Encode(req); err != nil {
-		return nil
+		return nil, nil, err
 	}
-	var reply *rustcompile.Reply
+	var reply rustResponse
 	if err := json.NewDecoder(io.LimitReader(conn, store.MaxRecord)).Decode(&reply); err != nil {
-		return nil
+		return nil, nil, err
 	}
-	return reply
+	if !reply.Local {
+		if reply.Reply == nil {
+			return nil, nil, io.ErrUnexpectedEOF
+		}
+		return reply.Reply, nil, nil
+	}
+	// Keep the local slot occupied across exec without changing Cargo's
+	// inherited jobserver descriptors or replacing compiler exit handling.
+	lease, err := conn.(*net.UnixConn).File()
+	if err != nil {
+		return nil, nil, err
+	}
+	_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, lease.Fd(), syscall.F_SETFD, 0)
+	if errno != 0 {
+		lease.Close()
+		return nil, nil, errno
+	}
+	return nil, lease, nil
 }
 
 type rustBuild struct {
 	context.Context
-	cfg   fleet.Config
-	store *store.Store
-	opts  options
-	tools sync.Map
+	cfg        fleet.Config
+	store      *store.Store
+	opts       options
+	tools      sync.Map
+	localSlots chan struct{}
+	parentEnv  map[string]string
 }
 
 type rustPool struct {
@@ -105,45 +136,49 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return 2
 	}
-	if len(cfg.Workers) == 0 {
+	if len(cfg.Workers) == 0 || !traditional.CargoAllowsWrapper(args) {
 		return native()
+	}
+	localJobs, err := strconv.Atoi(getenv("GUST_RUST_LOCAL_JOBS", "2"))
+	if err != nil || localJobs < 1 || localJobs > 64 {
+		fmt.Fprintln(os.Stderr, "gust: GUST_RUST_LOCAL_JOBS must be between 1 and 64")
+		return 2
 	}
 	cache, err := store.UserDir()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
-		return native()
+		return 2
 	}
 	s, err := store.Open(cache)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
-		return native()
+		return 2
 	}
 	dir, err := os.MkdirTemp("", "gust-rust-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
-		return native()
+		return 2
 	}
 	defer os.RemoveAll(dir)
 	exe, err := os.Executable()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
-		return native()
+		return 2
 	}
 	o.CargoWrapper = filepath.Join(dir, rustLauncher)
 	if err := os.Symlink(exe, o.CargoWrapper); err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
-		o.CargoWrapper = ""
-		return native()
+		return 2
 	}
 	o.CargoSocket = filepath.Join(dir, "s")
 	ln, err := net.Listen("unix", o.CargoSocket)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
-		o.CargoWrapper = ""
-		return native()
+		return 2
 	}
 	buildCtx, cancel := context.WithCancel(ctx)
-	b := rustBuild{Context: buildCtx, cfg: cfg, store: s, opts: opts}
+	b := rustBuild{Context: buildCtx, cfg: cfg, store: s, opts: opts, localSlots: make(chan struct{}, localJobs),
+		parentEnv: rustcompile.Environment(os.Environ())}
 	done := make(chan struct{})
 	var handlers sync.WaitGroup
 	go func() {
@@ -172,13 +207,40 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 
 func (b *rustBuild) handle(conn net.Conn) {
 	defer conn.Close()
+	stop := context.AfterFunc(b.Context, func() { _ = conn.Close() })
+	defer stop()
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	var req rustRequest
 	if err := json.NewDecoder(io.LimitReader(conn, store.MaxRecord)).Decode(&req); err != nil {
 		return
 	}
+	_ = conn.SetReadDeadline(time.Time{})
 	reply := b.compile(req)
-	_ = json.NewEncoder(conn).Encode(reply)
+	encoder := json.NewEncoder(conn)
+	if reply != nil {
+		_ = encoder.Encode(rustResponse{Reply: reply})
+		return
+	}
+	if !b.acquireLocal() {
+		return
+	}
+	defer b.releaseLocal()
+	if err := encoder.Encode(rustResponse{Local: true}); err == nil {
+		_, _ = io.Copy(io.Discard, conn)
+	}
+}
+
+func (b *rustBuild) acquireLocal() bool {
+	select {
+	case b.localSlots <- struct{}{}:
+		return true
+	case <-b.Done():
+		return false
+	}
+}
+
+func (b *rustBuild) releaseLocal() {
+	<-b.localSlots
 }
 
 func (b *rustBuild) report(e event) {
@@ -188,16 +250,21 @@ func (b *rustBuild) report(e event) {
 
 func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 	start := time.Now()
-	p, err := rustcompile.Parse(req.Args)
+	args, removed := rustcompile.ForRemote(req.Args)
+	p, err := rustcompile.Parse(args)
 	if err != nil {
 		if err.Error() != "compiler query" {
 			b.report(event{Event: "local", Name: p.Name, Reason: err.Error()})
 		}
 		return nil
 	}
+	var scan, probe int64
 	local := func(err error) *rustcompile.Reply {
-		b.report(event{Event: "local", Name: p.Name, Reason: err.Error()})
+		b.report(event{Event: "local", Name: p.Name, Reason: err.Error(), Scan: scan, Probe: probe})
 		return nil
+	}
+	if removed && b.parentEnv["CARGO_INCREMENTAL"] == "1" {
+		return local(fmt.Errorf("explicit CARGO_INCREMENTAL=1"))
 	}
 	value, _ := b.tools.LoadOrStore(req.Compiler, sync.OnceValues(func() (*rustPool, error) {
 		tool, err := rustcompile.Inspect(b.Context, req.Compiler)
@@ -210,7 +277,14 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 	if err != nil {
 		return local(err)
 	}
-	a, err := rustcompile.Plan(b.Context, tools.tool, req.Dir, p, req.Env)
+	if !b.acquireLocal() {
+		return nil
+	}
+	scanStart := time.Now()
+	a, err := rustcompile.Plan(b.Context, tools.tool, req.Dir, p, req.Env, b.parentEnv)
+	scan = time.Since(scanStart).Milliseconds()
+	probe = a.ProbeTime.Milliseconds()
+	b.releaseLocal()
 	if err != nil {
 		return local(err)
 	}
@@ -220,14 +294,18 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 		if err != nil {
 			return reply, err
 		}
-		if err := a.VerifyInputs(); err != nil {
+		if err := a.VerifyInputs(tools.tool); err != nil {
+			return reply, err
+		}
+		if err := tools.tool.VerifyRuntime(); err != nil {
 			return reply, err
 		}
 		return reply, b.store.Stage(result.Files, p.OutDir)
 	}
 	if result, ok := b.store.Lookup(key); ok {
 		if reply, err := restore(result); err == nil {
-			b.report(event{Event: "hit", Key: key, Name: p.Name, Cached: true, Duration: time.Since(start).Milliseconds()})
+			b.report(event{Event: "hit", Key: key, Name: p.Name, Cached: true, Duration: time.Since(start).Milliseconds(),
+				Scan: scan, Probe: probe, IncrementalDisabled: removed})
 			return &reply
 		}
 	}
@@ -243,6 +321,7 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 		b.report(event{Event: "cache", Reason: "could not record Rust result"})
 	}
 	b.report(event{Event: "remote", Name: p.Name, Key: key, Worker: host, Cached: out.Cached,
-		Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds()})
+		Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds(), Scan: scan, Probe: probe, IncrementalDisabled: removed,
+		ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds()})
 	return &reply
 }

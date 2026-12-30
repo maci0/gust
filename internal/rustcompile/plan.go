@@ -11,20 +11,26 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"gust/internal/store"
 )
 
-func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string) (Action, error) {
-	a := Action{ToolID: t.ID, Dir: dir, Compiler: t.Exe, Interpreter: t.Interpreter, Args: p.Args}
-	if !absolute(dir) || !below(p.Source, dir) {
+func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, parent map[string]string) (Action, error) {
+	a := Action{ToolID: t.ID, Dir: dir, Compiler: t.Exe, Interpreter: t.Interpreter, Args: p.Args, Toolchain: &t.Bundle}
+	if !absolute(dir) || !below(sourceAt(dir, p.Source), dir) {
 		return a, errors.New("crate source outside working directory")
 	}
 	libs, err := t.libraries(ctx, env)
 	if err != nil {
 		return a, err
 	}
-	a.Libraries = libs
+	if !slices.Equal(libs, t.Runtime) {
+		return a, errors.New("Cargo changes the Rust compiler runtime")
+	}
+	if err := t.VerifyRuntime(); err != nil {
+		return a, err
+	}
 	tmp, err := os.MkdirTemp("", "gust-rust-deps-")
 	if err != nil {
 		return a, err
@@ -33,31 +39,82 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string) (
 	path := filepath.Join(tmp, "inputs.d")
 	args := slices.Clone(p.Args)
 	args[p.emit] = "--emit=dep-info=" + path
+	args = append(args, "-Zbinary-dep-depinfo")
 	cmd := exec.CommandContext(ctx, t.Exe, args...)
-	cmd.Dir, cmd.Env = dir, env
-	if err := cmd.Run(); err != nil {
+	cmd.Dir = dir
+	cmd.Env = append(slices.Clone(env), "RUSTC_BOOTSTRAP=1")
+	probeStart := time.Now()
+	err = cmd.Run()
+	a.ProbeTime = time.Since(probeStart)
+	if err != nil {
 		return a, errors.New("Rust dependency scan failed")
 	}
 	deps, err := readDependencies(path, dir)
 	if err != nil {
 		return a, err
 	}
-	a.Env = deps.env
-	for _, v := range a.Env {
-		if !shareVariable(v, dir) {
-			return a, fmt.Errorf("compile-time environment %s is private or unsupported", v.Name)
+	request := Environment(env)
+	a.Env, err = compileEnvironment(deps.env, request, parent)
+	if err != nil {
+		return a, err
+	}
+	a.GeneratedDir = request["OUT_DIR"]
+	if a.GeneratedDir != "" && (a.GeneratedDir == parent["OUT_DIR"] || !sandboxPath(a.GeneratedDir) ||
+		filepath.Base(a.GeneratedDir) != "out") {
+		return a, errors.New("unverified Cargo OUT_DIR")
+	}
+	a.PathDirs = deps.dirs
+	for _, path := range a.PathDirs {
+		if !validDirectory(path) {
+			return a, errors.New("unverified Rust dependency directory")
 		}
 	}
-	for _, lib := range libs {
-		deps.paths = append(deps.paths, lib.Path)
+	var files []string
+	sysroot := t.StdDir()
+	for _, path := range deps.paths {
+		switch {
+		case below(path, sysroot) && rustArtifact(path):
+			files = append(files, path)
+		case p.binaryInput(path):
+			files = append(files, path)
+		case sourcePath(path, dir, a.GeneratedDir):
+			a.SourceFiles = append(a.SourceFiles, path)
+			files = append(files, path)
+		default:
+			return a, fmt.Errorf("unverified Rust dependency path (%s)", filepath.Ext(path))
+		}
 	}
-	slices.Sort(deps.paths)
+	files = append(files, p.externs...)
+	for _, search := range p.native {
+		entries, err := os.ReadDir(search)
+		if err != nil {
+			return a, errors.New("could not inspect Rust native library directory")
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".a") {
+				continue
+			}
+			path := filepath.Join(search, entry.Name())
+			if !p.nativeInput(path, dir, a.GeneratedDir) {
+				return a, errors.New("unverified Rust native archive")
+			}
+			files = append(files, path)
+		}
+	}
+	slices.Sort(files)
 	root, err := os.OpenRoot("/")
 	if err != nil {
 		return a, err
 	}
 	defer root.Close()
-	for _, path := range deps.paths {
+	for _, path := range slices.Compact(files) {
+		if f, ok := t.standard[path]; ok {
+			if !t.unchanged(path) {
+				return a, errors.New("Rust standard library changed")
+			}
+			a.Files = append(a.Files, f)
+			continue
+		}
 		name := strings.TrimPrefix(path, "/")
 		resolved, err := filepath.EvalSymlinks(path)
 		if err != nil || resolved != path {
@@ -73,13 +130,63 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string) (
 		}
 		a.Files = append(a.Files, f)
 	}
-	_, err = a.Validate()
-	return a, err
+	if _, err := a.Validate(); err != nil {
+		return a, err
+	}
+	return a, a.CheckTool(t)
+}
+
+func Environment(env []string) map[string]string {
+	values := make(map[string]string, len(env))
+	for _, item := range env {
+		name, value, ok := strings.Cut(item, "=")
+		if ok {
+			values[name] = value
+		}
+	}
+	return values
+}
+
+func reservedEnvironment(name string) bool {
+	return strings.HasPrefix(name, "LD_") || strings.HasPrefix(name, "RUSTC_") ||
+		strings.HasPrefix(name, "GUST_INTERNAL_") || name == "TMPDIR" || name == "LC_ALL" ||
+		name == "GLIBC_TUNABLES"
+}
+
+func credentialEnvironment(name string) bool {
+	name = strings.ToUpper(name)
+	for _, part := range []string{"TOKEN", "PASSWORD", "SECRET", "API_KEY", "PRIVATE_KEY", "CREDENTIAL"} {
+		if strings.Contains(name, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func compileEnvironment(deps []Variable, request, parent map[string]string) ([]Variable, error) {
+	for _, v := range deps {
+		value, set := request[v.Name]
+		if !validVariable(v) || (v.Value != nil) != set || set && *v.Value != value {
+			return nil, fmt.Errorf("compile-time environment %s is unsupported", v.Name)
+		}
+		if !set {
+			continue
+		}
+		if initial, ok := parent[v.Name]; ok && initial == value || credentialEnvironment(v.Name) {
+			return nil, fmt.Errorf("compile-time environment %s is private", v.Name)
+		}
+		for name, initial := range parent {
+			if value != "" && initial == value && credentialEnvironment(name) {
+				return nil, fmt.Errorf("compile-time environment %s is private", v.Name)
+			}
+		}
+	}
+	return deps, nil
 }
 
 type dependencies struct {
-	paths []string
-	env   []Variable
+	paths, dirs []string
+	env         []Variable
 }
 
 // Read the make rules and env-dep comments together. Paths with make
@@ -108,6 +215,7 @@ func readDependencies(path, dir string) (dependencies, error) {
 			}
 			v := Variable{Name: name}
 			if set {
+				value = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\r`, "\r").Replace(value)
 				v.Value = &value
 			}
 			d.env = append(d.env, v)
@@ -128,10 +236,12 @@ func readDependencies(path, dir string) (dependencies, error) {
 				return d, errors.New("unsupported Rust dependency path")
 			}
 			if !filepath.IsAbs(name) {
-				name = filepath.Join(dir, name)
+				name = dir + "/" + name
 			}
-			if !absolute(name) || !below(name, dir) {
-				return d, errors.New("Rust dependency outside crate")
+			d.dirs = append(d.dirs, traversedDirs(name)...)
+			name = filepath.Clean(name)
+			if !sandboxPath(name) {
+				return d, errors.New("invalid Rust dependency path")
 			}
 			if inputs == "" {
 				phony = append(phony, name)
@@ -142,6 +252,8 @@ func readDependencies(path, dir string) (dependencies, error) {
 	}
 	slices.Sort(d.paths)
 	d.paths = slices.Compact(d.paths)
+	slices.Sort(d.dirs)
+	d.dirs = slices.Compact(d.dirs)
 	slices.Sort(phony)
 	if !haveRules || len(d.paths) == 0 || !slices.Equal(d.paths, slices.Compact(phony)) {
 		return d, errors.New("incomplete Rust dependency report")
@@ -150,9 +262,44 @@ func readDependencies(path, dir string) (dependencies, error) {
 	return d, nil
 }
 
-func (a Action) VerifyInputs() error {
+func traversedDirs(name string) []string {
+	if !strings.Contains(name, "/../") {
+		return nil
+	}
+	var dirs []string
+	parent := "/"
+	for part := range strings.SplitSeq(name, "/") {
+		if part == ".." {
+			dirs = append(dirs, parent)
+		}
+		parent = filepath.Join(parent, part)
+	}
+	return dirs
+}
+
+func validDirectory(path string) bool {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil || resolved != path {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+func (a Action) VerifyInputs(t Tool) error {
+	for _, path := range a.PathDirs {
+		if !validDirectory(path) {
+			return errors.New("Rust dependency directory changed")
+		}
+	}
 	for _, f := range a.Files {
 		path := "/" + f.Path
+		if expected, ok := t.standard[path]; ok {
+			if expected != f || !t.unchanged(path) {
+				return errors.New("Rust standard library changed")
+			}
+			continue
+		}
 		resolved, err := filepath.EvalSymlinks(path)
 		if err != nil || resolved != path {
 			return errors.New("Rust input path changed")
@@ -170,14 +317,7 @@ func (a Action) checkDependencies(path string) error {
 	if err != nil {
 		return err
 	}
-	var inputs []string
-	for _, f := range a.Files {
-		path := "/" + f.Path
-		if below(path, a.Dir) {
-			inputs = append(inputs, path)
-		}
-	}
-	if !slices.Equal(d.paths, inputs) || !reflect.DeepEqual(d.env, a.Env) {
+	if !slices.Equal(d.paths, a.SourceFiles) || !slices.Equal(d.dirs, a.PathDirs) || !reflect.DeepEqual(d.env, a.Env) {
 		return errors.New("worker Rust dependencies differ from the client scan")
 	}
 	return nil

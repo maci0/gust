@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gust/internal/store"
@@ -22,8 +24,8 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 	if err != nil {
 		return result, err
 	}
-	if a.ToolID != t.ID || a.Interpreter != t.Interpreter {
-		return result, errors.New("different Rust toolchain")
+	if err := a.CheckTool(t); err != nil {
+		return result, err
 	}
 	work, err := os.MkdirTemp(filepath.Join(s.Dir, "tmp"), "rust-job-")
 	if err != nil {
@@ -35,15 +37,52 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 	if err := s.Stage(a.Files, root); err != nil {
 		return result, err
 	}
-	sysroot := filepath.Dir(filepath.Dir(a.Compiler))
-	for _, dir := range []string{out, filepath.Join(root, p.OutDir), filepath.Join(root, sysroot),
+	originalOut := filepath.Join(root, p.OutDir)
+	if err := os.Rename(originalOut, out); err != nil && !os.IsNotExist(err) {
+		return result, err
+	}
+	for _, dir := range []string{out, filepath.Join(root, p.OutDir), filepath.Join(root, "gust-toolchain"),
 		filepath.Join(root, "proc"), filepath.Join(root, "dev"), filepath.Join(root, "gust-runtime", "tmp"),
-		filepath.Join(root, filepath.Dir(a.Interpreter))} {
+		filepath.Join(root, filepath.Dir(a.Interpreter)), filepath.Join(root, filepath.Dir(a.Compiler))} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return result, err
 		}
 	}
-	for _, lib := range a.Libraries {
+	dirs := append(slices.Clone(p.deps), p.native...)
+	dirs = append(dirs, a.PathDirs...)
+	for _, dir := range append(dirs, a.GeneratedDir) {
+		if dir == "" {
+			continue
+		}
+		path := filepath.Join(root, dir)
+		if below(dir, p.OutDir) {
+			path = filepath.Join(out, strings.TrimPrefix(dir, p.OutDir))
+		}
+		if err := os.MkdirAll(path, 0700); err != nil {
+			return result, err
+		}
+	}
+	names := p.outputNames()
+	for _, name := range names {
+		if _, err := os.Lstat(filepath.Join(out, name)); !os.IsNotExist(err) {
+			return result, errors.New("Rust input overlaps an output")
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, a.Compiler), nil, 0700); err != nil {
+		return result, err
+	}
+	linked := make(map[string]bool, len(t.Runtime))
+	for _, lib := range t.Runtime {
+		if !linked[lib.Path] {
+			path := filepath.Join(root, lib.Path)
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				return result, err
+			}
+			if err := os.Symlink(filepath.Join("/gust-toolchain", lib.Path), path); err != nil {
+				return result, err
+			}
+			linked[lib.Path] = true
+		}
 		if err := os.Symlink(lib.Path, filepath.Join(root, "gust-runtime", lib.Name)); err != nil {
 			return result, err
 		}
@@ -55,7 +94,8 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 	}
 	args := []string{"--unshare-all", "--die-with-parent", "--ro-bind", root, "/",
 		"--proc", "/proc", "--dev", "/dev", "--tmpfs", "/gust-runtime/tmp",
-		"--ro-bind", t.Root, sysroot, "--bind", out, p.OutDir, "--chdir", a.Dir}
+		"--ro-bind", t.Staged, "/gust-toolchain", "--ro-bind", filepath.Join(t.Staged, a.Compiler), a.Compiler,
+		"--bind", out, p.OutDir, "--chdir", a.Dir}
 	env := []string{"LD_LIBRARY_PATH=/gust-runtime", "LC_ALL=C", "TMPDIR=/gust-runtime/tmp"}
 	for _, v := range a.Env {
 		if v.Value != nil {
@@ -69,24 +109,55 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 		args = append(args, "--setenv", name, value)
 	}
 	args = append(args, "--", a.Compiler)
+	// The loader finds rustc_driver through the runtime mount. Use the
+	// client's resolved sysroot even when rustc would infer a different
+	// directory from the mounted driver's physical location.
+	args = append(args, "--sysroot", t.Root)
 	args = append(args, p.Args...)
 	cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)
 	cmd.Env = []string{"LC_ALL=C"}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return result, errors.New("worker Rust compile or isolation failed")
+		if line, _, _ := strings.Cut(stderr.String(), "\n"); strings.HasPrefix(line, "bwrap:") {
+			return result, fmt.Errorf("Rust isolation: %.240s", line)
+		}
+		for line := range strings.SplitSeq(stderr.String(), "\n") {
+			var diagnostic struct {
+				Level, Message string
+			}
+			if json.Unmarshal([]byte(line), &diagnostic) == nil && diagnostic.Level == "error" {
+				message, _, _ := strings.Cut(diagnostic.Message, "\n")
+				return result, fmt.Errorf("worker Rust compile: %.240s", message)
+			}
+			if strings.Contains(line, "error while loading shared libraries") {
+				return result, fmt.Errorf("worker Rust runtime: %.240s", line)
+			}
+		}
+		return result, fmt.Errorf("worker Rust compile or isolation: %w", err)
 	}
-	if err := a.checkDependencies(filepath.Join(out, p.outputNames()[0])); err != nil {
+	if err := a.checkDependencies(filepath.Join(out, names[0])); err != nil {
 		return result, err
 	}
 	result.Reply, err = json.Marshal(Reply{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()})
 	if err != nil {
 		return result, err
 	}
-	result.Files, err = s.Capture(out)
-	if err != nil {
-		return result, err
+	slices.Sort(names)
+	for _, name := range names {
+		path := filepath.Join(out, name)
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return result, errors.New("missing or invalid Rust output")
+		}
+		f, err := store.Describe(path, name)
+		if err != nil {
+			return result, err
+		}
+		if err := s.Import(f, path); err != nil {
+			return result, err
+		}
+		result.Files = append(result.Files, f)
 	}
 	_, err = a.CheckResult(result)
 	return result, err

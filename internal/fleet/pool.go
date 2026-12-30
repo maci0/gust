@@ -69,6 +69,8 @@ func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool) 
 	if c.Route == "" {
 		c.Route = "remote"
 	}
+	// The Rust toolchain exchange is scoped to this build.
+	c.Idle = 0
 	return newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: rustcompile.Version, ToolID: t.ID, Compiler: "rustc"})
 }
 
@@ -117,9 +119,13 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 	if openError != nil {
 		return openError
 	}
+	start := time.Now()
 	client, err := p.open(ctx, s.host)
 	if err == nil {
 		s.conn, err = converse(ctx, client, s.host.name, p.hello)
+		if err == nil {
+			s.conn.conn.ConnectTime = time.Since(start)
+		}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

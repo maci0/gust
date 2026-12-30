@@ -57,6 +57,10 @@ func configureCargo(cmd *exec.Cmd, args []string, o Options) {
 
 type cargoConfig struct{ wrapper, incremental bool }
 
+func CargoAllowsWrapper(args []string) bool {
+	return !cargoSettings(args).wrapper
+}
+
 func cargoSettings(args []string) cargoConfig {
 	var c cargoConfig
 	for _, name := range []string{"RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"} {

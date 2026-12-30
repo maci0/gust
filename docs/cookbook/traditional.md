@@ -71,9 +71,11 @@ gust --trace cargo build
 
 Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to the selected backend. Direct `gust rustc` delegates to sccache when eligible.
 
-Direct workers currently accept Linux x86-64, Rust 1.101.0 and non-incremental leaf libraries with Rust source inputs. Install the official `rustc` and native `rust-std` distribution components under `~/.cache/gust/worker/tools/rust-1.101.0` on each worker and install Bubblewrap. Put the matching toolchain's `bin` directory first on the client's path. Gust checks the compiler and standard library contents on both sides.
+Direct workers accept supported native library compilations on Linux x86-64. Install Bubblewrap on each worker. Gust fingerprints the selected compiler, its runtime and native sysroot on the client. The worker receives the compiler runtime by hash and reuses its verified installation across connections. The compiler's dependency scan selects the Rust source files, generated files, externs and sysroot files needed by each job.
 
-Use `--trace` to see the worker for each remote job and the reason a job runs locally. Build scripts, procedural macros, native links, external crates and inputs the worker cannot verify currently run locally. With `--trace=json`, direct Rust events use the same fields as the Zig action trace and identify the command as `rustc`.
+Gust removes the incremental directory option for eligible distributed jobs when Cargo enabled it through a profile. Set `CARGO_INCREMENTAL=1` to keep those jobs local and incremental. A local fallback uses the original invocation. Set `GUST_RUST_LOCAL_JOBS` to adjust the shared limit for dependency scans and local Rust compiler processes. Build scripts execute under Cargo on the client.
+
+Use `--trace` to see the worker for each remote job and the reason a job runs locally. Procedural macros, final links and unverifiable inputs currently stay local. Direct Rust events identify the command as `rustc`. JSON events include planning time in `scan_ms`, time spent inside the dependency compiler in `probe_ms` and, on the first job per connection, `connect_ms`, `tool_setup_ms` and `tool_sent_bytes`. Transfer counts record uncompressed contents.
 
 Incremental Rust compilations cannot use the sccache result cache. Gust sets `CARGO_INCREMENTAL=0` only when it detects no explicit incremental setting. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache selection because sccache 0.19.0 rejects even the compiler version probe in that environment.
 

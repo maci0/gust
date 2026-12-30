@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"gust/internal/store"
 )
@@ -16,10 +17,13 @@ import (
 const Host = "x86_64-unknown-linux-gnu"
 
 type Invocation struct {
-	Args                 []string
-	Name, Source, OutDir string
-	suffix               string
-	emit                 int
+	Args                  []string
+	Name, Source, OutDir  string
+	externs, deps, native []string
+	incremental           bool
+	emissions             []string
+	suffix                string
+	emit                  int
 }
 
 var identifier = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
@@ -38,7 +42,7 @@ func sandboxPath(path string) bool {
 	if !absolute(path) {
 		return false
 	}
-	for _, reserved := range []string{"/dev", "/proc", "/gust-runtime"} {
+	for _, reserved := range []string{"/dev", "/proc", "/gust-runtime", "/gust-toolchain"} {
 		if path == reserved || below(path, reserved) {
 			return false
 		}
@@ -46,7 +50,7 @@ func sandboxPath(path string) bool {
 	return true
 }
 
-// Parse accepts Cargo's non-incremental leaf library invocations. Reject
+// Parse accepts Cargo's library invocations. Reject
 // unknown options so a new flag cannot silently add an undeclared input.
 func Parse(args []string) (Invocation, error) {
 	p := Invocation{Args: args, emit: -1}
@@ -83,7 +87,8 @@ func Parse(args []string) (Invocation, error) {
 		case "-":
 			return p, errors.New("compiler query")
 		case "--crate-name", "--crate-type", "--edition", "--out-dir", "--emit", "--error-format", "--json",
-			"--cfg", "--check-cfg", "--cap-lints", "--force-warn", "-C", "-L", "--extern":
+			"--cfg", "--check-cfg", "--cap-lints", "--force-warn", "--allow", "--warn", "--deny", "--forbid",
+			"--remap-path-prefix", "--target", "-A", "-W", "-D", "-F", "-C", "-L", "-l", "--extern":
 			if !inline {
 				i++
 				if i == len(args) {
@@ -92,7 +97,7 @@ func Parse(args []string) (Invocation, error) {
 				value = args[i]
 			}
 		default:
-			if !absolute(arg) || !strings.HasSuffix(arg, ".rs") || p.Source != "" {
+			if strings.HasPrefix(arg, "-") || !strings.HasSuffix(arg, ".rs") || p.Source != "" {
 				return p, errors.New("unsupported compiler option")
 			}
 			p.Source = arg
@@ -107,11 +112,21 @@ func Parse(args []string) (Invocation, error) {
 			if !slices.Contains([]string{"2015", "2018", "2021", "2024"}, value) {
 				return p, errors.New("unsupported edition")
 			}
+		case "--target":
+			if value != Host {
+				return p, errors.New("unsupported Rust target")
+			}
 		case "--out-dir":
 			p.OutDir = value
 		case "--emit":
-			if !inline || value != "dep-info,metadata,link" {
+			p.emissions = strings.Split(value, ",")
+			if !inline || !slices.Contains(p.emissions, "dep-info") || len(p.emissions) < 2 {
 				return p, errors.New("unsupported emission")
+			}
+			for i, emit := range p.emissions {
+				if !slices.Contains([]string{"dep-info", "metadata", "link"}, emit) || slices.Contains(p.emissions[:i], emit) {
+					return p, errors.New("unsupported emission")
+				}
 			}
 			p.emit = i
 		case "--error-format":
@@ -119,21 +134,53 @@ func Parse(args []string) (Invocation, error) {
 		case "--json":
 			artifacts = slices.Contains(strings.Split(value, ","), "artifacts")
 		case "--extern":
-			return p, errors.New("external crate")
+			name, path, ok := strings.Cut(value, "=")
+			if !ok || !identifier.MatchString(name) || !sandboxPath(path) {
+				return p, errors.New("unsupported external crate")
+			}
+			if strings.HasSuffix(path, ".so") {
+				return p, errors.New("procedural macro dependency")
+			}
+			if !rustArtifact(path) {
+				return p, errors.New("unsupported external crate artifact")
+			}
+			p.externs = append(p.externs, path)
+			continue
 		case "-L":
-			return p, errors.New("library search path")
+			kind, path, ok := strings.Cut(value, "=")
+			if !ok || !sandboxPath(path) {
+				return p, errors.New("unsupported library search path")
+			}
+			switch kind {
+			case "dependency":
+				p.deps = append(p.deps, path)
+			case "native":
+				p.native = append(p.native, path)
+			default:
+				return p, errors.New("unsupported library search path")
+			}
+			continue
+		case "-l":
+			kind, name, _ := strings.Cut(value, "=")
+			if !slices.Contains([]string{"static", "static:+bundle", "static:-bundle"}, kind) || !identifier.MatchString(name) {
+				return p, errors.New("unsupported native link option")
+			}
+			continue
 		case "-C":
 			option, value, _ := strings.Cut(value, "=")
 			switch option {
 			case "extra-filename":
 				p.suffix = value
 			case "metadata", "opt-level", "panic", "embed-bitcode", "strip", "debuginfo",
-				"debug-assertions", "overflow-checks", "codegen-units":
+				"debug-assertions", "overflow-checks", "codegen-units", "lto", "linker-plugin-lto":
+			case "incremental":
+				p.incremental = true
 			default:
 				return p, errors.New("unsupported code generation option")
 			}
 			key += option
-		case "--cfg", "--check-cfg", "--force-warn":
+		case "--cfg", "--check-cfg", "--force-warn", "--allow", "--warn", "--deny", "--forbid",
+			"--remap-path-prefix", "-A", "-W", "-D", "-F":
 			continue
 		}
 		if seen[key] {
@@ -151,6 +198,46 @@ func Parse(args []string) (Invocation, error) {
 	return p, nil
 }
 
+func rustArtifact(path string) bool {
+	name := filepath.Base(path)
+	return strings.HasPrefix(name, "lib") && (strings.HasSuffix(name, ".rmeta") || strings.HasSuffix(name, ".rlib"))
+}
+
+func sourceAt(dir, name string) string {
+	if filepath.IsAbs(name) {
+		return name
+	}
+	return filepath.Join(dir, name)
+}
+
+// ForRemote removes Cargo's incremental directory from a remote invocation.
+// The wrapper retains the original arguments for local execution.
+func ForRemote(args []string) ([]string, bool) {
+	var clean []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-C" && i+1 < len(args) && strings.HasPrefix(args[i+1], "incremental=") {
+			if clean == nil {
+				clean = append(make([]string, 0, len(args)), args[:i]...)
+			}
+			i++
+			continue
+		}
+		if strings.HasPrefix(args[i], "-C=incremental=") {
+			if clean == nil {
+				clean = append(make([]string, 0, len(args)), args[:i]...)
+			}
+			continue
+		}
+		if clean != nil {
+			clean = append(clean, args[i])
+		}
+	}
+	if clean == nil {
+		return args, false
+	}
+	return clean, true
+}
+
 type Variable struct {
 	Name  string
 	Value *string
@@ -164,13 +251,17 @@ type Action struct {
 	ToolID, Dir, Compiler, Interpreter string
 	Args                               []string
 	Files                              []store.File
-	Libraries                          []Library
 	Env                                []Variable
+	SourceFiles                        []string
+	PathDirs                           []string
+	GeneratedDir                       string
+	Toolchain                          *Bundle       `json:"-"`
+	ProbeTime                          time.Duration `json:"-"`
 }
 
 func (a Action) Key() string {
 	b, _ := json.Marshal(a)
-	return store.Sum(append([]byte("gust-rust-leaf-v1\x00"), b...))
+	return store.Sum(append([]byte("gust-rust-v3\x00"), b...))
 }
 
 // Validate is also called by the worker before staging any data.
@@ -180,44 +271,55 @@ func (a Action) Validate() (Invocation, error) {
 		return p, err
 	}
 	root := filepath.Dir(filepath.Dir(a.Compiler))
+	source := sourceAt(a.Dir, p.Source)
 	if !sandboxPath(a.Dir) || !sandboxPath(root) || !strings.HasSuffix(a.Compiler, "/bin/rustc") ||
-		!sandboxPath(p.OutDir) || !below(p.Source, a.Dir) || below(a.Dir, p.OutDir) || a.Dir == p.OutDir ||
-		below(a.Dir, root) || below(root, a.Dir) || below(p.OutDir, root) || below(root, p.OutDir) ||
-		a.Dir == root || p.OutDir == root ||
+		p.incremental || !sandboxPath(p.OutDir) || !sourcePath(source, a.Dir, a.GeneratedDir) || !below(source, a.Dir) ||
+		below(a.Dir, p.OutDir) || a.Dir == p.OutDir ||
+		below(a.Compiler, p.OutDir) || p.OutDir == root ||
 		!slices.Contains([]string{"/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-x86-64.so.2"}, a.Interpreter) ||
 		!store.ValidHash(a.ToolID) || store.Validate(a.Files) != nil {
 		return p, errors.New("invalid Rust action")
 	}
-	libs := map[string]bool{}
-	names := map[string]bool{}
-	for _, lib := range a.Libraries {
-		if !absolute(lib.Path) || !runtimeFile(lib.Name, lib.Path) || names[lib.Name] ||
-			!systemLibrary(lib.Name) || !systemPath(lib.Path) {
-			return p, errors.New("invalid Rust runtime library")
+	if a.GeneratedDir != "" && (!sandboxPath(a.GeneratedDir) || filepath.Base(a.GeneratedDir) != "out") {
+		return p, errors.New("invalid Rust generated directory")
+	}
+	for _, path := range a.PathDirs {
+		if !sandboxPath(path) || !below(path, a.Dir) && (a.GeneratedDir == "" || !below(path, a.GeneratedDir)) {
+			return p, errors.New("invalid Rust dependency directory")
 		}
-		libs[lib.Path], names[lib.Name] = true, true
 	}
-	if !names["ld-linux-x86-64.so.2"] {
-		return p, errors.New("missing Rust runtime loader")
+	std := (Bundle{Exe: a.Compiler}).StdDir()
+	sources := make(map[string]bool, len(a.SourceFiles))
+	for _, path := range a.SourceFiles {
+		if !sourcePath(path, a.Dir, a.GeneratedDir) || sources[path] {
+			return p, errors.New("invalid Rust source manifest")
+		}
+		sources[path] = true
 	}
-	var source bool
+	externs := make(map[string]bool, len(p.externs))
+	for _, path := range p.externs {
+		externs[path] = true
+	}
+	hasSource := sources[source]
 	for _, f := range a.Files {
 		path := "/" + f.Path
-		if path == p.Source {
-			source = true
-		}
-		if libs[path] {
-			delete(libs, path)
-		} else if !absolute(path) || !below(path, a.Dir) || !strings.HasSuffix(path, ".rs") || below(path, p.OutDir) {
+		switch {
+		case sources[path]:
+			delete(sources, path)
+		case below(path, std) && rustArtifact(path):
+		case p.binaryInput(path):
+			delete(externs, path)
+		case p.nativeInput(path, a.Dir, a.GeneratedDir):
+		default:
 			return p, errors.New("undeclared Rust input path")
 		}
 	}
-	if !source || len(libs) != 0 {
+	if !hasSource || len(sources) != 0 || len(externs) != 0 {
 		return p, errors.New("missing Rust action inputs")
 	}
 	last := ""
 	for _, v := range a.Env {
-		if !identifier.MatchString(v.Name) || v.Name <= last || !shareVariable(v, a.Dir) {
+		if !validVariable(v) || v.Name <= last {
 			return p, errors.New("invalid Rust compile-time environment")
 		}
 		last = v.Name
@@ -225,9 +327,50 @@ func (a Action) Validate() (Invocation, error) {
 	return p, nil
 }
 
-func systemLibrary(name string) bool {
-	return slices.Contains([]string{"ld-linux-x86-64.so.2", "libc.so.6", "libdl.so.2", "libgcc_s.so.1",
-		"libm.so.6", "libpthread.so.0", "librt.so.1", "libz.so.1"}, name)
+func sourcePath(path, dir, generated string) bool {
+	if !sandboxPath(path) || !below(path, dir) && (generated == "" || !below(path, generated)) {
+		return false
+	}
+	switch filepath.Ext(path) {
+	case ".rs", ".md", ".txt", ".json", ".toml", ".sh", ".html", ".js", ".ts", ".css", ".der", ".c", ".h", ".cc", ".inc":
+		return true
+	}
+	return false
+}
+
+func (p Invocation) binaryInput(path string) bool {
+	return sandboxPath(path) && rustArtifact(path) &&
+		(slices.Contains(p.externs, path) || slices.Contains(p.deps, filepath.Dir(path)))
+}
+
+func (p Invocation) nativeInput(path, dir, generated string) bool {
+	return sandboxPath(path) && strings.HasPrefix(filepath.Base(path), "lib") && strings.HasSuffix(path, ".a") &&
+		slices.Contains(p.native, filepath.Dir(path)) &&
+		(below(path, dir) || generated != "" && below(path, generated) || p.cargoArchive(path))
+}
+
+func (p Invocation) cargoArchive(path string) bool {
+	for parent := p.OutDir; parent != "/"; parent = filepath.Dir(parent) {
+		switch filepath.Base(parent) {
+		case "deps", "build":
+			build := filepath.Join(filepath.Dir(parent), "build")
+			return below(path, build) && filepath.Base(filepath.Dir(path)) == "out"
+		}
+	}
+	return false
+}
+
+func (a Action) CheckTool(t Tool) error {
+	if a.ToolID != t.ID || a.Compiler != t.Exe || a.Interpreter != t.Interpreter {
+		return errors.New("different Rust toolchain")
+	}
+	std := t.StdDir()
+	for _, f := range a.Files {
+		if below("/"+f.Path, std) && !slices.Contains(t.Standard, f) {
+			return errors.New("Rust sysroot input differs from compiler manifest")
+		}
+	}
+	return nil
 }
 
 func runtimeFile(name, path string) bool {
@@ -239,27 +382,20 @@ func systemPath(path string) bool {
 	return below(path, "/usr/lib") || below(path, "/usr/lib64") || below(path, "/lib") || below(path, "/lib64")
 }
 
-var publicValue = regexp.MustCompile(`^[a-zA-Z0-9_.+-]{0,128}$`)
-var revision = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
-
-func shareVariable(v Variable, dir string) bool {
-	if v.Value == nil {
-		return v.Name != "LD_LIBRARY_PATH"
-	}
-	switch v.Name {
-	case "CARGO_MANIFEST_DIR":
-		return *v.Value == dir
-	case "CARGO_CRATE_NAME", "CARGO_PKG_NAME", "CARGO_PKG_VERSION", "CARGO_PKG_VERSION_MAJOR",
-		"CARGO_PKG_VERSION_MINOR", "CARGO_PKG_VERSION_PATCH", "CARGO_PKG_VERSION_PRE":
-		return publicValue.MatchString(*v.Value)
-	case "GITHUB_SHA":
-		return revision.MatchString(*v.Value)
-	}
-	return false
+func validVariable(v Variable) bool {
+	return identifier.MatchString(v.Name) && !reservedEnvironment(v.Name) &&
+		(v.Value == nil || len(*v.Value) <= 64<<10 && !strings.ContainsRune(*v.Value, 0))
 }
 
 func (p Invocation) outputNames() []string {
-	return []string{p.Name + p.suffix + ".d", "lib" + p.Name + p.suffix + ".rlib", "lib" + p.Name + p.suffix + ".rmeta"}
+	names := []string{p.Name + p.suffix + ".d"}
+	if slices.Contains(p.emissions, "link") {
+		names = append(names, "lib"+p.Name+p.suffix+".rlib")
+	}
+	if slices.Contains(p.emissions, "metadata") {
+		names = append(names, "lib"+p.Name+p.suffix+".rmeta")
+	}
+	return names
 }
 
 type Reply struct {
