@@ -78,3 +78,4 @@ Follow these for release process and documentation structure.
 | [Batoneer](https://github.com/ywy50/batoneer) | Agent skill, safe installation and documentation index |
 | [Turbopaseo](https://github.com/maci0/turbopaseo) | Guides, measurements and research kept apart |
 | [Coppiz](https://github.com/ywy50/coppiz) | Decision records, glossary, brief and roadmap |
+| [cli-anything](https://github.com/maci0/cli-anything) | Command line rules for people and agents. See [what fits Gust](research/cli-standards.md) |

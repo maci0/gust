@@ -59,6 +59,7 @@ A design explains how a feature works before and after it is built. The list is 
 | [Compile where it finishes first](designs/scheduling.md) | Planned |
 | [Prove Gust on real Zig projects](designs/project-coverage.md) | Planned |
 | [Make the hot path do less](designs/hot-path.md) | In progress |
+| [A command line that explains itself](designs/cli.md) | In progress |
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |
 | [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
@@ -75,6 +76,7 @@ Research notes record what outside sources say, when they were read and what fol
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
+| [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Templates
 
