@@ -4,6 +4,8 @@ Gust means **Give Us Spare Threads**. Start with the [quick start](README.md#qui
 
 ## Build and verify
 
+- **Run all checks headlessly**, including subagent and release checks. Use [scripts/headless.sh](scripts/headless.sh) for ad hoc tests. Keep Windows and other foreign targets compile-only. Never open Wine or a window on the desktop. If a compositor is essential, use [Gamescope with the headless backend](docs/cookbook/headless.md). If that fails, report the limitation without a visible retry.
+
 - Use the Go standard library for the launcher and the worker. Keep both in the same versioned executable. Tool-specific code belongs under `internal/`.
 - Run `make check` for formatting, vet and race tests. For compiler changes run `make smoke` with Zig 0.17.1, then the [compatibility checks](docs/cookbook/verification.md) for affected versions. A successful build can hide a local retry. Assert the trace as well as the outputs.
 - Keep generated data, personal paths, credentials and VM session state out of the repository. Use `.scratch/` for experiments. If using Python, run it through uv.
@@ -20,3 +22,12 @@ Gust means **Give Us Spare Threads**. Start with the [quick start](README.md#qui
 - Keep one home for each fact. Follow [the docs map](docs/INDEX.md) and update the relevant guide, contract and changelog with each user-visible change. Separate intended behavior, decisions, running code and measurement reports. Add a page to the index when it first becomes useful.
 - Use a quick start immediately after a README title. Put explanations before executable-only fenced blocks. Keep CLI reference sections and examples aligned.
 - Commit small, path-scoped units. Publish through version tags with matching release notes. Never move a released tag or add attribution trailers.
+
+## Reusable tools first
+
+Always prefer reusable, general-purpose tooling and scripts wherever practical. This applies to **every task and subtask**, including investigations, VM setup, benchmarks, smoke tests, migrations, packaging and release verification.
+
+- Look for an existing command, library, test fixture or script first. Extend it when that keeps the behavior in one place.
+- When a step can recur, turn it into a maintained command, script or automated test in the same change. Take paths, commands, worker lists and versions as inputs. Choose sensible defaults and avoid assumptions about a particular workstation, account, checkout or fleet.
+- Include a repeatable example, useful failure diagnostics and a way to verify the result. Test the reusable entry point instead of maintaining a separate hand-run procedure.
+- Include reuse and headless operation in delegated tasks and completion checks. Scratch probes are fine for exploration. Move useful findings into maintained tests or tools before closing the task.

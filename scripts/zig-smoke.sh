@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
+if [[ "${GUST_SMOKE_HEADLESS:-}" != 1 ]]; then
+    exec "$repo/scripts/headless.sh" env GUST_SMOKE_HEADLESS=1 bash "$0" "$@"
+fi
 gust=${1:-"$repo/bin/gust"}
 gust=$(cd "$(dirname "$gust")" && pwd)/$(basename "$gust")
 stage=$(mktemp -d)

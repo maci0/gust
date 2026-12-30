@@ -12,6 +12,7 @@ audience: users, operators, contributors
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
 | Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |
+| Keep tests off the desktop, including cross-compiles | [Headless checks and Gamescope](cookbook/headless.md) |
 | Test a change and reproduce a cache hit | [Verification](cookbook/verification.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
 | Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |

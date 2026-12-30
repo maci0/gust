@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run verification headlessly by default, with an explicit Gamescope headless mode for tests that require a compositor.
+
 ## 0.1.0 - 2026-12-30
 
 ### Added

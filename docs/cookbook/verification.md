@@ -6,6 +6,8 @@ audience: contributors
 
 # Verify Gust
 
+All checks must run [headlessly](headless.md). Keep foreign binaries compile-only.
+
 Use Go 1.26 or newer, Git, Make, Bash, the `file` utility and Zig 0.17.1. Run from the repository root. This checks formatting, vet, race detection and the real compiler adapter.
 
 ```sh
@@ -21,7 +23,7 @@ make smoke
 If Zig 0.16 is installed as `zig16`, exercise the earlier runner and protocol as well.
 
 ```sh
-GUST_TEST_ZIG=zig16 go test ./internal/zig
+scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/zig
 GUST_ZIG=zig16 make smoke
 ```
 
