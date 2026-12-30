@@ -86,7 +86,7 @@ A design explains how a feature works before and after it is built. The list is 
 | [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | Planned |
-| [Compile Rust crates on Gust workers](designs/rust-workers.md) | Planned |
+| [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 
 ## Research
 

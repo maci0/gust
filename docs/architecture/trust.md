@@ -25,7 +25,7 @@ Gust has no telemetry. A build never checks for updates. A new worker may downlo
 
 Gust sends only declared files and supported compile-time values. A worker can request a file only by a hash that the job already declared.
 
-For direct Rust builds, a compile-time value inherited unchanged from Gust's startup environment keeps that job local. Gust can send values added by Cargo or emitted by a build script. Only enroll workers you trust with your build inputs.
+For direct Rust builds, a compile-time value inherited unchanged from Gust's startup environment keeps that job local. Gust can send values added by Cargo or emitted by a build script. A procedural macro consumer also sends its package files, workspace manifest and compatible macro libraries. Only enroll workers you trust with your build inputs.
 
 An embedded file is an input. If your program embeds a secret with `@embedFile`, a remote compilation needs that file and receives it. Use `--local` for that build.
 

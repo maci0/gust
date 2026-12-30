@@ -25,7 +25,7 @@ func TestLeafCompilerBoundary(t *testing.T) {
 		option []string
 		reason string
 	}{
-		{[]string{"--extern", "derive=/target/libderive.so"}, "procedural macro dependency"},
+		{[]string{"--extern", "derive=unresolved"}, "unsupported external crate"},
 		{[]string{"-L", "all=/target/build"}, "unsupported library search path"},
 		{[]string{"-C", "linker=/usr/bin/cc"}, "unsupported code generation option"},
 		{[]string{"--crate-type", "proc-macro"}, "procedural macro"},
@@ -36,10 +36,11 @@ func TestLeafCompilerBoundary(t *testing.T) {
 			t.Errorf("%v: got %v, want %s", tc.option, err, tc.reason)
 		}
 	}
-	args := append(leafArgs(), "-C", "incremental=/target", "--extern", "dep=/target/libdep.rmeta", "-L", "dependency=/target")
+	args := append(leafArgs(), "-C", "incremental=/target", "--extern", "dep=/target/libdep.rmeta",
+		"--extern", "derive=/target/libderive.so", "-L", "dependency=/target")
 	clean, removed := ForRemote(args)
 	p, err = Parse(clean)
-	if err != nil || !removed || p.incremental || len(p.externs) != 1 || len(p.deps) != 1 {
+	if err != nil || !removed || p.incremental || len(p.externs) != 2 || len(p.deps) != 1 {
 		t.Fatalf("remote invocation = %+v, %v", p, err)
 	}
 }

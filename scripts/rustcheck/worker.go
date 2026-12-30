@@ -18,9 +18,19 @@ import (
 
 const consumer = `
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+fixture_macro::package_length!();
 unsafe extern "C" { fn fixture_native() -> usize; }
 pub fn answer() -> usize {
-    dep::VALUE + GENERATED + env!("FIXTURE_VALUE").len() + unsafe { fixture_native() }
+    dep::VALUE + GENERATED + MANIFEST_BYTES + env!("FIXTURE_VALUE").len() + unsafe { fixture_native() }
+}
+`
+
+const proceduralMacro = `
+#[proc_macro]
+pub fn package_length(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    let parent = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let manifest = std::fs::read_to_string(parent.join("Cargo.toml")).unwrap();
+    format!("const MANIFEST_BYTES: usize = {};", manifest.len()).parse().unwrap()
 }
 `
 
@@ -58,6 +68,9 @@ const directCompiler = `#!/usr/bin/bash
 set -euo pipefail
 compiler=$1
 shift
+case " $* " in
+    *" --crate-type proc-macro "*|*" --crate-name build_script_build "*) exec "$compiler" "$@" ;;
+esac
 args=()
 while (($#)); do
     if [[ $1 == -C && ${2:-} == incremental=* ]]; then
@@ -108,21 +121,21 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 		return err
 	}
 	fixture := []struct{ name, data string }{
-		{"Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndep={path='dep'}\n[profile.release]\nincremental=true\n"},
+		{"Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndep={path='dep'}\nfixture_macro={path='macros'}\n[profile.release]\nincremental=true\n"},
 		{"src/lib.rs", consumer}, {"build.rs", buildScript}, {"value.txt", "alpha"},
 		{"native.c", "unsigned long fixture_native(void) { return 1; }\n"},
 		{"dep/Cargo.toml", "[package]\nname='dep'\nversion='0.1.0'\nedition='2021'\n"},
 		{"dep/src/lib.rs", "pub const VALUE: usize = 10;\n"},
-		{"sortie", workerStandIn},
-		{"direct-rustc", directCompiler},
+		{"macros/Cargo.toml", "[package]\nname='fixture_macro'\nversion='0.1.0'\nedition='2021'\n[lib]\nproc-macro=true\n"},
+		{"macros/src/lib.rs", proceduralMacro},
 	}
 	for _, f := range fixture {
 		if err := c.write(f.name, f.data); err != nil {
 			return err
 		}
 	}
-	for _, path := range []string{"sortie", "direct-rustc"} {
-		if err := os.Chmod(filepath.Join(c.root, path), 0700); err != nil {
+	for path, script := range map[string]string{"sortie": workerStandIn, "direct-rustc": directCompiler} {
+		if err := os.WriteFile(filepath.Join(c.root, path), []byte(script), 0700); err != nil {
 			return err
 		}
 	}
@@ -210,7 +223,10 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 }
 
 func (c workerCheck) write(name, text string) error {
-	path := filepath.Join(c.root, name)
+	path := filepath.Join(c.root, "project", name)
+	if name == "down" {
+		path = filepath.Join(c.root, name)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
@@ -237,7 +253,7 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 		env = append(env, "RUSTC_WRAPPER="+filepath.Join(c.root, "direct-rustc"))
 	}
 	cmd := exec.CommandContext(c.ctx, program, args...)
-	cmd.Dir, cmd.Env = c.root, env
+	cmd.Dir, cmd.Env = filepath.Join(c.root, "project"), env
 	log, err := cmd.CombinedOutput()
 	if !succeed {
 		if err == nil || !strings.Contains(string(log), "fixture compile failure") {
@@ -257,8 +273,14 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 	}
 	files := map[string]string{}
 	err = filepath.WalkDir(target, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			if d.Name() == "incremental" {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if ext := filepath.Ext(path); ext != ".rlib" && ext != ".rmeta" {
 			return nil
@@ -277,7 +299,7 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 }
 
 func expectedActions(events []compilerEvent, dep, sample string) error {
-	want := map[string]string{"dep": dep, "sample": sample, "build_script_build": "local"}
+	want := map[string]string{"dep": dep, "sample": sample, "build_script_build": "local", "fixture_macro": "local"}
 	for _, e := range events {
 		if want[e.Name] != e.Event {
 			return fmt.Errorf("unexpected %s event for %s, expected %s", e.Event, e.Name, want[e.Name])

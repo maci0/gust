@@ -138,9 +138,6 @@ func Parse(args []string) (Invocation, error) {
 			if !ok || !identifier.MatchString(name) || !sandboxPath(path) {
 				return p, errors.New("unsupported external crate")
 			}
-			if strings.HasSuffix(path, ".so") {
-				return p, errors.New("procedural macro dependency")
-			}
 			if !rustArtifact(path) {
 				return p, errors.New("unsupported external crate artifact")
 			}
@@ -200,7 +197,7 @@ func Parse(args []string) (Invocation, error) {
 
 func rustArtifact(path string) bool {
 	name := filepath.Base(path)
-	return strings.HasPrefix(name, "lib") && (strings.HasSuffix(name, ".rmeta") || strings.HasSuffix(name, ".rlib"))
+	return strings.HasPrefix(name, "lib") && slices.Contains([]string{".rmeta", ".rlib", ".so"}, filepath.Ext(name))
 }
 
 func sourceAt(dir, name string) string {
@@ -252,16 +249,20 @@ type Action struct {
 	Args                               []string
 	Files                              []store.File
 	Env                                []Variable
+	EnvReads                           []Variable
 	SourceFiles                        []string
 	PathDirs                           []string
 	GeneratedDir                       string
+	PackageDir                         string
+	PackageFiles                       []string
+	WorkspaceManifest                  string
 	Toolchain                          *Bundle       `json:"-"`
 	ProbeTime                          time.Duration `json:"-"`
 }
 
 func (a Action) Key() string {
 	b, _ := json.Marshal(a)
-	return store.Sum(append([]byte("gust-rust-v3\x00"), b...))
+	return store.Sum(append([]byte("gust-rust-v4\x00"), b...))
 }
 
 // Validate is also called by the worker before staging any data.
@@ -273,7 +274,7 @@ func (a Action) Validate() (Invocation, error) {
 	root := filepath.Dir(filepath.Dir(a.Compiler))
 	source := sourceAt(a.Dir, p.Source)
 	if !sandboxPath(a.Dir) || !sandboxPath(root) || !strings.HasSuffix(a.Compiler, "/bin/rustc") ||
-		p.incremental || !sandboxPath(p.OutDir) || !sourcePath(source, a.Dir, a.GeneratedDir) || !below(source, a.Dir) ||
+		p.incremental || !sandboxPath(a.PackageDir) || !sandboxPath(p.OutDir) || !below(source, a.PackageDir) ||
 		below(a.Dir, p.OutDir) || a.Dir == p.OutDir ||
 		below(a.Compiler, p.OutDir) || p.OutDir == root ||
 		!slices.Contains([]string{"/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-x86-64.so.2"}, a.Interpreter) ||
@@ -284,17 +285,28 @@ func (a Action) Validate() (Invocation, error) {
 		return p, errors.New("invalid Rust generated directory")
 	}
 	for _, path := range a.PathDirs {
-		if !sandboxPath(path) || !below(path, a.Dir) && (a.GeneratedDir == "" || !below(path, a.GeneratedDir)) {
+		if !sourcePath(path, a.PackageDir, a.GeneratedDir) {
 			return p, errors.New("invalid Rust dependency directory")
 		}
 	}
 	std := (Bundle{Exe: a.Compiler}).StdDir()
 	sources := make(map[string]bool, len(a.SourceFiles))
 	for _, path := range a.SourceFiles {
-		if !sourcePath(path, a.Dir, a.GeneratedDir) || sources[path] {
+		if !sourceInput(path, a.PackageDir, a.GeneratedDir) || sources[path] {
 			return p, errors.New("invalid Rust source manifest")
 		}
 		sources[path] = true
+	}
+	packageFiles := make(map[string]bool, len(a.PackageFiles))
+	for _, path := range a.PackageFiles {
+		if !sandboxPath(path) || !below(path, a.PackageDir) && path != a.WorkspaceManifest || packageFiles[path] {
+			return p, errors.New("invalid Rust macro package input")
+		}
+		packageFiles[path] = true
+	}
+	if a.WorkspaceManifest != "" && (!sandboxPath(a.WorkspaceManifest) || filepath.Base(a.WorkspaceManifest) != "Cargo.toml" ||
+		!below(a.PackageDir, filepath.Dir(a.WorkspaceManifest))) {
+		return p, errors.New("invalid Rust workspace manifest")
 	}
 	externs := make(map[string]bool, len(p.externs))
 	for _, path := range p.externs {
@@ -304,38 +316,39 @@ func (a Action) Validate() (Invocation, error) {
 	for _, f := range a.Files {
 		path := "/" + f.Path
 		switch {
-		case sources[path]:
+		case sources[path] || packageFiles[path]:
 			delete(sources, path)
+			delete(packageFiles, path)
 		case below(path, std) && rustArtifact(path):
 		case p.binaryInput(path):
 			delete(externs, path)
-		case p.nativeInput(path, a.Dir, a.GeneratedDir):
+		case p.nativeInput(path, a.PackageDir, a.GeneratedDir):
 		default:
 			return p, errors.New("undeclared Rust input path")
 		}
 	}
-	if !hasSource || len(sources) != 0 || len(externs) != 0 {
+	if !hasSource || len(sources) != 0 || len(externs) != 0 || len(packageFiles) != 0 {
 		return p, errors.New("missing Rust action inputs")
 	}
-	last := ""
-	for _, v := range a.Env {
-		if !validVariable(v) || v.Name <= last {
-			return p, errors.New("invalid Rust compile-time environment")
+	for _, values := range [][]Variable{a.Env, a.EnvReads} {
+		last := ""
+		for _, v := range values {
+			if !validVariable(v) || v.Name <= last {
+				return p, errors.New("invalid Rust compile-time environment")
+			}
+			last = v.Name
 		}
-		last = v.Name
 	}
 	return p, nil
 }
 
 func sourcePath(path, dir, generated string) bool {
-	if !sandboxPath(path) || !below(path, dir) && (generated == "" || !below(path, generated)) {
-		return false
-	}
-	switch filepath.Ext(path) {
-	case ".rs", ".md", ".txt", ".json", ".toml", ".sh", ".html", ".js", ".ts", ".css", ".der", ".c", ".h", ".cc", ".inc":
-		return true
-	}
-	return false
+	return sandboxPath(path) && (below(path, dir) || generated != "" && below(path, generated))
+}
+
+func sourceInput(path, dir, generated string) bool {
+	return sourcePath(path, dir, generated) &&
+		slices.Contains([]string{".rs", ".md", ".txt", ".json", ".toml", ".sh", ".html", ".js", ".ts", ".css", ".der", ".c", ".h", ".cc", ".inc"}, filepath.Ext(path))
 }
 
 func (p Invocation) binaryInput(path string) bool {

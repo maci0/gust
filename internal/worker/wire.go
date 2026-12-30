@@ -25,7 +25,7 @@ import (
 	"gust/internal/zig"
 )
 
-const Protocol = 3
+const Protocol = 4
 
 // ErrAction marks a complete worker rejection. The next action can safely
 // reuse this connection. Other errors can leave a partially consumed frame.

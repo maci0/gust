@@ -9,6 +9,7 @@
 - Choose a worker in the same time for any size of fleet. Machines a build does not need cost nothing, and a job whose machine cannot be opened tries the next one. SSH logins that a busy gateway refuses are tried again.
 - Reach every worker behind a gateway over one SSH connection. Gust starts a [relay](docs/decisions/0005-relay.md) on the gateway, which carries all streams and keeps idle workers for the next build. If it cannot run there, each stream gets its own connection as before.
 - Use enrolled Sortie workers to compile eligible Rust libraries on Linux x86-64 with the client's compiler. Keep Cargo's graph and build scripts local, send reachable crate inputs by hash and restore verified outputs and Cargo artifact messages from the client cache.
+- Distribute Rust libraries that consume compatible proc macros linked on the client. Include package files and the workspace manifest as worker inputs.
 
 ### Changed
 

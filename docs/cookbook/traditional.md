@@ -75,7 +75,9 @@ Direct workers accept supported native library compilations on Linux x86-64. Ins
 
 Gust removes the incremental directory option for eligible distributed jobs when Cargo enabled it through a profile. Set `CARGO_INCREMENTAL=1` to keep those jobs local and incremental. A local fallback uses the original invocation. Set `GUST_RUST_LOCAL_JOBS` to adjust the shared limit for dependency scans and local Rust compiler processes. Build scripts execute under Cargo on the client.
 
-Use `--trace` to see the worker for each remote job and the reason a job runs locally. Procedural macros, final links and unverifiable inputs currently stay local. Direct Rust events identify the command as `rustc`. JSON events include planning time in `scan_ms`, time spent inside the dependency compiler in `probe_ms` and, on the first job per connection, `connect_ms`, `tool_setup_ms` and `tool_sent_bytes`. Transfer counts record uncompressed contents.
+Use `--trace` to see the worker for each remote job and the reason a job runs locally. Crates can use compatible proc macros linked on the client. The worker receives the macro libraries, the package files and the workspace manifest. Macro file and environment reads can escape rustc's report. A macro that treats a missing external file as optional may produce different output in the sandbox. Building the macros and final linking currently run locally.
+
+Direct Rust events identify the command as `rustc`. JSON events include planning time in `scan_ms`, time spent inside the dependency compiler in `probe_ms` and, on the first job per connection, `connect_ms`, `tool_setup_ms` and `tool_sent_bytes`. Transfer counts record uncompressed contents.
 
 Incremental Rust compilations cannot use the sccache result cache. Gust sets `CARGO_INCREMENTAL=0` only when it detects no explicit incremental setting. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache selection because sccache 0.19.0 rejects even the compiler version probe in that environment.
 

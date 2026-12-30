@@ -18,7 +18,9 @@ import (
 
 func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, parent map[string]string) (Action, error) {
 	a := Action{ToolID: t.ID, Dir: dir, Compiler: t.Exe, Interpreter: t.Interpreter, Args: p.Args, Toolchain: &t.Bundle}
-	if !absolute(dir) || !below(sourceAt(dir, p.Source), dir) {
+	request := Environment(env)
+	a.PackageDir = request["CARGO_MANIFEST_DIR"]
+	if !absolute(dir) || !sandboxPath(a.PackageDir) || !below(sourceAt(dir, p.Source), a.PackageDir) {
 		return a, errors.New("crate source outside working directory")
 	}
 	libs, err := t.libraries(ctx, env)
@@ -53,11 +55,11 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 	if err != nil {
 		return a, err
 	}
-	request := Environment(env)
-	a.Env, err = compileEnvironment(deps.env, request, parent)
+	a.EnvReads, err = compileEnvironment(deps.env, request, parent)
 	if err != nil {
 		return a, err
 	}
+	a.Env = a.EnvReads
 	a.GeneratedDir = request["OUT_DIR"]
 	if a.GeneratedDir != "" && (a.GeneratedDir == parent["OUT_DIR"] || !sandboxPath(a.GeneratedDir) ||
 		filepath.Base(a.GeneratedDir) != "out") {
@@ -70,6 +72,7 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 		}
 	}
 	var files []string
+	var macros []string
 	sysroot := t.StdDir()
 	for _, path := range deps.paths {
 		switch {
@@ -77,7 +80,10 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 			files = append(files, path)
 		case p.binaryInput(path):
 			files = append(files, path)
-		case sourcePath(path, dir, a.GeneratedDir):
+			if strings.HasSuffix(path, ".so") {
+				macros = append(macros, path)
+			}
+		case sourceInput(path, a.PackageDir, a.GeneratedDir):
 			a.SourceFiles = append(a.SourceFiles, path)
 			files = append(files, path)
 		default:
@@ -85,6 +91,22 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 		}
 	}
 	files = append(files, p.externs...)
+	for _, path := range p.externs {
+		if strings.HasSuffix(path, ".so") {
+			macros = append(macros, path)
+		}
+	}
+	if len(macros) != 0 {
+		if err := t.checkMacroLibraries(macros); err != nil {
+			return a, err
+		}
+		a.Env = macroEnvironment(a.EnvReads, request, parent)
+		a.PackageFiles, a.WorkspaceManifest, err = macroPackage(ctx, a.PackageDir)
+		if err != nil {
+			return a, err
+		}
+		files = append(files, a.PackageFiles...)
+	}
 	for _, search := range p.native {
 		entries, err := os.ReadDir(search)
 		if err != nil {
@@ -95,7 +117,7 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 				continue
 			}
 			path := filepath.Join(search, entry.Name())
-			if !p.nativeInput(path, dir, a.GeneratedDir) {
+			if !p.nativeInput(path, a.PackageDir, a.GeneratedDir) {
 				return a, errors.New("unverified Rust native archive")
 			}
 			files = append(files, path)
@@ -317,7 +339,7 @@ func (a Action) checkDependencies(path string) error {
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(d.paths, a.SourceFiles) || !slices.Equal(d.dirs, a.PathDirs) || !reflect.DeepEqual(d.env, a.Env) {
+	if !slices.Equal(d.paths, a.SourceFiles) || !slices.Equal(d.dirs, a.PathDirs) || !reflect.DeepEqual(d.env, a.EnvReads) {
 		return errors.New("worker Rust dependencies differ from the client scan")
 	}
 	return nil
