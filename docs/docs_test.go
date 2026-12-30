@@ -119,3 +119,41 @@ func TestCopyableExamples(t *testing.T) {
 		}
 	}
 }
+
+// A new session starts at AGENTS.md. Check the links from that entry point
+// to the executable verification procedures as well as the plan itself.
+func TestContributorEntryPoints(t *testing.T) {
+	for _, tc := range []struct {
+		page string
+		want []string
+	}{
+		{"../AGENTS.md", []string{
+			"docs/roadmaps/plan.md", "docs/decisions/0002-implementation.md",
+			"docs/cookbook/headless.md", "docs/cookbook/verification.md", "docs/cookbook/fleet.md",
+			"#reusable-tools-first", "#deterministic-automation-is-the-default", "RELEASES.md",
+		}},
+		{"roadmaps/plan.md", []string{
+			"../../AGENTS.md", "../../AGENTS.md#reusable-tools-first",
+			"../../AGENTS.md#deterministic-automation-is-the-default",
+			"../cookbook/headless.md", "../cookbook/fleet.md", "../cookbook/traditional.md", "../../RELEASES.md",
+		}},
+	} {
+		targets := map[string]bool{}
+		for _, match := range link.FindAllStringSubmatch(withoutCode(read(t, tc.page)), -1) {
+			targets[match[1]] = true
+		}
+		for _, target := range tc.want {
+			if !targets[target] {
+				t.Errorf("%s must link to %s", tc.page, target)
+			}
+		}
+	}
+	instructions := read(t, "../AGENTS.md")
+	makefile := read(t, "../Makefile")
+	for _, name := range []string{"check", "smoke", "enginecheck", "traditional-smoke"} {
+		if !strings.Contains(instructions, "`make "+name+"`") ||
+			!strings.Contains(makefile, "\n"+name+":") {
+			t.Errorf("missing documented verification target make %s", name)
+		}
+	}
+}

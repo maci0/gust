@@ -1,14 +1,24 @@
 # Working on Gust
 
-Gust means **Give Us Spare Threads**. Start with the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md). Zig is the first priority.
+Gust means **Give Us Spare Threads**. Zig is the first priority. The user should be able to prefix an ordinary build with `gust`, reuse verified outputs and distribute eligible work without changing the project.
+
+## Start here every session
+
+Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [language decision](docs/decisions/0002-implementation.md) before the first change. Check the working tree, recent commits and [changelog](CHANGELOG.md) before choosing the next task. Preserve unrelated work. Use the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md) to find the relevant contract and verification instructions.
+
+- Keep **one small universal Zig shim and one Go coordinator** in one release executable. Go owns policy, scheduling, hashing, caches, transfers and Sortie workers. The shim forwards compiler calls or executes the selected tool. Preserve the actual compiler and project settings. Benchmark changes against the existing route.
+- Apply [headless operation](docs/cookbook/headless.md), [reusable tooling](#reusable-tools-first) and [deterministic checks](#deterministic-automation-is-the-default) from the first command, including investigations, benchmarks and delegated subtasks. Carry those requirements into every task and handoff.
+- Respect the user's current time, fleet and delegation limits. Time-limited permissions end with the task they covered. Never treat a historical allocation, benchmark size or example as new authorization.
+- Protect personal details, credentials and private project data. Use only authorized destinations and repository contexts. Keep local identities, secrets, gateway names and session state out of committed fixtures and logs.
+- Keep the [roadmap](docs/roadmaps/plan.md) accurate as work lands. Distinguish implemented behavior, verified results and future work. Record unfinished changes and specific blockers so a fresh session can resume without relying on chat history.
 
 ## Build and verify
 
 - **Run all checks headlessly**, including subagent and release checks. Use [scripts/headless.sh](scripts/headless.sh) for ad hoc tests. Keep Windows and other foreign targets compile-only. Never open Wine or a window on the desktop. If a compositor is essential, use [Gamescope with the headless backend](docs/cookbook/headless.md). If that fails, report the limitation without a visible retry.
 
-- Use the Go standard library for the launcher, coordinator and worker. Embed the per-action Zig shim in the same versioned executable. Keep the Go fallback interoperable. Follow [the implementation decision](docs/decisions/0002-implementation.md). Tool-specific code belongs under `internal/`.
+- Use the Go and Zig standard libraries where practical. Keep the Go fallback interoperable. Tool-specific code belongs under `internal/`.
 - Run `make enginecheck` on Linux x86-64 for changes to the benchmark engines or shim protocol. For Make and Cargo run `make traditional-smoke`. Never use a timing threshold as a correctness gate. Archive verified measurements only after removing local paths and machine-specific personal data.
-- Run `make check` for formatting, vet and race tests. For compiler changes run `make smoke` with Zig 0.17.1, then the [compatibility checks](docs/cookbook/verification.md) for affected versions. A successful build can hide a local retry. Assert the trace as well as the outputs.
+- Run `make check` for formatting, vet and race tests. For compiler changes run `make smoke` with Zig 0.17.1, then the [compatibility checks](docs/cookbook/verification.md) for affected versions. Follow the [fleet checks](docs/cookbook/fleet.md) for worker changes. A successful build can hide a local retry. Assert the trace as well as the outputs.
 - Keep generated data, personal paths, credentials and VM session state out of the repository. Use `.scratch/` for experiments. If using Python, run it through uv.
 
 ## Compiler and worker boundaries
@@ -22,7 +32,7 @@ Gust means **Give Us Spare Threads**. Start with the [quick start](README.md#qui
 
 - Keep one home for each fact. Follow [the docs map](docs/INDEX.md) and update the relevant guide, contract and changelog with each user-visible change. Separate intended behavior, decisions, running code and measurement reports. Add a page to the index when it first becomes useful.
 - Use a quick start immediately after a README title. Put explanations before executable-only fenced blocks. Keep CLI reference sections and examples aligned.
-- Commit small, path-scoped units. Publish through version tags with matching release notes. Never move a released tag or add attribution trailers.
+- Commit and push small, path-scoped units frequently. Cut verified releases regularly using the [release process](RELEASES.md) with matching notes and checksums. Never move a released tag or add attribution trailers. Keep the structure aligned with Gauntlet, Batoneer, Turbopaseo and Coppiz, and use Raftz and Shoreless as additional documentation references.
 
 ## Reusable tools first
 
