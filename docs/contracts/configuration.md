@@ -6,7 +6,7 @@ audience: users, operators, contributors
 
 # Configuration
 
-Gust works without a configuration file. The only saved setting is the list of trusted workers.
+Gust works without a configuration file. The worker file records trusted workers, how to reach them, and their optional Rust compiler.
 
 ## Order of precedence
 
@@ -17,7 +17,7 @@ For worker selection, the first match wins.
 3. The saved worker file
 4. No workers, which means local compilation
 
-Setting `GUST_WORKERS` or `--workers` ignores the saved file completely, including its gateway and Sortie path. Supply those again if you need them. Gust never reads worker settings from a project, so a checkout cannot choose where its source is sent.
+Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, including its gateway and Sortie path. Supply those again if you need them. Cargo continues to use the saved Rust compiler. Gust never reads worker settings from a project, so a checkout cannot choose where its source is sent.
 
 ## Environment variables
 
@@ -40,6 +40,7 @@ Setting `GUST_WORKERS` or `--workers` ignores the saved file completely, includi
 | `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS` if set, otherwise `2` | Simultaneous local Rust compiler processes in a distributed Cargo build |
 | `GUST_RUST_SCAN_JOBS` | `2` | Simultaneous Rust dependency scans, independent of the local compiler limit |
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
+| `GUST_RUSTC` | `rustc` in the worker enrollment, if set | Absolute path to the compiler Gust supplies to Cargo on local and distributed routes |
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
 
@@ -49,15 +50,20 @@ Variables beginning with `GUST_INTERNAL_` pass state between Gust's own processe
 
 Cargo's default leaves local compile slots available for unsupported jobs and retries while eligible jobs fill enrolled workers. An explicit `GUST_ROUTE` selects the route after the client cache check. Cargo's `auto` can start a job in a free local slot and sends overflow to workers. It runs one compiler per action.
 
+`gust workers set --rustc=/absolute/path/to/rustc NAME...` records a Rust compiler with the enrollment. `GUST_RUSTC` overrides the saved path for one invocation. Gust passes the selected path as `RUSTC`, including with `--local`, `--no-cache`, or `GUST_ROUTE=local`. The path must name an executable file on the client.
+
+Explicit Cargo choices take precedence. Gust leaves `RUSTC`, `CARGO_BUILD_RUSTC`, `RUSTUP_TOOLCHAIN`, and a leading `+toolchain` argument to Cargo. It also defers to compiler declarations in Cargo config, explicit `--config` or `-C` arguments, and config files with includes, escapes, or unreadable contents. Implicit Rustup overrides and `rust-toolchain.toml` are outside this check. Use `+toolchain` to make such a choice explicit.
+
 ## Worker file
 
-`gust workers set` writes this file and `gust workers clear` empties it. This example uses a gateway.
+`gust workers set` writes this file and `gust workers clear` empties it. A new enrollment without `--rustc` clears any saved compiler. This example uses a gateway.
 
 ```json
 {
   "workers": ["gust-1", "gust-2"],
   "via": "buildhost",
   "sortie": "go/bin/sortie",
+  "rustc": "/absolute/path/to/rustc",
   "slots": 0
 }
 ```

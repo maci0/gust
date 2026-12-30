@@ -133,15 +133,19 @@ type rustPool struct {
 func runCargo(ctx context.Context, opts options, args []string) int {
 	o := traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}
 	native := func() int { return traditional.Run(ctx, "cargo", args, o) }
-	if opts.local || opts.bypass {
-		return native()
-	}
 	cfg, err := fleet.Load(opts.names, opts.via)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return 2
 	}
-	if len(cfg.Workers) == 0 || !traditional.CargoAllowsWrapper(args) {
+	if rustc := getenv("GUST_RUSTC", cfg.Rustc); rustc != "" && traditional.CargoAllowsRustc(args) {
+		if err := fleet.ValidateRustc(rustc); err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 2
+		}
+		o.CargoRustc = rustc
+	}
+	if opts.local || opts.bypass || len(cfg.Workers) == 0 || !traditional.CargoAllowsWrapper(args) {
 		return native()
 	}
 	localJobs := 2
@@ -197,6 +201,9 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 		scanSlots: make(chan struct{}, scanJobs), parentEnv: rustcompile.Environment(os.Environ()),
 		workspace:     sync.OnceValue(func() string { return locateCargoWorkspace(buildCtx, args) }),
 		localPackages: strings.FieldsFunc(os.Getenv("GUST_RUST_LOCAL_PACKAGES"), func(c rune) bool { return c == ',' || c == ' ' })}
+	if o.CargoRustc != "" {
+		b.parentEnv["RUSTC"] = o.CargoRustc
+	}
 	done := make(chan struct{})
 	var handlers sync.WaitGroup
 	go func() {
@@ -372,7 +379,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	}, func(host string, err error) {
 		if errors.Is(err, rustcompile.ErrCPU) {
 			b.cpuWarning.Do(func() {
-				b.report(event{Event: "warning", Reason: "a worker CPU lacks an instruction used by the Rust compiler or linker. Use a generic build of the same toolchain to distribute these jobs"})
+				b.report(event{Event: "warning", Reason: "a worker CPU lacks an instruction used by the Rust compiler or linker. Select a generic Rust compiler with gust workers set --rustc=/absolute/path/to/rustc NAME... or GUST_RUSTC, and use compatible native linker tools"})
 			})
 			reason = "worker CPU instruction mismatch"
 			return

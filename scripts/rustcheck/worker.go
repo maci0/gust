@@ -93,9 +93,9 @@ exec "$compiler" "${args[@]}"
 `
 
 type workerCheck struct {
-	root, gust, rustc, cargo string
-	ctx                      context.Context
-	settings                 []string
+	root, gust, rustc, cargo, pathRustc string
+	ctx                                 context.Context
+	settings                            []string
 }
 
 type compilerEvent struct {
@@ -103,7 +103,7 @@ type compilerEvent struct {
 	IncrementalDisabled          bool `json:"incremental_disabled"`
 }
 
-func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLink bool, out io.Writer) error {
+func checkWorkers(ctx context.Context, gust, rustc, cargo, pathRustc, tmp string, nativeLink bool, out io.Writer) error {
 	var err error
 	resolve := func(name string) string {
 		if err != nil {
@@ -118,6 +118,9 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLin
 		return path
 	}
 	c := workerCheck{ctx: ctx, gust: resolve(gust), rustc: resolve(rustc), cargo: resolve(cargo)}
+	if pathRustc != "" {
+		c.pathRustc = resolve(pathRustc)
+	}
 	if err != nil {
 		return err
 	}
@@ -149,6 +152,13 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLin
 			return err
 		}
 	}
+	if c.pathRustc != "" {
+		cmd := exec.CommandContext(ctx, c.gust, "workers", "set", "--rustc="+c.rustc, "gust-rust-fixture")
+		cmd.Env = []string{"GUST_CONFIG=" + filepath.Join(c.root, "workers.json"), "GUST_KEEPALIVE=off"}
+		if log, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("enroll compiler: %w\n%s", err, log)
+		}
+	}
 	direct, _, err := c.build(false, true)
 	if err != nil {
 		return err
@@ -167,6 +177,18 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLin
 	}
 	if err := expectedActions(events, "remote", "remote"); err != nil {
 		return err
+	}
+	if c.pathRustc != "" {
+		other := c
+		other.rustc = c.pathRustc
+		artifacts, _, err := other.build(false, true)
+		if err != nil {
+			return err
+		}
+		if maps.Equal(initial, artifacts) {
+			return errors.New("the enrolled and PATH compilers produced indistinguishable fixture artifacts")
+		}
+		fmt.Fprintln(out, "PASS  Cargo used the enrolled compiler while a different compiler was on PATH")
 	}
 	if err := c.write("down", "offline"); err != nil {
 		return err
@@ -308,13 +330,20 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 	}
 	args := []string{"build", "--release", "--offline", "--lib", "-j", "2"}
 	env := []string{"HOME=" + c.root, "CARGO_HOME=" + filepath.Join(c.root, "cargo"),
-		"CARGO_TARGET_DIR=" + target, "RUSTC=" + c.rustc, "LC_ALL=C",
-		"PATH=" + filepath.Dir(c.cargo) + ":" + filepath.Dir(c.rustc) + ":/usr/bin:/bin"}
+		"CARGO_TARGET_DIR=" + target, "LC_ALL=C"}
+	if distributed && c.pathRustc != "" {
+		env = append(env, "PATH="+filepath.Dir(c.pathRustc)+":"+filepath.Dir(c.cargo)+":/usr/bin:/bin")
+	} else {
+		env = append(env, "RUSTC="+c.rustc, "PATH="+filepath.Dir(c.cargo)+":"+filepath.Dir(c.rustc)+":/usr/bin:/bin")
+	}
 	program := c.cargo
 	if distributed {
 		program = c.gust
 		args = append([]string{"--trace=json", "cargo"}, args...)
-		env = append(env, "GUST_WORKERS=gust-rust-fixture", "GUST_SORTIE="+filepath.Join(c.root, "sortie"),
+		if c.pathRustc == "" {
+			env = append(env, "GUST_WORKERS=gust-rust-fixture")
+		}
+		env = append(env, "GUST_SORTIE="+filepath.Join(c.root, "sortie"),
 			"GUST_CONFIG="+filepath.Join(c.root, "workers.json"), "GUST_CACHE_DIR="+filepath.Join(c.root, "cache"),
 			"FIXTURE_ROOT="+c.root)
 	} else {

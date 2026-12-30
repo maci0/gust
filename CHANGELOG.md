@@ -16,6 +16,7 @@
 - Explain Rust compiler or linker CPU mismatches once per Cargo build and compile the affected jobs locally.
 - Use the selected Rust toolchain’s bundled LLD for supported GNU links when rustc selects it.
 - Allow Rust sources and data reported by rustc under the Cargo workspace root.
+- Save an optional Rust compiler with `gust workers set --rustc` and use it across Cargo routes. `GUST_RUSTC` overrides the saved path and Cargo compiler choices take precedence.
 
 ### Changed
 

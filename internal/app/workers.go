@@ -68,6 +68,7 @@ func serve(ctx context.Context) int {
 
 const workersHelp = `USAGE
   gust [--via=HOST] workers [list | set NAME... | check | disconnect | clear] [--json]
+  gust workers set --rustc=/absolute/path/to/rustc NAME...
 
 COMMANDS
   list        Show enrolled sessions without connecting
@@ -104,12 +105,19 @@ func workers(ctx context.Context, opts options, p parsed) (int, error) {
 	}
 	switch p.name {
 	case "workers set":
+		config.Rustc = p.values["--rustc"]
+		if p.has("--rustc") && config.Rustc == "" {
+			return 0, report.New("usage", "Pass an absolute executable path to --rustc", "--rustc requires a path")
+		}
 		if err := config.Save(); err != nil {
-			return 0, err
+			return 0, report.As("config", "Correct the worker enrollment or compiler path", err)
 		}
 	case "workers check":
 		if len(config.Workers) == 0 {
 			return 0, report.New("config", enroll, "no workers configured")
+		}
+		if err := fleet.ValidateRustc(getenv("GUST_RUSTC", config.Rustc)); err != nil {
+			return 0, report.As("config", "Correct the saved compiler or GUST_RUSTC", err)
 		}
 		return check(ctx, config, p.json)
 	}
@@ -128,6 +136,7 @@ type workerStatus struct {
 
 type workerReport struct {
 	Via     string         `json:"via,omitempty"`
+	Rustc   string         `json:"rustc,omitempty"`
 	Zig     string         `json:"zig,omitempty"`
 	ToolID  string         `json:"toolchain,omitempty"`
 	Workers []workerStatus `json:"workers"`
@@ -146,6 +155,9 @@ func (r workerReport) print(asJSON bool, last string) (int, error) {
 		}
 		return code, nil
 	}
+	if r.Rustc != "" {
+		fmt.Printf("Saved Rust compiler %s\n", r.Rustc)
+	}
 	fmt.Printf("%-24s  %-8s  %s\n", "WORKER", "STATUS", last)
 	for _, w := range r.Workers {
 		fmt.Printf("%-24s  %-8s  %s\n", w.Name, w.Status, w.Detail)
@@ -156,11 +168,14 @@ func (r workerReport) print(asJSON bool, last string) (int, error) {
 // show never opens a session. It only asks the local keeper about its own.
 func show(c fleet.Config, asJSON bool) (int, error) {
 	if len(c.Workers) == 0 && !asJSON {
+		if c.Rustc != "" {
+			fmt.Printf("Saved Rust compiler %s\n", c.Rustc)
+		}
 		fmt.Println("No workers configured. Compiling locally.")
 		return 0, nil
 	}
 	links := fleet.Links()
-	r := workerReport{Via: c.Via, Workers: []workerStatus{}}
+	r := workerReport{Via: c.Via, Rustc: c.Rustc, Workers: []workerStatus{}}
 	for _, name := range c.Workers {
 		w := workerStatus{Name: name, Status: "closed", Detail: c.Reach()}
 		for _, l := range links {
@@ -215,7 +230,7 @@ func check(ctx context.Context, c fleet.Config, asJSON bool) (int, error) {
 	}
 	pool := fleet.New(ctx, c, s, t, id)
 	defer pool.Close()
-	r := workerReport{Via: c.Via, Zig: t.Version, ToolID: id, Workers: []workerStatus{}}
+	r := workerReport{Via: c.Via, Rustc: c.Rustc, Zig: t.Version, ToolID: id, Workers: []workerStatus{}}
 	for i, err := range pool.Check() {
 		w := workerStatus{c.Workers[i], "ready", fmt.Sprintf("Zig %s  %.12s", t.Version, id)}
 		if err != nil {

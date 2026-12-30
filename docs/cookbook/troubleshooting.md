@@ -79,7 +79,7 @@ A hit in the client cache never contacts a worker. Neither does a build your mac
 
 ### A Rust worker CPU lacks an instruction
 
-A compiler or linker package optimized for the client's CPU can use instructions absent on the worker, even when both machines are x86-64. Gust detects an illegal-instruction failure, warns once per Cargo build, and runs the affected job on the client. To distribute these jobs, select a generic build of the same Rust toolchain and compatible native linker tools. Gust uses the compiler and linker files you select.
+A compiler or linker package optimized for the client's CPU can use instructions absent on the worker, even when both machines are x86-64. Gust detects an illegal-instruction failure, warns once per Cargo build, and runs the affected job on the client. To distribute these jobs, use a generic build of the same Rust toolchain and compatible native linker tools. Save the compiler with `gust workers set --rustc=/absolute/path/to/rustc NAME...`, using your enrolled session names, or set `GUST_RUSTC` for one invocation.
 
 ## A small build got slower
 

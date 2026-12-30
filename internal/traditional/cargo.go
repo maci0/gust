@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -55,10 +56,26 @@ func configureCargo(cmd *exec.Cmd, args []string, o Options) {
 	o.trace("cargo", label)
 }
 
-type cargoConfig struct{ wrapper, incremental bool }
+type cargoConfig struct{ wrapper, incremental, rustc bool }
+
+// Match a compiler key in an ordinary or dotted assignment, an inline
+// table, or a table heading. Ambiguous config syntax defers to Cargo.
+var cargoRustcKey = regexp.MustCompile(`(^|[.{,\[])[ \t]*["']?rustc["']?[ \t]*[=.\]]`)
 
 func CargoAllowsWrapper(args []string) bool {
 	return !cargoSettings(args).wrapper
+}
+
+func CargoAllowsRustc(args []string) bool {
+	if len(args) > 0 && strings.HasPrefix(args[0], "+") {
+		return false
+	}
+	for _, name := range []string{"RUSTC", "CARGO_BUILD_RUSTC", "RUSTUP_TOOLCHAIN"} {
+		if _, set := os.LookupEnv(name); set {
+			return false
+		}
+	}
+	return !cargoSettings(args).rustc
 }
 
 func cargoSettings(args []string) cargoConfig {
@@ -66,7 +83,7 @@ func cargoSettings(args []string) cargoConfig {
 	for _, name := range []string{"RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"} {
 		// An empty RUSTC_WRAPPER explicitly disables wrapping.
 		if _, set := os.LookupEnv(name); set {
-			return cargoConfig{wrapper: true}
+			c.wrapper = true
 		}
 	}
 	for _, kv := range os.Environ() {
@@ -77,7 +94,7 @@ func cargoSettings(args []string) cargoConfig {
 	}
 	dir, err := os.Getwd()
 	if err != nil {
-		return cargoConfig{wrapper: true}
+		return cargoConfig{wrapper: true, rustc: true}
 	}
 	manifest := filepath.Join(dir, "Cargo.toml")
 	for i := 0; i < len(args); i++ {
@@ -86,7 +103,7 @@ func cargoSettings(args []string) cargoConfig {
 			break
 		}
 		if arg == "--config" || strings.HasPrefix(arg, "--config=") || strings.HasPrefix(arg, "-C") {
-			return cargoConfig{wrapper: true}
+			return cargoConfig{wrapper: true, rustc: true}
 		}
 		if arg == "--manifest-path" && i+1 < len(args) {
 			i++
@@ -111,7 +128,7 @@ func cargoSettings(args []string) cargoConfig {
 	if home == "" {
 		user, err := os.UserHomeDir()
 		if err != nil {
-			return cargoConfig{wrapper: true}
+			return cargoConfig{wrapper: true, rustc: true}
 		}
 		home = filepath.Join(user, ".cargo")
 	}
@@ -155,6 +172,9 @@ func (c *cargoConfig) inspect(path string, manifest bool) {
 				line = strings.ReplaceAll(strings.ToLower(line), "_", "-")
 				key, _, _ := strings.Cut(line, "=")
 				key = strings.Trim(key, " \t\"'")
+				if !manifest && (key == "include" || cargoRustcKey.MatchString(line) || key == "cargo-build-rustc" || strings.Contains(line, `\`)) {
+					c.rustc = true
+				}
 				if !manifest && (key == "include" || strings.Contains(line, "cargo-incremental") || strings.Contains(line, "rustc-wrapper") || strings.Contains(line, "rustc-workspace-wrapper")) {
 					c.wrapper = true
 				}
@@ -166,7 +186,7 @@ func (c *cargoConfig) inspect(path string, manifest bool) {
 		}
 	}
 	if !manifest {
-		c.wrapper = true
+		c.wrapper, c.rustc = true, true
 	}
 	c.incremental = true
 }

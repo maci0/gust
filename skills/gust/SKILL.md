@@ -67,7 +67,8 @@ gust workers set gust-1 gust-2
 ```
 
 - `gust workers check` also opens the sessions. Later commands reuse them for ten idle minutes. Run `gust workers disconnect` to close them.
-- Use `gust workers list --json` or `check --json` from a script.
+- Use `gust workers list --json` or `check --json` from a script. Both include the saved Rust compiler.
+- Save a generic Rust compiler for Cargo with `gust workers set --rustc=/absolute/path/to/rustc NAME...` when the system compiler requires CPU instructions the workers lack. `GUST_RUSTC` overrides the saved path for one build. Explicit Cargo compiler choices take precedence.
 - Use only sessions the user allocated, with names beginning with `gust-`.
 - Never start, stop or release a machine as part of a build.
 - Source files are sent to workers, and their output runs locally. Enroll trusted machines only.
