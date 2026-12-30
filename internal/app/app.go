@@ -76,7 +76,9 @@ ENVIRONMENT
   GUST_ZIG          Zig executable to use
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 for traces or json for compiler events
-  GUST_RUST_LOCAL_JOBS  Maximum simultaneous Rust scans and local compiles
+  GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
+  GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
+  GUST_RUST_LOCAL_PACKAGES   Cargo package names to keep local
   DISTCC_HOSTS      Trusted distcc hosts for C and C++
   GUST_DISTCC       Set to sortie to use enrolled distcc workers
   GUST_DISTCCD      Absolute distccd path on those workers

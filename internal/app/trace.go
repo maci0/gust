@@ -21,6 +21,7 @@ type event struct {
 	Received            int64  `json:"received_bytes"`
 	Duration            int64  `json:"duration_ms"`
 	Scan                int64  `json:"scan_ms,omitempty"`
+	ScanWait            int64  `json:"scan_wait_ms,omitempty"`
 	Probe               int64  `json:"probe_ms,omitempty"`
 	ToolSetup           int64  `json:"tool_setup_ms,omitempty"`
 	ToolSent            int64  `json:"tool_sent_bytes,omitempty"`

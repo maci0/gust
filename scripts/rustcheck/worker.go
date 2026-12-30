@@ -30,7 +30,8 @@ const proceduralMacro = `
 pub fn package_length(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
     let parent = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let manifest = std::fs::read_to_string(parent.join("Cargo.toml")).unwrap();
-    format!("const MANIFEST_BYTES: usize = {};", manifest.len()).parse().unwrap()
+    let private = std::env::var("FIXTURE_PRIVATE").unwrap_or_default();
+    format!("const MANIFEST_BYTES: usize = {};", manifest.len() + private.len()).parse().unwrap()
 }
 `
 
@@ -86,11 +87,12 @@ exec "$compiler" "${args[@]}"
 type workerCheck struct {
 	root, gust, rustc, cargo string
 	ctx                      context.Context
+	settings                 []string
 }
 
 type compilerEvent struct {
-	Event, Command, Name string
-	IncrementalDisabled  bool `json:"incremental_disabled"`
+	Event, Command, Name, Reason string
+	IncrementalDisabled          bool `json:"incremental_disabled"`
 }
 
 func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Writer) error {
@@ -199,6 +201,15 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 		}
 		initial = got
 	}
+	c.settings = []string{"GUST_RUST_LOCAL_PACKAGES=sample", "FIXTURE_PRIVATE=local-only"}
+	private, events, err := c.build(true, true)
+	if err != nil {
+		return err
+	}
+	if err := expectedActions(events, "hit", "local"); err != nil || maps.Equal(initial, private) {
+		return fmt.Errorf("private macro environment must affect the opted-out local compile: %v", err)
+	}
+	c.settings = nil
 	if err := c.write("src/lib.rs", consumer+"compile_error!(\"fixture compile failure\");\n"); err != nil {
 		return err
 	}
@@ -218,7 +229,10 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 	if err := expectedActions(events, "hit", "local"); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "PASS  Rust worker parity, client replay, source, extern and environment edits, compiler error and outage")
+	if err := c.checkDispatch(); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "PASS  Rust worker parity, replay, input edits, private macro inputs, compiler error, outage and dispatch while local slots are full")
 	return nil
 }
 
@@ -252,6 +266,7 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 	} else {
 		env = append(env, "RUSTC_WRAPPER="+filepath.Join(c.root, "direct-rustc"))
 	}
+	env = append(env, c.settings...)
 	cmd := exec.CommandContext(c.ctx, program, args...)
 	cmd.Dir, cmd.Env = filepath.Join(c.root, "project"), env
 	log, err := cmd.CombinedOutput()

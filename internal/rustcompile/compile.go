@@ -96,19 +96,12 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 		"--proc", "/proc", "--dev", "/dev", "--tmpfs", "/gust-runtime/tmp",
 		"--ro-bind", t.Staged, "/gust-toolchain", "--ro-bind", filepath.Join(t.Staged, a.Compiler), a.Compiler,
 		"--bind", out, p.OutDir, "--chdir", a.Dir}
-	env := []string{"LD_LIBRARY_PATH=/gust-runtime", "LC_ALL=C", "TMPDIR=/gust-runtime/tmp"}
-	for _, v := range a.Env {
-		if v.Value != nil {
-			env = append(env, v.Name+"="+*v.Value)
-		}
+	envFile, err := sandboxEnvironment(work, a.Env)
+	if err != nil {
+		return result, err
 	}
-	// bwrap itself needs its installed host loader. Apply Rust's limited
-	// runtime environment after bubblewrap sets up the namespace.
-	for _, item := range env {
-		name, value, _ := strings.Cut(item, "=")
-		args = append(args, "--setenv", name, value)
-	}
-	args = append(args, "--", a.Compiler)
+	defer envFile.Close()
+	args = append(args, "--args", "3", "--", a.Compiler)
 	// The loader finds rustc_driver through the runtime mount. Use the
 	// client's resolved sysroot even when rustc would infer a different
 	// directory from the mounted driver's physical location.
@@ -116,6 +109,7 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 	args = append(args, p.Args...)
 	cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)
 	cmd.Env = []string{"LC_ALL=C"}
+	cmd.ExtraFiles = []*os.File{envFile}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -161,4 +155,34 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 	}
 	_, err = a.CheckResult(result)
 	return result, err
+}
+
+// The launcher needs its ordinary system loader. Bubblewrap reads the
+// compiler environment from an anonymous descriptor instead of exposing
+// compile-time data in the launcher command line.
+func sandboxEnvironment(work string, env []Variable) (*os.File, error) {
+	args := []string{"--clearenv", "--setenv", "LD_LIBRARY_PATH", "/gust-runtime",
+		"--setenv", "LC_ALL", "C", "--setenv", "TMPDIR", "/gust-runtime/tmp"}
+	for _, v := range env {
+		if v.Value != nil {
+			args = append(args, "--setenv", v.Name, *v.Value)
+		}
+	}
+	f, err := os.CreateTemp(work, "env-")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(f.Name()); err != nil {
+		f.Close()
+		return nil, err
+	}
+	if _, err := f.WriteString(strings.Join(args, "\x00") + "\x00"); err != nil {
+		f.Close()
+		return nil, err
+	}
+	if _, err := f.Seek(0, 0); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
 }

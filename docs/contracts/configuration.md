@@ -37,7 +37,9 @@ Setting `GUST_WORKERS` or `--workers` ignores the saved file completely, includi
 | `GUST_ZIG` | `zig` | Zig executable, by path or name |
 | `GUST_ZIG_SHIM` | `auto` | `auto`, `zig`, `go` or an absolute path to a trusted shim |
 | `GUST_TRACE` | off | `1` for readable traces, `json` for Zig events as JSON |
-| `GUST_RUST_LOCAL_JOBS` | `2` | Simultaneous direct Rust dependency scans and fallback compiler processes. Cargo's job limit also applies |
+| `GUST_RUST_LOCAL_JOBS` | `2` | Simultaneous local Rust compiler processes in a distributed Cargo build |
+| `GUST_RUST_SCAN_JOBS` | `2` | Simultaneous Rust dependency scans, independent of the local compiler limit |
+| `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
 

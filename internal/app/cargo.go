@@ -112,12 +112,14 @@ func requestRust(addr string, req rustRequest) (*rustcompile.Reply, *os.File, er
 
 type rustBuild struct {
 	context.Context
-	cfg        fleet.Config
-	store      *store.Store
-	opts       options
-	tools      sync.Map
-	localSlots chan struct{}
-	parentEnv  map[string]string
+	cfg           fleet.Config
+	store         *store.Store
+	opts          options
+	tools         sync.Map
+	localSlots    chan struct{}
+	scanSlots     chan struct{}
+	localPackages []string
+	parentEnv     map[string]string
 }
 
 type rustPool struct {
@@ -142,6 +144,11 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 	localJobs, err := strconv.Atoi(getenv("GUST_RUST_LOCAL_JOBS", "2"))
 	if err != nil || localJobs < 1 || localJobs > 64 {
 		fmt.Fprintln(os.Stderr, "gust: GUST_RUST_LOCAL_JOBS must be between 1 and 64")
+		return 2
+	}
+	scanJobs, err := strconv.Atoi(getenv("GUST_RUST_SCAN_JOBS", "2"))
+	if err != nil || scanJobs < 1 || scanJobs > 64 {
+		fmt.Fprintln(os.Stderr, "gust: GUST_RUST_SCAN_JOBS must be between 1 and 64")
 		return 2
 	}
 	cache, err := store.UserDir()
@@ -178,7 +185,8 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 	}
 	buildCtx, cancel := context.WithCancel(ctx)
 	b := rustBuild{Context: buildCtx, cfg: cfg, store: s, opts: opts, localSlots: make(chan struct{}, localJobs),
-		parentEnv: rustcompile.Environment(os.Environ())}
+		scanSlots: make(chan struct{}, scanJobs), parentEnv: rustcompile.Environment(os.Environ()),
+		localPackages: strings.FieldsFunc(os.Getenv("GUST_RUST_LOCAL_PACKAGES"), func(c rune) bool { return c == ',' || c == ' ' })}
 	done := make(chan struct{})
 	var handlers sync.WaitGroup
 	go func() {
@@ -221,26 +229,22 @@ func (b *rustBuild) handle(conn net.Conn) {
 		_ = encoder.Encode(rustResponse{Reply: reply})
 		return
 	}
-	if !b.acquireLocal() {
+	if !b.acquire(b.localSlots) {
 		return
 	}
-	defer b.releaseLocal()
+	defer func() { <-b.localSlots }()
 	if err := encoder.Encode(rustResponse{Local: true}); err == nil {
 		_, _ = io.Copy(io.Discard, conn)
 	}
 }
 
-func (b *rustBuild) acquireLocal() bool {
+func (b *rustBuild) acquire(slots chan struct{}) bool {
 	select {
-	case b.localSlots <- struct{}{}:
+	case slots <- struct{}{}:
 		return true
 	case <-b.Done():
 		return false
 	}
-}
-
-func (b *rustBuild) releaseLocal() {
-	<-b.localSlots
 }
 
 func (b *rustBuild) report(e event) {
@@ -258,10 +262,14 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 		}
 		return nil
 	}
-	var scan, probe int64
+	var scan, scanWait, probe int64
 	local := func(err error) *rustcompile.Reply {
-		b.report(event{Event: "local", Name: p.Name, Reason: err.Error(), Scan: scan, Probe: probe})
+		b.report(event{Event: "local", Name: p.Name, Reason: err.Error(), Scan: scan, ScanWait: scanWait, Probe: probe})
 		return nil
+	}
+	pkg := rustcompile.Environment(req.Env)["CARGO_PKG_NAME"]
+	if slices.Contains(b.localPackages, pkg) {
+		return local(fmt.Errorf("package selected by GUST_RUST_LOCAL_PACKAGES"))
 	}
 	if removed && b.parentEnv["CARGO_INCREMENTAL"] == "1" {
 		return local(fmt.Errorf("explicit CARGO_INCREMENTAL=1"))
@@ -277,14 +285,16 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 	if err != nil {
 		return local(err)
 	}
-	if !b.acquireLocal() {
+	waitStart := time.Now()
+	if !b.acquire(b.scanSlots) {
 		return nil
 	}
 	scanStart := time.Now()
+	scanWait = scanStart.Sub(waitStart).Milliseconds()
 	a, err := rustcompile.Plan(b.Context, tools.tool, req.Dir, p, req.Env, b.parentEnv)
 	scan = time.Since(scanStart).Milliseconds()
 	probe = a.ProbeTime.Milliseconds()
-	b.releaseLocal()
+	<-b.scanSlots
 	if err != nil {
 		return local(err)
 	}
@@ -305,7 +315,7 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 	if result, ok := b.store.Lookup(key); ok {
 		if reply, err := restore(result); err == nil {
 			b.report(event{Event: "hit", Key: key, Name: p.Name, Cached: true, Duration: time.Since(start).Milliseconds(),
-				Scan: scan, Probe: probe, IncrementalDisabled: removed})
+				Scan: scan, ScanWait: scanWait, Probe: probe, IncrementalDisabled: removed})
 			return &reply
 		}
 	}
@@ -321,7 +331,8 @@ func (b *rustBuild) compile(req rustRequest) *rustcompile.Reply {
 		b.report(event{Event: "cache", Reason: "could not record Rust result"})
 	}
 	b.report(event{Event: "remote", Name: p.Name, Key: key, Worker: host, Cached: out.Cached,
-		Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds(), Scan: scan, Probe: probe, IncrementalDisabled: removed,
+		Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds(), Scan: scan, ScanWait: scanWait,
+		Probe: probe, IncrementalDisabled: removed,
 		ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds()})
 	return &reply
 }
