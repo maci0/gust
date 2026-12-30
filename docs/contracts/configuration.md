@@ -71,6 +71,8 @@ macOS uses the matching directories under `~/Library/Application Support` and `~
 
 Sessions kept between builds use a private socket in `$XDG_RUNTIME_DIR/gust`, or `gust-UID` in the temporary directory.
 
+Inside a Zig project, `gust` in the project's own Zig cache holds notes about outputs that Gust has verified. Deleting it is safe.
+
 A worker keeps its executable, toolchains and own cache below `~/.cache/gust/worker` in its home directory.
 
 The cache has no automatic size limit. [`gust cache`](cli.md#cache-maintenance) shows, verifies, prunes and clears it.

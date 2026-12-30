@@ -119,7 +119,7 @@ func (t Tool) Fingerprint(cache string) (string, error) {
 	h := sha256.New()
 	fmt.Fprintf(h, "zig-only-v2\x00%s\x00%s\x00", t.Exe, t.Lib)
 	err := t.WalkToolchain(func(name, path string, info fs.FileInfo) error {
-		fmt.Fprintf(h, "%s\x00%d/%d/%d/%d\n", name, info.Size(), info.Mode(), info.ModTime().UnixNano(), changeTime(info))
+		fmt.Fprintf(h, "%s\x00%d/%d/%d/%d\n", name, info.Size(), info.Mode(), info.ModTime().UnixNano(), store.StampOf(info).Change)
 		return nil
 	})
 	if err != nil {

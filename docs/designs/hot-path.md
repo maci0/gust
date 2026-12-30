@@ -25,7 +25,8 @@ This is the known cost of a warm build on the development workstation with Zig 0
 | Reading, scanning and hashing 300 sources, 5 MB | Once per file and build | 7.3 ms |
 | Checking the same 300 sources for a further action | Once per action | 1.4 ms |
 | Reading the action record | Once per action | Not measured separately |
-| Restoring outputs | Once per action | Not measured separately, grows with output size |
+| Restoring a 12.6 MB output | Once per change | 9.7 ms |
+| Checking that output | Once per action | 0.008 ms |
 
 A warm build of one object takes [about 3.9 ms](../reports/startup.md) in total, and four executables take about 8.9 ms. Version 0.6.0 needed 8.4 and 15.5 ms.
 
@@ -63,7 +64,7 @@ macOS always asks. Its key would need the `hw.optional` and `machdep.cpu` system
 
 ### 4. Skip outputs that are already correct
 
-Before restoring, check whether each destination already holds the right file. Record the metadata of files that Gust itself wrote. If size, inode and timestamps still match and the file is not too recent, leave it alone. Otherwise hash it, and rewrite it only if the content differs.
+**Implemented** in [restore.go](../../internal/store/restore.go), with [measurements](../reports/outputs.md). Before restoring, Gust checks whether the project's cache already holds the right files. It hashes them once and writes a note with their metadata to `gust` in the same cache. While the metadata stays the same, later builds leave the files alone. If anything differs, all files of that action are restored from the client cache and verified.
 
 ### 5. Clone instead of copying
 
@@ -107,7 +108,7 @@ A damaged, missing or unreadable remembered value counts as absent. A remembered
 
 1. Add per-step timing to the trace and a benchmark for each step in the table. This provides the missing figures.
 2. ~~Share source hashes within a build.~~ Done.
-3. Skip correct outputs, then add cloning.
+3. ~~Skip correct outputs.~~ Done. Then add cloning.
 4. ~~Remember discovery, with invalidation tests.~~ Done on Linux.
 5. ~~Walk the toolchain in parallel.~~ Done.
 6. Improve transfers.

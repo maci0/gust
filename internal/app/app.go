@@ -431,7 +431,7 @@ func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]
 	}
 	dir := filepath.Join(p.Cache, "o", report.Digest)
 	if stage {
-		if err := b.store.Stage(result.Files, dir); err != nil {
+		if err := b.store.Restore(result.Files, dir, filepath.Join(p.Cache, "gust", report.Digest+".json")); err != nil {
 			return nil, "", err
 		}
 		if cached {

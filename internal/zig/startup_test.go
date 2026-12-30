@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gust/internal/store"
 )
 
 const fakeRoot = "GUST_TEST_FAKE_ROOT"
@@ -109,7 +111,7 @@ func TestStartupIsRemembered(t *testing.T) {
 	}
 	const all = "build env run"
 
-	time.Sleep(settled + 100*time.Millisecond)
+	time.Sleep(store.Settled + 100*time.Millisecond)
 	expect("a settled compiler", all)
 	expect("nothing changed", "")
 

@@ -76,10 +76,11 @@ func startupKey(path string) string {
 			fmt.Fprintf(h, "%s\x00missing\x00", name)
 			continue
 		}
-		if time.Since(time.Unix(0, changeTime(info))) < settled {
+		stamp := store.StampOf(info)
+		if !stamp.SettledAt(time.Now()) {
 			return ""
 		}
-		fmt.Fprintf(h, "%s\x00%v\x00", name, stampOf(info))
+		fmt.Fprintf(h, "%s\x00%v\x00", name, stamp)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -126,7 +127,10 @@ func rememberTool(cache, key string, t Tool) {
 
 // A build runner belongs to one compiler and library, and to one file that
 // Zig may delete when its own cache is cleaned.
-type runnerRecord struct{ Path, Stamp string }
+type runnerRecord struct {
+	Path  string
+	Stamp store.Stamp
+}
 
 func runnerFile(cache, key, id string) string {
 	return startupFile(cache, store.Sum([]byte("runner\x00"+key+"\x00"+id)))
@@ -139,7 +143,7 @@ func recallRunner(cache, key, id string) string {
 		return ""
 	}
 	info, err := os.Lstat(r.Path)
-	if err != nil || !info.Mode().IsRegular() || fmt.Sprint(stampOf(info)) != r.Stamp {
+	if err != nil || !info.Mode().IsRegular() || store.StampOf(info) != r.Stamp {
 		return ""
 	}
 	return r.Path
@@ -147,10 +151,14 @@ func recallRunner(cache, key, id string) string {
 
 func rememberRunner(cache, key, id, path string) {
 	info, err := os.Lstat(path)
-	if err != nil || time.Since(time.Unix(0, changeTime(info))) < settled {
+	if err != nil {
 		return
 	}
-	if data, err := json.Marshal(runnerRecord{path, fmt.Sprint(stampOf(info))}); err == nil {
+	stamp := store.StampOf(info)
+	if !stamp.SettledAt(time.Now()) {
+		return
+	}
+	if data, err := json.Marshal(runnerRecord{path, stamp}); err == nil {
 		remember(runnerFile(cache, key, id), data)
 	}
 }

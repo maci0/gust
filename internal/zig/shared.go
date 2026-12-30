@@ -4,7 +4,6 @@ import (
 	"io/fs"
 	"os"
 	"sync"
-	"syscall"
 	"time"
 
 	"gust/internal/store"
@@ -21,7 +20,7 @@ type Sources struct {
 type scanned struct {
 	mu    sync.Mutex
 	valid bool
-	stamp stamp
+	stamp store.Stamp
 	file  store.File
 	deps  []dependency
 	err   error // from the scan, after the imports in deps
@@ -31,22 +30,6 @@ type dependency struct {
 	path   string
 	source bool
 }
-
-// stamp identifies one version of a file.
-type stamp struct {
-	dev, ino               uint64
-	size, modified, change int64
-	mode                   fs.FileMode
-}
-
-func stampOf(info fs.FileInfo) stamp {
-	st := info.Sys().(*syscall.Stat_t)
-	return stamp{uint64(st.Dev), st.Ino, info.Size(), info.ModTime().UnixNano(), changeTime(info), info.Mode()}
-}
-
-// A file system may record two quick edits with the same time. A file that
-// changed this recently is read again for every action.
-const settled = 2 * time.Second
 
 // read returns the file and the imports of a source whose metadata is info.
 // Actions that need the same file at the same time wait for one read.
@@ -64,7 +47,7 @@ func (s *Sources) read(full, name string, info fs.FileInfo) (store.File, []depen
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	now := stampOf(info)
+	now := store.StampOf(info)
 	if e.valid && e.stamp == now {
 		return e.file, e.deps, e.err
 	}
@@ -82,7 +65,7 @@ func (s *Sources) read(full, name string, info fs.FileInfo) (store.File, []depen
 	})
 	// Remember it only if the bytes belong to these timestamps.
 	after, statErr := os.Lstat(full)
-	if statErr == nil && stampOf(after) == now && started.Sub(time.Unix(0, now.change)) > settled {
+	if statErr == nil && store.StampOf(after) == now && now.SettledAt(started) {
 		e.valid, e.stamp, e.file, e.deps, e.err = true, now, file, deps, err
 	}
 	return file, deps, err

@@ -1,4 +1,4 @@
-package zig
+package store
 
 import (
 	"io/fs"

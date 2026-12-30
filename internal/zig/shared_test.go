@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"gust/internal/store"
 )
 
 func TestSharedSources(t *testing.T) {
@@ -50,7 +52,7 @@ func TestSharedSources(t *testing.T) {
 	if remembered("common.zig") {
 		t.Fatal("remembered a file that had just been written")
 	}
-	time.Sleep(settled + 100*time.Millisecond)
+	time.Sleep(store.Settled + 100*time.Millisecond)
 	first, second := key("one.zig"), key("two.zig")
 	if !remembered("common.zig") || !remembered("one.zig") {
 		t.Fatal("a settled file was not remembered")

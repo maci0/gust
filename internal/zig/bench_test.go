@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gust/internal/store"
 )
 
 // BenchmarkPreflight measures separately the fixed costs incurred before
@@ -73,7 +75,7 @@ func BenchmarkSharedSources(b *testing.B) {
 	}
 	tool := Tool{Version: "0.17.1", Target: "x86_64-linux-musl", CPU: "x86_64"}
 	args := []string{"build-obj", "main.zig"}
-	time.Sleep(settled + 100*time.Millisecond)
+	time.Sleep(store.Settled + 100*time.Millisecond)
 	b.Run("Alone", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
