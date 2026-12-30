@@ -102,10 +102,16 @@ func (c candidate) checkTag(tag string) (string, error) {
 
 func (c candidate) checkBuild(target string, info *debug.BuildInfo) error {
 	name := c.binary(target)
-	if info.Path != "gust/cmd/gust" || info.GoVersion != toolchain {
-		return fmt.Errorf("%s must be gust/cmd/gust built with %s", name, toolchain)
-	}
 	system, arch, _ := strings.Cut(target, "_")
+	// Only the x86-64 scanner uses an experiment. Go also appends it to the
+	// version, so both records have to agree.
+	version, experiment := toolchain, ""
+	if arch == "amd64" {
+		version, experiment = toolchain+"-X:simd", "simd"
+	}
+	if info.Path != "gust/cmd/gust" || info.GoVersion != version {
+		return fmt.Errorf("%s must be gust/cmd/gust built with %s", name, version)
+	}
 	expected := []debug.BuildSetting{
 		{Key: "vcs.revision", Value: c.commit},
 		{Key: "GOOS", Value: system},
@@ -113,7 +119,7 @@ func (c candidate) checkBuild(target string, info *debug.BuildInfo) error {
 		{Key: "CGO_ENABLED", Value: "0"},
 		{Key: "-trimpath", Value: "true"},
 		{Key: "-tags", Value: "gustshim"},
-		{Key: "GOEXPERIMENT", Value: ""},
+		{Key: "GOEXPERIMENT", Value: experiment},
 	}
 	if arch == "amd64" {
 		expected = append(expected, debug.BuildSetting{Key: "GOAMD64", Value: "v1"})

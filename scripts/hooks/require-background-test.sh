@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Feed the hook the same JSON Claude Code sends and check each decision.
+set -euo pipefail
+hook=$(cd "$(dirname "$0")" && pwd -P)/require-background.sh
+settings=$(dirname "$hook")/../../.claude/settings.json
+failed=0
+expect() {
+    local want=$1 call=$2 got=0
+    printf '%s' "$call" | "$hook" >/dev/null 2>&1 || got=$?
+    if [[ $got != "$want" ]]; then
+        printf 'expected %s, got %s for %s\n' "$want" "$got" "$call" >&2
+        failed=1
+    fi
+}
+foreground() { expect "$1" "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$2\"${3-}}}"; }
+
+for command in 'make check' 'cd x && make smoke' 'GUST_ZIG=zig16 make -j2 smoke' 'make build\nmake fleetcheck' \
+    'scripts/headless.sh go test -race ./internal/zig' 'go test ./...' 'timeout 90 make check 2>&1 | tail' \
+    'scripts/headless.sh env A=b go test -run X -bench Y ./internal/zig' '( scripts/traditional-smoke.sh )' \
+    'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b'; do
+    foreground 2 "$command"
+    foreground 0 "$command" ',"run_in_background":true'
+done
+for command in 'git status' 'make plan' 'make build' 'make install' 'go vet ./...' 'go test ./docs' 'git log -3' \
+    'git commit -m \"Run make check in the background\"' 'grep -n \"make check\" AGENTS.md' 'cat scripts/zig-smoke.sh'; do
+    foreground 0 "$command"
+done
+foreground 2 'sleep 40' ',"timeout":60000'
+foreground 0 'sleep 1' ',"timeout":20000'
+foreground 0 'sleep 40' ',"timeout":60000,"run_in_background": true'
+# The words inside a command cannot switch the rule off.
+foreground 2 'echo \"run_in_background\":true; make check'
+
+grep -q 'scripts/hooks/require-background.sh' "$settings" || { echo 'the hook is not installed in .claude/settings.json' >&2; failed=1; }
+grep -q '"BASH_DEFAULT_TIMEOUT_MS": "30000"' "$settings" || { echo 'the foreground time limit is missing' >&2; failed=1; }
+[[ $failed == 0 ]] && echo 'Background rule checks passed'
+exit "$failed"

@@ -171,7 +171,11 @@ func quotedLen(b []byte) int {
 // identifiers, strings and multiline literals matters when code contains
 // snippets of Zig. Unknown or computed paths must go to the native compiler.
 func imports(b []byte, visit func(string, bool) error) error {
-	for len(b) > 0 {
+	for {
+		b = b[skipPlain(b):]
+		if len(b) == 0 {
+			return nil
+		}
 		switch {
 		case bytes.HasPrefix(b, []byte("//")), bytes.HasPrefix(b, []byte(`\\`)):
 			b = skipLine(b)
@@ -224,7 +228,6 @@ func imports(b []byte, visit func(string, bool) error) error {
 			b = b[1:]
 		}
 	}
-	return nil
 }
 
 // VerifySources prevents a build that overlapped a source edit from publishing

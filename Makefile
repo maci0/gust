@@ -22,10 +22,12 @@ test:
 check:
 	scripts/headless-test.sh
 	scripts/headless.sh scripts/install-test.sh
+	scripts/hooks/require-background-test.sh
 	test -z "$$("$$( $(GO) env GOROOT )/bin/gofmt" -l cmd internal scripts docs)"
 	scripts/headless.sh $(GO) mod tidy -diff
 	scripts/headless.sh $(GO) vet ./...
 	scripts/headless.sh $(GO) test -race -timeout 5m ./...
+	if [ "$$($(GO) env GOARCH)" = amd64 ]; then scripts/headless.sh env GOEXPERIMENT=simd $(GO) test -race -timeout 5m ./internal/zig; fi
 	@if command -v uv >/dev/null; then scripts/headless.sh uv run --offline --no-project scripts/compare-builds-test.py; fi
 
 clean:

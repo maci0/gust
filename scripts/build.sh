@@ -34,5 +34,9 @@ elif [[ $mode == on ]]; then
     echo 'Zig 0.17.1 is required to embed the native shim' >&2
     exit 1
 fi
-CGO_ENABLED=0 GOOS="$system" GOARCH="$cpu" "$go" build -trimpath \
+# Only the x86-64 source scanner uses Go's SIMD package. Set the variable for
+# every target so that a developer's own experiments never reach a build.
+experiment=
+if [[ $cpu == amd64 ]]; then experiment=simd; fi
+CGO_ENABLED=0 GOEXPERIMENT="$experiment" GOOS="$system" GOARCH="$cpu" "$go" build -trimpath \
     "${tags[@]}" -ldflags "$flags" -o "$1" ./cmd/gust

@@ -46,7 +46,7 @@ Build with the newest stable Go 1.27 release. Read its release notes and patch h
 1. **Keep going.** A release, a green test run or a finished feature is a checkpoint. Continue with the next open task until the queue is empty or the owner says stop.
 2. **Write it down first.** Record a new instruction here, in [AGENTS.md](../AGENTS.md) or in the [plan](roadmaps/plan.md) before starting the work. Then follow the plan. Plan each release as a [milestone](roadmaps/plan.md#milestones), and write a [design](INDEX.md#designs) before building a larger feature.
 3. **Keep every document current.** Each change updates its guide, contract, roadmap and changelog. Add a missing page when you notice the gap.
-4. **Commit and push often.** Cut verified releases regularly.
+4. **Commit and push very frequently.** Push each finished document, fix or tested step on its own, instead of collecting a day's work. Contributors without push access open a pull request instead, so no committed tool may demand a push. Cut verified releases regularly.
 5. **Prefer reusable tools.** Use general scripts with parameters rather than one-off commands. See [the policy](../AGENTS.md#reusable-tools-first).
 6. **Automate anything deterministic.** If a program can perform or check a step, make it do so every time. See [the policy](../AGENTS.md#deterministic-automation-is-the-default).
 7. **Run headlessly.** No windows on the desktop and no Wine. Use Gamescope's headless backend if a compositor is essential. See [the guide](cookbook/headless.md).
@@ -55,6 +55,12 @@ Build with the newest stable Go 1.27 release. Read its release notes and patch h
 10. **Answer directly.** Lead with the result. Keep progress reports short, and link the commit when reporting finished work.
 11. **Make documentation work visible.** Change documents with an edit tool so the owner can see each change, not through a script. Say "done" only after the change is on GitHub, and name the files.
 12. **Plan first, then work without check-ins.** Requirements, plan, designs and instructions have to be complete enough to continue alone. Ask only when a decision is the owner's to make, and keep working on other tasks meanwhile.
+
+13. **Never use agent memory.** Work moves between machines, so everything belongs in committed documents. The project [settings](../.claude/settings.json) disable Claude Code's memory.
+14. **Do the research.** Read changelogs and primary sources online before planning. Record the source, the date and what follows for Gust in [research](INDEX.md#research). Do not write a design from recollection.
+15. **Use what new tools offer.** When a release brings something useful, such as SIMD in Go 1.27, test it on Gust's own work and adopt it if it wins.
+
+16. **Run slow work in the background.** Anything that can take longer than 30 seconds is a background task, so the owner can always get an answer. A [hook](../scripts/hooks/require-background.sh) enforces this. See [the rule](../AGENTS.md#background-work).
 
 ## Machines and helpers
 

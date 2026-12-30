@@ -7,34 +7,113 @@ status: planned
 
 # Compile where it finishes first
 
-## Problem
+## Goal
 
-With workers enrolled, Gust sends every cache miss to them. That is wrong for a small number of misses. In a live check, one debug object took about 5.3 to 6.0 seconds remotely on a reused session, mostly spent downloading 9.9 MB of output. The same kind of object took about 1.5 seconds on the client. The spare machines should add capacity. They should never make a build slower than using none.
+Spare machines should add capacity. They must never make a build slower than using none.
+
+## Current behavior
+
+With workers enrolled, [every client cache miss goes to a worker](../../internal/app/app.go). Each worker compiles one action at a time. Further misses wait for a free worker, even while the client is idle. The client compiles only after a worker fails.
+
+In a [live test](../reports/sessions.md), one debug object took about 5.3 to 6.0 seconds on a reused session, mostly spent downloading 9.9 MB of output. A comparable object takes about 1.5 seconds on the client.
+
+Zig also limits how many compilers it starts. Its `-j` option defaults to the number of CPUs. Without a higher limit, a client with many cores never produces enough parallel work to need its workers.
 
 ## Design
 
-Treat the client as a worker with its own slots.
+### Routes
 
-1. **Local first.** Start a miss locally while a local slot is free. Slots default to the job limit Zig already applies, capped by the CPU count.
-2. **Overflow.** Send a miss to a worker only when all local slots are busy.
-3. **Learn.** Record how long each action took on each route, along with its output size. Keep this next to the action records. An unknown action uses the average of the current build.
-4. **Compare.** When both routes have capacity, estimate the finish time. The remote estimate includes session setup, transfer and compilation. Choose the lower one.
-5. **Do not waste a finished result.** Both routes produce the same action key and pass the same checks, so the choice never affects correctness.
+Every miss chooses between a **local slot** and a **worker slot**. The first available route that is expected to finish earliest wins.
 
-An explicit setting keeps today's behavior for a client that should stay idle, such as a laptop on battery. The proposed values are `auto`, `prefer-remote` and `local`.
+1. If a local slot is free and nothing suggests a worker is faster, compile locally.
+2. If all local slots are busy and a worker is free, estimate both finish times and take the lower one.
+3. If everything is busy, wait for whichever route frees up first.
+4. If a worker fails, put the action back in the queue. It may use a local slot or another worker.
 
-Racing the same action on both routes is a later option for the last few actions of a build. It costs extra CPU, so it needs its own measurement.
+The route never changes the action key or the checks on the result.
 
-## Risks
+### Local slots
 
-- Starting too many local compilers can slow the whole build. The slot limit has to hold across every action.
-- Old timings mislead. Use them only as estimates and let new results replace them.
-- The [fleet checker](../cookbook/fleet.md) expects remote work. It needs to select `prefer-remote` explicitly.
+A Zig compiler can use several threads, so one slot per CPU could overload the client. The starting value is the CPU count divided by four, with a minimum of one. Measurements have to confirm or replace that figure. Available memory also limits the count, with the peak use of recent actions as the guide.
+
+### More parallel work
+
+If the user gave no `-j` option, pass the runner a limit of the local slots plus the enrolled workers. An explicit `-j` always wins. Steps that Gust does not compile, such as tests and custom commands, share this limit in Zig. The limit must therefore not rise when the client has little memory left.
+
+### Estimates
+
+| Value | Source | First estimate |
+| --- | --- | --- |
+| Compile time | Earlier runs of the same artifact name, command and options | Median of this build, otherwise 1 second |
+| Output size | Earlier result of the same artifact | Median of this build |
+| Session setup | Last measured setup for this worker, or zero if a session is open | 4 seconds |
+| Transfer rate | Moving average for this worker | 2 MB/s |
+| Worker speed | Ratio of worker to local compile time for the same work | 1 |
+
+`remote = setup + upload + compile × speed + download`
+
+`local = wait for a slot + compile`
+
+A worker must be at least 10% faster to be chosen while a local slot is free. That margin avoids sending source away for no real benefit.
+
+### Stored timings
+
+One small JSON file per project directory lives in the client cache, named by the hash of the path. It holds the last few timings per artifact. A damaged or missing file means no history. The file never affects correctness.
+
+## Settings
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| `GUST_ROUTE` | `auto`, `remote` or `local` | `auto` |
+| `GUST_LOCAL_JOBS` | A positive number | Calculated |
+
+`remote` keeps today's behavior, for a laptop on battery or a busy client. `--local` still disables workers for one command.
+
+The trace adds the chosen route and its reason, such as `local slot free` or `worker 2.1 s earlier`. JSON events gain a `route_reason` field.
+
+## Failure handling
+
+| Event | Result |
+| --- | --- |
+| A worker disappears | Its action returns to the queue. Other workers continue |
+| All workers disappear | Every action uses local slots, still within the limit |
+| The build is cancelled | Waiting actions stop at once. Running compilers are ended, and no session returns to the keeper mid-message |
+| Bad estimates | The build can be slower than ideal, never wrong. New timings replace old ones |
+| Little free memory | Local slots shrink to one. Workers take the rest |
+
+## Implementation steps
+
+1. Add a scheduler type to `internal/fleet` with local and worker slots. Move the choice out of `app.compile`. Keep `remote` as the only policy, so behavior does not change.
+2. Add `GUST_ROUTE` and `GUST_LOCAL_JOBS`. Select `remote` explicitly in the fleet checker.
+3. Add local-first routing with overflow, without estimates.
+4. Raise the runner's job limit when the user did not set one.
+5. Record timings and add estimates.
+6. Make `auto` the default after the live comparison.
+
+Each step is a separate commit with its tests and documentation.
 
 ## Checks
 
 - One miss with a free local slot opens no session.
-- More misses than local slots use the workers.
-- A failed worker returns its action to the local queue without exceeding the limit.
-- Cancellation leaves no compiler running.
-- Paired live builds with 1, 4, 16 and 64 misses. `auto` must be no slower than the better fixed route, within the measured noise.
+- Eight misses with two local slots and four workers use all six.
+- A blocked worker never delays an action that a local slot could take.
+- A failed worker's action completes once, and the local limit holds.
+- Cancelling at each stage leaves no process and no busy session.
+- An explicit `-j`, `--local` and `GUST_WORKERS=off` behave as before.
+- Damaged, missing and outdated timing files change only the route.
+- The race detector passes with 100 simulated actions and random failures from a fixed seed.
+
+Tests use a simulated clock and compilers that wait for a signal. None depends on real speed.
+
+## Measurement
+
+Compare `local`, `remote` and `auto` on the four allocated workers with 1, 4, 16 and 64 misses, small and debug outputs, and new and open sessions. Alternate the order. `auto` passes if it is no slower than the better fixed route beyond the measured noise.
+
+## Out of scope
+
+Running the same action on both routes at once could shorten the end of a build but wastes CPU. Splitting one compilation across machines is impossible with Zig's compiler, as [decision 0001](../decisions/0001-compiler-boundary.md) explains.
+
+## Open questions
+
+- How many threads does a typical Zig compilation keep busy? This sets the local slot count.
+- Should a fast worker accept two actions at once? Its CPU use during the live comparison will show whether capacity is left.

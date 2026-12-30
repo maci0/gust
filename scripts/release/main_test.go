@@ -17,17 +17,22 @@ func TestReleaseRequiresEmbeddedShim(t *testing.T) {
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
 			system, arch, _ := strings.Cut(target, "_")
+			version, experiment, wrong := toolchain, "", "simd"
+			if arch == "amd64" {
+				version, experiment, wrong = toolchain+"-X:simd", "simd", "simd,other"
+			}
 			info := &debug.BuildInfo{
-				Path: "gust/cmd/gust", GoVersion: toolchain,
+				Path: "gust/cmd/gust", GoVersion: version,
 				Main: debug.Module{Version: "v" + c.version},
 				Settings: []debug.BuildSetting{
 					{Key: "GOOS", Value: system}, {Key: "GOARCH", Value: arch},
 					{Key: "GOAMD64", Value: "v1"}, {Key: "GOARM64", Value: "v8.0"},
 					{Key: "vcs.revision", Value: c.commit}, {Key: "vcs.modified", Value: "false"},
 					{Key: "CGO_ENABLED", Value: "0"}, {Key: "-trimpath", Value: "true"},
+					{Key: "GOEXPERIMENT", Value: experiment},
 				},
 			}
-			for key, value := range map[string]string{"GOEXPERIMENT": "simd", "GO" + strings.ToUpper(arch): "host"} {
+			for key, value := range map[string]string{"GOEXPERIMENT": wrong, "GO" + strings.ToUpper(arch): "host"} {
 				info.Settings = append(info.Settings, debug.BuildSetting{Key: "-tags", Value: "gustshim"}, debug.BuildSetting{Key: key, Value: value})
 				if err := c.checkBuild(target, info); err == nil || !strings.Contains(err.Error(), key) {
 					t.Errorf("accepted %s=%s or failed for wrong reason: %v", key, value, err)
@@ -197,32 +202,59 @@ func TestVerifiedInstall(t *testing.T) {
 	t.Setenv("BINDIR", dest)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TEST_CAPTURE", filepath.Join(dir, "download"))
+	// Both tools serve the same fixture. The recorded source shows which one
+	// supplied the files. Neither can reach the network.
+	write(t, filepath.Join(dir, "serve"), `#!/bin/sh
+set -eu
+file=$1 out=$2
+echo trusted > "$out/$file"
+cd "$out"
+if command -v sha256sum >/dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi > checksums.txt
+case "$CASE" in
+    corrupt) echo damaged > "$file" ;;
+    absent) echo > checksums.txt ;;
+    duplicate) cat checksums.txt checksums.txt > dup && mv dup checksums.txt ;;
+esac
+`)
 	write(t, filepath.Join(dir, "gh"), `#!/bin/sh
 set -eu
 case "$1 $2" in
     "release view") echo v1.2.3 ;;
     "release download")
-        test "$4" = --pattern
-        test "$6" = --pattern
-        test "$7" = checksums.txt
-        test "$8" = --dir
-        echo "$3" > "$TEST_CAPTURE"
-        echo trusted > "$9/$5"
-        cd "$9"
-        if command -v sha256sum >/dev/null; then sha256sum "$5"; else shasum -a 256 "$5"; fi > checksums.txt
-        case "$CASE" in
-            corrupt) echo damaged > "$5" ;;
-            absent) echo > checksums.txt ;;
-            duplicate) cat checksums.txt checksums.txt > dup && mv dup checksums.txt ;;
-        esac ;;
+        test "$4 $5 $6 $8 $9 ${10}" = "--repo ywy50/gust --pattern --pattern checksums.txt --dir"
+        echo "gh $3" > "$TEST_CAPTURE"
+        serve "$7" "${11}" ;;
     *) exit 1 ;;
+esac
+`)
+	write(t, filepath.Join(dir, "curl"), `#!/bin/sh
+set -eu
+test "$1" = -q
+case "$*" in *"--proto =https"*) ;; *) exit 90 ;; esac
+case "$CASE" in fallback) exit 22 ;; esac
+out=
+for arg; do
+    if test "${previous-}" = --output; then out=$arg; fi
+    previous=$arg
+done
+base=https://github.com/ywy50/gust/releases
+case "$arg" in
+    "$base/latest") echo "$base/tag/v1.2.3" ;;
+    "$base/download/"*/checksums.txt) test -s "$out" || test "$CASE" = absent ;;
+    "$base/download/"*)
+        tag=${arg#"$base/download/"}
+        echo "curl ${tag%%/*}" > "$TEST_CAPTURE"
+        serve "${arg##*/}" "${out%/*}" ;;
+    *) exit 91 ;;
 esac
 `)
 	for _, test := range []struct {
 		scenario, tag, want string
 	}{
-		{"latest", "", "v1.2.3"},
-		{"pinned", "v0.3.4", "v0.3.4"},
+		{"latest", "", "curl v1.2.3"},
+		{"pinned", "v0.3.4", "curl v0.3.4"},
+		{"piped", "", "curl v1.2.3"},
+		{"fallback", "", "gh v1.2.3"},
 		{"corrupt", "", ""},
 		{"absent", "", ""},
 		{"duplicate", "", ""},
@@ -239,7 +271,17 @@ esac
 			if test.tag != "" {
 				args = append(args, test.tag)
 			}
-			out, err := exec.Command("bash", args...).CombinedOutput()
+			cmd := exec.Command("bash", args...)
+			if test.scenario == "piped" {
+				script, err := os.Open(installer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer script.Close()
+				cmd = exec.Command("bash")
+				cmd.Stdin = script
+			}
+			out, err := cmd.CombinedOutput()
 			if (err == nil) != (test.want != "") {
 				t.Fatalf("unexpected result %v: %s", err, out)
 			}

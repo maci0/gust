@@ -13,6 +13,10 @@ Gust means **Give Us Spare Threads**. Zig is the first priority. The user should
 
 **Write new instructions down before acting on them.** Put requirements in the brief, working rules in this file, tasks in the plan and feature designs in [docs/designs](docs/INDEX.md#designs). Write the design before a feature that changes behavior or spans several packages. Push that change first. When the owner asks for documentation, do it before any other work and reply with the commit link. Edit documents with a visible edit tool, never through a script, and confirm the push before calling them done.
 
+**Never use agent memory for this project.** Work happens on several machines, and memory stays on one of them. Everything worth remembering goes into a committed document: requirements in the brief, rules here, tasks in the plan, findings in [research](docs/INDEX.md#research) or reports. [.claude/settings.json](.claude/settings.json) turns Claude Code's automatic memory off. Other agents follow the same rule.
+
+**Research before writing a design.** Read current primary sources, record them with links and dates under `docs/research/`, and mark anything unverified. Test a claim on this code where possible.
+
 Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [language decision](docs/decisions/0002-implementation.md) before the first change. The [development guide](docs/cookbook/development.md) has the code map, every Make target and the checks required for each kind of change. Check the working tree, recent commits and [changelog](CHANGELOG.md) before choosing the next task. Preserve unrelated work. Use the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md) to find the relevant contract and verification instructions.
 
 - Keep **one small universal Zig shim and one Go coordinator** in one release executable. Go owns policy, scheduling, hashing, caches, transfers and Sortie workers. The shim forwards compiler calls or executes the selected tool. Preserve the actual compiler and project settings. Benchmark changes against the existing route.
@@ -20,6 +24,17 @@ Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [langua
 - Use at most two subagents unless the owner grants more. Use only the allocated `gust-` sessions. Respect the user's current time, fleet and delegation limits. Time-limited permissions end with the task they covered. Never treat a historical allocation, benchmark size or example as new authorization.
 - Protect personal details, credentials and private project data. Use only authorized destinations and repository contexts. Keep local identities, secrets, gateway names and session state out of committed fixtures and logs.
 - Keep the [roadmap](docs/roadmaps/plan.md) accurate as work lands. Distinguish implemented behavior, verified results and future work. Record unfinished changes and specific blockers so a fresh session can resume without relying on chat history.
+
+## Background work
+
+**Every command that can take longer than 30 seconds runs as a background task.** This covers test suites, smoke and fleet checks, benchmarks, fuzzing, live worker runs and release steps. Start it, keep working or answer the owner, and read the result when it finishes. Never sit in a foreground command while the owner is waiting.
+
+- In Claude Code, set `run_in_background`. A [hook](scripts/hooks/require-background.sh) refuses known slow commands and any foreground time limit above 30 seconds. `make check` tests the hook.
+- In Paseo or another agent, use its background task or terminal feature. The same limit applies.
+- Give each background command its own time limit and log. Keep the [resource limits](docs/cookbook/headless.md#resource-limits). Run independent checks at the same time only if the machine has room.
+- Before finishing a task, collect every result and check for leftover processes. A background task that was started is not a check that passed.
+
+When a new slow command appears, add it to the hook and its test in the same change.
 
 ## Build and verify
 
@@ -42,7 +57,7 @@ Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [langua
 
 - Keep one home for each fact. Follow [the docs map](docs/INDEX.md) and update the relevant guide, contract, roadmap and changelog with each user-visible change. Update the [agent skill](skills/gust/SKILL.md) when a command or trace changes. `make check` fails when a command, setting, trace event, Make target or package is undocumented. Separate intended behavior, decisions, running code and measurement reports. Add a page to the index when it first becomes useful.
 - Use a quick start immediately after a README title. Put explanations before executable-only fenced blocks. Keep CLI reference sections and examples aligned.
-- Commit and push small, path-scoped units frequently. Cut verified releases regularly using the [release process](RELEASES.md) with matching notes and checksums. Never move a released tag or add attribution trailers. Keep the structure aligned with Gauntlet, Batoneer, Turbopaseo and Coppiz, and use Raftz and Shoreless as additional documentation references.
+- **Commit and push very frequently.** Every finished document, fix or tested step gets its own path-scoped commit and an immediate push. Documentation never waits for code. Do not start a second unit while a finished one is uncommitted. Without direct push access, push to a fork and open a pull request. If a push is rejected, fetch, read the new commits, rebase and push again. Never force. Cut verified releases regularly using the [release process](RELEASES.md) with matching notes and checksums. Never move a released tag or add attribution trailers. Keep the structure aligned with Gauntlet, Batoneer, Turbopaseo and Coppiz, and use Raftz and Shoreless as additional documentation references.
 - For an ongoing implementation request, publishing is a checkpoint. Recheck the [open acceptance checks](docs/roadmaps/plan.md#release-readiness) after each release and continue through the authorized work. Keep installation, upgrades, diagnostics and the agent workflow usable alongside compiler changes. Report a real blocker and keep working on independent items.
 
 ## Reusable tools first

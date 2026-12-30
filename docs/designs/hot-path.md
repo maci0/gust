@@ -7,41 +7,121 @@ status: in progress
 
 # Make the hot path do less
 
-The owner's targets are 10,000× faster and 99% fewer resources. The way to approach them is to **remove work**, then speed up what is left. This page lists the known costs in order. The [plan](../roadmaps/plan.md#3-performance-and-resource-use) tracks progress.
+## Goal
 
-## Where a warm build spends its time
+The owner's targets are 10,000× faster and 99% fewer resources. The way to approach them is to **remove work**, then speed up what is left. No check may be weakened to improve a number.
 
-| Step | Runs | Known cost | Direction |
-| --- | --- | --- | --- |
-| `zig env` | Once per build | Part of the 5.1 ms discovery time on Zig 0.17.1 | Remember the answer while the compiler, its library, the relevant environment and the working directory are unchanged |
-| Native CPU query | Once per build | Runs alongside `zig env` | Remember it for the current boot and the exact compiler. Include the kernel's CPU feature list in the key |
-| Toolchain fingerprint | Once per build | 2.9 ms to check every library file's metadata | Check in parallel. A directory timestamp alone would miss an edited file, so it cannot replace this |
-| Locating the build runner | Once per build | About 5.7 ms on Zig 0.17.1 | Remember the runner path for the same compiler, build file and options |
-| Compiler shim | Once per action | 0.28 ms | Already small |
-| Reading and hashing sources | Once per action | Repeats for files shared between actions | Hash each file once per build, then confirm its metadata for later actions |
-| Reading the action record | Once per action | One file and one JSON document | Measure before changing the format |
-| Restoring outputs | Once per action | Reads, hashes and writes every output | Skip when the exact output is already in place. Otherwise try a copy-on-write clone |
+## Current behavior
 
-## Rules
+This is the known cost of a warm build on the development workstation with Zig 0.17.1. The figures come from the [startup](../reports/native.md) and [shim](../reports/shim.md) reports.
 
-1. **Never trade away a check.** Remembered values need a key that covers every input. An [invalidation test](../../AGENTS.md#compiler-and-worker-boundaries) comes with each one.
-2. **A file changed during the build must still be noticed.** Compare size, modification time, change time and inode. If a file changed too recently for its timestamp to be reliable, hash it again.
-3. **Never expose the cache to writes.** No hard links into it.
-4. **Measure all four resources.** Report time, CPU, peak memory and I/O for each change.
+| Step | Runs | Cost |
+| --- | --- | --- |
+| Compiler discovery: `zig env` and the CPU query together | Once per build | 5.1 ms |
+| Toolchain fingerprint | Once per build | 2.9 ms |
+| Locating the build runner | Once per build | 5.7 ms |
+| Zig's own build runner | Once per build | Not under Gust's control |
+| Compiler shim | Once per action | 0.28 ms |
+| Reading, scanning and hashing sources | Once per action | Not measured separately |
+| Reading the action record | Once per action | Not measured separately |
+| Restoring outputs | Once per action | Not measured separately, grows with output size |
+
+The first three overlap in part. A warm build of one object takes about 8.6 ms in total, and four executables take about 16.3 ms.
+
+## Design
+
+### 1. Hash each source once per build
+
+Several actions often share source files. Today each action reads, scans and hashes its own copy.
+
+Keep a table in the coordinator for the length of the build. The key is the real path, device, inode, size, mode, modification time and change time. The value is the SHA-256 and the list of imports. Two actions that need the same file at the same time share one read.
+
+A file whose change time is less than two seconds old is always hashed again, because a second edit could leave the timestamp unchanged on a coarse file system. The [final input check](../architecture/build.md#delivering-a-compiler-reply) also compares metadata, and it hashes again when anything differs.
+
+### 2. Remember compiler discovery
+
+Store the parsed `zig env` result, the CPU query and the runner path in the client cache.
+
+| Remembered value | Key |
+| --- | --- |
+| `zig env` | Compiler path and file identity, working directory if any Zig path is relative, `HOME`, every `ZIG_*` and `XDG_*` variable, `PATH` |
+| CPU and target | Compiler file identity, library fingerprint, kernel release, boot ID, the kernel's CPU model and feature list, Gust version |
+| Build runner | Compiler file identity, library fingerprint, build options that affect the runner, global cache path |
+
+On macOS the CPU key uses the `hw.optional` and `machdep.cpu` system values. A container or virtual machine can change CPUs without a reboot, which is why the feature list is part of the key.
+
+A remembered runner must still exist with the same size and timestamps. Zig can delete it when its cache is cleaned.
+
+### 3. Check the toolchain faster
+
+The fingerprint walk reads the metadata of every relevant library file. Split the directories across a few threads. A directory's timestamp does not change when a file inside it is edited, so it cannot replace this check. Never remember the result without the walk.
+
+### 4. Skip outputs that are already correct
+
+Before restoring, check whether each destination already holds the right file. Record the metadata of files that Gust itself wrote. If size, inode and timestamps still match and the file is not too recent, leave it alone. Otherwise hash it, and rewrite it only if the content differs.
+
+### 5. Clone instead of copying
+
+Btrfs, XFS and APFS can clone a file without copying its data. Verify the cached file, clone it, then verify that the source did not change meanwhile. Fall back to a normal copy on any error. Hard links are never used, because a later write to the output would change the cache.
+
+### 6. Smaller costs
+
+- Read an action record with one open file and no intermediate copies.
+- Reuse buffers between actions, but release large ones.
+- Start worker and wrapper code only when a build needs it.
 
 ## SIMD
 
-Go's standard library already uses hardware SHA-256 and optimized byte search. Custom vector code is worth adding only for the source scanner, and only if profiling shows it matters after repeated hashing is gone. Go's portable SIMD package is still experimental, so a release cannot depend on it. Any vector version needs the scalar scanner as its reference in randomized tests.
+**Implemented for the source scanner.** Go 1.27's vector package made it about 42 times faster than the original loop, which cost 21 times more than hashing the same files. See the [report](../reports/scanner.md) and [decision 0004](../decisions/0004-simd-scanner.md).
+
+Go's standard library already uses hardware SHA-256 and vector code for byte search. No other custom loop in Gust reads file contents byte by byte. Look for new candidates in a profile, not by guessing. A faster version always keeps a portable fallback and the original as its test reference.
 
 ## Transfers
 
-A debug object can be ten times larger than the source that produced it, so the download dominates remote builds. In order:
+A debug object can be ten times larger than the source that produced it, so the download dominates remote builds.
 
 1. Avoid the transfer by [compiling where it finishes first](scheduling.md).
-2. Send several small files without waiting for a reply to each.
-3. Compare compression levels on real outputs over real links, using the [transfer benchmarks](../reports/codecs.md).
-4. Skip outputs the client already has. The worker can announce hashes before sending.
+2. Announce output hashes first. The client then requests only the files it lacks.
+3. Send several small files without waiting for each reply.
+4. Verify the toolchain of a reused session together with the first action. This saves one round trip of 0.24 seconds.
+5. Compare compression levels on real outputs and links with the [transfer benchmark](../reports/codecs.md).
+
+## Settings
+
+None. These changes should work without the user knowing about them. `--trace` reports the total for each startup step, so a slow build can be explained.
+
+## Failure handling
+
+A damaged, missing or unreadable remembered value counts as absent. A remembered value that later proves wrong ends in a mismatch that Gust already detects, and the original compiler runs. Two builds that write the same value use an atomic replacement, so readers see one complete version.
+
+## Implementation steps
+
+1. Add per-step timing to the trace and a benchmark for each step in the table. This provides the missing figures.
+2. Share source hashes within a build.
+3. Skip correct outputs, then add cloning.
+4. Remember discovery, one value at a time, each with its invalidation tests.
+5. Walk the toolchain in parallel.
+6. Improve transfers.
+7. Profile again and look for further vector candidates.
+
+## Checks
+
+- Edit a shared source during a build, with the same size and a restored modification time. Gust must notice.
+- Replace the compiler, a library file, a `ZIG_*` variable, the working directory and the CPU feature list one at a time. Each must invalidate exactly the values that depend on it.
+- Delete the runner from Zig's cache between builds.
+- Change an installed output by content, permissions, symlink and deletion.
+- Write to a restored output. The cache must stay intact, on a file system with cloning and one without.
+- Both supported Zig versions give identical action keys and outputs before and after each step.
+
+## Measurement
+
+Compare each change with the previous commit in alternating pairs, using the [comparison tool](../cookbook/verification.md#compare-two-gust-revisions). Extend it to record user and system CPU time, peak memory, bytes read and written, and process count. Publish every result, including changes that did not help.
 
 ## Limits
 
-A build that needs a new compilation takes at least as long as that compiler process. Gust can only run such processes in parallel or avoid them. The large ratios are possible where a cache hit replaces a long compilation, and reports must name that comparison.
+A build that needs a new compilation takes at least as long as that compiler process. Gust can only run such processes in parallel or avoid them. Very large ratios are possible only where a cache hit replaces a long compilation, and reports must name that comparison.
+
+## Open questions
+
+- How much of a warm build is Zig's own runner? That is the floor for Gust.
+- Is a long-lived coordinator worthwhile after step 4? It would save process startup but add state to manage.

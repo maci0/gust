@@ -23,6 +23,7 @@ audience: users, operators, contributors
 | Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |
 | See the releases ahead and what each needs | [Milestones](roadmaps/plan.md#milestones) |
 | Understand why sessions stay open | [Decision 0003](decisions/0003-kept-sessions.md) |
+| Understand the use of Go's SIMD package | [Decision 0004](decisions/0004-simd-scanner.md) · [Measurements](reports/scanner.md) |
 | Understand the language split | [Decision 0002](decisions/0002-implementation.md) |
 | Keep tests off the desktop, including cross-compiles | [Headless checks and Gamescope](cookbook/headless.md) |
 | Set up trusted Sortie workers | [Sortie setup](cookbook/sortie.md) |
@@ -59,8 +60,16 @@ A design explains how a feature works before and after it is built. Its `status`
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | Planned |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | Planned |
 
+## Research
+
+Research notes record what outside sources say, when they were read and what follows for Gust.
+
+| Note | Question |
+| --- | --- |
+| [Go 1.27](research/go-1.27.md) | Which language, runtime and library changes should Gust use? |
+
 ## Where a new fact belongs
 
-A cookbook gives a repeatable procedure and a way to check it. A contract defines externally visible behavior. Architecture maps running code to the files that implement it. A design describes a feature, its alternatives and its checks. A decision records a choice and its consequences. Preserve accepted decisions and supersede them with a linked record when needed. Reports keep dated evidence and reproduction details. Roadmaps track future work separately from shipped behavior.
+A cookbook gives a repeatable procedure and a way to check it. A contract defines externally visible behavior. Architecture maps running code to the files that implement it. A research note records outside sources with links and dates. A design describes a feature, its alternatives and its checks. A decision records a choice and its consequences. Preserve accepted decisions and supersede them with a linked record when needed. Reports keep dated evidence and reproduction details. Roadmaps track future work separately from shipped behavior.
 
 Every page under `docs/` carries `kind`, `topic` and `audience` metadata. Link to the page that owns a fact rather than keeping multiple copies in sync.
