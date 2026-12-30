@@ -10,6 +10,7 @@
 - Complete commands and options in Bash, Zsh and Fish with `gust completion`. Read a page for one command with `gust help cache`.
 - Install the agent skill with `make install-skill`.
 - Document the project brief, configuration, trust model, vocabulary, troubleshooting and development workflow. Tests reject undocumented commands, settings, trace events, Make targets and packages.
+- Build the Rust compass example twice to see sccache reuse the shared library compilation.
 
 ### Changed
 

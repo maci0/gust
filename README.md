@@ -39,6 +39,8 @@ There is nothing to change in `build.zig`. To build Gust from source, use `make 
 
 Gust preserves compiler flags, error messages, exit codes and any wrapper you already configured. If it cannot cache something safely, the original compiler handles it.
 
+Try the [Rust compass example](docs/cookbook/traditional.md#try-the-rust-example) to see sccache reuse a compilation after `cargo clean`.
+
 ## Use your spare machines
 
 [Sortie](https://github.com/maci0/sortie) gives you remote machines. Gust turns the ones you choose into compiler workers. You enroll them once.

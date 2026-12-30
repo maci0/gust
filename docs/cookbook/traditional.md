@@ -81,6 +81,31 @@ If sccache is already your preferred wrapper, select it explicitly to use it dir
 RUSTC_WRAPPER=sccache gust cargo build
 ```
 
+### Try the Rust example
+
+From the Gust checkout on Linux, with Gust, Cargo, rustc and sccache (tested with 0.19.0) on your PATH, build [the compass example](../../examples/rust). The four binaries share a library and have no external dependencies. sccache can reuse the library compilation. Cargo still links the binaries on each clean build.
+
+The subshell gives sccache a fresh local cache and its own Unix socket. Run both builds in the same directory and clean Cargo's outputs before each build so Cargo invokes rustc again. Look for a Rust cache miss after the first build and a `Cache hits (Rust)` count above zero after the second.
+
+```sh
+(
+    set -e
+    cd examples/rust
+    cache=$(mktemp -d)
+    export SCCACHE_DIR="$cache/cache"
+    export SCCACHE_SERVER_UDS="$cache/socket"
+    sccache --start-server
+    trap 'sccache --stop-server >/dev/null; rm -rf "$cache"' EXIT
+    cargo clean --offline
+    gust --trace cargo build --locked --offline
+    sccache --show-stats
+    cargo clean --offline
+    gust --trace cargo build --locked --offline
+    sccache --show-stats
+    ./target/debug/north
+)
+```
+
 ## Keep builds local
 
 Use `--local` to skip automatic distcc and sccache selection. Gust allows local ccache with its prefixes and remote storage disabled.
@@ -111,7 +136,7 @@ make shimcheck
 scripts/traditional-smoke.sh --require-shim
 ```
 
-With ccache, distcc and sccache installed, verify actual cache hits using temporary cache directories, localhost-only distcc and a private sccache Unix socket. All modes run [headlessly](headless.md).
+With ccache, distcc and sccache installed, verify actual cache hits using temporary cache directories, localhost-only distcc and a private sccache Unix socket. The Rust check builds the compass example twice and verifies the programs and the Rust hit count. All modes run [headlessly](headless.md).
 
 ```sh
 scripts/traditional-smoke.sh --installed --require-shim
