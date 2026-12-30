@@ -17,7 +17,7 @@ Gust protects against accidents, damaged files and stale results. **It does not 
 | First use of a worker | The Gust executable, Zig version and toolchain fingerprint | The selected `gust-` session |
 | C and C++ through distcc | Preprocessed source, paths and arguments, as defined by distcc | Configured distcc hosts or selected sessions |
 | Rust through sccache | Whatever your sccache settings allow | sccache's configured storage |
-| `gust update` | A request for release files using your GitHub CLI login | GitHub |
+| `gust update` | An anonymous request for release files. Your GitHub CLI login is used only if that fails | GitHub |
 
 Gust has no telemetry. A build never checks for updates. A new worker may download a pinned Zig archive from ziglang.org and verify its SHA-256.
 

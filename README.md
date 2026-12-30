@@ -4,12 +4,10 @@
 
 ## Quick start
 
-Install the latest release from a checkout, using the signed-in GitHub CLI.
+Install the latest release. This verifies its checksum and needs only Bash and curl.
 
 ```sh
-git clone https://github.com/ywy50/gust
-cd gust
-scripts/release-install.sh
+curl -fsSL https://raw.githubusercontent.com/ywy50/gust/main/scripts/release-install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
@@ -25,7 +23,7 @@ Run it again with a trace to see what came from the cache.
 gust --trace zig build
 ```
 
-There is nothing to change in `build.zig`. To build Gust from source, use `make install` with Go 1.27.5. Everything below is detail.
+There is nothing to change in `build.zig`. Everything below is detail. To build Gust from source instead, run `make install` in a checkout with Go 1.27.5.
 
 ## One prefix for every build
 

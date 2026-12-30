@@ -4,6 +4,7 @@
 
 ### Added
 
+- Install with one command, without a checkout or a GitHub login. `gust update` reads the same public releases.
 - Update an installed release with `gust update`. Check first with `--check`, select a version with `--version`, install verified local files with `--from`, and read the result with `--json`.
 - Reuse verified Sortie sessions between builds. A repeated check of four live workers fell from about 4.4 to 0.26 seconds. Choose the idle time with `GUST_KEEPALIVE`, see open sessions with `gust workers list` and close them with `gust workers disconnect`.
 - Read worker status as JSON with `gust workers list --json` and `gust workers check --json`.
@@ -16,6 +17,7 @@
 
 ### Changed
 
+- Scan Zig sources with SIMD on x86-64 processors that have AVX2, and with a lookup table elsewhere. Zig's standard library scans in [3 instead of 131 ms](docs/reports/scanner.md).
 - Confine headless checks to a scope with memory and process limits, and stop anything they leave behind.
 - Plan the coming releases as milestones with design documents.
 - Start the native CPU query alongside `zig env`. A warm single-object build dropped from about 11.4 to 8.6 ms in [paired runs](docs/reports/native.md).

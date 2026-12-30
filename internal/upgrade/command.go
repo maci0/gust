@@ -28,8 +28,9 @@ OPTIONS
   --json           Print one machine-readable result
   -h, --help       Show this page
 
-AUTHENTICATION
-  Online updates use the GitHub CLI and its active login.
+SOURCE
+  Online updates read public GitHub releases with curl. No login is needed.
+  A signed-in GitHub CLI is used if curl is missing or refused.
   Use an explicit tag to replace a development build or roll back.
 
 EXAMPLES

@@ -159,6 +159,56 @@ func TestPrivateSource(t *testing.T) {
 	}
 }
 
+// With curl available, an update must work without the GitHub CLI and must
+// not carry a token, a Gust setting or a personal curl configuration.
+func TestPublicSource(t *testing.T) {
+	dir := fakeGitHub(t, testTag, []byte("public payload"), testCommit)
+	put(t, filepath.Join(dir, "curl"), []byte(`#!/bin/sh
+set -eu
+test "$1" = -q
+test -z "${GUST_PRIVATE_TEST-}"
+case "$*" in *fake*|*uthorization*) exit 91 ;; esac
+for url; do :; done
+cd "$UPGRADE_FIXTURE"
+echo "$url" >> public
+if test -e refused; then exit 22; fi
+case "$url" in
+  https://api.github.com/repositories/1518197283/releases/latest) file=metadata ;;
+  https://api.github.com/repositories/1518197283/commits/v*) file=commit ;;
+  https://api.github.com/repositories/1518197283/releases/assets/4[01]) file=${url##*/} ;;
+  *) exit 90 ;;
+esac
+exec /bin/cat "$file"
+`), 0700)
+	r, err := githubRelease(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.verified(t.Context()); err == nil || !strings.Contains(err.Error(), "Go build record") {
+		t.Fatalf("expected rejection of non-Go payload: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "calls")); !os.IsNotExist(err) {
+		t.Fatal("used the GitHub CLI although curl worked")
+	}
+	put(t, filepath.Join(dir, "40"), bytes.Repeat([]byte("x"), maxManifest+1), 0600)
+	if _, err := r.verified(t.Context()); !errors.Is(err, errTooLarge) {
+		t.Fatal("accepted an oversized response", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "calls")); !os.IsNotExist(err) {
+		t.Fatal("retried an oversized response")
+	}
+	put(t, filepath.Join(dir, "refused"), nil, 0600)
+	if _, err := githubRelease(t.Context(), ""); err != nil {
+		t.Fatal("did not fall back to the GitHub CLI", err)
+	}
+	if err := os.Remove(filepath.Join(dir, "gh")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := githubRelease(t.Context(), ""); err == nil {
+		t.Fatal("reported success without a source")
+	}
+}
+
 func TestRejectBrokenMetadata(t *testing.T) {
 	dir := fakeGitHub(t, testTag, []byte("test"), testCommit)
 	valid, err := os.ReadFile(filepath.Join(dir, "metadata"))

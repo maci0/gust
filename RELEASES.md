@@ -8,18 +8,21 @@ audience: users, maintainers
 
 ## Install a verified binary
 
-Run the installer in a Gust checkout with the GitHub CLI signed in. It resolves
-the latest published version, selects the native binary and verifies its
-SHA-256 before replacing the executable in `$HOME/.local/bin`.
+The installer finds the latest published version, selects the native binary and
+verifies its SHA-256 before replacing the executable in `$HOME/.local/bin`. It
+needs Bash and curl, and no GitHub login.
 
 ```sh
-scripts/release-install.sh
+curl -fsSL https://raw.githubusercontent.com/ywy50/gust/main/scripts/release-install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 gust --version
 ```
 
-To try a specific release alongside the current one, set `BINDIR` to a new
-directory and pass its tag. This example uses the first release.
+If curl is missing or refused, the script tries a signed-in GitHub CLI.
+
+To read the script first, or to try a specific release alongside the current
+one, run it from a checkout. Set `BINDIR` to a new directory and pass the tag.
+This example uses the first release.
 
 ```sh
 trial=$(mktemp -d)

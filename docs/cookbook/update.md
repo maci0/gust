@@ -13,18 +13,10 @@ Only `gust update` checks for new releases.
 
 ## Check for an update
 
-Online updates currently require the GitHub CLI (`gh`) with an active login.
-Check it before the first use.
-
-```sh
-gh auth status --hostname github.com
-```
-
-If you need to sign in, use GitHub's interactive flow.
-
-```sh
-gh auth login --hostname github.com
-```
+Online updates read public GitHub releases with curl. You need no account. If
+curl is missing or GitHub refuses the request, Gust tries a signed-in GitHub
+CLI. GitHub limits anonymous requests per hour, which can matter on a shared
+network.
 
 Check the latest stable release from any directory. This reads release
 metadata, including the matching asset names, sizes and digests. It skips
@@ -60,8 +52,8 @@ to a version with this command.
 
 Place the native release binary and its original `checksums.txt` in one
 trusted directory. Both must be regular files. The tag identifies the
-expected filename and embedded version. Local mode never invokes `gh`,
-including when an input is missing or damaged.
+expected filename and embedded version. Local mode never uses the
+network, including when an input is missing or damaged.
 
 For example, verify a staged v0.5.0 release in `dist` before installing it.
 Unlike an online preview, this checks the complete local binary.

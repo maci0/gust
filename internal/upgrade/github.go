@@ -17,6 +17,8 @@ import (
 	"gust/internal/store"
 )
 
+var errTooLarge = errors.New("GitHub response exceeds its size limit")
+
 // Only the repository ID, a validated tag or an asset ID may be part of a
 // request path. Never follow a URL from a release document.
 const repository = "/repositories/1518197283/"
@@ -37,15 +39,48 @@ func (b *bounded) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
+// api reads one public endpoint with curl. A signed-in GitHub CLI is the
+// fallback for a missing curl, a private fork or an exhausted rate limit.
 func api(ctx context.Context, path, accept string, limit int64) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	gh, err := exec.LookPath("gh")
-	if err != nil || !filepath.IsAbs(gh) {
-		return nil, errors.New("install the GitHub CLI on PATH and sign in with gh auth login")
+	var failure error
+	for _, tool := range []string{"curl", "gh"} {
+		exe, err := exec.LookPath(tool)
+		if err != nil || !filepath.IsAbs(exe) {
+			continue
+		}
+		data, err := request(ctx, tool, exe, path, accept, limit)
+		if err == nil {
+			return data, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if errors.Is(err, errTooLarge) {
+			return nil, err
+		}
+		failure = err
 	}
-	cmd := exec.CommandContext(ctx, gh, "api", "--hostname", "github.com", "-H", "Accept: "+accept, repository+path)
+	if failure == nil {
+		return nil, errors.New("install curl to update Gust")
+	}
+	// Responses and diagnostics can contain account or proxy details.
+	return nil, errors.New("cannot read the Gust release. Check the tag and the network")
+}
+
+func request(ctx context.Context, tool, exe, path, accept string, limit int64) ([]byte, error) {
+	var args []string
+	if tool == "curl" {
+		// Ignore personal curl settings. Send no account or machine details.
+		args = []string{"-q", "--fail", "--silent", "--location", "--max-redirs", "5", "--proto", "=https",
+			"--connect-timeout", "15", "--max-filesize", strconv.FormatInt(limit, 10), "--user-agent", "gust",
+			"--header", "Accept: " + accept, "https://api.github.com" + path}
+	} else {
+		args = []string{"api", "--hostname", "github.com", "-H", "Accept: " + accept, path}
+	}
+	cmd := exec.CommandContext(ctx, exe, args...)
 	// Keep the CLI out of any current checkout. Disable prompts, pagers,
 	// debug logs and unrelated background checks. gh handles authentication.
 	cmd.Dir = "/"
@@ -60,17 +95,11 @@ func api(ctx context.Context, path, accept string, limit int64) ([]byte, error) 
 	cmd.Env = append(cmd.Env, "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GH_NO_EXTENSION_UPDATE_NOTIFIER=1", "GH_PAGER=cat")
 	buf := bounded{limit: limit}
 	cmd.Stdout = &buf
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if buf.exceeded {
-			return nil, errors.New("GitHub response exceeds its size limit")
-		}
-		// gh stderr and response bodies may contain sensitive details.
-		return nil, errors.New("cannot read the Gust release. Check the tag, the network and gh auth status")
+	err := cmd.Run()
+	if buf.exceeded {
+		return nil, errTooLarge
 	}
-	return buf.buf.Bytes(), nil
+	return buf.buf.Bytes(), err
 }
 
 func githubRelease(ctx context.Context, tag string) (release, error) {
@@ -78,7 +107,7 @@ func githubRelease(ctx context.Context, tag string) (release, error) {
 	if tag != "" {
 		endpoint = "releases/tags/" + tag
 	}
-	raw, err := api(ctx, endpoint, "application/vnd.github+json", maxMetadata)
+	raw, err := api(ctx, repository+endpoint, "application/vnd.github+json", maxMetadata)
 	if err != nil {
 		return release{}, err
 	}
@@ -126,7 +155,7 @@ func selectAsset(assets []asset, name string, limit int64) (asset, error) {
 }
 
 func (a asset) download(ctx context.Context) ([]byte, error) {
-	data, err := api(ctx, "releases/assets/"+strconv.FormatInt(a.ID, 10), "application/octet-stream", a.Size)
+	data, err := api(ctx, repository+"releases/assets/"+strconv.FormatInt(a.ID, 10), "application/octet-stream", a.Size)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +166,7 @@ func (a asset) download(ctx context.Context) ([]byte, error) {
 }
 
 func tagCommit(ctx context.Context, tag string) (string, error) {
-	b, err := api(ctx, "commits/"+tag, "application/vnd.github.sha", 128)
+	b, err := api(ctx, repository+"commits/"+tag, "application/vnd.github.sha", 128)
 	if err != nil {
 		return "", err
 	}
