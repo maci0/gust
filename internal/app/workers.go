@@ -6,12 +6,39 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"gust/internal/fleet"
 	"gust/internal/store"
 	"gust/internal/worker"
 	"gust/internal/zig"
 )
+
+// distcc runs the absolute Gust executable as its SSH transport. Only this
+// process owns the remote byte stream. No output may precede the protocol.
+func serveDistcc(ctx context.Context, args []string) int {
+	self, err := os.Executable()
+	if err != nil || os.Getenv("DISTCC_SSH") != self {
+		fmt.Fprintln(os.Stderr, "gust: invalid distcc transport selection")
+		return 2
+	}
+	c, err := fleet.Load("", "")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	defer cancel()
+	cmd, err := c.DistccSession(ctx, args, os.Getenv("GUST_DISTCCD"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 2
+	}
+	if os.Getenv("GUST_INTERNAL_DISTCC_TRACE") == "1" || os.Getenv("GUST_TRACE") == "1" {
+		fmt.Fprintln(os.Stderr, "gust: distcc   connecting to", args[0])
+	}
+	return run(cmd)
+}
 
 func serve(ctx context.Context) int {
 	home, err := os.UserHomeDir()

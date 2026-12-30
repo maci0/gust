@@ -8,7 +8,7 @@ audience: users, operators, contributors
 
 Gust runs Make, Ninja, CMake and Cargo locally. Go selects the backend when the build starts. One embedded Zig executable handles the frequent compiler calls, restores the original search path and replaces itself with the chosen tool. C, C++ and Rust builds need their own compilers. Using a Gust release for them requires no Zig installation.
 
-The installed tools keep their own caches and worker settings. The [Sortie pool](fleet.md) handles Zig. Setting up Sortie does not create distcc hosts or an sccache server.
+The installed tools keep their own caches and worker settings. Gust handles [distributed Zig builds](fleet.md) directly. For C and C++, [opt in to distcc over Sortie](distcc.md) to reuse enrolled sessions. Setting up Zig workers alone does not create a distcc pool or an sccache server.
 
 The [Make and Cargo measurements](../reports/delegation.md) compare these routes with using a cache directly.
 
@@ -53,9 +53,9 @@ Explicit launcher environment values and command-line definitions take precedenc
 
 | Installed tools and settings | Automatic selection |
 | --- | --- |
-| ccache and distcc with a nonempty `DISTCC_HOSTS` | ccache first, distcc on misses through `CCACHE_PREFIX` |
+| ccache and distcc with configured hosts or an enabled Sortie route | ccache first, distcc on misses through `CCACHE_PREFIX` |
 | ccache | ccache alone, respecting an existing `CCACHE_PREFIX` |
-| distcc with a nonempty `DISTCC_HOSTS` | distcc |
+| distcc with configured hosts or an enabled Sortie route | distcc |
 | sccache | sccache |
 | No eligible tool | Original compiler |
 

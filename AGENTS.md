@@ -19,6 +19,7 @@ Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [langua
 - Use the Go and Zig standard libraries where practical. Keep the Go fallback interoperable. Tool-specific code belongs under `internal/`.
 - Run `make enginecheck` on Linux x86-64 for changes to the benchmark engines or shim protocol. Run `make shimcheck` after building the native payload and `make traditional-smoke` for Make, Ninja, CMake and Cargo. Follow the [wrapper verification guide](docs/cookbook/traditional.md#verify-the-integration) for installed tools. Never use a timing threshold as a correctness gate. Archive verified measurements only after removing local paths and machine-specific personal data.
 - Run `make check` for formatting, vet and race tests. For compiler changes run `make smoke` with Zig 0.17.1, then the [compatibility checks](docs/cookbook/verification.md) for affected versions. Follow the [fleet checks](docs/cookbook/fleet.md) for worker changes. A successful build can hide a local retry. Assert the trace as well as the outputs.
+- For changes to the [distcc Sortie transport](docs/cookbook/distcc.md), use `make distcccheck` with the installed tools and repeat the opt-in live check within the assigned fleet. Keep this transport on one-shot standard streams. Never open a distccd listener.
 - Keep generated data, personal paths, credentials and VM session state out of the repository. Use `.scratch/` for experiments. If using Python, run it through uv.
 
 ## Compiler and worker boundaries

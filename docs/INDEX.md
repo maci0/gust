@@ -16,6 +16,7 @@ audience: users, operators, contributors
 | Understand the language split | [Decision 0002](decisions/0002-implementation.md) |
 | Keep tests off the desktop, including cross-compiles | [Headless checks and Gamescope](cookbook/headless.md) |
 | Set up trusted Sortie workers | [Sortie setup](cookbook/sortie.md) |
+| Route C and C++ cache misses to the same machines | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
 | Test a change and reproduce a cache hit | [Verification](cookbook/verification.md) |
 | Compare a Zig shim with the Go executable | [Compiler shim measurements](reports/shim.md) |

@@ -19,6 +19,7 @@ Ship a single executable with a small universal **Zig shim** and a **Go coordina
 | Zig 0.17.1 and 0.16.0 first | [Compiler checks](../cookbook/verification.md) for cold builds, warm builds, edits, execution and cross targets |
 | Native Zig distribution on Sortie | [Four-worker verification](../cookbook/fleet.md) for placement, client and worker hits, AArch64 ELF files, test execution, fallback and errors |
 | Make, Ninja, CMake and Cargo delegation | [Installed tools](../cookbook/traditional.md) for C, C++ and Rust cache hits and a localhost distcc check |
+| C and C++ on Sortie through distcc | [Opt-in transport](../cookbook/distcc.md) tested with a matching toolchain on four VMs, including cache replay and header invalidation |
 | Go and Zig choice | [All eight combinations](../reports/engines.md) measured on five hosts, with separate live transport comparisons |
 
 ## Delivery order
@@ -30,7 +31,7 @@ Ship a single executable with a small universal **Zig shim** and a **Go coordina
 5. **Extend direct Sortie distribution to C and C++.** First identify eligible compile-only actions, compiler identity, target, headers and dependency outputs. [Preprocessed bytes alone can hide diagnostics or change generated code](../reports/cpp-preprocessing.md). Keep linking local. Require cross-target checks, header invalidation, matching results and failure recovery before claiming support.
 6. **Extend direct Sortie distribution to Rust.** Keep Cargo in charge of the graph. [Dependency files omit inputs and can exist after failure](../reports/rust-inputs.md). Account for crate inputs, compiler identity, features, environment, generated files, metadata and multiple outputs. Keep unverified build scripts and procedural macros local. Check a real multi-crate project, incremental changes and failure paths before enabling a route.
 
-Existing external caches and distcc use their own storage and hosts. The [CLI contract](../contracts/cli.md) and [changelog](../../CHANGELOG.md) describe what is available now.
+External caches retain their own storage. The optional distcc transport reuses the enrolled machines. A native C or Rust worker would also need to understand those compilers' input and output semantics. The [CLI contract](../contracts/cli.md) and [changelog](../../CHANGELOG.md) describe what is available now.
 
 ## Rules for every task
 

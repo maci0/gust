@@ -28,9 +28,12 @@ clean:
 smoke: build
 	scripts/zig-smoke.sh
 
-.PHONY: fleetcheck shimbench
+.PHONY: fleetcheck distcccheck shimbench
 fleetcheck: build
 	scripts/headless.sh go run ./scripts/fleetcheck
+
+distcccheck: build
+	scripts/headless.sh $(GO) run ./scripts/distcccheck
 
 bin/zig-shim: export GUST_BUILD_SHIM = on
 bin/zig-shim: build
@@ -50,7 +53,7 @@ traditional-smoke: build
 SHIM_TEST_BIN ?= $(CURDIR)/internal/shim/generated/linux_amd64
 shimcheck:
 	test -x "$(SHIM_TEST_BIN)"
-	scripts/headless.sh zig test internal/shim/delegate.zig
+	scripts/headless.sh zig test internal/shim/shim.zig
 	GUST_TEST_SHIM="$(SHIM_TEST_BIN)" scripts/headless.sh $(GO) test -race -tags=gustshim -count=1 ./internal/shim ./internal/traditional
 
 .PHONY: engines enginecheck enginebench

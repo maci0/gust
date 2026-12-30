@@ -50,3 +50,5 @@ gust workers clear
 ```
 
 See [the repeatable checks](fleet.md) to verify placement, restored outputs and local fallback.
+
+For C and C++, [distcc over Sortie](distcc.md) can reuse these session names. It requires an explicit opt-in and a matching distcc toolchain. Zig worker enrollment alone does not enable it.

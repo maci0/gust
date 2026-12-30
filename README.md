@@ -47,7 +47,7 @@ For a standalone Ninja project, keep your usual targets and options.
 gust ninja
 ```
 
-Releases embed one Zig shim for all supported tools. C, C++ and Rust projects need no Zig installation. Their selected wrappers use their own caches and hosts. Gust's native Sortie distribution currently serves Zig.
+Releases embed one Zig shim for all supported tools. C, C++ and Rust projects need no Zig installation. Gust distributes Zig directly. C and C++ can [opt in to distcc over Sortie](docs/cookbook/distcc.md) with matching compilers and distccd on the workers. Cargo uses sccache's own backend.
 
 | I want to… | Start here |
 | --- | --- |

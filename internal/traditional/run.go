@@ -60,7 +60,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			c.direct(cmd, exe, tool, args, opts)
 		}
 	default:
-		c := selectCompiler(opts)
+		c := selectCompiler(opts, opts.sortieDistcc(cmd))
 		switch {
 		case c.program == "":
 			opts.trace(tool, "no eligible compiler wrapper")
@@ -116,9 +116,9 @@ type compiler struct {
 	settings []string
 }
 
-func selectCompiler(o Options) compiler {
+func selectCompiler(o Options, sortie bool) compiler {
 	ccache, distcc, sccache := optional("ccache"), optional("distcc"), optional("sccache")
-	if o.Local || strings.TrimSpace(os.Getenv("DISTCC_HOSTS")) == "" {
+	if o.Local || (!sortie && strings.TrimSpace(os.Getenv("DISTCC_HOSTS")) == "") {
 		distcc = ""
 	}
 	_, cacheDisabled := os.LookupEnv("CCACHE_DISABLE")

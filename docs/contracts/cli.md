@@ -31,12 +31,14 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `--via=HOST`, `GUST_VIA` | SSH host running Sortie |
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
+| `GUST_DISTCC=sortie` | Use the [opt-in Sortie transport](../cookbook/distcc.md) when distcc is available and no distcc host or SSH setting is explicit |
+| `GUST_DISTCCD` | Absolute path to a compatible distccd on each selected worker |
 | `--local` | Disable automatic remote compilation. Explicit external wrappers keep their settings |
 | `--no-cache` | Invoke the underlying tool directly. Its own cache still applies |
 | `GUST_CACHE_DIR` | Override the `gust` directory under the OS user cache directory |
 | `GUST_ZIG` | Select a Zig executable by path or command name |
 
-`--workers` and `--via` select Sortie sessions for Zig. Other build drivers use their own cache and worker configuration. Use `--trace` with those drivers to see the selected backend. A line ending in `[Zig shim]` comes from the embedded executable.
+`--workers` and `--via` select Sortie sessions for Zig. The optional distcc transport uses the saved enrollment or environment overrides. Other build drivers use their own cache configuration. Use `--trace` with those drivers to see the selected backend. A line ending in `[Zig shim]` comes from the embedded executable.
 
 JSON action events use `hit`, `local`, `remote`, `pass` or `retry`. The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes` and `duration_ms`. Byte counts cover uncompressed content. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
 

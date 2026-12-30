@@ -64,6 +64,8 @@ ENVIRONMENT
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 to trace compiler decisions
   DISTCC_HOSTS      Trusted distcc hosts for C and C++
+  GUST_DISTCC       Set to sortie to use enrolled distcc workers
+  GUST_DISTCCD      Absolute distccd path on those workers
 
 EXAMPLES
   gust workers set gust-1 gust-2     Remember two trusted workers
@@ -72,6 +74,7 @@ EXAMPLES
   gust --trace zig build test        See which tests compiled or hit cache
   gust zig build-obj src/main.zig    Produce an object file
   gust make -j8                      Build eight jobs in parallel
+  GUST_DISTCC=sortie gust make       Use enrolled distcc workers
   gust cmake -S . -B build           Configure a CMake build tree
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
@@ -106,6 +109,9 @@ func getenv(key, def string) string {
 func Main(ctx context.Context, args []string, version, revision string) int {
 	if len(args) == 1 && args[0] == "__worker" {
 		return serve(ctx)
+	}
+	if len(args) > 0 && strings.HasPrefix(args[0], "gust-") && os.Getenv("GUST_DISTCC") == "sortie" {
+		return serveDistcc(ctx, args)
 	}
 	trace, _ := strconv.ParseBool(os.Getenv("GUST_TRACE"))
 	opts := options{trace: trace, json: os.Getenv("GUST_TRACE") == "json"}
