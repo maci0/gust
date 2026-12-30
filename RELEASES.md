@@ -115,3 +115,56 @@ gh release view "v$(cat VERSION)" --json tagName,url,assets
 A transient runner failure can be retried against the original tag. If the
 source needs a fix, release a new version. Keep published tags and files
 immutable.
+
+## Publish a verified tag locally
+
+If Actions cannot start, a maintainer with an authenticated GitHub CLI can
+publish an existing tag through the same [release verifier](scripts/release/main.go).
+The [local publisher](scripts/localpublish/main.go) uses the numeric repository
+ID on both GitHub API hosts and refuses redirects. Set `GITHUB_REPOSITORY_ID`
+to the numeric ID of the destination repository. No account name or token
+belongs in the command line.
+
+Build the publisher once. This also lets it operate from a clean checkout of
+a tag that predates the publisher.
+
+```sh
+stage=$(mktemp -d)
+scripts/headless.sh go build -o "$stage/localpublish" ./scripts/localpublish
+```
+
+From the clean tagged checkout on Linux x86-64, package the release and
+preview it. Use an existing verified package directory instead of rebuilding
+if you already have one. The preview reads GitHub state without writing.
+It compares the full remote tag and main object IDs with the local tag and
+`origin/main`.
+
+```sh
+tag="v$(cat VERSION)"
+scripts/headless.sh go run ./scripts/release package "$tag" "$stage/assets"
+scripts/headless.sh "$stage/localpublish" --dry-run "$GITHUB_REPOSITORY_ID" "$tag" "$stage/assets"
+```
+
+Publish after checking the preview. The command fills a matching draft with
+missing files only. It verifies each asset's name, uploaded state, size and
+GitHub SHA-256, then rechecks both remote refs before publishing. Rerun this
+same command after an interrupted upload. A conflicting draft stops the run.
+Published releases are read-only.
+
+```sh
+scripts/headless.sh "$stage/localpublish" --publish "$GITHUB_REPOSITORY_ID" "$tag" "$stage/assets"
+```
+
+A read-only verification requires a complete, published release that matches
+the local package and changelog.
+
+```sh
+scripts/headless.sh "$stage/localpublish" --verify "$GITHUB_REPOSITORY_ID" "$tag" "$stage/assets"
+```
+
+Run the offline protocol tests to exercise publication, retries, changed
+refs and malformed assets without any GitHub traffic.
+
+```sh
+scripts/headless.sh go test -race ./scripts/localpublish
+```
