@@ -63,13 +63,17 @@ The first eligible row wins. An existing `CCACHE_PREFIX`, even an empty one, tak
 
 ## Cargo and rustc
 
-From a Rust project, use the usual Cargo command. With sccache installed, the trace shows the selected route.
+From a Rust project, use the usual Cargo command. With workers enrolled, Gust tries direct Rust compilation. With an empty worker configuration, Gust selects installed sccache when eligible.
 
 ```sh
 gust --trace cargo build
 ```
 
-Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to sccache. Direct `gust rustc` also delegates to sccache when eligible.
+Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to the selected backend. Direct `gust rustc` delegates to sccache when eligible.
+
+Direct workers currently accept Linux x86-64, Rust 1.101.0 and non-incremental leaf libraries with Rust source inputs. Install the official `rustc` and native `rust-std` distribution components under `~/.cache/gust/worker/tools/rust-1.101.0` on each worker and install Bubblewrap. Put the matching toolchain's `bin` directory first on the client's path. Gust checks the compiler and standard library contents on both sides.
+
+Use `--trace` to see the worker for each remote job and the reason a job runs locally. Build scripts, procedural macros, native links, external crates and inputs the worker cannot verify currently run locally. With `--trace=json`, direct Rust events use the same fields as the Zig action trace and identify the command as `rustc`.
 
 Incremental Rust compilations cannot use the sccache result cache. Gust sets `CARGO_INCREMENTAL=0` only when it detects no explicit incremental setting. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache selection because sccache 0.19.0 rejects even the compiler version probe in that environment.
 
@@ -142,4 +146,4 @@ With ccache, distcc and sccache installed, verify actual cache hits using tempor
 scripts/traditional-smoke.sh --installed --require-shim
 ```
 
-Source builds without a native payload retain shell wrappers for Make, Ninja and CMake, and direct sccache selection for Cargo. Omit `--require-shim` to verify those routes.
+Source builds without a native payload retain shell wrappers for Make, Ninja and CMake and use the Go paths for Cargo. Omit `--require-shim` to verify those routes.

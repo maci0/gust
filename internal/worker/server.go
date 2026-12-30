@@ -24,6 +24,13 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 	if h.Protocol != Protocol || !store.ValidHash(h.ToolID) {
 		return c.send(Ready{Error: "invalid worker handshake"})
 	}
+	switch h.Compiler {
+	case "rustc":
+		return c.serveRust(ctx, s, h)
+	case "":
+	default:
+		return c.send(Ready{Error: "unknown worker compiler"})
+	}
 	t, err := resolveTool(ctx, s, h)
 	if err != nil {
 		return c.send(Ready{Error: err.Error()})
@@ -92,6 +99,10 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 			return c.send(answer{Error: err.Error()})
 		}
 	}
+	return c.sendResult(s, result, hit)
+}
+
+func (c *Conn) sendResult(s *store.Store, result store.Result, hit bool) error {
 	if err := c.send(answer{Result: result, Hit: hit}); err != nil {
 		return err
 	}

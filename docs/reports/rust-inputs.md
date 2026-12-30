@@ -9,7 +9,7 @@ date: 2026-12-30
 
 **A cache keyed by compiler arguments and the files listed in Rust dep-info can return a stale library.** Replacing an external crate at the same path left the entire dep-info file unchanged while both consumer outputs changed. A separate failed compilation still wrote and announced dep-info.
 
-This experiment concerns a future native Rust worker. See [Traditional compiler tools](../cookbook/traditional.md) for the current Cargo and Rust integration.
+This experiment covers inputs beyond the initial direct Rust worker's leaf-library support. See [Traditional compiler tools](../cookbook/traditional.md) for current eligibility.
 
 ## Reproduce offline
 

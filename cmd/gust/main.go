@@ -17,6 +17,9 @@ func main() {
 	if app.IsShim() {
 		os.Exit(app.Shim(os.Args[1:]))
 	}
+	if app.IsRustShim() {
+		os.Exit(app.RustShim(os.Args[1:]))
+	}
 	fleet.KeeperCommand, _ = os.Executable()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := app.Main(ctx, os.Args[1:], version, revision)

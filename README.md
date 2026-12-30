@@ -33,7 +33,7 @@ There is nothing to change in `build.zig`. Everything below is detail. To build 
 | **Make** | `gust make -j8` | Installed ccache, distcc or sccache |
 | **CMake** | `gust cmake -S . -B build`, then `gust cmake --build build` | The same, through a persistent launcher |
 | **Ninja** | `gust ninja` | The same |
-| **Cargo** | `gust cargo build` | Installed sccache |
+| **Cargo** | `gust cargo build` | Eligible Rust libraries on enrolled workers, or installed sccache without workers |
 
 Gust preserves compiler flags, error messages, exit codes and any wrapper you already configured. If it cannot cache something safely, the original compiler handles it.
 

@@ -15,9 +15,10 @@ import (
 )
 
 type Options struct {
-	Trace   bool
-	Local   bool
-	NoCache bool
+	Trace                     bool
+	Local                     bool
+	NoCache                   bool
+	CargoWrapper, CargoSocket string
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}

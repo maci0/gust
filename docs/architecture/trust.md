@@ -17,18 +17,19 @@ Gust protects against accidents, damaged files and stale results. **It does not 
 | First use of a worker | The Gust executable, Zig version and toolchain fingerprint | The selected `gust-` session |
 | First use of a gateway | The Gust executable. It runs there as a [relay](../decisions/0005-relay.md), opens no port, stores no project files and ends with the connection | The SSH host you set with `--via` |
 | C and C++ through distcc | Preprocessed source, paths and arguments, as defined by distcc | Configured distcc hosts or selected sessions |
+| Rust on enrolled workers | Declared Rust sources, compiler arguments and paths, supported compile-time values and matching compiler runtime libraries | The selected `gust-` session |
 | Rust through sccache | Whatever your sccache settings allow | sccache's configured storage |
 | `gust update` | An anonymous request for release files. Your GitHub CLI login is used only if that fails | GitHub |
 
 Gust has no telemetry. A build never checks for updates. A new worker may download a pinned Zig archive from ziglang.org and verify its SHA-256.
 
-Gust never sends the whole checkout, your environment variables or credentials. A worker can request a file only by a hash that the job already declared, so it cannot ask for an arbitrary path.
+Gust sends only declared files and supported compile-time values. A worker can request a file only by a hash that the job already declared.
 
 An embedded file is an input. If your program embeds a secret with `@embedFile`, a remote compilation needs that file and receives it. Use `--local` for that build.
 
 ## Checks on every result
 
-- The worker must report the same Zig version and toolchain fingerprint before it receives any source.
+- The worker must report the matching compiler version and toolchain fingerprint before it receives any source.
 - Inputs and outputs are checked against SHA-256 manifests with size limits.
 - The client checks its sources again before accepting a result. An edit made during the build discards the reply.
 - Cache entries are verified when they are read. A damaged entry becomes a miss.

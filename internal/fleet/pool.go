@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/worker"
 	"gust/internal/zig"
@@ -62,6 +63,13 @@ type Pool struct {
 
 func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *Pool {
 	return newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id})
+}
+
+func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool) *Pool {
+	if c.Route == "" {
+		c.Route = "remote"
+	}
+	return newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: rustcompile.Version, ToolID: t.ID, Compiler: "rustc"})
 }
 
 func newPool(ctx context.Context, c Config, s *store.Store, hello worker.Hello) *Pool {
@@ -163,6 +171,24 @@ func (p *Pool) Check() []error {
 	}
 	wg.Wait()
 	return result
+}
+
+func (p *Pool) CompileRust(action rustcompile.Action) (worker.Outcome, string, error) {
+	if p.config.Route == "local" {
+		return worker.Outcome{}, "", ErrLocal
+	}
+	inputs := uniqueInputs(action.Files)
+	s, err := p.take(inputs)
+	if errors.Is(err, ErrLocal) {
+		p.local.release()
+	}
+	if err != nil {
+		return worker.Outcome{}, "", err
+	}
+	done, err := p.runRemote(p.ctx, s, inputs, func(c *worker.Conn) (worker.Outcome, error) {
+		return c.SubmitRust(p.s, action)
+	})
+	return done.Outcome, done.Worker, err
 }
 
 func uniqueInputs(inputs []store.File) []store.File {

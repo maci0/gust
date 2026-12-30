@@ -19,11 +19,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/zig"
 )
 
-const Protocol = 1
+const Protocol = 2
 
 // ErrAction marks a complete worker rejection. The next action can safely
 // reuse this connection. Other errors can leave a partially consumed frame.
@@ -32,6 +33,7 @@ var ErrAction = errors.New("worker rejected action")
 type Hello struct {
 	Protocol        int
 	Version, ToolID string
+	Compiler        string `json:",omitempty"`
 }
 
 // Frame prepares the ordinary handshake for a transport that can queue it
@@ -240,11 +242,24 @@ type Outcome struct {
 // Submit is serialized per connection. A worker can request only hashes that
 // appeared in this action, never a path of its own choosing.
 func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
+	return c.submit(s, p.Action, p.Dir, p.Files, func(result store.Result) error {
+		return checkReply(p.Action, result.Reply)
+	})
+}
+
+func (c *Conn) SubmitRust(s *store.Store, a rustcompile.Action) (Outcome, error) {
+	return c.submit(s, a, "/", a.Files, func(result store.Result) error {
+		_, err := a.CheckResult(result)
+		return err
+	})
+}
+
+func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File, check func(store.Result) error) (Outcome, error) {
 	var out Outcome
-	if err := store.Validate(p.Files); err != nil {
+	if err := store.Validate(files); err != nil {
 		return out, err
 	}
-	if err := c.send(p.Action); err != nil {
+	if err := c.send(action); err != nil {
 		return out, err
 	}
 	var response answer
@@ -253,11 +268,11 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 	}
 	if len(response.Need) > 0 {
 		if response.Error != "" || response.Hit || len(response.Result.Reply) != 0 ||
-			len(response.Result.Files) != 0 || len(response.Need) > len(p.Files) {
+			len(response.Result.Files) != 0 || len(response.Need) > len(files) {
 			return out, errors.New("contradictory worker input request")
 		}
-		inputs := make(map[string]store.File, len(p.Files))
-		for _, f := range p.Files {
+		inputs := make(map[string]store.File, len(files))
+		for _, f := range files {
 			inputs[f.Hash] = f
 		}
 		needed := make([]store.File, 0, len(response.Need))
@@ -269,7 +284,7 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 			delete(inputs, hash)
 			needed = append(needed, f)
 		}
-		root, err := os.OpenRoot(p.Dir)
+		root, err := os.OpenRoot(dir)
 		if err != nil {
 			return out, err
 		}
@@ -297,7 +312,7 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 		}
 		return out, fmt.Errorf("%w: %s", ErrAction, response.Error)
 	}
-	if err := checkReply(p.Action, response.Result.Reply); err != nil {
+	if err := check(response.Result); err != nil {
 		return out, err
 	}
 	if err := store.Validate(response.Result.Files); err != nil {

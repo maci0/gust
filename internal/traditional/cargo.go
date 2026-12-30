@@ -17,6 +17,16 @@ func selectRust(o Options) compiler {
 }
 
 func configureCargo(cmd *exec.Cmd, args []string, o Options) {
+	if o.CargoWrapper != "" && !cargoSettings(args).wrapper {
+		path := o.CargoWrapper
+		if shim := o.launcher("gust-rustc"); shim != "" {
+			compiler{program: path}.route(cmd, "RUST", o)
+			path = shim
+		}
+		cmd.Env = append(cmd.Env, "RUSTC_WRAPPER="+path, "GUST_INTERNAL_RUST_SOCKET="+o.CargoSocket)
+		o.trace("cargo", "direct Rust workers")
+		return
+	}
 	c := selectRust(o)
 	if c.program == "" {
 		o.trace("cargo", "no automatic sccache")

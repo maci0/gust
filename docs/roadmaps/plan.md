@@ -112,7 +112,9 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 ### 5. Cargo and Rust
 
 - [x] **Compiler wrapper**. Select sccache for `gust cargo` and `gust rustc` where appropriate. Preserve explicit wrappers and incremental builds. Verify with [installed tools](../cookbook/traditional.md).
-- [ ] **Direct Rust workers**. [Design](../designs/rust-workers.md). Keep Cargo in charge. Key compiler identity, target, edition, features, flags, crate inputs, generated files, environment dependencies and external libraries. [Dependency info alone is incomplete](../reports/rust-inputs.md). Preserve metadata, libraries, dep-info and diagnostics. Keep build scripts, procedural macros and unverifiable inputs local. Compare real multi-crate cold builds, replay, dependency edits, failed compiles and worker loss.
+- [ ] **Direct Rust workers**. Keep Cargo in charge and run build scripts locally. Key compiler identity, target, edition, features, flags, crate inputs, generated files, environment dependencies and external libraries. [Dependency info alone is incomplete](../reports/rust-inputs.md). Preserve metadata, libraries, dep-info and diagnostics. Start with byte-for-byte comparison of a leaf library. Then cover external crates, generated inputs, replay, dependency and environment edits, failed compiles and worker loss in a real multi-crate build.
+- [ ] **Procedural macros and Rust links**. Verify worker-linked proc macros load on both the client and workers. Account for files and environment read by macro code, including package and workspace manifests. Distribute native links only with verified linker, system library and search path inputs. Trace local jobs with reasons and compare results to normal Cargo builds.
+- [ ] **Large Cargo workspaces**. Verify concurrent builds on eight enrolled workers. Bound per-worker compiler concurrency and memory use during LTO, and limit local compiler concurrency independently of Cargo's job count. Coordinate per-worker blob uploads and place jobs near existing inputs. Measure cold builds and clean client-cache replay, with job counts and local reasons.
 
 ## Release readiness
 
