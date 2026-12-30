@@ -44,14 +44,15 @@ Build with the newest stable Go 1.27 release. Read its release notes and patch h
 ## How to work
 
 1. **Keep going.** A release, a green test run or a finished feature is a checkpoint. Continue with the next open task until the queue is empty or the owner says stop.
-2. **Write it down first.** Record a new instruction here, in [AGENTS.md](../AGENTS.md) or in the [plan](roadmaps/plan.md) before starting the work. Then follow the plan.
+2. **Write it down first.** Record a new instruction here, in [AGENTS.md](../AGENTS.md) or in the [plan](roadmaps/plan.md) before starting the work. Then follow the plan. Plan each release as a [milestone](roadmaps/plan.md#milestones), and write a [design](INDEX.md#designs) before building a larger feature.
 3. **Keep every document current.** Each change updates its guide, contract, roadmap and changelog. Add a missing page when you notice the gap.
 4. **Commit and push often.** Cut verified releases regularly.
 5. **Prefer reusable tools.** Use general scripts with parameters rather than one-off commands. See [the policy](../AGENTS.md#reusable-tools-first).
 6. **Automate anything deterministic.** If a program can perform or check a step, make it do so every time. See [the policy](../AGENTS.md#deterministic-automation-is-the-default).
 7. **Run headlessly.** No windows on the desktop and no Wine. Use Gamescope's headless backend if a compositor is essential. See [the guide](cookbook/headless.md).
-8. **Weigh options honestly.** Compare alternatives from a clean start. Never favor one because it is already written.
-9. **Answer directly.** Lead with the result. Keep progress reports short, and link the commit when reporting finished work.
+8. **Never overload the owner's machine.** Run every check inside the wrapper's [resource limits](cookbook/headless.md#resource-limits). A runaway test once exhausted its memory and killed the owner's applications.
+9. **Weigh options honestly.** Compare alternatives from a clean start. Never favor one because it is already written.
+10. **Answer directly.** Lead with the result. Keep progress reports short, and link the commit when reporting finished work.
 
 ## Machines and helpers
 

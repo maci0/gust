@@ -63,6 +63,7 @@ After that, `gust zig build` uses them automatically.
 ```
 
 - **The build stays in charge locally.** Only independent compilations travel.
+- **Connections stay warm.** Later builds reuse open sessions. On our test fleet a repeated check fell from [4.4 to 0.26 seconds](docs/reports/sessions.md).
 - **A cache hit contacts nobody.**
 - **Losing a worker is fine.** Its job is compiled locally.
 - **Nothing is provisioned for you.** Gust uses only the `gust-` sessions you name.
@@ -117,6 +118,6 @@ Gust runs on Linux and macOS 13 or newer, on x86-64 and ARM64. It supports Zig 0
 | Know what leaves my machine | [Trust and privacy](docs/architecture/trust.md) |
 | Understand how it works | [Architecture](docs/architecture/build.md) · [Glossary](docs/glossary.md) |
 | Update or roll back | [Update guide](docs/cookbook/update.md) · [Releases](RELEASES.md) |
-| See what changed and what is next | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmaps/plan.md) |
-| Contribute | [Development guide](docs/cookbook/development.md) |
+| See what changed and what is next | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmaps/plan.md) · [Designs](docs/INDEX.md#designs) |
+| Contribute or report a security problem | [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) |
 | Browse everything | [Documentation index](docs/INDEX.md) |

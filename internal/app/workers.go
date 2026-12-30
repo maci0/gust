@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -59,13 +60,14 @@ func serve(ctx context.Context) int {
 }
 
 const workersHelp = `USAGE
-  gust [--via=HOST] workers [list | set NAME... | check | clear]
+  gust [--via=HOST] workers [list | set NAME... | check | disconnect | clear] [--json]
 
 COMMANDS
-  list      Show enrolled sessions without connecting
-  set       Replace the selection with these gust- sessions
-  check     Connect and compare each worker's compiler with yours
-  clear     Forget the selection. The machines keep running
+  list        Show enrolled sessions without connecting
+  set         Replace the selection with these gust- sessions
+  check       Connect and compare each worker's compiler with yours
+  disconnect  Close sessions kept open between builds
+  clear       Forget the selection and disconnect. The machines keep running
 
 EXAMPLES
   gust workers set gust-1 gust-2             Use two local Sortie sessions
@@ -83,6 +85,11 @@ func workers(ctx context.Context, opts options, args []string) int {
 		action = args[0]
 		args = args[1:]
 	}
+	asJSON := slices.Contains(args, "--json")
+	args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--json" })
+	if action == "--json" {
+		action, asJSON = "list", true
+	}
 	if action != "set" && len(args) != 0 {
 		fmt.Fprintln(os.Stderr, "gust: unexpected worker arguments")
 		return 2
@@ -93,6 +100,9 @@ func workers(ctx context.Context, opts options, args []string) int {
 			return 2
 		}
 		opts.names = strings.Join(args, ",")
+	}
+	if action == "disconnect" {
+		return disconnect(true)
 	}
 	config, err := fleet.Load(opts.names, opts.via)
 	if action == "clear" {
@@ -110,32 +120,98 @@ func workers(ctx context.Context, opts options, args []string) int {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 1
 		}
+		if action == "clear" {
+			disconnect(false)
+		}
 	case "check":
 		if len(config.Workers) == 0 {
 			fmt.Fprintln(os.Stderr, "gust: no workers configured")
 			return 1
 		}
-		return check(ctx, config)
+		return check(ctx, config, asJSON)
 	default:
-		fmt.Fprintln(os.Stderr, "gust: expected workers list, set, check or clear")
+		fmt.Fprintln(os.Stderr, "gust: expected workers list, set, check, disconnect or clear")
 		return 2
 	}
-	if len(config.Workers) == 0 {
+	return show(config, asJSON)
+}
+
+type workerStatus struct {
+	Name   string `json:"name"`
+	Status string `json:"status"` // open, in use or closed for list, ready or failed for check
+	Detail string `json:"detail,omitempty"`
+}
+
+type workerReport struct {
+	Via     string         `json:"via,omitempty"`
+	Zig     string         `json:"zig,omitempty"`
+	ToolID  string         `json:"toolchain,omitempty"`
+	Workers []workerStatus `json:"workers"`
+}
+
+func (r workerReport) print(asJSON bool, last string) int {
+	code := 0
+	for _, w := range r.Workers {
+		if w.Status == "failed" {
+			code = 1
+		}
+	}
+	if asJSON {
+		if err := json.NewEncoder(os.Stdout).Encode(r); err != nil {
+			return 1
+		}
+		return code
+	}
+	fmt.Printf("%-24s  %-8s  %s\n", "WORKER", "STATUS", last)
+	for _, w := range r.Workers {
+		fmt.Printf("%-24s  %-8s  %s\n", w.Name, w.Status, w.Detail)
+	}
+	return code
+}
+
+// show never opens a session. It only asks the local keeper about its own.
+func show(c fleet.Config, asJSON bool) int {
+	if len(c.Workers) == 0 && !asJSON {
 		fmt.Println("No workers configured. Compiling locally.")
 		return 0
 	}
-	via := config.Via
-	if via == "" {
-		via = "local"
+	links := fleet.Links()
+	r := workerReport{Via: c.Via, Workers: []workerStatus{}}
+	for _, name := range c.Workers {
+		w := workerStatus{Name: name, Status: "closed", Detail: "local"}
+		if c.Via != "" {
+			w.Detail = c.Via
+		}
+		for _, l := range links {
+			if l.Worker == name && l.Via == c.Via && w.Status != "in use" {
+				w.Status = "open"
+				if l.InUse {
+					w.Status = "in use"
+				}
+			}
+		}
+		r.Workers = append(r.Workers, w)
 	}
-	fmt.Printf("%-24s  %s\n", "WORKER", "SORTIE HOST")
-	for _, name := range config.Workers {
-		fmt.Printf("%-24s  %s\n", name, via)
+	return r.print(asJSON, "SORTIE HOST")
+}
+
+func disconnect(verbose bool) int {
+	n, err := fleet.Disconnect()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 1
+	}
+	if verbose {
+		noun := "sessions"
+		if n == 1 {
+			noun = "session"
+		}
+		fmt.Printf("Closed %d kept %s.\n", n, noun)
 	}
 	return 0
 }
 
-func check(ctx context.Context, c fleet.Config) int {
+func check(ctx context.Context, c fleet.Config, asJSON bool) int {
 	fail := func(err error) int { fmt.Fprintln(os.Stderr, "gust:", err); return 1 }
 	path, err := store.UserDir()
 	if err != nil {
@@ -159,15 +235,13 @@ func check(ctx context.Context, c fleet.Config) int {
 	}
 	pool := fleet.New(ctx, c, s, t, id)
 	defer pool.Close()
-	fmt.Printf("%-24s  %-8s  %s\n", "WORKER", "STATUS", "COMPILER")
-	code := 0
+	r := workerReport{Via: c.Via, Zig: t.Version, ToolID: id, Workers: []workerStatus{}}
 	for i, err := range pool.Check() {
+		w := workerStatus{c.Workers[i], "ready", fmt.Sprintf("Zig %s  %.12s", t.Version, id)}
 		if err != nil {
-			fmt.Printf("%-24s  %-8s  %s\n", c.Workers[i], "failed", err)
-			code = 1
-			continue
+			w.Status, w.Detail = "failed", err.Error()
 		}
-		fmt.Printf("%-24s  %-8s  Zig %s  %.12s\n", c.Workers[i], "ready", t.Version, id)
+		r.Workers = append(r.Workers, w)
 	}
-	return code
+	return r.print(asJSON, "COMPILER")
 }

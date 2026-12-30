@@ -19,7 +19,7 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cargo`, `gust rustc` | [Use sccache when eligible](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
-| `gust workers set`, `list`, `check`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md) |
+| `gust workers set`, `list`, `check`, `disconnect`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md). `list` and `check` accept `--json` |
 | `gust cache` | [Show, verify, prune or clear the local cache](#cache-maintenance) |
 | `gust doctor` | [Check the installation](#installation-check) without contacting a worker |
 | `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |

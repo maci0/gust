@@ -55,7 +55,11 @@ func (p *Pool) Close() {
 	var wg sync.WaitGroup
 	for _, w := range p.all {
 		if w.conn != nil {
-			wg.Go(w.conn.close)
+			wg.Go(func() {
+				if w.failed != nil || !w.conn.park(w.name, p.config.Via, p.config.Idle) {
+					w.conn.close()
+				}
+			})
 		}
 	}
 	wg.Wait()
@@ -122,8 +126,12 @@ func (p *Pool) Compile(plan zig.Plan) (worker.Outcome, string, error) {
 		return zero, w.name, err
 	}
 	timer := time.AfterFunc(20*time.Minute, w.conn.cancel)
+	stop := context.AfterFunc(p.ctx, w.conn.cancel)
 	out, err := w.conn.conn.Submit(p.s, plan)
 	timer.Stop()
+	if !stop() && (err == nil || errors.Is(err, worker.ErrAction)) {
+		err = context.Cause(p.ctx)
+	}
 	if errors.Is(err, worker.ErrAction) {
 		return zero, w.name, err
 	}

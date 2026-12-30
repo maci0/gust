@@ -37,6 +37,7 @@ func TestConfigEnrollment(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("load created state: %v", err)
 	}
+	t.Setenv("GUST_KEEPALIVE", "off")
 	t.Setenv("GUST_CONFIG", filepath.Join("private", "pool.json"))
 	saved := Config{Workers: []string{"gust-a", "gust-b"}, Via: "gateway", Sortie: "go/bin/sortie"}
 	if err := saved.Save(); err != nil {
@@ -68,11 +69,11 @@ func TestConfigEnrollment(t *testing.T) {
 			t.Fatalf("Load(%q,%q) = %+v, %v, want %+v", names, via, got, err, want)
 		}
 	}
-	assertConfig("", "", Config{saved.Workers, "env-host", "env-bin"})
+	assertConfig("", "", Config{Workers: saved.Workers, Via: "env-host", Sortie: "env-bin"})
 	t.Setenv("GUST_WORKERS", "gust-c,gust-d gust-e")
-	assertConfig("", "", Config{[]string{"gust-c", "gust-d", "gust-e"}, "env-host", "env-bin"})
-	assertConfig("gust-cli", "cli-host", Config{[]string{"gust-cli"}, "cli-host", "env-bin"})
-	assertConfig("off", "", Config{nil, "env-host", "env-bin"})
+	assertConfig("", "", Config{Workers: []string{"gust-c", "gust-d", "gust-e"}, Via: "env-host", Sortie: "env-bin"})
+	assertConfig("gust-cli", "cli-host", Config{Workers: []string{"gust-cli"}, Via: "cli-host", Sortie: "env-bin"})
+	assertConfig("off", "", Config{Workers: nil, Via: "env-host", Sortie: "env-bin"})
 	t.Setenv("GUST_WORKERS", "")
 	if err := os.WriteFile("private/pool.json", []byte(`{"workers":[`), 0600); err != nil {
 		t.Fatal(err)
@@ -81,7 +82,7 @@ func TestConfigEnrollment(t *testing.T) {
 		t.Fatal("corrupt configuration silently accepted")
 	}
 	t.Setenv("GUST_WORKERS", "off")
-	assertConfig("", "", Config{nil, "env-host", "env-bin"})
+	assertConfig("", "", Config{Workers: nil, Via: "env-host", Sortie: "env-bin"})
 }
 
 func TestRejectUnsafeRoute(t *testing.T) {

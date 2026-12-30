@@ -112,7 +112,7 @@ func (d *diagnosis) zig(ctx context.Context) {
 	switch {
 	case err != nil || version == "":
 		d.add("zig", "problem", path+" does not report a version", "Reinstall Zig, or select another one with GUST_ZIG")
-	case !zig.Supported(version):
+	case !zig.SupportedVersion(version):
 		d.add("zig", "info", version+" at "+path, "Builds work but are not cached. Gust supports 0.17 and 0.16 releases")
 	default:
 		d.add("zig", "ok", version+" at "+path, "")

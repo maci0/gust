@@ -124,12 +124,15 @@ func TestRejectForeignWorkerExecutable(t *testing.T) {
 }
 
 func TestBoundedDiagnostic(t *testing.T) {
-	tr := new(transport)
-	line := strings.Repeat("x", 5000)
-	n, err := tr.Write([]byte(line))
-	if err != nil || n != len(line) {
-		t.Fatal("partial diagnostic write")
+	log, err := os.Create(filepath.Join(t.TempDir(), "log"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer log.Close()
+	if _, err := log.WriteString(strings.Repeat("x", 5000)); err != nil {
+		t.Fatal(err)
+	}
+	tr := &transport{log: log}
 	sentinel := errors.New("closed")
 	detail := tr.detail(sentinel)
 	if !errors.Is(detail, sentinel) || strings.Count(detail.Error(), "x") != 4096 {

@@ -11,7 +11,7 @@ Gust means **Give Us Spare Threads**. Zig is the first priority. The user should
 
 **Do not stop while authorized tasks remain open.** A release, a passing check or a context change is a checkpoint. Mark a task complete only with linked evidence.
 
-**Write new instructions down before acting on them.** Put requirements in the brief, working rules in this file and tasks in the plan. Push that change first. When the owner asks for documentation, do it before any other work and reply with the commit link.
+**Write new instructions down before acting on them.** Put requirements in the brief, working rules in this file, tasks in the plan and feature designs in [docs/designs](docs/INDEX.md#designs). Write the design before a feature that changes behavior or spans several packages. Push that change first. When the owner asks for documentation, do it before any other work and reply with the commit link.
 
 Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [language decision](docs/decisions/0002-implementation.md) before the first change. The [development guide](docs/cookbook/development.md) has the code map, every Make target and the checks required for each kind of change. Check the working tree, recent commits and [changelog](CHANGELOG.md) before choosing the next task. Preserve unrelated work. Use the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md) to find the relevant contract and verification instructions.
 
@@ -23,7 +23,7 @@ Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [langua
 
 ## Build and verify
 
-- **Run all checks headlessly**, including subagent and release checks. Use [scripts/headless.sh](scripts/headless.sh) for ad hoc tests. Keep Windows and other foreign targets compile-only. Never open Wine or a window on the desktop. If a compositor is essential, use [Gamescope with the headless backend](docs/cookbook/headless.md). If that fails, report the limitation without a visible retry.
+- **Run all checks headlessly**, including subagent and release checks. Use [scripts/headless.sh](scripts/headless.sh) for ad hoc tests. It also enforces [memory and process limits](docs/cookbook/headless.md#resource-limits). Never bypass them for anything that starts processes, and check for leftovers after a failed run. Keep Windows and other foreign targets compile-only. Never open Wine or a window on the desktop. If a compositor is essential, use [Gamescope with the headless backend](docs/cookbook/headless.md). If that fails, report the limitation without a visible retry.
 
 - Use the Go and Zig standard libraries where practical. Keep the Go fallback interoperable. Tool-specific code belongs under `internal/`.
 - Run `make enginecheck` on Linux x86-64 for changes to the benchmark engines or shim protocol. Run `make shimcheck` after building the native payload and `make traditional-smoke` for Make, Ninja, CMake and Cargo. Follow the [wrapper verification guide](docs/cookbook/traditional.md#verify-the-integration) for installed tools. Never use a timing threshold as a correctness gate. Archive verified measurements only after removing local paths and machine-specific personal data. This repository is public.

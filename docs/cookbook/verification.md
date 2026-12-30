@@ -42,7 +42,7 @@ The comparison uses a new home and private Zig and Gust caches. It warms the fou
 
 ## Compare worker startup
 
-The same driver can time `workers check` for two executables. It validates an explicit absolute configuration file, freezes the selection and alternates the binaries. This uses the [enrolled sessions](sortie.md) on the live provider. A check can install the worker and its Zig toolchain. It sends no project.
+The same driver can time `workers check` for two executables. It validates an explicit absolute configuration file, freezes the selection and alternates the binaries. This uses the [enrolled sessions](sortie.md) on the live provider. A check can install the worker and its Zig toolchain. It sends no project. The headless wrapper turns [session reuse](../designs/sessions.md) off, so every sample opens new sessions.
 
 For a Linux user with the default worker configuration and an installed baseline, run eight pairs.
 

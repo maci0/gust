@@ -83,6 +83,7 @@ between phases unless a row below requests a fresh client.
 | Tests | Four remote test binaries compile and all four tests pass locally. |
 | Cross | Four remote builds for `aarch64-linux-musl` produce AArch64 ELF executables. The checker inspects them without running them. |
 | Object and replay | Two fresh clients request the same object on the first worker. The second request hits the worker cache, sends zero source bytes and restores identical bytes. |
+| Connect, reuse, again and reopen | Four commands with empty client caches. The offline check counts one opened session for the first three. After `workers disconnect`, the fourth opens another. |
 | Race-new and race-hit, offline | The simulated transport changes an embedded file after planning. For both a new worker compile and a worker hit, the client rejects the outdated reply before installation or cache publication. Ordinary Zig builds the current source. |
 | Original, offline | Restoring the source restores the original worker result. The discarded reply left no stale client action or installed digest directory. |
 | Outage | A failed local transport triggers one local retry and a working native program. |

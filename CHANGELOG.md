@@ -5,6 +5,8 @@
 ### Added
 
 - Update an installed release with `gust update`. Check first with `--check`, select a version with `--version`, install verified local files with `--from`, and read the result with `--json`.
+- Reuse verified Sortie sessions between builds. A repeated check of four live workers fell from about 4.4 to 0.26 seconds. Choose the idle time with `GUST_KEEPALIVE`, see open sessions with `gust workers list` and close them with `gust workers disconnect`.
+- Read worker status as JSON with `gust workers list --json` and `gust workers check --json`.
 - Check an installation with `gust doctor`, including suggested fixes and JSON output. It never contacts a worker.
 - Show, verify, prune and clear the local cache with `gust cache`. Pruning removes the least recently used results and is safe during builds.
 - Complete commands and options in Bash, Zsh and Fish with `gust completion`. Read a page for one command with `gust help cache`.
@@ -14,6 +16,8 @@
 
 ### Changed
 
+- Confine headless checks to a scope with memory and process limits, and stop anything they leave behind.
+- Plan the coming releases as milestones with design documents.
 - Start the native CPU query alongside `zig env`. A warm single-object build dropped from about 11.4 to 8.6 ms in [paired runs](docs/reports/native.md).
 - Replace the installed executable atomically with `make install`, and refuse to overwrite a symlink or directory.
 - Skip compression of Gust's Linux worker executable when the enrolled machines already hold the matching binary. Verify the executable again during an upload.

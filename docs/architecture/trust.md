@@ -37,6 +37,6 @@ These checks detect corruption and mismatched toolchains. They do not prove that
 
 ## Local boundaries
 
-The shim talks to Gust over a Unix socket in a private directory. Gust opens no network port. Worker traffic uses the standard streams of `sortie exec`, through SSH when a gateway is set.
+The shim talks to Gust over a Unix socket in a private directory. Gust opens no network port. Kept worker sessions use another private socket that only your user can reach. Worker traffic uses the standard streams of `sortie exec`, through SSH when a gateway is set.
 
 Worker selection comes from your user configuration, environment or command line, never from the project. Gust does not start, stop or release Sortie machines.

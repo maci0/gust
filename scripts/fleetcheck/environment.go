@@ -140,6 +140,12 @@ func (s *suite) environment(cache string, fail bool) ([]string, error) {
 	}
 	env := []string{"LC_ALL=C", "NO_COLOR=1", "GUST_ZIG=" + s.zig, "GUST_CONFIG=" + path,
 		"GUST_CACHE_DIR=" + filepath.Join(s.root, cache), "ZIG_GLOBAL_CACHE_DIR=" + global}
+	runtime := s.runtime
+	keep := "GUST_KEEPALIVE=1m"
+	if runtime == "" {
+		runtime, keep = s.root, "GUST_KEEPALIVE=off"
+	}
+	env = append(env, keep, "XDG_RUNTIME_DIR="+runtime)
 	if shim := os.Getenv("GUST_ZIG_SHIM"); filepath.IsAbs(shim) {
 		env = append(env, "GUST_ZIG_SHIM="+shim)
 	}
@@ -148,7 +154,7 @@ func (s *suite) environment(cache string, fail bool) ([]string, error) {
 		// the selected worker binary, but do not let it reach the fake outage.
 		for _, v := range os.Environ() {
 			key, _, _ := strings.Cut(v, "=")
-			if strings.HasPrefix(key, "GUST_") || strings.HasPrefix(key, "ZIG_") || strings.HasPrefix(key, "NIX_") ||
+			if strings.HasPrefix(key, "GUST_") || strings.HasPrefix(key, "ZIG_") || strings.HasPrefix(key, "NIX_") || key == "XDG_RUNTIME_DIR" ||
 				slices.Contains([]string{"C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "LC_ALL", "NO_COLOR", "PWD"}, key) {
 				continue
 			}

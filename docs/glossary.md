@@ -17,6 +17,7 @@ audience: users, contributors, agents
 | **Enrollment** | Your explicit choice of Sortie sessions that Gust may use |
 | **Fingerprint** | A hash of the Zig compiler and the library files it uses |
 | **Gateway** | An SSH host that runs Sortie on the client's behalf, selected with `--via` |
+| **Keeper** | The small local process that holds idle worker sessions between builds |
 | **Maker** | The program Zig uses to run a build graph |
 | **Pass-through** | A request Gust returned to the original compiler because it could not verify it safely |
 | **Retry** | A local compilation after a worker failed |

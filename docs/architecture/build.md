@@ -29,7 +29,7 @@ Zig may report a cache or library directory relative to the current project. Gus
 
 ## Worker lifecycle
 
-[The pool](../../internal/fleet/pool.go) opens a connection only on a cache miss. One slot represents one Sortie session. [The transport](../../internal/fleet/transport.go) verifies the worker executable by SHA-256 and uploads it on the same stream if absent. The worker verifies its Zig distribution before requesting any project files.
+[The pool](../../internal/fleet/pool.go) opens a connection only on a cache miss. One slot represents one Sortie session. When a build ends, the [keeper](../../internal/fleet/keep.go) can [hold the session for the next one](../designs/sessions.md). [The transport](../../internal/fleet/transport.go) verifies the worker executable by SHA-256 and uploads it on the same stream if absent. The worker verifies its Zig distribution before requesting any project files.
 
 The launcher sends a length-prefixed handshake containing only the protocol version, Zig version and toolchain fingerprint while the remote shell starts. A cached worker reads it immediately. On a miss the shell skips exactly that frame and requests an upload. Gust then compresses the executable once for the pool, verifies it still matches the initial hash and sends the compressed byte count and payload. The shell verifies the uploaded executable and passes a second handshake to it. The launcher waits for the matching fingerprint before sending any action.
 

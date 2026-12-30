@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"gust/internal/store"
 )
@@ -21,6 +22,8 @@ type Config struct {
 	Workers []string `json:"workers"`
 	Via     string   `json:"via,omitempty"`
 	Sortie  string   `json:"sortie,omitempty"`
+	// Idle is how long an unused session stays open for the next build.
+	Idle time.Duration `json:"-"`
 }
 
 var namePattern = regexp.MustCompile(`^gust-[a-zA-Z0-9][a-zA-Z0-9_.-]{0,57}$`)
@@ -104,6 +107,10 @@ func Load(names, via string) (Config, error) {
 	}
 	if bin := os.Getenv("GUST_SORTIE"); bin != "" {
 		c.Sortie = bin
+	}
+	var err error
+	if c.Idle, err = parseIdle(os.Getenv("GUST_KEEPALIVE")); err != nil {
+		return c, err
 	}
 	return c, c.Validate()
 }

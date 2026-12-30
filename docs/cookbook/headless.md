@@ -16,6 +16,20 @@ Use the wrapper for ad hoc checks. It disconnects the X11, Wayland and desktop s
 scripts/headless.sh go test ./...
 ```
 
+## Resource limits
+
+On Linux with a systemd user session, the wrapper also confines the command to its own scope. The defaults are a quarter of the machine's memory, 1 GiB of swap and 4,000 processes and threads. If a command exceeds the memory limit, only that scope is killed. When the wrapper exits, it kills everything still running in the scope, including detached processes.
+
+**Never run a test binary outside this wrapper if it can start processes.** A test once restarted its own executable without end and exhausted the machine's memory.
+
+Set `GUST_HEADLESS_MEMORY` or `GUST_HEADLESS_TASKS` to change a limit for one command.
+
+```sh
+GUST_HEADLESS_MEMORY=4G scripts/headless.sh go test ./internal/fleet
+```
+
+Without a systemd user session, the wrapper runs the command without these limits.
+
 ## Cross-compilation
 
 Compile foreign targets without running them. Inspect the files with a format reader. For example, use this check from the project root after building Gust.

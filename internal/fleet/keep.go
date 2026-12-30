@@ -1,0 +1,473 @@
+package fleet
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"gust/internal/store"
+	"gust/internal/worker"
+)
+
+// Opening a Sortie session takes seconds. A keeper process holds verified
+// worker streams between builds. It never reads or proxies them. A build
+// borrows the pipe descriptors over a private Unix socket and talks to the
+// worker directly. The keeper drops a stream unless the build returns it at a
+// message boundary, so an interrupted build cannot corrupt the next one.
+
+const (
+	defaultIdle  = 10 * time.Minute
+	maxIdle      = 24 * time.Hour
+	renewTimeout = 5 * time.Second
+	// Linux and macOS limit a socket path to 108 and 104 bytes.
+	maxSocketPath = 100
+)
+
+// Link describes one stream held open between builds.
+type Link struct {
+	Worker string    `json:"worker"`
+	Via    string    `json:"via,omitempty"`
+	InUse  bool      `json:"in_use"`
+	Opened time.Time `json:"opened"`
+	Used   time.Time `json:"used"`
+}
+
+type keepRequest struct {
+	Op     string // lease, park, release, list or stop
+	Key    string
+	Worker string
+	Via    string
+	Idle   time.Duration
+}
+
+type keepReply struct {
+	OK    bool
+	Links []Link
+}
+
+func parseIdle(text string) (time.Duration, error) {
+	switch text {
+	case "":
+		return defaultIdle, nil
+	case "off", "0":
+		return 0, nil
+	}
+	d, err := time.ParseDuration(text)
+	if err != nil || d < time.Second || d > maxIdle {
+		return 0, errors.New("GUST_KEEPALIVE must be off or a duration from 1s to 24h")
+	}
+	return d, nil
+}
+
+// linkKey covers the complete remote command, including the hash of the
+// worker executable, and the client's exact toolchain.
+func linkKey(cmd *exec.Cmd, hello []byte) string {
+	return store.Sum(append([]byte(cmd.Path+"\x00"+strings.Join(cmd.Args, "\x00")+"\x00"), hello...))
+}
+
+// keepDir returns a directory only this user can enter.
+func keepDir() (string, error) {
+	base := os.Getenv("XDG_RUNTIME_DIR")
+	name := "gust"
+	if !filepath.IsAbs(base) {
+		base, name = os.TempDir(), fmt.Sprintf("gust-%d", os.Getuid())
+	}
+	dir := filepath.Join(base, name)
+	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return "", err
+	}
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return "", err
+	}
+	owner, ok := st.Sys().(*syscall.Stat_t)
+	if !ok || !st.IsDir() || int(owner.Uid) != os.Getuid() || st.Mode().Perm()&0077 != 0 {
+		return "", fmt.Errorf("%s is not a private directory", dir)
+	}
+	if len(socketPath(dir)) > maxSocketPath {
+		return "", errors.New("the runtime directory path is too long for a socket")
+	}
+	return dir, nil
+}
+
+func socketPath(dir string) string { return filepath.Join(dir, "keep1.sock") }
+
+func writeMessage(c *net.UnixConn, value any, files ...*os.File) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	var rights []byte
+	if len(files) > 0 {
+		var fds []int
+		// Fd would switch a pipe to blocking mode and disable deadlines.
+		for _, f := range files {
+			raw, err := f.SyscallConn()
+			if err != nil {
+				return err
+			}
+			if err := raw.Control(func(fd uintptr) { fds = append(fds, int(fd)) }); err != nil {
+				return err
+			}
+		}
+		rights = syscall.UnixRights(fds...)
+	}
+	_, _, err = c.WriteMsgUnix(append(data, '\n'), rights, nil)
+	return err
+}
+
+func readMessage(c *net.UnixConn, value any) ([]*os.File, error) {
+	var data []byte
+	var files []*os.File
+	fail := func(err error) ([]*os.File, error) {
+		closeAll(files)
+		return nil, err
+	}
+	buf, oob := make([]byte, 16<<10), make([]byte, 128)
+	for !bytes.HasSuffix(data, []byte("\n")) {
+		n, on, _, _, err := c.ReadMsgUnix(buf, oob)
+		if on > 0 {
+			messages, parseErr := syscall.ParseSocketControlMessage(oob[:on])
+			if parseErr != nil {
+				return fail(parseErr)
+			}
+			for _, m := range messages {
+				fds, parseErr := syscall.ParseUnixRights(&m)
+				if parseErr != nil {
+					return fail(parseErr)
+				}
+				for _, fd := range fds {
+					syscall.CloseOnExec(fd)
+					if err := syscall.SetNonblock(fd, true); err != nil {
+						syscall.Close(fd)
+						return fail(err)
+					}
+					files = append(files, os.NewFile(uintptr(fd), "worker stream"))
+				}
+			}
+		}
+		if err != nil {
+			return fail(err)
+		}
+		data = append(data, buf[:n]...)
+		if n == 0 || len(data) > 1<<20 {
+			return fail(errors.New("invalid keeper message"))
+		}
+	}
+	if err := json.Unmarshal(data, value); err != nil {
+		return fail(err)
+	}
+	return files, nil
+}
+
+func closeAll(files []*os.File) {
+	for _, f := range files {
+		f.Close()
+	}
+}
+
+func dialKeeper() (*net.UnixConn, error) {
+	dir, err := keepDir()
+	if err != nil {
+		return nil, err
+	}
+	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: socketPath(dir), Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	// The keeper answers from memory. Never let it delay a build.
+	return c, c.SetDeadline(time.Now().Add(2 * time.Second))
+}
+
+func ask(c *net.UnixConn, r keepRequest, files ...*os.File) (keepReply, []*os.File, error) {
+	var reply keepReply
+	if err := writeMessage(c, r, files...); err != nil {
+		return reply, nil, err
+	}
+	got, err := readMessage(c, &reply)
+	return reply, got, err
+}
+
+// borrow returns a kept stream after its worker has confirmed its toolchain.
+// Any doubt drops the stream, and the caller opens a new session.
+func borrow(ctx context.Context, key string, h worker.Hello) *transport {
+	c, err := dialKeeper()
+	if err != nil {
+		return nil
+	}
+	reply, files, err := ask(c, keepRequest{Op: "lease", Key: key})
+	if err != nil || !reply.OK || len(files) != 3 {
+		closeAll(files)
+		c.Close()
+		return nil
+	}
+	_ = c.SetDeadline(time.Time{})
+	t := &transport{key: key, in: files[0], out: files[1], log: files[2], lease: c}
+	t.cancel = func() { t.in.Close(); t.out.Close(); c.Close() }
+	t.conn = worker.NewConn(t.out, t.in)
+	stop := context.AfterFunc(ctx, t.cancel)
+	timer := time.AfterFunc(renewTimeout, t.cancel)
+	err = t.conn.Renew(h)
+	if !timer.Stop() || !stop() || err != nil {
+		t.close()
+		return nil
+	}
+	return t
+}
+
+// KeeperCommand is the Gust executable that implements __keep. Only the real
+// program sets it. Any other executable, such as a test binary, would ignore
+// the argument, run itself again and start further keepers without end.
+var KeeperCommand string
+
+// startKeeper is a variable so tests can run a keeper in their own process.
+var startKeeper = func(dir string) error {
+	if KeeperCommand == "" {
+		return errors.New("this program cannot keep sessions")
+	}
+	cmd := exec.Command(KeeperCommand, "__keep", dir)
+	cmd.Dir = "/"
+	cmd.Env = []string{}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
+}
+
+// park hands a healthy stream to the keeper. It reports false when the
+// caller still owns the stream and has to close it.
+func (t *transport) park(name, via string, idle time.Duration) bool {
+	if idle <= 0 || !t.conn.Idle() {
+		return false
+	}
+	if t.lease != nil {
+		_ = t.lease.SetDeadline(time.Now().Add(2 * time.Second))
+		reply, _, err := ask(t.lease, keepRequest{Op: "release", Idle: idle})
+		t.once.Do(t.cancel) // The keeper has its own copies of the pipes.
+		return err == nil && reply.OK
+	}
+	select {
+	case <-t.done:
+		return false
+	default:
+	}
+	c, err := dialKeeper()
+	if err != nil {
+		dir, dirErr := keepDir()
+		if dirErr != nil || startKeeper(dir) != nil {
+			return false
+		}
+		for range 100 {
+			if c, err = dialKeeper(); err == nil {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if err != nil {
+			return false
+		}
+	}
+	defer c.Close()
+	reply, _, err := ask(c, keepRequest{Op: "park", Key: t.key, Worker: name, Via: via, Idle: idle}, t.in, t.out, t.log)
+	if err != nil || !reply.OK {
+		return false
+	}
+	// The session process outlives this build. It exits once the keeper
+	// closes the last copy of its input.
+	t.once.Do(func() { t.in.Close(); t.out.Close(); t.log.Close() })
+	return true
+}
+
+// Links lists kept streams. A keeper that is not running holds none.
+func Links() []Link {
+	c, err := dialKeeper()
+	if err != nil {
+		return nil
+	}
+	defer c.Close()
+	reply, _, _ := ask(c, keepRequest{Op: "list"})
+	return reply.Links
+}
+
+// Disconnect closes every kept stream. A build that borrowed one finishes
+// normally. The machines keep running.
+func Disconnect() (int, error) {
+	c, err := dialKeeper()
+	if err != nil {
+		return 0, nil
+	}
+	defer c.Close()
+	reply, _, err := ask(c, keepRequest{Op: "stop"})
+	return len(reply.Links), err
+}
+
+type kept struct {
+	Link
+	files []*os.File
+	timer *time.Timer
+}
+
+type keeper struct {
+	mu    sync.Mutex
+	links map[string]*kept
+	ln    net.Listener
+	quit  sync.Once
+}
+
+// Keep serves one private directory until its last stream expires.
+func Keep(dir string) error {
+	lock, err := os.OpenFile(filepath.Join(dir, "keep1.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return nil // Another build started one first.
+	}
+	path := socketPath(dir)
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return err
+	}
+	k := &keeper{links: map[string]*kept{}, ln: ln}
+	time.AfterFunc(5*time.Second, k.stopIfEmpty)
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			k.stop()
+			return nil
+		}
+		go k.serve(c.(*net.UnixConn))
+	}
+}
+
+func (k *keeper) stop() []Link {
+	k.quit.Do(func() { k.ln.Close() })
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	links := k.list()
+	for key := range k.links {
+		k.drop(key)
+	}
+	return links
+}
+
+func (k *keeper) stopIfEmpty() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.links) == 0 {
+		k.quit.Do(func() { k.ln.Close() })
+	}
+}
+
+// The caller holds mu for list, drop and idle.
+func (k *keeper) list() []Link {
+	links := make([]Link, 0, len(k.links))
+	for _, l := range k.links {
+		links = append(links, l.Link)
+	}
+	return links
+}
+
+func (k *keeper) drop(key string) {
+	if l := k.links[key]; l != nil {
+		if l.timer != nil {
+			l.timer.Stop()
+		}
+		closeAll(l.files)
+		delete(k.links, key)
+	}
+}
+
+func (k *keeper) idle(key string, l *kept, limit time.Duration) {
+	l.InUse, l.Used = false, time.Now()
+	l.timer = time.AfterFunc(min(max(limit, time.Second), maxIdle), func() {
+		k.mu.Lock()
+		if k.links[key] == l && !l.InUse {
+			k.drop(key)
+		}
+		k.mu.Unlock()
+		k.stopIfEmpty()
+	})
+}
+
+func (k *keeper) serve(c *net.UnixConn) {
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+	var r keepRequest
+	files, err := readMessage(c, &r)
+	if err != nil {
+		return
+	}
+	switch r.Op {
+	case "list":
+		k.mu.Lock()
+		links := k.list()
+		k.mu.Unlock()
+		_ = writeMessage(c, keepReply{OK: true, Links: links})
+	case "stop":
+		_ = writeMessage(c, keepReply{OK: true, Links: k.stop()})
+	case "park":
+		k.mu.Lock()
+		ok := k.links[r.Key] == nil && len(files) == 3 && store.ValidHash(r.Key) && namePattern.MatchString(r.Worker)
+		if ok {
+			l := &kept{Link: Link{Worker: r.Worker, Via: r.Via, Opened: time.Now()}, files: files}
+			k.links[r.Key] = l
+			k.idle(r.Key, l, r.Idle)
+			files = nil
+		}
+		k.mu.Unlock()
+		_ = writeMessage(c, keepReply{OK: ok})
+	case "lease":
+		k.lease(c, r.Key)
+	}
+	closeAll(files)
+}
+
+func (k *keeper) lease(c *net.UnixConn, key string) {
+	k.mu.Lock()
+	l := k.links[key]
+	if l == nil || l.InUse {
+		k.mu.Unlock()
+		_ = writeMessage(c, keepReply{})
+		return
+	}
+	l.InUse = true
+	l.timer.Stop()
+	k.mu.Unlock()
+	var r keepRequest
+	err := writeMessage(c, keepReply{OK: true}, l.files...)
+	if err == nil {
+		// The build may run for hours. Its exit closes this socket.
+		_ = c.SetDeadline(time.Time{})
+		var extra []*os.File
+		extra, err = readMessage(c, &r)
+		closeAll(extra)
+	}
+	k.mu.Lock()
+	ok := err == nil && r.Op == "release" && k.links[key] == l
+	if ok {
+		k.idle(key, l, r.Idle)
+	} else if k.links[key] == l {
+		k.drop(key)
+	}
+	k.mu.Unlock()
+	k.stopIfEmpty()
+	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+	_ = writeMessage(c, keepReply{OK: ok})
+}

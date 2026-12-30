@@ -43,6 +43,7 @@ EXAMPLES
 type suite struct {
 	root, project, gust, zig, opt string
 	cfg                           fleet.Config
+	runtime                       string // nonempty while sessions are kept
 	live                          bool
 	out                           io.Writer
 }
@@ -257,6 +258,65 @@ func (s *suite) objects(ctx context.Context) error {
 	return nil
 }
 
+// Two separate commands with empty client caches must share one session.
+// Disconnecting has to end it, and later builds have to work without it.
+func (s *suite) connections(ctx context.Context) error {
+	s.runtime = filepath.Join(s.root, "run")
+	if err := os.Mkdir(s.runtime, 0700); err != nil {
+		return err
+	}
+	defer func() { s.runtime = "" }()
+	workers := func(args ...string) (string, error) {
+		env, err := s.environment("client", false)
+		if err != nil {
+			return "", err
+		}
+		out, err := s.command(ctx, env, s.gust, append([]string{"workers"}, args...)...).CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("workers %v: %w\n%s", args, err, out)
+		}
+		return string(out), nil
+	}
+	defer workers("disconnect")
+	log := filepath.Join(s.root, "contacts")
+	for i, label := range []string{"connect", "reuse", "again", "reopen"} {
+		if err := s.clean(); err != nil {
+			return err
+		}
+		if label == "reopen" {
+			if out, err := workers("disconnect"); err != nil || !strings.HasPrefix(out, "Closed 1 ") {
+				return fmt.Errorf("expected one kept session, got %q (%v)", out, err)
+			}
+		}
+		if !s.live && (label == "connect" || label == "reopen") {
+			if err := os.WriteFile(log, nil, 0600); err != nil {
+				return err
+			}
+		}
+		tr, err := s.invoke(ctx, label, label, "build-obj", "src/south.zig", "-O"+s.opt, "--name", fmt.Sprintf("kept%d", i%2), "-femit-bin=kept.o")
+		if err != nil {
+			return err
+		}
+		if _, err := tr.solo(s.cfg.Workers[0], "build-obj", fmt.Sprintf("kept%d", i%2)); err != nil {
+			return err
+		}
+		if err := checkELF(filepath.Join(s.project, "kept.o"), elf.EM_X86_64, elf.ET_REL); err != nil {
+			return err
+		}
+		if s.live {
+			continue
+		}
+		contacts, err := os.ReadFile(log)
+		if err != nil {
+			return err
+		}
+		if got := len(strings.Fields(string(contacts))); got != 1 {
+			return fmt.Errorf("%s: expected one opened session in total, got %d", label, got)
+		}
+	}
+	return nil
+}
+
 // The object check put all of north's source blobs on the first worker.
 // A new executable key forces a compile there, then the same request hits
 // its cache. Both can finish without reading the client's changed input.
@@ -434,6 +494,9 @@ func run(args []string, out io.Writer) error {
 	if err := s.objects(ctx); err != nil {
 		return err
 	}
+	if err := s.connections(ctx); err != nil {
+		return err
+	}
 	if !s.live {
 		if err := s.overlappingEdit(ctx, strings.TrimSpace(string(version))); err != nil {
 			return err
@@ -442,7 +505,7 @@ func run(args []string, out io.Writer) error {
 	if err := s.failure(ctx); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "\nPASS  Native execution, four tests, AArch64 ELF, both caches and local retry")
+	fmt.Fprintln(out, "\nPASS  Native execution, four tests, AArch64 ELF, both caches, session reuse and local retry")
 	return nil
 }
 

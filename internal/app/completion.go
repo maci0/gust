@@ -27,7 +27,7 @@ var commands = []command{
 	{name: "clang", about: "Run Clang", tool: true},
 	{name: "clang++", about: "Run Clang++", tool: true},
 	{name: "rustc", about: "Run rustc with sccache", tool: true},
-	{name: "workers", about: "Manage trusted Sortie workers", args: []string{"list", "set", "check", "clear"}},
+	{name: "workers", about: "Manage trusted Sortie workers", args: []string{"list", "set", "check", "disconnect", "clear", "--json"}},
 	{name: "cache", about: "Inspect and limit the local cache", args: []string{"stats", "verify", "prune", "clear", "--max-size", "--json"}},
 	{name: "doctor", about: "Check this installation", args: []string{"--json"}},
 	{name: "update", about: "Check for or install a release", args: []string{"--check", "--version", "--from", "--json"}},

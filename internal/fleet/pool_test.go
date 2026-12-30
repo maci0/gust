@@ -65,7 +65,17 @@ func TestWorkerPeer(t *testing.T) {
 	}
 	send(worker.Ready{ToolID: hello.ToolID})
 	for {
-		_ = read()
+		var action zig.Action
+		if json.Unmarshal(read(), &action) != nil {
+			os.Exit(10)
+		}
+		if len(action.Args) == 0 {
+			if name == "gust-changed" {
+				action.ToolID = store.Sum([]byte("changed tool"))
+			}
+			send(worker.Ready{ToolID: action.ToolID})
+			continue
+		}
 		if name == "gust-drop" {
 			os.Exit(8)
 		}

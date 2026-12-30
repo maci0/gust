@@ -34,7 +34,7 @@ USAGE
   gust [options] ninja [arguments...]
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
-  gust [options] workers [list | set NAME... | check | clear]
+  gust [options] workers [list | set NAME... | check | disconnect | clear]
   gust cache [stats | verify | prune --max-size SIZE | clear]
   gust doctor [--json]
   gust update [--check] [--version TAG] [--from DIR] [--json]
@@ -62,6 +62,7 @@ ENVIRONMENT
   GUST_WORKERS      Session names, or off for local compilation
   GUST_VIA          SSH alias of the Sortie host
   GUST_SORTIE       Sortie executable path on that host
+  GUST_KEEPALIVE    Idle time for open sessions (default 10m), or off
   GUST_WORKER_BIN   Linux amd64 Gust executable to upload
   GUST_CONFIG       Worker configuration file
   GUST_CACHE_DIR    Directory for verified compiler outputs
@@ -115,6 +116,12 @@ func getenv(key, def string) string {
 }
 
 func Main(ctx context.Context, args []string, version, revision string) int {
+	if len(args) == 2 && args[0] == "__keep" {
+		if fleet.Keep(args[1]) != nil {
+			return 1
+		}
+		return 0
+	}
 	if len(args) == 1 && args[0] == "__worker" {
 		return serve(ctx)
 	}

@@ -60,6 +60,8 @@ If the user has given you sessions, enroll exactly those names.
 gust workers set gust-1 gust-2
 ```
 
+- `gust workers check` also opens the sessions. Later commands reuse them for ten idle minutes. Run `gust workers disconnect` to close them.
+- Use `gust workers list --json` or `check --json` from a script.
 - Use only sessions the user allocated, with names beginning with `gust-`.
 - Never start, stop or release a machine as part of a build.
 - Source files are sent to workers, and their output runs locally. Enroll trusted machines only.

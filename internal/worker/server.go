@@ -38,6 +38,16 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 			}
 			return err
 		}
+		if len(a.Args) == 0 && len(a.Files) == 0 {
+			ready := Ready{ToolID: h.ToolID}
+			if id, err := t.Fingerprint(s.Dir); err != nil || id != h.ToolID || a.ToolID != h.ToolID || a.Version != h.Version {
+				ready = Ready{Error: "the worker toolchain changed"}
+			}
+			if err := c.send(ready); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := c.process(ctx, s, h, t, a); err != nil {
 			return err
 		}

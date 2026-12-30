@@ -70,6 +70,7 @@ gust workers check
 | `Zig version has no pinned archive` | Gust cannot install this version on a worker. Install the same Zig there yourself |
 | `download Zig` | The worker could not reach ziglang.org, or lacks curl, tar or xz |
 | `set GUST_WORKER_BIN` | The client is not Linux x86-64, or its binary was built without `-trimpath`. Use a release binary |
+| The first remote build is slow | Opening sessions takes seconds. Later builds [reuse them](sortie.md#keep-sessions-open) |
 | An SSH error | Run `ssh` to the gateway by hand. Gust uses batch mode and never asks for a password |
 | `retrying … locally` | A worker failed during the build. The result is still correct. Check whether the session is running |
 

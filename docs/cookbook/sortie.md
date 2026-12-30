@@ -43,7 +43,31 @@ gust --trace zig build test
 
 A local cache hit never needs a network connection. If a worker disappears, Gust retries the job on the launcher. To prevent any remote submissions on one run, use `gust --local zig build`.
 
-To stop using saved workers, clear the enrollment. This leaves the machines running. Sortie owns the VM lifecycle.
+## Keep sessions open
+
+Opening a session can take several seconds, so Gust keeps verified sessions open for the next build. They close after ten idle minutes. See which ones are open.
+
+```sh
+gust workers list
+```
+
+Checking the workers also opens their sessions, so you can run it before your first build of the day. Close them at any time.
+
+```sh
+gust workers disconnect
+```
+
+To close sessions at the end of each build, turn the feature off.
+
+```sh
+export GUST_KEEPALIVE=off
+```
+
+A longer time also works, such as `GUST_KEEPALIVE=1h`. The [design](../designs/sessions.md) explains how interrupted builds and changed workers are handled.
+
+## Stop using workers
+
+To stop using saved workers, clear the enrollment. This closes kept sessions and leaves the machines running. Sortie owns the VM lifecycle.
 
 ```sh
 gust workers clear

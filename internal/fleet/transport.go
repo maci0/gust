@@ -11,12 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"gust/internal/store"
@@ -141,28 +143,26 @@ func (c Config) Exec(ctx context.Context, name, script string) (*exec.Cmd, error
 }
 
 type transport struct {
-	done   chan struct{}
-	in     io.WriteCloser
-	out    io.ReadCloser
-	cancel context.CancelFunc
+	key    string
+	in     *os.File
+	out    *os.File
+	log    *os.File // the session's stderr, already unlinked
+	cancel func()
 	conn   *worker.Conn
-	mu     sync.Mutex
-	stderr []byte
 	once   sync.Once
-}
-
-func (t *transport) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.stderr = append(t.stderr, p[:min(len(p), 4096-len(t.stderr))]...)
-	return len(p), nil
+	done   chan struct{} // closed when a process started here exits
+	lease  *net.UnixConn // set when a keeper owns the session
 }
 
 func (t *transport) detail(err error) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if len(t.stderr) > 0 {
-		return fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(t.stderr)))
+	st, statErr := t.log.Stat()
+	if statErr != nil {
+		return err
+	}
+	buf := make([]byte, 4096)
+	n, _ := t.log.ReadAt(buf, max(0, st.Size()-int64(len(buf))))
+	if text := strings.TrimSpace(string(buf[:n])); text != "" {
+		return fmt.Errorf("%w (%s)", err, text)
 	}
 	return err
 }
@@ -171,10 +171,12 @@ func (t *transport) close() {
 	t.once.Do(func() {
 		t.in.Close()
 		t.out.Close()
-		// Give the normal EOF a chance to reach the remote worker.
-		timer := time.AfterFunc(time.Second, t.cancel)
-		<-t.done
-		timer.Stop()
+		if t.done != nil {
+			// Give the normal EOF a chance to reach the remote worker.
+			timer := time.AfterFunc(time.Second, t.cancel)
+			<-t.done
+			timer.Stop()
+		}
 		t.cancel()
 	})
 }
@@ -184,38 +186,57 @@ func (c Config) connect(ctx context.Context, name string, bin binary, h worker.H
 	if err != nil {
 		return nil, err
 	}
-	child, cancel := context.WithCancel(ctx)
+	// A kept session outlives this build, so cancellation applies while
+	// connecting and compiling, not to the process itself.
+	child, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	cmd, err := c.Exec(child, name, bootstrap(bin, len(hello)))
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	t := &transport{done: make(chan struct{}), cancel: cancel}
-	cmd.Stderr = t
-	cmd.WaitDelay = 2 * time.Second
-	if t.in, err = cmd.StdinPipe(); err != nil {
-		cancel()
-		return nil, err
+	t := &transport{key: linkKey(cmd, hello), done: make(chan struct{}), cancel: cancel}
+	if c.Idle > 0 {
+		if kept := borrow(ctx, t.key, h); kept != nil {
+			cancel()
+			return kept, nil
+		}
+		// Keep Ctrl-C in the terminal from reaching a session we may keep.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	}
 	// Own the read end so Wait can run immediately without closing a
 	// buffered worker reply. A helper that inherited the gateway's stdout
 	// must not hold the handshake or a compiler read open after it exits.
-	out, writer, err := os.Pipe()
+	var files []*os.File
+	fail := func(err error) (*transport, error) {
+		closeAll(files)
+		cancel()
+		return nil, err
+	}
+	stdin, in, err := os.Pipe()
 	if err != nil {
-		t.in.Close()
-		cancel()
-		return nil, err
+		return fail(err)
 	}
-	t.out = out
-	cmd.Stdout = writer
+	files = append(files, stdin, in)
+	out, stdout, err := os.Pipe()
+	if err != nil {
+		return fail(err)
+	}
+	files = append(files, out, stdout)
+	log, err := os.CreateTemp("", "gust-session-*")
+	if err != nil {
+		return fail(err)
+	}
+	files = append(files, log)
+	if err := os.Remove(log.Name()); err != nil {
+		return fail(err)
+	}
+	t.in, t.out, t.log = in, out, log
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, log
 	if err := cmd.Start(); err != nil {
-		t.in.Close()
-		out.Close()
-		writer.Close()
-		cancel()
-		return nil, err
+		return fail(err)
 	}
-	writer.Close()
+	stdin.Close()
+	stdout.Close()
 	go func() {
 		_ = cmd.Wait()
 		if err := out.SetReadDeadline(time.Now().Add(250 * time.Millisecond)); err != nil {
@@ -225,7 +246,12 @@ func (c Config) connect(ctx context.Context, name string, bin binary, h worker.H
 	}()
 	timer := time.AfterFunc(4*time.Minute, cancel)
 	defer timer.Stop()
-	if err := t.handshake(bin, h, hello); err != nil {
+	stop := context.AfterFunc(ctx, cancel)
+	err = t.handshake(bin, h, hello)
+	if !stop() && err == nil {
+		err = context.Cause(ctx)
+	}
+	if err != nil {
 		cancel()
 		t.close()
 		return nil, t.detail(err)

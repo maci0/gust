@@ -27,6 +27,7 @@ Setting `GUST_WORKERS` or `--workers` ignores the saved file completely, includi
 | `GUST_VIA` | saved value | SSH alias of the machine that runs Sortie |
 | `GUST_SORTIE` | `sortie` | Path of the Sortie executable on that machine |
 | `GUST_WORKER_BIN` | this executable | Linux x86-64 Gust binary to install on workers. Required when the client runs another platform |
+| `GUST_KEEPALIVE` | `10m` | How long an unused worker session stays open for the next build, from `1s` to `24h`. `off` closes sessions with each build |
 | `GUST_CONFIG` | see [files](#files) | Location of the worker file |
 | `GUST_CACHE_DIR` | see [files](#files) | Location of the client cache |
 | `GUST_ZIG` | `zig` | Zig executable, by path or name |
@@ -65,6 +66,8 @@ Worker names must begin with `gust-`. Duplicate names, unsafe host names and she
 | `~/.cache/gust/tmp` | Reserved for temporary files |
 
 macOS uses the matching directories under `~/Library/Application Support` and `~/Library/Caches`. `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` apply on Linux.
+
+Sessions kept between builds use a private socket in `$XDG_RUNTIME_DIR/gust`, or `gust-UID` in the temporary directory.
 
 A worker keeps its executable, toolchains and own cache below `~/.cache/gust/worker` in its home directory.
 

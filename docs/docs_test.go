@@ -50,7 +50,7 @@ func hasAnchor(data, name string) bool {
 
 func TestHandbook(t *testing.T) {
 	idx := read(t, "INDEX.md")
-	pages := []string{"../AGENTS.md", "../README.md", "../CHANGELOG.md", "../RELEASES.md", "../skills/gust/SKILL.md"}
+	pages := []string{"../AGENTS.md", "../README.md", "../CHANGELOG.md", "../RELEASES.md", "../CONTRIBUTING.md", "../SECURITY.md", "../skills/gust/SKILL.md"}
 	if err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -252,6 +252,32 @@ func TestDocumentationCoverage(t *testing.T) {
 	for _, d := range dirs {
 		if d.IsDir() && !strings.Contains(guide, "`internal/"+d.Name()+"`") {
 			t.Errorf("internal/%s is missing from the code map", d.Name())
+		}
+	}
+}
+
+// The plan has to say which release each open task belongs to, and a design
+// must not claim a status that the index contradicts.
+func TestPlanAndDesignsAgree(t *testing.T) {
+	plan, idx := read(t, "roadmaps/plan.md"), read(t, "INDEX.md")
+	milestones := strings.SplitN(strings.SplitN(plan, "## Milestones", 2)[1], "### Next steps", 2)[0]
+	for _, name := range mustMatch(t, plan, `(?m)^- \[ \] \*\*([^*]+)\*\*`) {
+		if !strings.Contains(milestones, "**"+name+"**") {
+			t.Errorf("open task %q belongs to no milestone", name)
+		}
+	}
+	files, err := filepath.Glob("designs/*.md")
+	if err != nil || len(files) == 0 {
+		t.Fatal("no designs", err)
+	}
+	for _, path := range files {
+		status := mustMatch(t, read(t, path), `(?m)^status: (planned|in progress|implemented)$`)[0]
+		label := strings.ToUpper(status[:1]) + status[1:]
+		if !strings.Contains(idx, "]("+path+") | "+label+" |") {
+			t.Errorf("%s is %s, but docs/INDEX.md disagrees", path, status)
+		}
+		if !strings.Contains(plan, "../"+path) {
+			t.Errorf("%s is missing from the plan", path)
 		}
 	}
 }

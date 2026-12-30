@@ -21,6 +21,8 @@ audience: users, operators, contributors
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
 | Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |
+| See the releases ahead and what each needs | [Milestones](roadmaps/plan.md#milestones) |
+| Understand why sessions stay open | [Decision 0003](decisions/0003-kept-sessions.md) |
 | Understand the language split | [Decision 0002](decisions/0002-implementation.md) |
 | Keep tests off the desktop, including cross-compiles | [Headless checks and Gamescope](cookbook/headless.md) |
 | Set up trusted Sortie workers | [Sortie setup](cookbook/sortie.md) |
@@ -33,15 +35,32 @@ audience: users, operators, contributors
 | Check whether preprocessed input is enough for C or C++ | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Check the inputs and outputs a native Rust worker would need | [Rust dependency and artifact checks](reports/rust-inputs.md) |
 | See how the CPU query affects startup | [Native CPU detection](reports/native.md) |
+| See what session reuse saves | [Session measurements](reports/sessions.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
 | Review the Go toolchain and performance checks | [Go 1.27 adoption](roadmaps/go.md) |
 | Rehearse a tagged build or install an asset | [Release guide](../RELEASES.md) |
+| Contribute a change or report a security problem | [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md) |
 | Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |
+
+## Designs
+
+A design explains how a feature works before and after it is built. Its `status` is `planned`, `in progress` or `implemented`.
+
+| Design | Status |
+| --- | --- |
+| [Reuse Sortie sessions](designs/sessions.md) | Implemented |
+| [Compile where it finishes first](designs/scheduling.md) | Planned |
+| [Make the hot path do less](designs/hot-path.md) | In progress |
+| [Install and update without a checkout](designs/install.md) | In progress |
+| [Prove Gust on real Zig projects](designs/project-coverage.md) | Planned |
+| [Link C, C++ and Rust faster](designs/linking.md) | Planned |
+| [Compile C and C++ on Gust workers](designs/cpp-workers.md) | Planned |
+| [Compile Rust crates on Gust workers](designs/rust-workers.md) | Planned |
 
 ## Where a new fact belongs
 
-A cookbook gives a repeatable procedure and a way to check it. A contract defines externally visible behavior. Architecture maps running code to the files that implement it. A decision records a choice and its consequences. Preserve accepted decisions and supersede them with a linked record when needed. Reports keep dated evidence and reproduction details. Roadmaps track future work separately from shipped behavior.
+A cookbook gives a repeatable procedure and a way to check it. A contract defines externally visible behavior. Architecture maps running code to the files that implement it. A design describes a feature, its alternatives and its checks. A decision records a choice and its consequences. Preserve accepted decisions and supersede them with a linked record when needed. Reports keep dated evidence and reproduction details. Roadmaps track future work separately from shipped behavior.
 
 Every page under `docs/` carries `kind`, `topic` and `audience` metadata. Link to the page that owns a fact rather than keeping multiple copies in sync.
