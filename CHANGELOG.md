@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Run Make, Cargo and C or C++ compilers through installed ccache, distcc or sccache tools. Preserve explicit project wrappers and pass through when no tool is available.
+- Check recursive Make, direct compilation and Cargo builds headlessly. Verify actual cache hits with the optional installed-tools check.
+
 ## 0.2.0 - 2026-12-30
 
 ### Added

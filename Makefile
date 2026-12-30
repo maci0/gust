@@ -35,3 +35,7 @@ shimbench: build
 	scripts/headless.sh zig build-exe internal/shim/shim.zig -Osafe -fsingle-threaded -fstrip -target x86_64-linux-musl -mcpu baseline -femit-bin=bin/zig-shim
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '-s -w' -o bin/shimbench ./scripts/shimbench
 	scripts/headless.sh bin/shimbench -samples 24 -starts 300
+
+.PHONY: traditional-smoke
+traditional-smoke: build
+	scripts/traditional-smoke.sh

@@ -9,6 +9,7 @@ audience: users, operators, contributors
 | Task | Page |
 | --- | --- |
 | Run a complete example | [Quick start](../README.md#quick-start) |
+| Wrap Make, Cargo and C or C++ compilers | [Traditional compiler tools](cookbook/traditional.md) |
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
 | Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |

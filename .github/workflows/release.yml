@@ -43,6 +43,7 @@ jobs:
           else
             GUST_TEST_ZIG=zig make check
             GUST_BUILD_SHIM=on GUST_ZIG_SHIM=zig make smoke
+            scripts/traditional-smoke.sh
             GUST_TEST_SHIM="$PWD/internal/shim/generated/linux_amd64" \
               scripts/headless.sh go test -count=1 ./internal/shim
             scripts/headless.sh go run ./scripts/fleetcheck --gust "$PWD/bin/gust"

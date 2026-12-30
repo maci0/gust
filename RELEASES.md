@@ -55,12 +55,14 @@ install one executable and select the Zig toolchain for their project.
 
 ## Rehearse locally
 
-Use a Linux x86-64 host with Go, Git, Make, Bash, `file`, `gzip`, `sha256sum`
-and Zig 0.17.1. Go selects the pinned 1.27.5 toolchain for the release build.
+Use a Linux x86-64 host with Go, Git, Make, Bash, `file`, `gzip`, `sha256sum`,
+Zig 0.17.1, C and C++ compilers, Cargo and rustc. Go selects the pinned
+1.27.5 toolchain for the release build.
 The [release command](scripts/release/main.go) runs formatting, vet, race
 and real Zig checks, builds all targets and checks the embedded build records.
 It tests the native shim's socket protocol and runs the packaged Linux x86-64
-executable through the [Zig smoke tests](scripts/zig-smoke.sh) and the
+executable through the [Zig smoke tests](scripts/zig-smoke.sh),
+[Make and Cargo checks](scripts/traditional-smoke.sh) and the
 [offline fleet check](docs/cookbook/fleet.md#check-offline-first). These
 checks use local processes and never need live Sortie sessions.
 All other binaries are inspected as files on this host.
@@ -142,16 +144,18 @@ stage=$(mktemp -d)
 scripts/headless.sh go build -o "$stage/localpublish" ./scripts/localpublish
 ```
 
-From the clean tagged checkout on Linux x86-64, package the release and
-preview it. Use an existing verified package directory instead of rebuilding
-if you already have one. The preview reads GitHub state without writing.
+From the clean tagged checkout on Linux x86-64, [stage the release](scripts/release-stage.sh)
+in a fresh detached worktree and preview it. The staging command removes
+the worktree and keeps the assets and verified notes in the new directory.
+Use an existing verified package directory instead of rebuilding if you
+already have one. The preview reads GitHub state without writing.
 It compares the full remote tag and main object IDs with the local tag and
 `origin/main`.
 
 ```sh
 tag="v$(cat VERSION)"
-scripts/headless.sh go run ./scripts/release package "$tag" "$stage/assets"
-scripts/headless.sh "$stage/localpublish" --dry-run "$GITHUB_REPOSITORY_ID" "$tag" "$stage/assets"
+scripts/headless.sh scripts/release-stage.sh "$tag" "$stage/package"
+scripts/headless.sh "$stage/localpublish" --dry-run "$GITHUB_REPOSITORY_ID" "$tag" "$stage/package/assets"
 ```
 
 Publish after checking the preview. The command fills a matching draft with
@@ -161,14 +165,14 @@ same command after an interrupted upload. A conflicting draft stops the run.
 Published releases are read-only.
 
 ```sh
-scripts/headless.sh "$stage/localpublish" --publish "$GITHUB_REPOSITORY_ID" "$tag" "$stage/assets"
+scripts/headless.sh "$stage/localpublish" --publish "$GITHUB_REPOSITORY_ID" "$tag" "$stage/package/assets"
 ```
 
 A read-only verification requires a complete, published release that matches
 the local package and changelog.
 
 ```sh
-scripts/headless.sh "$stage/localpublish" --verify "$GITHUB_REPOSITORY_ID" "$tag" "$stage/assets"
+scripts/headless.sh "$stage/localpublish" --verify "$GITHUB_REPOSITORY_ID" "$tag" "$stage/package/assets"
 ```
 
 Run the offline protocol tests to exercise publication, retries, changed

@@ -22,9 +22,22 @@ Gust keeps your build graph on this machine. Each independent compiler invocatio
 
 For remote builds, [enroll your Sortie workers once](docs/cookbook/sortie.md). Subsequent builds use the same commands.
 
+In a Make project, Gust automatically uses available C and C++ wrappers. Configure `DISTCC_HOSTS` to use an existing distcc pool.
+
+```sh
+gust make -j8
+```
+
+In a Cargo project, Gust selects an installed sccache when the project has no explicit wrapper.
+
+```sh
+gust cargo build
+```
+
 | I want to… | Start here |
 | --- | --- |
 | Check what ran and why | [CLI and compatibility](docs/contracts/cli.md) |
+| Use ccache, distcc or sccache | [Make, Cargo and compiler wrappers](docs/cookbook/traditional.md) |
 | Check native builds, cross targets and failures | [Verification guide](docs/cookbook/verification.md) |
 | Understand compiler interception and cache keys | [Architecture](docs/architecture/build.md) |
 | See what's shipped or planned | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmaps/plan.md) |

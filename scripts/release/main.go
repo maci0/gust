@@ -261,6 +261,9 @@ func (c candidate) build(dir string) error {
 	if err := execute(env, "scripts/zig-smoke.sh", exe); err != nil {
 		return err
 	}
+	if err := execute(nil, "scripts/traditional-smoke.sh", exe); err != nil {
+		return err
+	}
 	if err := execute(env, "scripts/headless.sh", "go", "run", "./scripts/fleetcheck", "--gust", exe); err != nil {
 		return err
 	}

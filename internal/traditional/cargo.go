@@ -1,0 +1,147 @@
+package traditional
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+func configureCargo(cmd *exec.Cmd, args []string, o Options) {
+	if o.Local {
+		o.trace("cargo", "local, no automatic sccache")
+		return
+	}
+	exe := optional("sccache")
+	if exe == "" {
+		o.trace("cargo", "sccache unavailable")
+		return
+	}
+	settings := cargoSettings(args)
+	if settings.wrapper {
+		o.trace("cargo", "preserved explicit Cargo settings")
+		return
+	}
+	cmd.Env = append(cmd.Env, "RUSTC_WRAPPER="+exe)
+	cmd.Env = append(cmd.Env, serverFallback()...)
+	label := "RUSTC_WRAPPER=sccache"
+	// Incremental rustc invocations are not cacheable by sccache. Override
+	// Cargo's development default only if the user has made no other choice.
+	if !settings.incremental {
+		cmd.Env = append(cmd.Env, "CARGO_INCREMENTAL=0")
+		label += " CARGO_INCREMENTAL=0"
+	}
+	o.trace("cargo", label)
+}
+
+type cargoConfig struct{ wrapper, incremental bool }
+
+func cargoSettings(args []string) cargoConfig {
+	var c cargoConfig
+	for _, name := range []string{"RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"} {
+		// An empty RUSTC_WRAPPER explicitly disables wrapping.
+		if _, set := os.LookupEnv(name); set {
+			return cargoConfig{wrapper: true}
+		}
+	}
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if name == "CARGO_INCREMENTAL" || strings.HasPrefix(name, "CARGO_PROFILE_") && strings.HasSuffix(name, "_INCREMENTAL") {
+			c.incremental = true
+		}
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return cargoConfig{wrapper: true}
+	}
+	manifest := filepath.Join(dir, "Cargo.toml")
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		if arg == "--config" || strings.HasPrefix(arg, "--config=") || strings.HasPrefix(arg, "-C") {
+			return cargoConfig{wrapper: true}
+		}
+		if arg == "--manifest-path" && i+1 < len(args) {
+			i++
+			manifest = args[i]
+		}
+		if value, ok := strings.CutPrefix(arg, "--manifest-path="); ok {
+			manifest = value
+		}
+	}
+
+	// Cargo starts configuration lookup at the invocation directory, but a
+	// --manifest-path in another tree can select a different workspace profile.
+	for {
+		c.readConfig(filepath.Join(dir, ".cargo"))
+		if parent := filepath.Dir(dir); parent == dir {
+			break
+		} else {
+			dir = parent
+		}
+	}
+	home := os.Getenv("CARGO_HOME")
+	if home == "" {
+		user, err := os.UserHomeDir()
+		if err != nil {
+			return cargoConfig{wrapper: true}
+		}
+		home = filepath.Join(user, ".cargo")
+	}
+	c.readConfig(home)
+	manifest, err = filepath.Abs(manifest)
+	if err != nil {
+		c.incremental = true
+	}
+	for !c.incremental && !c.wrapper {
+		c.inspect(manifest, true)
+		dir = filepath.Dir(manifest)
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		manifest = filepath.Join(parent, "Cargo.toml")
+	}
+	return c
+}
+
+func (c *cargoConfig) readConfig(dir string) {
+	for _, name := range []string{"config", "config.toml"} {
+		c.inspect(filepath.Join(dir, name), false)
+	}
+}
+
+// Detect declarations rather than interpreting TOML or executing Cargo.
+// Ambiguous config includes and unreadable files defer to Cargo.
+func (c *cargoConfig) inspect(path string, manifest bool) {
+	st, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return
+	}
+	if err == nil && st.Mode().IsRegular() && st.Size() <= 1<<20 {
+		if data, err := os.ReadFile(path); err == nil {
+			for line := range strings.SplitSeq(string(data), "\n") {
+				line = strings.TrimSpace(line)
+				if line == "" || strings.HasPrefix(line, "#") {
+					continue
+				}
+				line = strings.ReplaceAll(strings.ToLower(line), "_", "-")
+				key, _, _ := strings.Cut(line, "=")
+				key = strings.Trim(key, " \t\"'")
+				if !manifest && (key == "include" || strings.Contains(line, "rustc-wrapper") || strings.Contains(line, "rustc-workspace-wrapper")) {
+					c.wrapper = true
+				}
+				if strings.Contains(line, "incremental") || manifest && key == "workspace" {
+					c.incremental = true
+				}
+			}
+			return
+		}
+	}
+	if !manifest {
+		c.wrapper = true
+	}
+	c.incremental = true
+}

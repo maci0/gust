@@ -19,6 +19,7 @@ import (
 
 	"gust/internal/fleet"
 	"gust/internal/store"
+	"gust/internal/traditional"
 	"gust/internal/worker"
 	"gust/internal/zig"
 )
@@ -27,16 +28,25 @@ const help = `gust — give us spare threads
 
 USAGE
   gust [options] zig [arguments...]
+  gust [options] make [arguments...]
+  gust [options] cargo [arguments...]
+  gust [options] compiler [arguments...]
   gust [options] workers [list | set NAME... | check | clear]
   gust version
 
+TOOLS
+  zig            Cache Zig artifacts and distribute to enrolled workers
+  make           Wrap C and C++ compilers during the build
+  cargo          Select sccache when Cargo has no explicit wrapper
+  compiler       cc, c++, gcc, g++, clang or clang++
+
 OPTIONS
   -v, --trace          Show each compiler decision on stderr
-      --trace=json     Write JSON events to stderr
+      --trace=json     Write Zig action events to stderr
       --workers=NAMES  Use comma-separated gust- sessions
       --via=HOST       Run Sortie on an SSH host
-      --local          Use only the local compiler and cache
-      --no-cache       Run the tool directly
+      --local          Skip automatic remote builds
+      --no-cache       Run the underlying tool directly
   -h, --help           Show this page
 
 ENVIRONMENT
@@ -47,7 +57,9 @@ ENVIRONMENT
   GUST_CONFIG       Worker configuration file
   GUST_CACHE_DIR    Directory for verified compiler outputs
   GUST_ZIG          Zig executable to use
+  GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 to trace compiler decisions
+  DISTCC_HOSTS      Trusted distcc hosts for C and C++
 
 EXAMPLES
   gust workers set gust-1 gust-2     Remember two trusted workers
@@ -55,6 +67,8 @@ EXAMPLES
   gust zig build                     Build the current project
   gust --trace zig build test        See which tests compiled or hit cache
   gust zig build-obj src/main.zig    Produce an object file
+  gust make -j8                      Build eight jobs in parallel
+  gust cargo build --release         Build a release with Cargo
 `
 
 type options struct {
@@ -133,6 +147,12 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		return 0
 	case "workers":
 		return workers(ctx, opts, args[1:])
+	case "make", "cargo", "cc", "c++", "gcc", "g++", "clang", "clang++":
+		if opts.names != "" || opts.via != "" {
+			fmt.Fprintln(os.Stderr, "gust: --workers and --via select Zig workers. Configure DISTCC_HOSTS or sccache for other compilers.")
+			return 2
+		}
+		return traditional.Run(ctx, args[0], args[1:], traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass})
 	case "zig":
 		exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
 		if err != nil {

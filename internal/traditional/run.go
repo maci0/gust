@@ -1,0 +1,159 @@
+// Package traditional uses installed compiler wrappers for conventional builds.
+// It never provisions machines or starts a distccd listener.
+package traditional
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+)
+
+type Options struct {
+	Trace   bool
+	Local   bool
+	NoCache bool
+}
+
+var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
+var launchers = []string{"ccache", "sccache", "distcc"}
+
+func (o Options) trace(tool, decision string) {
+	if o.Trace {
+		fmt.Fprintf(os.Stderr, "gust: %-8s %s\n", tool, decision)
+	}
+}
+
+// Run forwards every tool argument as received, including make's -j flags and
+// Cargo's -- separator. Only the child sees the adjusted environment.
+func Run(ctx context.Context, tool string, args []string, opts Options) int {
+	if tool != "make" && tool != "cargo" && !slices.Contains(compilers, tool) {
+		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
+		return 2
+	}
+	exe, err := exec.LookPath(tool)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		if errors.Is(err, exec.ErrNotFound) {
+			return 127
+		}
+		return 126
+	}
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Env = os.Environ()
+	switch {
+	case opts.NoCache:
+		opts.trace(tool, "pass through")
+	case tool == "cargo":
+		configureCargo(cmd, args, opts)
+	default:
+		c := selectCompiler(opts)
+		switch {
+		case c.program == "":
+			opts.trace(tool, "no eligible compiler wrapper")
+		case tool == "make":
+			dir, err := c.shims(opts)
+			if err != nil {
+				opts.trace(tool, "pass through: "+err.Error())
+			} else if dir != "" {
+				defer os.RemoveAll(dir)
+				cmd.Env = append(cmd.Env, "PATH="+dir+":"+os.Getenv("PATH"))
+				opts.trace(tool, "compiler shims ready")
+			} else {
+				opts.trace(tool, "compilers absent or already wrapped")
+			}
+		case c.wrapped(exe):
+			opts.trace(tool, "existing compiler wrapper")
+		default:
+			opts.trace(tool, c.label)
+			cmd.Path = c.program
+			cmd.Args = append([]string{c.program, exe}, args...)
+			cmd.Env = append(cmd.Env, c.settings...)
+		}
+	}
+	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+				return 128 + int(status.Signal())
+			}
+			return exit.ExitCode()
+		}
+		if ctx.Err() != nil {
+			return 130
+		}
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 126
+	}
+	return 0
+}
+
+// Only use tools found by absolute PATH entries. A project-local ./ccache
+// must never silently acquire all of the project's compiler inputs.
+func optional(name string) string {
+	path, err := exec.LookPath(name)
+	if err != nil || !filepath.IsAbs(path) {
+		return ""
+	}
+	return path
+}
+
+type compiler struct {
+	program  string
+	label    string
+	settings []string
+}
+
+func selectCompiler(o Options) compiler {
+	ccache, distcc, sccache := optional("ccache"), optional("distcc"), optional("sccache")
+	if o.Local || strings.TrimSpace(os.Getenv("DISTCC_HOSTS")) == "" {
+		distcc = ""
+	}
+	_, cacheDisabled := os.LookupEnv("CCACHE_DISABLE")
+	switch {
+	case ccache != "" && !cacheDisabled:
+		c := compiler{program: ccache, label: "ccache"}
+		if o.Local {
+			c.settings = []string{"CCACHE_PREFIX=", "CCACHE_PREFIX_CPP=", "CCACHE_REMOTE_STORAGE="}
+		} else if _, overridden := os.LookupEnv("CCACHE_PREFIX"); distcc != "" && !overridden {
+			c.label = "ccache + distcc on misses"
+			c.settings = []string{"CCACHE_PREFIX=distcc"}
+		}
+		return c
+	case distcc != "":
+		return compiler{program: distcc, label: "distcc"}
+	case !o.Local && !cacheDisabled && sccache != "":
+		return compiler{program: sccache, label: "sccache", settings: serverFallback()}
+	default:
+		return compiler{}
+	}
+}
+
+func serverFallback() []string {
+	if _, ok := os.LookupEnv("SCCACHE_IGNORE_SERVER_IO_ERROR"); ok {
+		return nil
+	}
+	return []string{"SCCACHE_IGNORE_SERVER_IO_ERROR=1"}
+}
+
+// Avoid wrapping compiler aliases installed by an existing cache or a parent
+// gust make. A toolchain may use symlinks or hard links for masquerading.
+func (c compiler) wrapped(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return true
+	}
+	for _, tool := range launchers {
+		if other, err := os.Stat(optional(tool)); err == nil && os.SameFile(info, other) {
+			return true
+		}
+	}
+	real, err := filepath.EvalSymlinks(path)
+	return err != nil || slices.Contains(launchers, filepath.Base(real)) || isShim(real)
+}

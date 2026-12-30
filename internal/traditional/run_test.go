@@ -1,0 +1,293 @@
+package traditional
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Exercise the exported entry point in its own process so tests can set a
+// deliberately tiny PATH, observe all three streams, and assert the exit code.
+func TestRunHelper(t *testing.T) {
+	if os.Getenv("GUST_HELPER") != "traditional" {
+		return
+	}
+	i := slices.Index(os.Args, "--")
+	if i < 0 || i+1 >= len(os.Args) {
+		t.Fatal("missing helper arguments")
+	}
+	os.Exit(Run(t.Context(), os.Args[i+1], os.Args[i+2:], Options{
+		Trace: os.Getenv("TRACE") == "1", Local: os.Getenv("LOCAL") == "1", NoCache: os.Getenv("BYPASS") == "1",
+	}))
+}
+
+type fixture struct {
+	t             *testing.T
+	dir, bin, tmp string
+	env           []string
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	f := &fixture{t: t, dir: dir, bin: filepath.Join(dir, "tools 'one' [x]"), tmp: filepath.Join(dir, "temp dir")}
+	for _, path := range []string{f.bin, f.tmp} {
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.env = []string{"PATH=" + f.bin, "HOME=" + dir, "TMPDIR=" + f.tmp, "CARGO_HOME=" + dir + "/cargo-home", "GUST_HELPER=traditional", "GORACE=atexit_sleep_ms=0"}
+	return f
+}
+func (f *fixture) script(name, body string) {
+	f.t.Helper()
+	if err := os.WriteFile(filepath.Join(f.bin, name), []byte("#!/bin/sh\nset -eu\n"+body+"\n"), 0700); err != nil {
+		f.t.Fatal(err)
+	}
+}
+func (f *fixture) toolchain(tools ...string) {
+	for _, name := range tools {
+		switch name {
+		case "ccache":
+			f.script(name, `printf 'ccache[%s] ' "${CCACHE_PREFIX-unset}"
+if [ -n "${CCACHE_PREFIX-}" ]; then exec "$CCACHE_PREFIX" "$@"; fi
+exec "$@"`)
+		case "sccache", "distcc", "configured":
+			f.script(name, "printf '"+name+" '\nexec \"$@\"")
+		default:
+			f.script(name, `printf '%s' "${0##*/}"
+for arg do printf ' <%s>' "$arg"; done
+printf '\n'`)
+		}
+	}
+}
+func (f *fixture) run(code int, args ...string) (string, string) {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(f.t.Context(), 10*time.Second)
+	defer cancel()
+	path, err := os.Executable()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, path, append([]string{"-test.run=^TestRunHelper$", "--"}, args...)...)
+	cmd.Env = f.env
+	cmd.Dir = f.dir
+	cmd.Stdin = strings.NewReader("input from parent\n")
+	var out, diag bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &diag
+	if err := cmd.Run(); ctx.Err() != nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != code {
+		f.t.Fatalf("%q expected exit %d, got %v\nstdout=%q\nstderr=%q", args, code, err, out.String(), diag.String())
+	}
+	leftover, err := os.ReadDir(f.tmp)
+	if err != nil || len(leftover) != 0 {
+		f.t.Fatalf("temporary files left behind: %v %v", leftover, err)
+	}
+	return out.String(), diag.String()
+}
+
+func TestCompilerSelection(t *testing.T) {
+	all := []string{"ccache", "distcc", "sccache"}
+	hosts := []string{"DISTCC_HOSTS=localhost"}
+	for _, tc := range []struct {
+		name       string
+		tools, env []string
+		prefix     string
+	}{
+		{"no-tools", nil, nil, ""},
+		{"no-hosts", []string{"distcc"}, nil, ""},
+		{"explicit-hosts", []string{"distcc"}, hosts, "distcc "},
+		{"ccache-first", all, nil, "ccache[unset] "},
+		{"distcc-prefix", all, hosts, "ccache[distcc] distcc "},
+		{"sccache-last", []string{"sccache", "distcc"}, nil, "sccache "},
+		{"explicit-prefix", all, append(hosts, "CCACHE_PREFIX=configured"), "ccache[configured] configured "},
+		{"empty-prefix", all, append(hosts, "CCACHE_PREFIX="), "ccache[] "},
+		{"disabled", all, []string{"CCACHE_DISABLE=1"}, ""},
+		{"local", all, append(hosts, "LOCAL=1", "CCACHE_PREFIX=configured"), "ccache[] "},
+		{"no-local-sccache", []string{"sccache", "distcc"}, append(hosts, "LOCAL=1"), ""},
+		{"bypass", all, append(hosts, "BYPASS=1"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.toolchain("cc", "configured")
+			f.toolchain(tc.tools...)
+			f.env = append(f.env, tc.env...)
+			out, diag := f.run(0, "cc", "-c", "a b.c", "", "$a", "'", "-o", "a b.o")
+			want := tc.prefix + "cc <-c> <a b.c> <> <$a> <'> <-o> <a b.o>\n"
+			if out != want || diag != "" {
+				t.Fatalf("want %q, got %q, stderr %q", want, out, diag)
+			}
+		})
+	}
+}
+
+func TestMakeTransparent(t *testing.T) {
+	f := setup(t)
+	f.toolchain(append(slices.Clone(compilers), launchers...)...)
+	f.env = append(f.env, "DISTCC_HOSTS=localhost", "CC=clang", "CXX=g++", "TRACE=1", "MAKEFLAGS=-j4 --jobserver-auth=3,4")
+	f.script("make", `
+printf 'make %s %s [%s]' "$CC" "$CXX" "$MAKEFLAGS"
+for arg do printf ' <%s>' "$arg"; done
+printf '\n'
+"$CC" -c "file name.c"
+"$CXX" -c compiler.cpp
+ccache cc -c explicit.c
+sccache gcc -c explicit-gcc.c
+distcc clang++ -c explicit.cpp
+c++ -c hardcoded.cpp
+printf 'stdin: '
+read -r message
+printf '%s\n' "$message"
+echo 'diagnostic' >&2
+exit 23`)
+	out, diag := f.run(23, "make", "-j2", "CC=clang", "CFLAGS=-O2 -g", "all")
+	want := `make clang g++ [-j4 --jobserver-auth=3,4] <-j2> <CC=clang> <CFLAGS=-O2 -g> <all>
+ccache[distcc] distcc clang <-c> <file name.c>
+ccache[distcc] distcc g++ <-c> <compiler.cpp>
+ccache[unset] cc <-c> <explicit.c>
+sccache gcc <-c> <explicit-gcc.c>
+distcc clang++ <-c> <explicit.cpp>
+ccache[distcc] distcc c++ <-c> <hardcoded.cpp>
+stdin: input from parent
+`
+	if out != want || strings.Count(diag, "ccache + distcc") != 3 || !strings.HasSuffix(diag, "diagnostic\n") {
+		t.Fatalf("want %q, got %q, stderr %q", want, out, diag)
+	}
+}
+
+func TestMakePreservesPath(t *testing.T) {
+	f := setup(t)
+	f.script("ccache", `exec "$@"`)
+	f.script("cc", `printf "%s\n" "$PATH"`)
+	f.script("make", `cc
+PATH="/before:$PATH:/after" cc`)
+	out, _ := f.run(0, "make")
+	if out != f.bin+"\n/before:"+f.bin+":/after\n" {
+		t.Errorf("compiler saw a stale shim path: %q", out)
+	}
+}
+
+func TestExistingLauncherAliases(t *testing.T) {
+	f := setup(t)
+	f.script("ccache", `printf '%s\n' "${0##*/}"`)
+	f.script("make", "cc")
+	if err := os.Symlink("ccache", filepath.Join(f.bin, "cc")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"cc", "make"} {
+		out, _ := f.run(0, tool)
+		if out != "cc\n" {
+			t.Errorf("%s double-wrapped: %q", tool, out)
+		}
+	}
+}
+
+func TestCargoOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		env, args       []string
+		config, content string
+		want            string
+	}{
+		{"sccache", nil, []string{"build", "--offline"}, "", "", "auto"},
+		{"argument", nil, []string{"run", "--", "--config"}, "", "", "auto"},
+		{"empty-wrapper", []string{"RUSTC_WRAPPER="}, nil, "", "", ""},
+		{"user", []string{"RUSTC_WRAPPER=/explicit wrapper"}, nil, "", "", "/explicit wrapper"},
+		{"workspace", []string{"RUSTC_WORKSPACE_WRAPPER=custom"}, nil, "", "", "unset"},
+		{"environment", []string{"CARGO_BUILD_RUSTC_WRAPPER=custom"}, nil, "", "", "unset"},
+		{"command-line", nil, []string{"--config", "build.rustc-wrapper=\"tool\"", "build"}, "", "", "unset"},
+		{"project-config", nil, nil, ".cargo/config.toml", "[build]\nrustc-wrapper = \"tool\"\n", "unset"},
+		{"cargo-home", nil, nil, "cargo-home/config", "[build]\nrustc-workspace-wrapper = \"tool\"\n", "unset"},
+		{"config-include", nil, nil, "cargo-home/config.toml", "include = [\"tools.toml\"]\n", "unset"},
+		{"ordinary-config", nil, nil, ".cargo/config.toml", "[build]\njobs = 2\n", "auto"},
+		{"local", []string{"LOCAL=1"}, nil, "", "", "unset"},
+		{"bypass", []string{"BYPASS=1"}, nil, "", "", "unset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.toolchain("sccache")
+			f.script("cargo", `printf '[%s]' "${RUSTC_WRAPPER-unset}"
+for arg do printf ' <%s>' "$arg"; done`)
+			f.env = append(f.env, tc.env...)
+			if tc.config != "" {
+				path := filepath.Join(f.dir, tc.config)
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(tc.content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out, diag := f.run(0, append([]string{"cargo"}, tc.args...)...)
+			want := tc.want
+			if want == "auto" {
+				want = filepath.Join(f.bin, "sccache")
+			}
+			want = "[" + want + "]"
+			for _, arg := range tc.args {
+				want += fmt.Sprintf(" <%s>", arg)
+			}
+			if out != want || diag != "" {
+				t.Fatalf("want %q, got %q, stderr %q", want, out, diag)
+			}
+		})
+	}
+}
+
+func TestRunStatus(t *testing.T) {
+	f := setup(t)
+	f.run(127, "make")
+	f.run(2, "not-a-tool")
+	f.script("cargo", "kill -TERM $$")
+	f.run(143, "cargo", "test")
+	f.script("clang", "exit 53")
+	f.toolchain("ccache")
+	f.run(53, "clang")
+}
+
+func TestCargoIncremental(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		env, args  []string
+		file, text string
+		want       string
+	}{
+		{"default", nil, nil, "", "", "0"},
+		{"env", []string{"CARGO_INCREMENTAL=1"}, nil, "", "", "1"},
+		{"named-profile", []string{"CARGO_PROFILE_DEV_INCREMENTAL=true"}, nil, "", "", "unset"},
+		{"cargo-home", nil, nil, "cargo-home/config", "[build]\nincremental = true\n", "unset"},
+		{"project", nil, nil, "Cargo.toml", "[profile.dev]\nincremental=true\n", "unset"},
+		{"workspace", nil, []string{"build", "--manifest-path", "sub/child/Cargo.toml"}, "sub/Cargo.toml", "[profile.test]\nincremental = true\n", "unset"},
+		{"plain-project", nil, nil, "Cargo.toml", "[package]\nname=\"fixture\"\n# incremental = false\n", "0"},
+		{"unknown-config", nil, []string{"--config=other.toml"}, "", "", "unset"},
+		{"local", []string{"LOCAL=1"}, nil, "", "", "unset"},
+		{"custom-wrapper", []string{"RUSTC_WRAPPER="}, nil, "", "", "unset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.toolchain("sccache")
+			f.script("cargo", `printf '%s' "${CARGO_INCREMENTAL-unset}"`)
+			f.env = append(f.env, tc.env...)
+			if tc.file != "" {
+				path := filepath.Join(f.dir, tc.file)
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(tc.text), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out, diag := f.run(0, append([]string{"cargo"}, tc.args...)...)
+			if out != tc.want || diag != "" {
+				t.Fatalf("want %q, got %q, stderr %q", tc.want, out, diag)
+			}
+		})
+	}
+}

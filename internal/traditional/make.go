@@ -1,0 +1,80 @@
+package traditional
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Make expands CC and CXX differently across projects. PATH shims also cover
+// recipes spelling gcc or clang directly, without editing variables, flags,
+// MAKEFLAGS, or the recursive jobserver. Already wrapped commands get a direct
+// route to the real launcher so it finds the original compiler on PATH.
+func (c compiler) shims(opts Options) (string, error) {
+	var names []string
+	for _, name := range compilers {
+		if exe := optional(name); exe != "" && !c.wrapped(exe) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	dir, err := os.MkdirTemp("", "gust-cc-")
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(dir) || strings.ContainsAny(dir, ":\r\n") {
+		os.RemoveAll(dir)
+		return "", errors.New("cannot place a compiler shim in this temporary directory")
+	}
+	for _, name := range append(names, launchers...) {
+		target := optional(name)
+		if target == "" {
+			continue
+		}
+		var script strings.Builder
+		script.WriteString(shimHeader)
+		if slices.Contains(compilers, name) {
+			if opts.Trace {
+				fmt.Fprintf(&script, "printf 'gust: %-8s %s\\n' >&2\n", name, c.label)
+			}
+			for _, kv := range c.settings {
+				key, value, _ := strings.Cut(kv, "=")
+				fmt.Fprintf(&script, "export %s=%s\n", key, quote(value))
+			}
+			fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(c.program), quote(target))
+		} else {
+			fmt.Fprintf(&script, "exec %s \"$@\"\n", quote(target))
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script.String()), 0700); err != nil {
+			os.RemoveAll(dir)
+			return "", err
+		}
+	}
+	return dir, nil
+}
+
+const shimHeader = `#!/bin/sh
+dir=${0%/*}
+case ":$PATH:" in
+    *:"$dir":*)
+        path=:$PATH:
+        path=${path%%:"$dir":*}:${path#*:"$dir":}
+        path=${path#:}
+        PATH=${path%:}
+        export PATH
+        ;;
+esac
+`
+
+func isShim(path string) bool {
+	return strings.HasPrefix(filepath.Base(filepath.Dir(path)), "gust-cc-")
+}
+
+func quote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
+}
