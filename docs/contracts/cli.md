@@ -15,15 +15,24 @@ Place Gust options before the tool. Arguments after `zig` belong to Zig. Diagnos
 | `gust zig build-exe`, `build-lib`, `build-obj` | Build a standalone artifact, honoring explicit output paths |
 | `gust zig test`, `gust zig run` | Cache compilation and run the result locally |
 | `gust zig version`, `env`, `fmt` and other commands | Pass directly to Zig |
+| `gust workers set`, `list`, `check`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md) |
 | `gust version` | Show the Gust version and source revision |
 
 | Setting | Meaning |
 | --- | --- |
 | `--trace`, `-v`, `GUST_TRACE=1` | Report action keys, destinations, durations and totals |
+| `--trace=json` | Emit one JSON object per action and a summary on stderr. Preserve the underlying tool output |
+| `GUST_ZIG_SHIM` | Use the embedded shim by default. Set `go` for the Go fallback or an absolute path to a trusted test executable |
+| `--workers=NAMES`, `GUST_WORKERS` | Replace saved workers with a comma-separated list or `off`. Supply gateway and executable overrides again if needed |
+| `--via=HOST`, `GUST_VIA` | SSH host running Sortie |
+| `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
+| `GUST_CONFIG` | Override the worker file under the user configuration directory |
 | `--local` | Keep all compilation on this computer |
 | `--no-cache` | Invoke the underlying tool directly. Its own cache still applies |
 | `GUST_CACHE_DIR` | Override the `gust` directory under the OS user cache directory |
 | `GUST_ZIG` | Select a Zig executable by path or command name |
+
+JSON action events use `hit`, `local`, `remote`, `pass` or `retry`. The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes` and `duration_ms`. Byte counts cover uncompressed content. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
 
 ## Eligibility
 

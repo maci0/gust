@@ -40,6 +40,12 @@ The manifest records each executable's Go build information, including its
 target, compiler and full Git revision. The checksum file covers the four
 executables and the manifest. The Linux executables are statically linked.
 
+Starting with the distributed Zig release, the [build helper](scripts/build.sh)
+embeds one native Zig compiler shim in each Gust executable. Releases require
+Zig 0.17.1 to build the shim and the `gustshim` Go build tag to include it.
+The verifier checks that tag in every target's build record. Users still
+install one executable and select the Zig toolchain for their project.
+
 | Host | Processor | Filename ending |
 | --- | --- | --- |
 | Linux | Intel or AMD x86-64 | `linux_amd64` |
@@ -49,12 +55,15 @@ executables and the manifest. The Linux executables are statically linked.
 
 ## Rehearse locally
 
-Use a Linux x86-64 host with Go, Git, Make, Bash, the `file` utility and
-Zig 0.17.1. Go selects the pinned 1.27.5 toolchain for the release build.
+Use a Linux x86-64 host with Go, Git, Make, Bash, `file`, `gzip`, `sha256sum`
+and Zig 0.17.1. Go selects the pinned 1.27.5 toolchain for the release build.
 The [release command](scripts/release/main.go) runs formatting, vet, race
-and real Zig checks, builds all targets, checks the embedded build records
-and exercises the packaged Linux x86-64 executable. All other binaries are
-inspected as files on this host.
+and real Zig checks, builds all targets and checks the embedded build records.
+It tests the native shim's socket protocol and runs the packaged Linux x86-64
+executable through the [Zig smoke tests](scripts/zig-smoke.sh) and the
+[offline fleet check](docs/cookbook/fleet.md#check-offline-first). These
+checks use local processes and never need live Sortie sessions.
+All other binaries are inspected as files on this host.
 
 Use a fresh output directory. A rehearsal includes local changes and records
 the Git working tree state in the manifest. It leaves Git references and

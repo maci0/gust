@@ -1,5 +1,5 @@
 // Command release builds the four Gust downloads and checks their origin.
-// Only the separate publish job can write to GitHub.
+// Publishing is separate from packaging and verification.
 package main
 
 import (
@@ -96,6 +96,38 @@ func (c candidate) checkTag(tag string) (string, error) {
 	return notes(string(log), c.version)
 }
 
+func (c candidate) checkBuild(target string, info *debug.BuildInfo) error {
+	name := c.binary(target)
+	if info.Path != "gust/cmd/gust" || info.GoVersion != toolchain {
+		return fmt.Errorf("%s must be gust/cmd/gust built with %s", name, toolchain)
+	}
+	system, arch, _ := strings.Cut(target, "_")
+	expected := []debug.BuildSetting{
+		{Key: "vcs.revision", Value: c.commit},
+		{Key: "GOOS", Value: system},
+		{Key: "GOARCH", Value: arch},
+		{Key: "CGO_ENABLED", Value: "0"},
+		{Key: "-trimpath", Value: "true"},
+		{Key: "-tags", Value: "gustshim"},
+	}
+	if c.tagged {
+		expected = append(expected, debug.BuildSetting{Key: "vcs.modified", Value: "false"})
+		if info.Main.Version != "v"+c.version {
+			return fmt.Errorf("%s was built at %s, expected v%s", name, info.Main.Version, c.version)
+		}
+	}
+	actual := make(map[string]string)
+	for _, setting := range info.Settings {
+		actual[setting.Key] = setting.Value
+	}
+	for _, want := range expected {
+		if got := actual[want.Key]; got != want.Value {
+			return fmt.Errorf("%s has %s=%q, expected %q", name, want.Key, got, want.Value)
+		}
+	}
+	return nil
+}
+
 // metadata reads build stamps from the executable itself, including on hosts
 // that cannot execute the target architecture.
 func (c candidate) metadata(dir string) ([]byte, error) {
@@ -106,28 +138,8 @@ func (c candidate) metadata(dir string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if info.Path != "gust/cmd/gust" || info.GoVersion != toolchain {
-			return nil, fmt.Errorf("%s must be gust/cmd/gust built with %s", name, toolchain)
-		}
-		system, arch, _ := strings.Cut(target, "_")
-		expected := map[string]string{
-			"vcs.revision": c.commit, "GOOS": system, "GOARCH": arch,
-			"CGO_ENABLED": "0", "-trimpath": "true",
-		}
-		if c.tagged {
-			expected["vcs.modified"] = "false"
-			if info.Main.Version != "v"+c.version {
-				return nil, fmt.Errorf("%s was built at %s, expected v%s", name, info.Main.Version, c.version)
-			}
-		}
-		actual := make(map[string]string)
-		for _, setting := range info.Settings {
-			actual[setting.Key] = setting.Value
-		}
-		for key, want := range expected {
-			if actual[key] != want {
-				return nil, fmt.Errorf("%s has %s=%q, expected %q", name, key, actual[key], want)
-			}
+		if err := c.checkBuild(target, info); err != nil {
+			return nil, err
 		}
 		manifest[name] = info
 	}
@@ -220,12 +232,11 @@ func (c candidate) build(dir string) error {
 	if err := execute([]string{"GUST_TEST_ZIG=zig"}, "make", "check"); err != nil {
 		return err
 	}
-	flags := "-s -w -X main.version=" + c.version + " -X main.revision=" + c.commit[:12]
 	for _, target := range targets {
 		system, arch, _ := strings.Cut(target, "_")
-		env := []string{"CGO_ENABLED=0", "GOOS=" + system, "GOARCH=" + arch}
-		if err := execute(env, "go", "build", "-trimpath", "-buildvcs=true", "-ldflags", flags,
-			"-o", filepath.Join(dir, c.binary(target)), "./cmd/gust"); err != nil {
+		env := []string{"GO=go", "ZIG=zig", "GUST_BUILD_SHIM=on", "GOOS=" + system, "GOARCH=" + arch,
+			"VERSION=" + c.version, "REVISION=" + c.commit[:12]}
+		if err := execute(env, "scripts/build.sh", filepath.Join(dir, c.binary(target))); err != nil {
 			return err
 		}
 	}
@@ -237,7 +248,20 @@ func (c candidate) build(dir string) error {
 	if err != nil || strings.TrimSpace(string(got)) != "gust "+c.version+" ("+c.commit[:12]+")" {
 		return errors.New("Linux amd64 executable does not report the expected version and commit")
 	}
-	if err := execute(nil, "bash", "scripts/zig-smoke.sh", exe); err != nil {
+	shim, err := filepath.Abs("internal/shim/generated/linux_amd64")
+	if err != nil {
+		return err
+	}
+	if err := execute([]string{"GUST_TEST_SHIM=" + shim}, "scripts/headless.sh", "go", "test", "-count=1", "./internal/shim"); err != nil {
+		return err
+	}
+	// Force the packaged launcher to exercise its embedded shim regardless of
+	// a developer's experimental shim or compiler overrides.
+	env := []string{"GUST_ZIG=zig", "GUST_ZIG_SHIM=zig"}
+	if err := execute(env, "scripts/zig-smoke.sh", exe); err != nil {
+		return err
+	}
+	if err := execute(env, "scripts/headless.sh", "go", "run", "./scripts/fleetcheck", "--gust", exe); err != nil {
 		return err
 	}
 	return c.manifests(dir, false)
@@ -287,6 +311,9 @@ func main() {
 	os.Setenv("GOENV", "off")
 	os.Setenv("GOWORK", "off")
 	os.Setenv("GOFLAGS", "")
+	os.Setenv("GO", "go")
+	os.Setenv("ZIG", "zig")
+	os.Unsetenv("GUST_TEST_SHIM")
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
 		os.Exit(1)

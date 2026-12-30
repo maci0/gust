@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# != 1 ]]; then
+    echo 'Usage: scripts/build.sh OUTPUT' >&2
+    exit 2
+fi
+go=${GO:-go}
+zig=${ZIG:-zig}
+system=${GOOS:-$("$go" env GOOS)}
+cpu=${GOARCH:-$("$go" env GOARCH)}
+mode=${GUST_BUILD_SHIM:-auto}
+revision=${REVISION:-$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}
+version=${VERSION:-dev}
+flags="-s -w -X main.version=$version -X main.revision=$revision"
+tags=()
+case "$mode" in
+    auto|on|off) ;;
+    *) echo 'GUST_BUILD_SHIM must be auto, on or off' >&2; exit 2 ;;
+esac
+if [[ $mode != off && $("$zig" version 2>/dev/null || true) == 0.17.1 ]]; then
+    case "$system/$cpu" in
+        linux/amd64) triple=x86_64-linux-musl ;;
+        linux/arm64) triple=aarch64-linux-musl ;;
+        darwin/amd64) triple=x86_64-macos ;;
+        darwin/arm64) triple=aarch64-macos ;;
+        *) echo "Unsupported platform $system/$cpu" >&2; exit 2 ;;
+    esac
+    dir=internal/shim/generated
+    mkdir -p "$dir"
+    "$zig" build-exe internal/shim/shim.zig -Osafe -fsingle-threaded -fstrip \
+        -target "$triple" -mcpu baseline -femit-bin="$dir/${system}_${cpu}"
+    tags=(-tags=gustshim)
+elif [[ $mode == on ]]; then
+    echo 'Zig 0.17.1 is required to embed the native shim' >&2
+    exit 1
+fi
+CGO_ENABLED=0 GOOS="$system" GOARCH="$cpu" "$go" build -trimpath \
+    "${tags[@]}" -ldflags "$flags" -o "$1" ./cmd/gust

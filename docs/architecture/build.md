@@ -18,3 +18,7 @@ Direct compilation uses the same plan. A direct `build-obj` can leave intermedia
 ## Toolchain identity
 
 The pure Zig path hashes the compiler, Zig standard library, compiler runtime and supporting files. Its metadata index skips `libc`, `libcxx`, `libcxxabi`, `libtsan` and `libunwind`. These directories were responsible for most of the cold metadata reads. If the compiler reports a dependency under one of them, Gust discards that result and hands the original invocation back to Zig. A changed compiler, file size, mode, modification time or status change time invalidates the memoized identity.
+
+## Delivering a compiler reply
+
+The [release build](../../scripts/build.sh) embeds a native [Zig shim](../../internal/shim/shim.zig) in Gust. Gust verifies its digest and stages it privately before use. Builds without this payload can use the equivalent Go entry point. Each invocation sends the working directory and argument vector over the private socket, with an explicit byte length and NUL separators. An empty response hands control to the original compiler. A full response carries Zig's binary messages. The shim reads the one-shot compiler request, forwards the complete response to the build runner and acknowledges delivery. The [shim measurements](../reports/shim.md) include both implementations.

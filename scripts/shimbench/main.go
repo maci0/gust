@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"gust/internal/shim"
 )
 
 type contender struct{ name, exe, shim string }
@@ -73,12 +75,8 @@ func relay() (test, func()) {
 			if err != nil {
 				return
 			}
-			var req struct {
-				Dir  string
-				Args []string
-			}
-			if json.NewDecoder(conn).Decode(&req) == nil && len(req.Args) == 5 && req.Dir != "" {
-				_ = json.NewEncoder(conn).Encode(reply)
+			if dir, args, err := shim.ReadRequest(conn); err == nil && len(args) == 5 && dir != "" {
+				must(shim.Reply(conn, reply))
 			}
 			conn.Close()
 		}
@@ -138,7 +136,7 @@ func graph(compiler string, fixture string, count, jobs int, remove bool) test {
 		cmd.Dir = dir
 		shim := c.shim
 		if c.name == "Go" {
-			shim = ""
+			shim = "go"
 		}
 		cmd.Env = append(os.Environ(), "GUST_CACHE_DIR="+filepath.Join(tmp, "cache"), "GUST_ZIG_SHIM="+shim, "GUST_ZIG="+compiler, "GUST_WORKERS=off")
 		got, err := cmd.CombinedOutput()
@@ -152,6 +150,9 @@ func graph(compiler string, fixture string, count, jobs int, remove bool) test {
 				var e struct{ Event, Key string }
 				if json.Unmarshal(scan.Bytes(), &e) != nil {
 					continue
+				}
+				if e.Event == "pass" || e.Event == "retry" {
+					return fmt.Errorf("unexpected fallback: %s", scan.Text())
 				}
 				if e.Event == "hit" || (e.Event == "local" && cold) {
 					keys = append(keys, e.Key)

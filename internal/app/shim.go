@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"gust/internal/shim"
 	"gust/internal/store"
 	"gust/internal/zig"
 )
@@ -22,11 +22,6 @@ const (
 	socketEnv = "GUST_INTERNAL_SOCKET"
 	realEnv   = "GUST_INTERNAL_ZIG"
 )
-
-type request struct {
-	Dir  string
-	Args []string
-}
 
 func IsShim() bool {
 	return filepath.Base(os.Args[0]) == "zig" && os.Getenv(realEnv) != ""
@@ -58,9 +53,11 @@ func Shim(args []string) int {
 		return execZig(args)
 	}
 	defer conn.Close()
-	var data []byte
-	if json.NewEncoder(conn).Encode(request{dir, args}) != nil ||
-		json.NewDecoder(io.LimitReader(conn, store.MaxRecord)).Decode(&data) != nil || len(data) == 0 {
+	if shim.WriteRequest(conn, dir, args) != nil {
+		return execZig(args)
+	}
+	data, err := shim.ReadReply(conn)
+	if err != nil || len(data) == 0 {
 		return execZig(args)
 	}
 	var input [16]byte
@@ -71,11 +68,22 @@ func Shim(args []string) int {
 	if _, err := os.Stdout.Write(data); err != nil {
 		return 1
 	}
+	if _, err := conn.Write([]byte{shim.Ack}); err != nil {
+		return 1
+	}
 	return 0
 }
 
 func shimPath(cache string) (string, error) {
-	if path := os.Getenv("GUST_ZIG_SHIM"); path != "" {
+	switch path := os.Getenv("GUST_ZIG_SHIM"); path {
+	case "", "auto":
+		if shim.Available() {
+			return shim.Install(cache)
+		}
+	case "zig":
+		return shim.Install(cache)
+	case "go":
+	default:
 		return filepath.Abs(path)
 	}
 	exe, err := os.Executable()
@@ -98,15 +106,16 @@ func shimPath(cache string) (string, error) {
 func (b *build) handle(c net.Conn) {
 	defer c.Close()
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
-	var req request
-	if err := json.NewDecoder(io.LimitReader(c, 4<<20)).Decode(&req); err != nil {
+	cwd, args, err := shim.ReadRequest(c)
+	if err != nil {
 		return
 	}
-	dir, err := filepath.EvalSymlinks(req.Dir)
+	_ = c.SetReadDeadline(time.Time{})
+	dir, err := filepath.EvalSymlinks(cwd)
 	if err != nil || dir != b.dir {
 		return
 	}
-	p, err := zig.PlanCompile(b.tool, b.id, b.dir, req.Args, true)
+	p, err := zig.PlanCompile(b.tool, b.id, b.dir, args, true)
 	var reply []byte
 	if err == nil {
 		reply, _, err = b.compile(p)
@@ -115,7 +124,10 @@ func (b *build) handle(c net.Conn) {
 		b.fallback(err)
 		reply = nil
 	}
-	_ = json.NewEncoder(c).Encode(reply)
+	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+	if err := shim.Reply(c, reply); err != nil {
+		b.fallback(fmt.Errorf("shim did not deliver reply: %w", err))
+	}
 }
 
 func (b *build) runGraph(args []string) (int, error) {

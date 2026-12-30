@@ -42,7 +42,10 @@ jobs:
             scripts/headless.sh go run ./scripts/release rehearse "$RUNNER_TEMP/assets"
           else
             GUST_TEST_ZIG=zig make check
-            make smoke
+            GUST_BUILD_SHIM=on GUST_ZIG_SHIM=zig make smoke
+            GUST_TEST_SHIM="$PWD/internal/shim/generated/linux_amd64" \
+              scripts/headless.sh go test -count=1 ./internal/shim
+            scripts/headless.sh go run ./scripts/fleetcheck --gust "$PWD/bin/gust"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref_type == 'tag' || github.event_name == 'pull_request'

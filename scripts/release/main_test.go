@@ -4,11 +4,71 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
 
 const log = "# Changelog\n\n## Unreleased\n\n## 0.1.2 - 2026-12-30\n\n### Added\n\n- Tested\n\n## 0.1.1 - 2026-12-29\n- Older\n"
+
+func TestReleaseRequiresEmbeddedShim(t *testing.T) {
+	c := candidate{version: "0.2.0", commit: strings.Repeat("a", 40), tagged: true}
+	for _, target := range targets {
+		t.Run(target, func(t *testing.T) {
+			system, arch, _ := strings.Cut(target, "_")
+			info := &debug.BuildInfo{
+				Path: "gust/cmd/gust", GoVersion: toolchain,
+				Main: debug.Module{Version: "v" + c.version},
+				Settings: []debug.BuildSetting{
+					{Key: "GOOS", Value: system}, {Key: "GOARCH", Value: arch},
+					{Key: "vcs.revision", Value: c.commit}, {Key: "vcs.modified", Value: "false"},
+					{Key: "CGO_ENABLED", Value: "0"}, {Key: "-trimpath", Value: "true"},
+				},
+			}
+			for _, tag := range []string{"", "gust", "gustshim,extra", "gustshim"} {
+				if tag != "" {
+					info.Settings = append(info.Settings, debug.BuildSetting{Key: "-tags", Value: tag})
+				}
+				err := c.checkBuild(target, info)
+				if tag == "gustshim" && err != nil {
+					t.Fatal(err)
+				}
+				if tag != "gustshim" && (err == nil || !strings.Contains(err.Error(), "-tags")) {
+					t.Fatalf("unexpected result for tags %q: %v", tag, err)
+				}
+				if tag != "" {
+					info.Settings = info.Settings[:len(info.Settings)-1]
+				}
+			}
+		})
+	}
+}
+
+func TestReleaseBuildRejectsWrongZig(t *testing.T) {
+	script, err := filepath.Abs("../build.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	zig := filepath.Join(dir, "zig")
+	write(t, zig, "#!/bin/sh\necho 0.16.0\n")
+	compiler := filepath.Join(dir, "go")
+	write(t, compiler, "#!/bin/sh\ntouch ran-go\n")
+	t.Setenv("GO", compiler)
+	t.Setenv("ZIG", zig)
+	t.Setenv("GUST_BUILD_SHIM", "on")
+	t.Setenv("REVISION", "test")
+	t.Setenv("GOOS", "linux")
+	t.Setenv("GOARCH", "amd64")
+	out, err := exec.Command("bash", script, "out").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "Zig 0.17.1 is required") {
+		t.Fatalf("wrong Zig was not rejected: %v %s", err, out)
+	}
+	if _, err := os.Stat("ran-go"); !os.IsNotExist(err) {
+		t.Fatal("build used Go fallback")
+	}
+}
 
 func TestNotes(t *testing.T) {
 	got, err := notes(log, "0.1.2")

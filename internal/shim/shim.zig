@@ -2,8 +2,15 @@ const std = @import("std");
 
 const socket_env = "GUST_INTERNAL_SOCKET";
 const real_env = "GUST_INTERNAL_ZIG";
+const max_request = 4 << 20;
+const max_reply = 32 << 20;
 
-fn compile(init: std.process.Init, args: []const []const u8) ![]const u8 {
+const Reply = struct {
+    socket: std.Io.net.Stream,
+    data: []const u8,
+};
+
+fn compile(init: std.process.Init, args: []const []const u8) !Reply {
     const allocator = init.arena.allocator();
     const io = init.io;
     if (args.len < 2 or !std.mem.eql(u8, args[args.len - 1], "--listen=-")) return error.Pass;
@@ -13,27 +20,29 @@ fn compile(init: std.process.Init, args: []const []const u8) ![]const u8 {
     }
     if (!eligible) return error.Pass;
     for (args) |arg| if (std.mem.eql(u8, arg, "configurer")) return error.Pass;
-    const socket = try std.Io.net.UnixAddress.init(init.environ_map.get(socket_env) orelse return error.Pass);
-    const stream = try socket.connect(io);
-    defer stream.close(io);
-    const req = try std.json.Stringify.valueAlloc(allocator, .{
-        .Dir = try std.process.currentPathAlloc(io, allocator),
-        .Args = args,
-    }, .{});
+    const address = try std.Io.net.UnixAddress.init(init.environ_map.get(socket_env) orelse return error.Pass);
+    const stream = try address.connect(io);
+    errdefer stream.close(io);
+    const cwd = try std.process.currentPathAlloc(io, allocator);
+    var len = cwd.len;
+    for (args) |arg| len += 1 + arg.len;
+    if (len > max_request) return error.Pass;
     var wbuf: [4096]u8 = undefined;
     var writer = stream.writer(io, &wbuf);
-    try writer.interface.writeAll(req);
-    try writer.interface.writeByte('\n');
+    try writer.interface.writeInt(u32, @intCast(len), .little);
+    try writer.interface.writeAll(cwd);
+    for (args) |arg| {
+        try writer.interface.writeByte(0);
+        try writer.interface.writeAll(arg);
+    }
     try writer.interface.flush();
-    var rbuf: [8192]u8 = undefined;
+    var rbuf: [4096]u8 = undefined;
     var reader = stream.reader(io, &rbuf);
-    const b = try reader.interface.allocRemaining(allocator, .limited(32 << 20));
-    if (b.len < 4 or b[0] != '"' or b[b.len - 2] != '"' or b[b.len - 1] != '\n') return error.Pass;
-    const encoded = b[1 .. b.len - 2];
-    const decoder = std.base64.standard.Decoder;
-    const result = try allocator.alloc(u8, try decoder.calcSizeForSlice(encoded));
-    try decoder.decode(result, encoded);
-    return result;
+    const n = try reader.interface.takeInt(u32, .little);
+    if (n == 0 or n > max_reply) return error.Pass;
+    const result = try allocator.alloc(u8, n);
+    try reader.interface.readSliceAll(result);
+    return .{ .data = result, .socket = stream };
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -47,11 +56,15 @@ pub fn main(init: std.process.Init) !void {
         _ = init.environ_map.swapRemove(socket_env);
         return std.process.replace(init.io, .{ .argv = argv, .environ_map = init.environ_map });
     };
+    defer reply.socket.close(init.io);
     var input: [16]u8 = undefined;
     var reader = std.Io.File.stdin().readerStreaming(init.io, &.{});
     try reader.interface.readSliceAll(&input);
     var update_exit: [16]u8 = @splat(0);
     update_exit[0] = 1;
     if (!std.mem.eql(u8, &input, &update_exit)) return error.InvalidRequest;
-    try std.Io.File.stdout().writeStreamingAll(init.io, reply);
+    try std.Io.File.stdout().writeStreamingAll(init.io, reply.data);
+    var ack = reply.socket.writer(init.io, &.{});
+    try ack.interface.writeAll(&.{1});
+    try ack.interface.flush();
 }
