@@ -18,7 +18,7 @@ This is the known cost of a warm build on the development workstation with Zig 0
 | Step | Runs | Cost |
 | --- | --- | --- |
 | Compiler discovery: `zig env` and the CPU query together | Once after a change on Linux | 5.2 ms |
-| Toolchain fingerprint | Once per build | 2.6 ms |
+| Toolchain fingerprint | Once per build | 1.3 ms |
 | Locating the build runner | Once after a change on Linux | 4.9 ms |
 | Zig's own build runner | Once per build | Not under Gust's control |
 | Compiler shim | Once per action | 0.28 ms |
@@ -27,7 +27,7 @@ This is the known cost of a warm build on the development workstation with Zig 0
 | Reading the action record | Once per action | Not measured separately |
 | Restoring outputs | Once per action | Not measured separately, grows with output size |
 
-A warm build of one object takes [about 5.0 ms](../reports/startup.md) in total, and four executables take about 10.5 ms. Version 0.6.0 needed 8.0 and 15.6 ms.
+A warm build of one object takes [about 3.9 ms](../reports/startup.md) in total, and four executables take about 8.9 ms. Version 0.6.0 needed 8.4 and 15.5 ms.
 
 ## Design
 
@@ -59,7 +59,7 @@ macOS always asks. Its key would need the `hw.optional` and `machdep.cpu` system
 
 ### 3. Check the toolchain faster
 
-The fingerprint walk reads the metadata of every relevant library file. Split the directories across a few threads. A directory's timestamp does not change when a file inside it is edited, so it cannot replace this check. Never remember the result without the walk.
+**Implemented.** The fingerprint walk reads the metadata of every relevant library file, with up to eight directories at once. That took it from 2.6 to 1.3 ms. A directory's timestamp does not change when a file inside it is edited, so it cannot replace this check. Never remember the result without the walk.
 
 ### 4. Skip outputs that are already correct
 
@@ -109,7 +109,7 @@ A damaged, missing or unreadable remembered value counts as absent. A remembered
 2. ~~Share source hashes within a build.~~ Done.
 3. Skip correct outputs, then add cloning.
 4. ~~Remember discovery, with invalidation tests.~~ Done on Linux.
-5. Walk the toolchain in parallel.
+5. ~~Walk the toolchain in parallel.~~ Done.
 6. Improve transfers.
 7. Profile again and look for further vector candidates.
 

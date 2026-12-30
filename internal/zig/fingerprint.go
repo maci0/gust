@@ -8,8 +8,11 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 
 	"gust/internal/store"
 )
@@ -41,29 +44,72 @@ func (t Tool) WalkToolchain(visit func(name, path string, info fs.FileInfo) erro
 	if err := visit("zig", t.Exe, info); err != nil {
 		return err
 	}
-	return filepath.WalkDir(t.Lib, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
+	files, err := libraryFiles(t.Lib)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if err := visit("lib/"+f.name, filepath.Join(t.Lib, filepath.FromSlash(f.name)), f.info); err != nil {
 			return err
 		}
-		if d.IsDir() {
-			if filepath.Dir(path) == t.Lib && !inToolchain(d.Name()) {
-				return filepath.SkipDir
+	}
+	return nil
+}
+
+type libraryFile struct {
+	name  string // relative to the library, with slashes
+	order string // sorts a directory's files directly after its name
+	info  fs.FileInfo
+}
+
+// libraryFiles reads the directories in parallel, because asking the kernel
+// about each file is most of the work. The result has the order of WalkDir.
+func libraryFiles(lib string) ([]libraryFile, error) {
+	var (
+		mu    sync.Mutex
+		files []libraryFile
+		errs  []error
+		work  sync.WaitGroup
+		slots = make(chan struct{}, 8)
+		walk  func(string)
+	)
+	walk = func(dir string) {
+		slots <- struct{}{}
+		defer func() { <-slots }()
+		entries, err := os.ReadDir(filepath.Join(lib, dir))
+		found := make([]libraryFile, 0, len(entries))
+		for _, d := range entries {
+			name := path.Join(dir, d.Name())
+			if d.IsDir() {
+				if dir != "" || inToolchain(d.Name()) {
+					work.Go(func() { walk(name) })
+				}
+				continue
 			}
-			return nil
+			info, infoErr := d.Info()
+			if infoErr == nil && !d.Type().IsRegular() {
+				infoErr = errors.New("non-regular Zig library entry")
+			}
+			if infoErr != nil {
+				err = errors.Join(err, infoErr)
+				break
+			}
+			found = append(found, libraryFile{name, strings.ReplaceAll(name, "/", "\x00"), info})
 		}
-		if !d.Type().IsRegular() {
-			return errors.New("non-regular Zig library entry")
-		}
-		info, err := d.Info()
+		mu.Lock()
+		defer mu.Unlock()
+		files = append(files, found...)
 		if err != nil {
-			return err
+			errs = append(errs, err)
 		}
-		rel, err := filepath.Rel(t.Lib, path)
-		if err != nil {
-			return err
-		}
-		return visit("lib/"+filepath.ToSlash(rel), path, info)
-	})
+	}
+	work.Go(func() { walk("") })
+	work.Wait()
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	slices.SortFunc(files, func(a, b libraryFile) int { return strings.Compare(a.order, b.order) })
+	return files, nil
 }
 
 // Fingerprint hashes the executable and eligible library files. Reuse the

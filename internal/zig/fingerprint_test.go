@@ -1,8 +1,12 @@
 package zig
 
 import (
+	"io/fs"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -45,5 +49,69 @@ func TestFingerprintBoundary(t *testing.T) {
 	put(t, root, "zig", "another compiler")
 	if fingerprint() == second {
 		t.Fatal("compiler edit went unnoticed")
+	}
+}
+
+// The order is part of every action key, so it must match a plain walk.
+func TestLibraryOrder(t *testing.T) {
+	lib := scratch(t)
+	for _, name := range []string{"a/b/c.zig", "a.zig", "a-b/x", "a/b.zig", "a/B", "z", "std/std.zig", "std/a b/c", "std.zig", "A/z", "libc/skipped", "std/libc/kept", "é/x"} {
+		put(t, lib, name, name)
+	}
+	if name := os.Getenv("GUST_TEST_ZIG"); name != "" {
+		exe, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if exe, err = filepath.EvalSymlinks(exe); err != nil {
+			t.Fatal(err)
+		}
+		lib = filepath.Join(filepath.Dir(exe), "lib")
+	}
+	var want []string
+	err := filepath.WalkDir(lib, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if filepath.Dir(path) == lib && !inToolchain(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, err := filepath.Rel(lib, path)
+		want = append(want, filepath.ToSlash(rel))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		files, err := libraryFiles(lib)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range files {
+			got = append(got, f.name)
+			if f.info.Name() != path.Base(f.name) {
+				t.Fatalf("%s has the metadata of %s", f.name, f.info.Name())
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("order differs from a plain walk:\n%q\n%q", got, want)
+		}
+	}
+	if os.Getenv("GUST_TEST_ZIG") != "" {
+		return
+	}
+	if err := os.Symlink("z", filepath.Join(lib, "std", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := libraryFiles(lib); err == nil {
+		t.Fatal("accepted a symlink in the library")
+	}
+	if _, err := libraryFiles(filepath.Join(lib, "missing")); err == nil {
+		t.Fatal("accepted a missing library")
 	}
 }

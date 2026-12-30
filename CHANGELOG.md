@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Remember Zig's environment, native CPU and build runner between builds on Linux, until something they depend on changes. A warm build graph fell from [15.6 to 10.5 ms](docs/reports/startup.md), and a warm object from 8.0 to 5.0 ms.
+- Remember Zig's environment, native CPU and build runner between builds on Linux, until something they depend on changes. Check the toolchain on several threads. A warm build graph fell from [15.5 to 8.9 ms](docs/reports/startup.md), and a warm object from 8.4 to 3.9 ms.
 
 ## 0.6.0 - 2026-12-31
 
