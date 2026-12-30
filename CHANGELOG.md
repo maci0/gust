@@ -7,6 +7,7 @@
 - Opt in to C and C++ distribution with `GUST_DISTCC=sortie`. Use installed distcc over the enrolled Sortie sessions, with one stdio request per connection and ccache on the client.
 - Verify C and C++ output, cache replay and header invalidation with real distcc. The same checker works offline and on enrolled workers.
 - Reproduce Make and Cargo timings, paired worker startup checks and input validation experiments for future native C++ and Rust workers.
+- Recheck a staged release against multiple Zig installations, installed caches and an optional live fleet with one command.
 
 ## 0.4.0 - 2026-12-31
 

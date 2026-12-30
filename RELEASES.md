@@ -166,6 +166,28 @@ scripts/headless.sh scripts/release-stage.sh "$tag" "$stage/package"
 scripts/headless.sh "$stage/localpublish" --dry-run "$GITHUB_REPOSITORY_ID" "$tag" "$stage/package/assets"
 ```
 
+### Verify a package against real tools
+
+From the clean tagged checkout, the [package checker](scripts/release-check.sh)
+revalidates the tag, manifests, checksums and reported version before
+running the packaged executable. Its default fleet is local. This example
+selects two installed Zig versions and the installed cache tools.
+
+```sh
+scripts/release-check.sh "$stage/package/assets" --zig zig --zig zig16 --installed --distcc
+```
+
+For an authorized fleet, `--live` uses the [enrolled workers](docs/cookbook/fleet.md).
+Combining it with `--distcc` also transfers the [temporary server fixture](docs/cookbook/distcc.md#verify-on-enrolled-workers).
+The distcc test uses Zig 0.17.1 on PATH. The optional `--libpopt` argument
+selects a compatible local copy of that library.
+
+```sh
+scripts/release-check.sh "$stage/package/assets" --live --zig zig --zig zig16 --installed --distcc
+```
+
+### Publish and recheck
+
 Publish after checking the preview. The command fills a matching draft with
 missing files only. It verifies each asset's name, uploaded state, size and
 GitHub SHA-256, then rechecks both remote refs before publishing. Rerun this
