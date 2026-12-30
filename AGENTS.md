@@ -34,6 +34,7 @@ Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [langua
 - Keep one home for each fact. Follow [the docs map](docs/INDEX.md) and update the relevant guide, contract and changelog with each user-visible change. Separate intended behavior, decisions, running code and measurement reports. Add a page to the index when it first becomes useful.
 - Use a quick start immediately after a README title. Put explanations before executable-only fenced blocks. Keep CLI reference sections and examples aligned.
 - Commit and push small, path-scoped units frequently. Cut verified releases regularly using the [release process](RELEASES.md) with matching notes and checksums. Never move a released tag or add attribution trailers. Keep the structure aligned with Gauntlet, Batoneer, Turbopaseo and Coppiz, and use Raftz and Shoreless as additional documentation references.
+- For an ongoing implementation request, publishing is a checkpoint. Recheck the [open acceptance checks](docs/roadmaps/plan.md#release-readiness) after each release and continue through the authorized work. Keep installation, upgrades, diagnostics and the agent workflow usable alongside compiler changes. Report a real blocker and keep working on independent items.
 
 ## Reusable tools first
 
