@@ -56,7 +56,7 @@ func (b *build) report(e event) {
 		}
 		return
 	}
-	if !b.opts.trace && e.Event != "retry" && e.Event != "unavailable" {
+	if !b.opts.trace && e.Event != "retry" && e.Event != "unavailable" && e.Event != "warning" {
 		return
 	}
 	d := time.Duration(e.Duration) * time.Millisecond

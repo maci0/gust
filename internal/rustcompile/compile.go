@@ -9,12 +9,55 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"gust/internal/store"
 )
+
+var ErrCPU = errors.New("worker CPU is incompatible with this Rust toolchain")
+
+var linkerIllegalInstruction = regexp.MustCompile(`(?i)\bsignal\s*:?\s*4\b|\bSIGILL\b|\billegal instruction\b`)
+
+type rustDiagnostic struct {
+	Level, Message string
+	Children       []struct{ Message string }
+}
+
+func illegalInstruction(err error, stderr string, nativeLink bool) bool {
+	var failure *exec.ExitError
+	if errors.As(err, &failure) {
+		if status, ok := failure.Sys().(syscall.WaitStatus); ok && status.Signal() == syscall.SIGILL {
+			return true
+		}
+		// Bubblewrap forwards a child's signal as an exit status.
+		if failure.ExitCode() == 128+int(syscall.SIGILL) {
+			return true
+		}
+	}
+	if !nativeLink {
+		return false
+	}
+	for line := range strings.SplitSeq(stderr, "\n") {
+		var diagnostic rustDiagnostic
+		if json.Unmarshal([]byte(line), &diagnostic) != nil || diagnostic.Level != "error" ||
+			!strings.HasPrefix(diagnostic.Message, "linking with ") {
+			continue
+		}
+		if linkerIllegalInstruction.MatchString(diagnostic.Message) {
+			return true
+		}
+		for _, child := range diagnostic.Children {
+			if linkerIllegalInstruction.MatchString(child.Message) {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // Compile uses the original absolute paths in an otherwise empty mount
 // namespace. Only the declared files, verified toolchain and output
@@ -130,14 +173,15 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 	err = cmd.Run()
 	*compilerTime = time.Since(start)
 	if err != nil {
-		if line, _, _ := strings.Cut(stderr.String(), "\n"); strings.HasPrefix(line, "bwrap:") {
+		diagnostics := stderr.String()
+		if illegalInstruction(err, diagnostics, a.Link != nil) {
+			return result, ErrCPU
+		}
+		if line, _, _ := strings.Cut(diagnostics, "\n"); strings.HasPrefix(line, "bwrap:") {
 			return result, fmt.Errorf("Rust isolation: %.240s", line)
 		}
-		for line := range strings.SplitSeq(stderr.String(), "\n") {
-			var diagnostic struct {
-				Level, Message string
-				Children       []struct{ Message string }
-			}
+		for line := range strings.SplitSeq(diagnostics, "\n") {
+			var diagnostic rustDiagnostic
 			if json.Unmarshal([]byte(line), &diagnostic) == nil && diagnostic.Level == "error" {
 				for _, child := range diagnostic.Children {
 					for detail := range strings.SplitSeq(child.Message, "\n") {

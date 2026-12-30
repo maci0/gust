@@ -81,6 +81,8 @@ Supported executables, build scripts and proc-macro libraries link on a worker u
 
 Direct Rust events identify the command as `rustc`. JSON events record planning and probe time, the client scheduling delay, worker queue, staging and compiler time, and send and receive time. `sent_bytes` and `received_bytes` count uncompressed action files. `wire_sent_bytes` and `wire_received_bytes` count stream bytes including control messages and compressed files, before SSH overhead. `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` and `tool_wire_sent_bytes` describe the separate connection and runtime setup. A verified runtime already on a worker yields zero `tool_sent_bytes`.
 
+A Rust compiler or linker that encounters an unsupported CPU instruction on a worker triggers a `warning` once per build. The failed action runs locally. See [CPU compatibility troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction).
+
 Incremental Rust compilations cannot use the sccache result cache. Gust sets `CARGO_INCREMENTAL=0` only when it detects no explicit incremental setting. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache selection because sccache 0.19.0 rejects even the compiler version probe in that environment.
 
 Gust leaves Cargo in control if it finds an existing compiler or workspace wrapper, including an empty `RUSTC_WRAPPER`. It defers to Cargo for `--config`, `-C`, configuration includes, unreadable config files and config-level overrides of `CARGO_INCREMENTAL`. A trace confirms wrapper selection. Use the wrapper's statistics to confirm a cache hit.

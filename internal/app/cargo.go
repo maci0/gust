@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -120,6 +121,7 @@ type rustBuild struct {
 	scanSlots     chan struct{}
 	localPackages []string
 	parentEnv     map[string]string
+	cpuWarning    sync.Once
 }
 
 type rustPool struct {
@@ -337,6 +339,13 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 		b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: reason, Scan: scan, ScanWait: scanWait, Probe: probe})
 		return executeLocal(ctx)
 	}, func(host string, err error) {
+		if errors.Is(err, rustcompile.ErrCPU) {
+			b.cpuWarning.Do(func() {
+				b.report(event{Event: "warning", Reason: "a worker CPU lacks an instruction used by the Rust compiler or linker. Use a generic build of the same toolchain to distribute these jobs"})
+			})
+			reason = "worker CPU instruction mismatch"
+			return
+		}
 		reason = fmt.Sprintf("worker %s: %v", host, err)
 	})
 	if done.Worker == "" {

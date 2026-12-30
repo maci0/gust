@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/zig"
 )
@@ -228,6 +229,16 @@ func TestRejectionPreservesBoundaries(t *testing.T) {
 	}
 	if _, err := c.Submit(s, p); !errors.Is(err, io.EOF) {
 		t.Fatalf("trailing response: %v", err)
+	}
+}
+
+func TestRustCPUFailureIsCompleteRejection(t *testing.T) {
+	p, s := plan(t), testStore(t)
+	r := answer{Error: "incompatible CPU", Failure: failureRustCPU}
+	c := NewConn(bytes.NewReader(packet(t, r)), io.Discard)
+	_, err := c.Submit(s, p)
+	if !errors.Is(err, ErrAction) || !errors.Is(err, rustcompile.ErrCPU) {
+		t.Fatalf("CPU error must be handled as a complete action rejection: %v", err)
 	}
 }
 

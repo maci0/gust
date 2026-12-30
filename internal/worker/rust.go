@@ -84,6 +84,9 @@ func (c *Conn) processRust(ctx context.Context, s *store.Store, t rustcompile.To
 			return result, err
 		})
 		if err != nil {
+			if errors.Is(err, rustcompile.ErrCPU) {
+				return c.send(answer{Error: err.Error(), Failure: failureRustCPU})
+			}
 			return c.send(answer{Error: err.Error()})
 		}
 		if err := s.Save(key, result); err != nil {

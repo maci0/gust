@@ -13,6 +13,7 @@
 - Distribute Rust libraries with compiler-reported package data and common native library search paths. Identify compiler probes in the trace.
 - Link supported Rust executables on workers using the client's native linker files. Trace compressed transfer sizes, connection and runtime setup, scheduling, and compilation separately.
 - Compile supported Cargo build scripts and proc macros on workers using the same verified linker inputs. Cargo still runs build scripts on the client.
+- Explain Rust compiler or linker CPU mismatches once per Cargo build and compile the affected jobs locally.
 
 ### Changed
 

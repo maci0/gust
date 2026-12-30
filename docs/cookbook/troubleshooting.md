@@ -77,6 +77,10 @@ gust workers check
 
 A hit in the client cache never contacts a worker. Neither does a build your machine can handle alone, because workers only receive the overflow. To see remote work, set `GUST_ROUTE=remote` and change a source file or use an empty `GUST_CACHE_DIR`.
 
+### A Rust worker CPU lacks an instruction
+
+A compiler or linker package optimized for the client's CPU can use instructions absent on the worker, even when both machines are x86-64. Gust detects an illegal-instruction failure, warns once per Cargo build, and runs the affected job on the client. To distribute these jobs, select a generic build of the same Rust toolchain and compatible native linker tools. Gust uses the compiler and linker files you select.
+
 ## A small build got slower
 
 Gust adds a few milliseconds of startup work, so a tiny project can finish faster with plain Zig. With `GUST_ROUTE=remote`, a small object can also take longer to travel than to compile. Compare `--local`, `--no-cache` and the normal route on your project. The [measurements](../reports/shim.md) show where Gust helps.

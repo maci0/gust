@@ -25,7 +25,9 @@ import (
 	"gust/internal/zig"
 )
 
-const Protocol = 5
+const Protocol = 6
+
+const failureRustCPU = "rust-cpu"
 
 // ErrAction marks a complete worker rejection. The next action can safely
 // reuse this connection. Other errors can leave a partially consumed frame.
@@ -56,6 +58,7 @@ type Ready struct {
 
 type answer struct {
 	Error                 string
+	Failure               string `json:",omitempty"`
 	Need                  []string
 	Hit                   bool
 	Result                store.Result
@@ -323,7 +326,7 @@ func (c *Conn) setupRust(s *store.Store, a rustcompile.Action) (int64, error) {
 	if response.Error != "" {
 		return sent, fmt.Errorf("Rust toolchain setup: %s", response.Error)
 	}
-	if response.Hit || len(response.Result.Reply) != 0 || len(response.Result.Files) != 0 {
+	if response.Failure != "" || response.Hit || len(response.Result.Reply) != 0 || len(response.Result.Files) != 0 {
 		return sent, errors.New("unexpected Rust toolchain setup response")
 	}
 	return sent, nil
@@ -348,7 +351,13 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 		if response.Hit || len(response.Need) != 0 || len(response.Result.Reply) != 0 || len(response.Result.Files) != 0 {
 			return out, errors.New("contradictory worker response")
 		}
+		if response.Failure == failureRustCPU {
+			return out, fmt.Errorf("%w: %w", ErrAction, rustcompile.ErrCPU)
+		}
 		return out, fmt.Errorf("%w: %s", ErrAction, response.Error)
+	}
+	if response.Failure != "" {
+		return out, errors.New("worker failure without an error")
 	}
 	if err := check(response.Result); err != nil {
 		return out, err
@@ -377,7 +386,7 @@ func (c *Conn) receiveAnswer(s *store.Store, dir string, files []store.File, out
 		return response, err
 	}
 	if len(response.Need) > 0 {
-		if response.Error != "" || response.Hit || len(response.Result.Reply) != 0 ||
+		if response.Error != "" || response.Failure != "" || response.Hit || len(response.Result.Reply) != 0 ||
 			len(response.Result.Files) != 0 || len(response.Need) > len(files) {
 			return response, errors.New("contradictory worker input request")
 		}
