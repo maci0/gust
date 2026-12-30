@@ -33,6 +33,18 @@ Ship a single executable with a small universal **Zig shim** and a **Go coordina
 
 External caches retain their own storage. The optional distcc transport reuses the enrolled machines. A native C or Rust worker would also need to understand those compilers' input and output semantics. The [CLI contract](../contracts/cli.md) and [changelog](../../CHANGELOG.md) describe what is available now.
 
+## Release readiness
+
+Each milestone below needs a repeatable check. A release is a checkpoint. Keep working through the open items after publishing one.
+
+| Work | Acceptance check |
+| --- | --- |
+| Reuse trusted Sortie connections across builds | Two separate builds share a verified worker, local hits need no session, and cancellation, stale connections, compiler changes and idle cleanup are covered. Operators can inspect and close local connections without touching the VMs. |
+| Reduce startup, CPU time, memory and disk writes | Compare paired cold builds, warm builds and edits against a released binary. Verify the artifacts, cache keys, worker placement and error paths. Record wall time and resource counters separately. Keep hardware-specific optimizations only when measured. |
+| Simplify installation and upgrades | Install from source or a verified asset, check for upgrades, update atomically and preserve the working executable on any verification failure. Test with an isolated install directory. |
+| Support people and coding agents | Provide an offline diagnostic, predictable machine-readable output, cache inspection and maintenance, command help and a short README path from install to a verified distributed build. |
+| Complete the compiler integrations | Use the checks for steps 5 and 6 above, including realistic projects, a disconnected worker and real Sortie runs. Publish the precise eligibility rules alongside the working commands. |
+
 ## Rules for every task
 
 - Start from the [contributor instructions](../../AGENTS.md). Carry [reusable tooling](../../AGENTS.md#reusable-tools-first) and [deterministic checks](../../AGENTS.md#deterministic-automation-is-the-default) into each subtask. Extend maintained scripts and fixtures. Automate every repeatable pass or fail condition.
