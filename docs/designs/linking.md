@@ -13,9 +13,9 @@ Shorten the link step after a small edit, when the user asks for it, without cha
 
 ## Current behavior
 
-Gust never touches linking. Compile calls can go to a cache, while link calls always run the project's own command. After an edit, the link inputs have changed, so no cache can help. In a large project, one link can then take longer than everything else.
+Gust never touches linking. Compile calls can go to a cache, while link calls always run the project's own command. After an edit, the link inputs have usually changed, so a cache rarely helps. In a large project, one link can then take longer than everything else.
 
-LLD, mold and Wild can use several CPU cores. Many systems still default to GNU ld, which does most of its work on one.
+LLD, mold and Wild can use several CPU cores. Many systems still default to GNU ld for C and C++. **Rust is different.** On x86-64 Linux, rustc has used LLD by default since version 1.90, so the gain there has to be measured against LLD. The [research](../research/cpp-and-linkers.md#linkers) lists versions and sources.
 
 ## Design
 
@@ -37,19 +37,31 @@ A command is eligible when all of these are true:
 
 - a GCC or Clang driver links a native Linux ELF program or shared library
 - the command compiles nothing, or its sources come with a link step in the same call
-- there is no `-fuse-ld`, `--ld-path`, `-B`, `-T`, `-specs`, `-r`, `-static-pie` or linker plugin option
+- there is no `-fuse-ld`, `--ld-path`, `-B`, `-T`, `-Wl,-T`, `-specs`, `-r`, `-static-pie` or linker plugin option, after expanding `@file` arguments
+- no input file is a linker script. mold's support for scripts is limited, and a script can have any file name
 - link-time optimization is off
 - no environment variable selects a linker
+
+**rustc's own choice does not count as the project's.** rustc adds `-fuse-ld=lld`, and sometimes `-B` with its bundled linker directory. Recognize exactly those arguments. A user's `-Clink-arg=-fuse-ld=…` appears after them, so a second selection means the user chose.
 
 Cross links, macOS and Windows targets keep the project's linker.
 
 ### Applying the choice
 
-The [shim](../../internal/shim/delegate.zig) adds one option to an eligible command. It is `-fuse-ld=` for compilers that know the linker's name, and `--ld-path=` for Clang otherwise. The driver still chooses startup files, system libraries and search paths.
+The [shim](../../internal/shim/delegate.zig) adds one option to an eligible command. The driver still chooses startup files, system libraries and search paths.
+
+| Compiler | LLD | mold | Wild |
+| --- | --- | --- | --- |
+| GCC | `-fuse-ld=lld`, version 9 or newer | `-fuse-ld=mold`, version 12 or newer | `-fuse-ld=wild`, version 16 or newer |
+| Clang | `--ld-path=` with the full path | `--ld-path=` with the full path | `--ld-path=` with the full path |
+
+An older GCC keeps its own linker. If the added option makes the command too long for the system, run the original.
 
 The shim adds the option even when the command goes through ccache, because ccache passes link commands on.
 
-For Cargo, the linker is chosen through `rustc` options, and changing those rebuilds every crate. Gust therefore adds the option in the shim's `cc` entry point, which `rustc` calls for linking. That keeps Cargo's fingerprints unchanged.
+For Cargo, the linker is chosen through `rustc` options, and changing those rebuilds every crate. Gust therefore adds the option in the shim's `cc` entry point, which `rustc` calls for linking by default. That keeps Cargo's fingerprints unchanged. It also means that a changed `GUST_LINKER` relinks nothing until something else changes. A project that configures another linker program is left alone.
+
+Large links can run at the same time. mold and Wild each use up to 32 threads, so Gust limits how many accelerated links run at once when memory is low.
 
 `zig build` always uses Zig's own linker choice.
 
@@ -71,6 +83,8 @@ If an accelerated link fails, run the original command once.
 | --- | --- |
 | It works | A successful build, plus one clear warning that names the linker and the program. It appears even without `--trace` |
 | It fails too | The original linker's error, because that is the message the project's users know |
+
+rustc reads the linker's error text to decide whether it should retry. It also shows other linker output as a compiler warning since version 1.97. For Rust, Gust therefore passes the original error through unchanged and writes its own warning to the trace only.
 
 A build that was cancelled is not retried. The original command overwrites any partial output.
 

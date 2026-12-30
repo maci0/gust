@@ -31,22 +31,40 @@ Accept a command that compiles one C or C++ file to one object with `-c`. Every 
 | Dependency files | `-MD`, `-MMD`, `-MF`, `-MT`, `-MQ` | Created on the client from the known inputs |
 | Diagnostics | `-W…`, `-fdiagnostics-color` | Part of the key, because the messages are replayed |
 
-These stay on the existing route: preprocessing or assembly only, several sources, standard input, precompiled headers, modules, plugins, profile data, coverage, split debug files, save-temps, an unresolved `-march=native`, assembler with `.include` or `.incbin`, `#embed` until it is supported, and any unknown option.
+Expand `@file` arguments first, including nested ones. Decide on the full command.
+
+These stay on the existing route: preprocessing or assembly only, several sources, standard input, precompiled headers, modules, plugins, profile data, coverage, split debug files, save-temps, an unresolved `-march=native` or `-mtune=native`, assembler with `.include` or `.incbin`, and any unknown option.
 
 ### Finding inputs
 
-1. Run the local compiler with `-M` and the original options. It lists each header that was read.
-2. Ask the compiler for its search directories.
-3. For each `#include`, record the earlier directories where the header was **not** found. A file created there later must cause a miss.
-4. Hash every input. System headers count as inputs too.
+The [research](../research/cpp-and-linkers.md#finding-what-a-compilation-reads) shows that compiler dependency output is not complete on its own.
 
-Remember the header list per source and option set. If no input or missing path has changed, the next build skips step 1.
+1. Run the local compiler with `-M` and the original options, without `-o`, `-MD`, `-MMD`, `-MF` and similar output options. Leaving those in can overwrite the object file. The result lists each header and `#embed` file that was read.
+2. Ask the compiler for its search directories, including `--embed-dir`.
+3. For each `#include`, `#include_next`, `__has_include` and `__has_embed`, record every earlier place where the file was **not** found. With GCC, also record the missing `header.gch` beside each candidate. A file created in one of these places later must cause a miss.
+4. If a header exists but was only tested with `__has_include`, add it. GCC leaves it out of its list.
+5. Hash every input. System headers count as inputs too.
+
+Do not cache a compilation if an input's modification or change time is at or after the moment Gust started looking. An edit in that window could go unnoticed.
+
+Remember the list per source and option set. If no input and no missing path has changed, the next build skips step 1.
+
+### Environment
+
+These variables are part of the key: `CPATH`, `C_INCLUDE_PATH`, `CPLUS_INCLUDE_PATH`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `SOURCE_DATE_EPOCH`, `LANG` and `LC_*`. Send them to the worker as well. `DEPENDENCIES_OUTPUT` and `SUNPRO_DEPENDENCIES` add outputs, so a command that has them set is not eligible.
 
 `__DATE__`, `__TIME__` and `__TIMESTAMP__` make a result depend on the clock. A source or header that contains one is not cached.
 
 ### Compiler identity
 
-Hash the driver, the programs it reports through `-print-prog-name`, its specs, its built-in headers, its version output and its target. Resolve `-march=native` to explicit options before hashing.
+Hash all of these:
+
+- the driver, and the programs it reports through `-print-prog-name`, resolved through `PATH` when only a name is returned
+- the shared libraries those programs load, such as `libLLVM`
+- its built-in headers, version output and target
+- GCC's specs, and Clang's automatically loaded configuration files
+
+Resolve `-march=native` and `-mtune=native` with `-###`. Keep everything the compiler adds, including GCC's cache size parameters and Clang's feature list.
 
 ### Compiler on the worker
 
@@ -55,7 +73,11 @@ Hash the driver, the programs it reports through `-print-prog-name`, its specs, 
 
 ### Running a job
 
-Recreate the inputs under a private root that mirrors their absolute paths. Use prefix mapping options so debug information, `__FILE__` and assertions contain the client's paths. Run the compiler with a minimal environment and without network access where the system allows it.
+Recreate the inputs under a private root that mirrors their absolute paths. Run the compiler in its own mount namespace with that root, so it sees exactly the client's paths. icecream and sccache-dist work the same way.
+
+If a worker does not allow namespaces, use `-ffile-prefix-map`. It corrects debug information, `__FILE__` and assertions. Warnings still show the worker's path, so Gust has to discard a result that produced any and compile locally.
+
+Pass only the environment variables in the key. Disable network access where the system allows it.
 
 Return the object, diagnostics and exit status. Cache successful results only. If the worker reports a compiler error, run the original command locally and show that result.
 
@@ -95,6 +117,9 @@ Local caching comes before remote execution. It proves the key while the network
 
 - Compare machine code, symbols, relocations and debug information with a local build, for C and C++, `x86_64` and `aarch64`, with and without optimization.
 - Edit, add, delete and shadow a header. Cover system headers and a header reached through a symlink.
+- Add and delete a file that is only tested with `__has_include`, and add a `.gch` file beside a header.
+- Edit a header immediately before and during the compilation.
+- Change each environment variable in the key.
 - Check `__FILE__`, `assert`, `__COUNTER__`, `__has_include`, line directives and macros that depend on the include path.
 - Compare warnings, errors, colors and exit codes byte for byte.
 - Check dependency files with Make and Ninja, including paths with spaces, `$` and `#`.
@@ -112,4 +137,5 @@ Distributed linking, Windows compilers, Objective-C, CUDA and C++ modules.
 ## Open questions
 
 - Is running `-M` cheap enough, or should Gust scan includes itself? Measure on the larger project.
-- Do GCC and Clang produce identical objects when only the working directory differs, given prefix mapping? Step 2 answers this.
+- Do GCC and Clang produce identical C++ objects when only the working directory differs, given prefix mapping? One C file did in a local test.
+- Does `zig cc` report dependencies and map paths as completely as Clang?

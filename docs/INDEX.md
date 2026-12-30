@@ -67,6 +67,7 @@ Research notes record what outside sources say, when they were read and what fol
 | Note | Question |
 | --- | --- |
 | [Go 1.27](research/go-1.27.md) | Which language, runtime and library changes should Gust use? |
+| [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
 
 ## Where a new fact belongs
 
