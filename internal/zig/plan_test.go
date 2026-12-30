@@ -142,3 +142,156 @@ func TestRealCompiler(t *testing.T) {
 		}
 	}
 }
+
+func TestEffectiveTargetPerModule(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "main.zig", "export fn one() usize { return 1; }")
+	tool := Tool{CPU: "znver4", Target: "x86_64-linux-gnu", Version: "0.17.1"}
+	const cross = "x86_64-linux-musl"
+	for _, tc := range []struct {
+		label   string
+		options []string
+		want    []string
+	}{
+		{"native then cross", []string{"-target", "native", "-target", cross}, nil},
+		{"cross then native", []string{"-target", cross, "-target", "native"}, []string{tool.CPU}},
+		{"explicit after native", []string{"-target", "native", "-mcpu", "baseline"}, []string{"baseline"}},
+		{"explicit before native", []string{"-mcpu=baseline", "-target", "native"}, []string{"baseline"}},
+		{"native CPU for cross", []string{"-target", cross, "-mcpu=native"}, []string{tool.CPU}},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			for _, module := range []bool{false, true} {
+				args := append([]string{"build-obj"}, tc.options...)
+				expected := slices.Clone(tc.want)
+				if module {
+					args = append(args, "-Mroot=main.zig", "-Mnext=main.zig")
+					expected = append(expected, tool.CPU)
+				} else {
+					args = append(args, "main.zig")
+				}
+				plan, err := PlanCompile(tool, "zig", dir, args, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var cpus []string
+				for i, arg := range plan.Args {
+					if arg == "-mcpu" {
+						cpus = append(cpus, plan.Args[i+1])
+					}
+				}
+				if !slices.Equal(cpus, expected) {
+					t.Fatalf("%q gives CPUs %q, want %q", args, cpus, expected)
+				}
+				// A worker can have a different native target. Revalidation
+				// must leave the launcher's normalized command unchanged.
+				other := Tool{Version: tool.Version, Target: "aarch64-linux-musl", CPU: "generic"}
+				next, err := PlanCompile(other, "zig", dir, append(slices.Clone(plan.Args), "--listen=-"), true)
+				if err != nil || next.Key() != plan.Key() {
+					t.Fatalf("worker changed %q to %q: %v", plan.Args, next.Args, err)
+				}
+			}
+		})
+	}
+}
+
+func TestRejectResponseAndAmbiguousFlags(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "app.zig", "pub fn main() void {}")
+	put(t, dir, "opts.zig", "app.zig --name other")
+	put(t, dir, "@opts.zig", "pub fn main() void {}")
+	put(t, dir, "-flag.zig", "pub fn main() void {}")
+	for _, args := range [][]string{
+		{"build-obj", "@opts.zig"}, {"build-obj", "./@opts.zig"}, {"build-obj", "./-flag.zig"},
+		{"build-obj", "-framework", "app.zig"}, {"build-obj", "app.zig", "-fstack-report"},
+		{"build-obj", "app.zig", "-fcustom-undeclared-input=secret"},
+	} {
+		if _, err := PlanCompile(Tool{Version: "0.17.1"}, "zig", dir, args, false); err == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
+	args := []string{"build-obj", "app.zig", "--build-root", "."}
+	if _, err := PlanCompile(Tool{Version: "0.16.0"}, "zig", dir, args, false); err == nil {
+		t.Error("hid Zig 0.16's unrecognized --build-root error")
+	}
+	if _, err := PlanCompile(Tool{Version: "0.17.1"}, "zig", dir, args, false); err != nil {
+		t.Errorf("rejected Zig 0.17 root: %v", err)
+	}
+}
+
+func TestLastOutputSwitchWins(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "app.zig", "pub fn main() void {}")
+	for _, tc := range []struct {
+		options []string
+		want    string
+	}{
+		{[]string{"-femit-bin=other", "-femit-bin"}, ""},
+		{[]string{"-femit-bin", "-femit-bin=other"}, "other"},
+	} {
+		p, err := PlanCompile(Tool{}, "zig", dir, append([]string{"build-exe", "app.zig"}, tc.options...), false)
+		if err != nil || p.Output != tc.want {
+			t.Errorf("%q: output %q, want %q; %v", tc.options, p.Output, tc.want, err)
+		}
+	}
+}
+
+// Compare Zig's own target model before and after normalization. --show-builtin
+// only prints generated source, including when the target is foreign.
+func TestCompilerTargetIdentity(t *testing.T) {
+	name := os.Getenv("GUST_TEST_ZIG")
+	if name == "" {
+		t.Skip("set GUST_TEST_ZIG to compare target models")
+	}
+	exe, err := exec.LookPath(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool, err := Discover(t.Context(), exe, scratch(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := scratch(t)
+	put(t, dir, "sample.zig", "export fn one() u32 { return 1; }")
+	show := func(args []string) string {
+		cmd := exec.CommandContext(t.Context(), tool.Exe, append(slices.Clone(args), "--show-builtin")...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("zig %q failed: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	for _, opts := range [][]string{
+		{},
+		{"-target", "native", "-mcpu", "baseline"},
+		{"-target", "native", "-target", "x86_64-linux-musl"},
+		{"-target", "aarch64-linux-musl", "-target", "native"},
+		{"-target", "aarch64-linux-musl", "-mcpu=baseline"},
+	} {
+		args := append([]string{"build-obj", "sample.zig", "-j1"}, opts...)
+		p, err := PlanCompile(tool, "zig", dir, args, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if show(args) != show(p.Args) {
+			t.Errorf("normalized command %q changes target model for %q", p.Args, args)
+		}
+	}
+}
+
+func TestChangingSourceDuringCompile(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "main.zig", `const text = @embedFile("text");`)
+	put(t, dir, "text", "abc")
+	p, err := PlanCompile(Tool{CPU: "base", Target: "x86_64-linux-musl"}, "test", dir, []string{"build-obj", "main.zig"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.VerifySources(dir); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "text", "xyz")
+	if err := p.VerifySources(dir); err == nil {
+		t.Fatal("missed same-size embedded file edit")
+	}
+}

@@ -24,7 +24,8 @@ type Action struct {
 
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
-	return store.Sum(append([]byte("gust-zig-v2\x00"), data...))
+	// v3 resolves the effective target before pinning a module's CPU.
+	return store.Sum(append([]byte("gust-zig-v3\x00"), data...))
 }
 
 type Plan struct {
@@ -77,14 +78,17 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 		p.Cache = ".zig-cache"
 	}
 	src := newSources(dir)
+	aliases := make(map[string]bool)
 	p.Args = []string{args[0]}
-	hasTarget, hasCPU, hasModule := false, false, false
+	var hasTarget, nativeTarget, hasCPU, hasModule bool
 	addTarget := func() {
 		if !hasTarget {
 			p.Args = append(p.Args, "-target", t.Target)
-			if !hasCPU {
-				p.Args = append(p.Args, "-mcpu", t.CPU)
-			}
+		}
+		// Zig accepts repeated -target switches. Only the last one selects
+		// the default CPU, and an explicit -mcpu can appear on either side.
+		if (!hasTarget || nativeTarget) && !hasCPU {
+			p.Args = append(p.Args, "-mcpu", t.CPU)
 		}
 	}
 	global, lib := t.Global, t.Lib
@@ -104,6 +108,9 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 				return p, errors.New("non-UTF-8 option")
 			}
 			switch arg {
+			case "--dep":
+				alias, _, _ := strings.Cut(val, "=")
+				aliases[alias] = true
 			case "--cache-dir":
 				p.Cache = val
 				continue
@@ -114,6 +121,9 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 				lib = abs(dir, val)
 				continue
 			case "--build-root":
+				if strings.HasPrefix(t.Version, "0.16.") {
+					return p, errors.New("Zig 0.16 does not accept --build-root")
+				}
 				if abs(dir, val) != dir {
 					return p, errors.New("separate build root")
 				}
@@ -127,12 +137,9 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 				}
 				p.Name = val
 			case "-target":
-				if val == "native" {
+				nativeTarget = val == "native"
+				if nativeTarget {
 					val = t.Target
-					if !hasCPU {
-						p.Args = append(p.Args, "-mcpu", t.CPU)
-						hasCPU = true
-					}
 				}
 				if strings.Contains(val, "native") {
 					return p, errors.New("partially native target")
@@ -150,7 +157,7 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 				if err != nil {
 					return p, err
 				}
-				if err := src.add(path, true); err != nil {
+				if err := src.addModule(path, nil); err != nil {
 					return p, err
 				}
 				val = path
@@ -167,6 +174,8 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 			p.Run = false
 			continue
 		case "-femit-bin":
+			// A bare switch resets a previously selected filename.
+			p.Output = ""
 			continue
 		}
 		switch {
@@ -179,14 +188,15 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 			if err != nil {
 				return p, err
 			}
-			if err := src.add(local, true); err != nil {
+			if err := src.addModule(local, aliases); err != nil {
 				return p, err
 			}
+			clear(aliases)
 			if p.Name == "" {
 				p.Name = strings.TrimPrefix(name, "-M")
 			}
 			addTarget()
-			hasModule, hasTarget, hasCPU = true, false, false
+			hasModule, hasTarget, nativeTarget, hasCPU = true, false, false, false
 			p.Args = append(p.Args, name+"="+local)
 		case strings.HasPrefix(arg, "-femit-bin=") && !listen:
 			if p.Output != "" || len(arg) == len("-femit-bin=") {
@@ -198,7 +208,12 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 			if err != nil {
 				return p, err
 			}
-			if err := src.add(path, true); err != nil {
+			// Normalizing ./@file.zig or ./-flag.zig would turn a literal
+			// filename into a response file or an option on the worker.
+			if strings.HasPrefix(path, "@") || strings.HasPrefix(path, "-") {
+				return p, errors.New("response file or option-like source name")
+			}
+			if err := src.addModule(path, aliases); err != nil {
 				return p, err
 			}
 			if p.Name == "" {
@@ -245,14 +260,39 @@ func portableFlag(arg string) bool {
 	if strings.ContainsAny(arg, "/\\") {
 		return false
 	}
+	// Admit standalone options by spelling. An open "-f" prefix would
+	// also accept -framework, which consumes a separate library argument.
 	switch arg {
-	case "-fincremental", "-fno-emit-bin", "-ffuzz", "-femit-docs", "-femit-asm", "-femit-llvm-ir", "-femit-llvm-bc", "-femit-h", "--build-id=uuid":
+	case "--build-id=uuid":
 		return false
-	case "-dynamic", "-static", "-shared", "-rdynamic", "-pie", "-no-pie", "-r", "-s", "--gc-sections", "--no-gc-sections", "--export-dynamic", "--no-entry", "--import-memory", "--export-memory", "--import-table", "--export-table", "--shared-memory", "--no-gc-sections-for-debug":
+	case "-Odebug", "-Osafe", "-Ofast", "-Osmall", "-ODebug", "-OReleaseSafe", "-OReleaseFast", "-OReleaseSmall",
+		"-dynamic", "-static", "-shared", "-rdynamic", "-pie", "-no-pie", "-r", "-s", "-ObjC",
+		"-gdwarf32", "-gdwarf64", "-mred-zone", "-mno-red-zone", "-municode",
+		"-fno-incremental", "-fno-fuzz", "-fno-emit-asm", "-fno-emit-docs", "-fno-emit-h",
+		"-fno-emit-implib", "-fno-emit-llvm-bc", "-fno-emit-llvm-ir", "--build-id",
+		"--gc-sections", "--no-gc-sections", "--export-dynamic", "--no-entry", "--import-memory",
+		"--export-memory", "--import-table", "--export-table", "--shared-memory", "--no-gc-sections-for-debug":
 		return true
 	}
-	for _, p := range []string{"-O", "-f", "-g", "-m", "-ofmt=", "-j", "--build-id", "--compress-debug-sections=", "--initial-memory=", "--max-memory=", "--global-base=", "--export=", "--entry="} {
-		if strings.HasPrefix(arg, p) && !strings.HasPrefix(arg, "-femit-") && !strings.HasPrefix(arg, "-fmodule") && !strings.HasPrefix(arg, "-mcpu") {
+	if opt, value, ok := strings.Cut(arg, "="); ok && value != "" {
+		switch opt {
+		case "-ofmt", "-mcmodel", "-mexec-model", "-fentry", "-fsoname", "-freference-trace",
+			"-fsanitize-c", "-fpatchable-function-entry", "--build-id", "--compress-debug-sections",
+			"--initial-memory", "--max-memory", "--global-base", "--export", "--entry":
+			return true
+		}
+	}
+	if jobs, ok := strings.CutPrefix(arg, "-j"); ok {
+		return jobs != "" && strings.Trim(jobs, "0123456789") == ""
+	}
+	if opt, ok := strings.CutPrefix(arg, "-f"); ok {
+		switch strings.TrimPrefix(opt, "no-") {
+		case "PIC", "PIE", "allow-shlib-undefined", "allow-so-scripts", "async-unwind-tables",
+			"builtin", "clang", "compiler-rt", "data-sections", "dll-export-fns", "each-lib-rpath",
+			"entry", "error-tracing", "formatted-panics", "function-sections", "libllvm", "lld",
+			"llvm", "lto", "omit-frame-pointer", "reference-trace", "sanitize-c", "sanitize-thread",
+			"single-threaded", "soname", "stack-check", "stack-protector", "strip", "structured-cfg",
+			"ubsan-rt", "unwind-tables", "valgrind":
 			return true
 		}
 	}

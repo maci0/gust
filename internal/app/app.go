@@ -286,6 +286,9 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if err := p.VerifySources(b.dir); err != nil {
+		return nil, "", err
+	}
 	reply, path, err := b.restore(p, result, false, false)
 	if err != nil {
 		return nil, "", err

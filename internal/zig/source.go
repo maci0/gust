@@ -67,7 +67,14 @@ func (s *sources) local(path string) (string, error) {
 	return path, nil
 }
 
-func (s *sources) add(name string, parse bool) error {
+func (s *sources) addModule(name string, aliases map[string]bool) error {
+	// A file can belong to multiple modules with different --dep bindings.
+	// Limit cycle detection to this module but share the file manifest.
+	clear(s.parsed)
+	return s.add(name, true, filepath.Dir(name), aliases)
+}
+
+func (s *sources) add(name string, parse bool, root string, aliases map[string]bool) error {
 	if !safePath(name) {
 		return errors.New("external or private source dependency")
 	}
@@ -110,11 +117,20 @@ func (s *sources) add(name string, parse bool) error {
 	s.files[name] = store.File{Path: name, Hash: store.Sum(data), Size: int64(len(data))}
 	s.parsed[name] = true
 	return imports(data, func(path string, source bool) error {
+		// @embedFile and @import first resolve module names, even names
+		// ending in .zig. Never upload a local file they shadow.
+		if aliases[path] || path == "root" || path == "std" || path == "builtin" {
+			return nil
+		}
 		if filepath.IsAbs(path) {
 			return errors.New("absolute import")
 		}
 		child := filepath.Join(filepath.Dir(name), path)
-		return s.add(child, source)
+		rel, err := filepath.Rel(root, child)
+		if err != nil || !filepath.IsLocal(rel) {
+			return errors.New("dependency outside Zig module root")
+		}
+		return s.add(child, source, root, aliases)
 	})
 }
 
@@ -124,6 +140,7 @@ func skipLine(b []byte) []byte {
 	}
 	return nil
 }
+
 func space(b []byte) []byte {
 	for {
 		b = bytes.TrimLeft(b, " \t\r\n")
@@ -205,6 +222,28 @@ func imports(b []byte, visit func(string, bool) error) error {
 			}
 		default:
 			b = b[1:]
+		}
+	}
+	return nil
+}
+
+// VerifySources prevents a build that overlapped a source edit from publishing
+// the new bytes under the old action key. The normal hit path already hashes
+// the current inputs and does not need this second pass.
+func (a Action) VerifySources(dir string) error {
+	for _, f := range a.Files {
+		full := filepath.Join(dir, f.Path)
+		actual, err := filepath.EvalSymlinks(full)
+		if err != nil || actual != full {
+			return fmt.Errorf("input path changed during compilation: %q", f.Path)
+		}
+		info, err := os.Lstat(full)
+		if err != nil || !info.Mode().IsRegular() || info.Size() != f.Size {
+			return fmt.Errorf("input changed during compilation: %q", f.Path)
+		}
+		fresh, err := store.Describe(full, f.Path)
+		if err != nil || fresh.Hash != f.Hash || fresh.Size != f.Size {
+			return fmt.Errorf("input changed during compilation: %q", f.Path)
 		}
 	}
 	return nil
