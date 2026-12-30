@@ -58,8 +58,18 @@ install one executable and select the Zig toolchain for their project.
 | --- | --- | --- |
 | Linux | Intel or AMD x86-64 | `linux_amd64` |
 | Linux | Arm64 | `linux_arm64` |
-| macOS | Intel | `darwin_amd64` |
-| macOS | Apple silicon | `darwin_arm64` |
+| macOS 13 or later | Intel | `darwin_amd64` |
+| macOS 13 or later | Apple silicon | `darwin_arm64` |
+
+## Check the toolchain
+
+Run the online check before packaging. It compares the release pin to the newest stable version in Go's official download feed. A mismatch calls for reviewing the [Go adoption checklist](docs/roadmaps/go.md), updating the module and release tool together, then rerunning the tests.
+
+```sh
+make go-latest
+```
+
+The offline tests check for drift between the module, CI and package tool. Release builds reset workspace, Go flags, experiments and CPU defaults and require the portable amd64 v1 or arm64 v8.0 setting. Verification reads the minimum macOS version from both Mach-O executables.
 
 ## Rehearse locally
 

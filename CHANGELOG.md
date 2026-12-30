@@ -5,6 +5,7 @@
 ### Changed
 
 - Skip compression of Gust's Linux worker executable when the enrolled machines already hold the matching binary. Verify the executable again during an upload.
+- Use Go 1.27.5 for development and release builds. Check the stable Go feed with `make go-latest`. Validate CPU baselines and the macOS 13 minimum in packaged binaries.
 
 ## 0.5.0 - 2026-12-31
 

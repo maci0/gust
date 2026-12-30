@@ -12,6 +12,8 @@ The [stable download feed](https://go.dev/dl/?mode=json) and [Go release history
 
 Apply the [Go 1.27 release notes](https://go.dev/doc/go1.27) to the actual program. Track progress with the [main work queue](plan.md). Avoid reimplementing changes already provided by the compiler or standard library.
 
+The [release checks](../../RELEASES.md#check-the-toolchain) now enforce the toolchain, CPU baselines, macOS deployment target and clean experiment settings. `make go-latest` matched the stable feed on 2026-12-31. Regular tests use local feed fixtures, including malformed, duplicate-key, pre-release and stale cases. The cache and worker protocols keep their existing JSON bytes.
+
 | Area | Decision and evidence required |
 | --- | --- |
 | Toolchain | Align the module, Make, release tool and CI. Verify the Go version and architecture baseline embedded in each executable. Reject drift, unintended experiments, ambient workspace or flags in release builds. Keep cross-platform formatting and vet checks. |

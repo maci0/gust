@@ -1,5 +1,7 @@
 BINDIR ?= $(HOME)/.local/bin
 GO ?= go
+export GOTOOLCHAIN ?= go$(shell awk '$$1 == "go" {print $$2}' go.mod)
+export GOWORK := off
 VERSION ?= dev
 REVISION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 
@@ -16,7 +18,8 @@ test:
 
 check:
 	scripts/headless-test.sh
-	test -z "$$(gofmt -l cmd internal scripts docs)"
+	test -z "$$("$$( $(GO) env GOROOT )/bin/gofmt" -l cmd internal scripts docs)"
+	scripts/headless.sh $(GO) mod tidy -diff
 	scripts/headless.sh $(GO) vet ./...
 	scripts/headless.sh $(GO) test -race ./...
 	@if command -v uv >/dev/null; then scripts/headless.sh uv run --offline --no-project scripts/compare-builds-test.py; fi
@@ -27,6 +30,10 @@ clean:
 .PHONY: plan
 plan:
 	@awk '/^##+ / { section = $$0 } /^- \[ \] / { if (last != section) { print "\n" section; last = section } print; remaining++ } END { print "\nOpen tasks:", 0 + remaining }' docs/roadmaps/plan.md
+
+.PHONY: go-latest
+go-latest:
+	curl -qfsSL --max-time 30 --proto '=https' 'https://go.dev/dl/?mode=json' | scripts/headless.sh $(GO) run ./scripts/release check-go
 
 .PHONY: smoke
 smoke: build

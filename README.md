@@ -2,7 +2,7 @@
 
 ## Quick start
 
-Build Gust with Go 1.26 or newer. Run the four-target example twice with Zig 0.17.1 or 0.16.0 to see the cache work.
+Build Gust with Go 1.27.5 or newer. Run the four-target example twice with Zig 0.17.1 or 0.16.0 to see the cache work.
 
 ```sh
 make build

@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"debug/buildinfo"
+	"debug/macho"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/version"
 	"io"
 	"os"
 	"os/exec"
@@ -19,6 +21,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	jsonv2 "encoding/json/v2"
 )
 
 const toolchain = "go1.27.5"
@@ -109,6 +113,12 @@ func (c candidate) checkBuild(target string, info *debug.BuildInfo) error {
 		{Key: "CGO_ENABLED", Value: "0"},
 		{Key: "-trimpath", Value: "true"},
 		{Key: "-tags", Value: "gustshim"},
+		{Key: "GOEXPERIMENT", Value: ""},
+	}
+	if arch == "amd64" {
+		expected = append(expected, debug.BuildSetting{Key: "GOAMD64", Value: "v1"})
+	} else {
+		expected = append(expected, debug.BuildSetting{Key: "GOARM64", Value: "v8.0"})
 	}
 	if c.tagged {
 		expected = append(expected, debug.BuildSetting{Key: "vcs.modified", Value: "false"})
@@ -141,10 +151,54 @@ func (c candidate) metadata(dir string) ([]byte, error) {
 		if err := c.checkBuild(target, info); err != nil {
 			return nil, err
 		}
+		if strings.HasPrefix(target, "darwin_") {
+			if err := checkMacOS(filepath.Join(dir, name)); err != nil {
+				return nil, err
+			}
+		}
 		manifest[name] = info
 	}
 	data, err := json.MarshalIndent(manifest, "", "  ")
 	return append(data, '\n'), err
+}
+
+func checkMacOS(path string) error {
+	f, err := macho.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	// LC_BUILD_VERSION contains the platform followed by a packed
+	// minimum OS version. Check the actual command, even on Linux.
+	for _, cmd := range f.Loads {
+		raw := cmd.Raw()
+		if len(raw) >= 24 && f.ByteOrder.Uint32(raw) == 0x32 &&
+			f.ByteOrder.Uint32(raw[8:]) == 1 && f.ByteOrder.Uint32(raw[12:]) == 13<<16 {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s: expected minimum macOS version 13.0", filepath.Base(path))
+}
+
+// checkLatest processes the official download index. Tests use local data.
+func checkLatest(r io.Reader) error {
+	var releases []struct {
+		Version string `json:"version"`
+		Stable  bool   `json:"stable"`
+	}
+	if err := jsonv2.UnmarshalRead(io.LimitReader(r, 4<<20), &releases); err != nil {
+		return err
+	}
+	var latest string
+	for _, v := range releases {
+		if v.Stable && version.IsValid(v.Version) && version.Compare(v.Version, latest) > 0 {
+			latest = v.Version
+		}
+	}
+	if latest != toolchain {
+		return fmt.Errorf("stable Go release %q differs from %s, review docs/roadmaps/go.md", latest, toolchain)
+	}
+	return nil
 }
 
 func checksums(dir string, names []string) ([]byte, error) {
@@ -271,6 +325,13 @@ func (c candidate) build(dir string) error {
 }
 
 func run(args []string) error {
+	if len(args) == 1 && args[0] == "check-go" {
+		if err := checkLatest(os.Stdin); err != nil {
+			return err
+		}
+		fmt.Println("Latest stable release matches the Gust pin:", toolchain)
+		return nil
+	}
 	rehearse := len(args) == 2 && args[0] == "rehearse"
 	if !rehearse && (len(args) != 3 || (args[0] != "package" && args[0] != "verify")) {
 		return errors.New("usage: release rehearse DIR | release package TAG DIR | release verify TAG DIR")
@@ -313,7 +374,11 @@ func main() {
 	os.Setenv("GOTOOLCHAIN", toolchain)
 	os.Setenv("GOENV", "off")
 	os.Setenv("GOWORK", "off")
-	os.Setenv("GOFLAGS", "")
+	os.Setenv("GOFLAGS", "-mod=readonly")
+	os.Setenv("GOAMD64", "v1")
+	os.Setenv("GOARM64", "v8.0")
+	os.Setenv("GOEXPERIMENT", "")
+	os.Setenv("GOFIPS140", "off")
 	os.Setenv("GO", "go")
 	os.Setenv("ZIG", "zig")
 	os.Unsetenv("GUST_TEST_SHIM")

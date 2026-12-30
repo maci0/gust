@@ -8,7 +8,7 @@ audience: contributors
 
 All checks must run [headlessly](headless.md). Keep foreign binaries compile-only.
 
-Use Go 1.26 or newer, Git, Make, Bash, the `file` utility and Zig 0.17.1. Run from the repository root. This checks formatting, vet, race detection and the real compiler adapter.
+Use Go 1.27.5 or newer, Git, Make, Bash, the `file` utility and Zig 0.17.1. Run from the repository root. This checks formatting, vet, race detection and the real compiler adapter.
 
 ```sh
 GUST_TEST_ZIG=zig make check

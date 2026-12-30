@@ -22,9 +22,17 @@ func TestReleaseRequiresEmbeddedShim(t *testing.T) {
 				Main: debug.Module{Version: "v" + c.version},
 				Settings: []debug.BuildSetting{
 					{Key: "GOOS", Value: system}, {Key: "GOARCH", Value: arch},
+					{Key: "GOAMD64", Value: "v1"}, {Key: "GOARM64", Value: "v8.0"},
 					{Key: "vcs.revision", Value: c.commit}, {Key: "vcs.modified", Value: "false"},
 					{Key: "CGO_ENABLED", Value: "0"}, {Key: "-trimpath", Value: "true"},
 				},
+			}
+			for key, value := range map[string]string{"GOEXPERIMENT": "simd", "GO" + strings.ToUpper(arch): "host"} {
+				info.Settings = append(info.Settings, debug.BuildSetting{Key: "-tags", Value: "gustshim"}, debug.BuildSetting{Key: key, Value: value})
+				if err := c.checkBuild(target, info); err == nil || !strings.Contains(err.Error(), key) {
+					t.Errorf("accepted %s=%s or failed for wrong reason: %v", key, value, err)
+				}
+				info.Settings = info.Settings[:len(info.Settings)-2]
 			}
 			for _, tag := range []string{"", "gust", "gustshim,extra", "gustshim"} {
 				if tag != "" {
@@ -450,6 +458,41 @@ func TestVersionSyntax(t *testing.T) {
 	for _, s := range []string{"", "v1.2.3", "01.1.2", "1.2.3-rc.1", "1.2.3/extra", "1.2"} {
 		if versionPattern.MatchString(s) {
 			t.Fatalf("incorrectly accepted %s", s)
+		}
+	}
+}
+
+func TestToolchainPin(t *testing.T) {
+	read := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("../..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if !strings.Contains(read("go.mod"), "\ngo "+strings.TrimPrefix(toolchain, "go")+"\n") ||
+		strings.Count(read(".github/workflows/release.yml"), "go-version-file: go.mod") != 2 {
+		t.Fatal("source, release and CI Go pins must agree")
+	}
+}
+
+func TestLatestGo(t *testing.T) {
+	ok := `{"version":"` + toolchain + `","stable":true}`
+	for _, check := range []struct {
+		data  string
+		valid bool
+	}{
+		{"[" + ok + "]", true},
+		{`[{"version":"go1.26.2","stable":true},` + ok + `,{"version":"go1.99rc1","stable":false}]`, true},
+		{"[]", false},
+		{`[{"version":"go1.99.1","stable":true},` + ok + "]", false},
+		{`[{"version":"bogus","version":"` + toolchain + `","stable":true}]`, false},
+		{`[{"stable":true,"version":"\xff"}]`, false},
+		{`[{}]truncated`, false},
+	} {
+		if err := checkLatest(strings.NewReader(check.data)); (err == nil) != check.valid {
+			t.Errorf("%q: %v", check.data, err)
 		}
 	}
 }

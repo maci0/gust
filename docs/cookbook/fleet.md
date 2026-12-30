@@ -13,7 +13,7 @@ results and ELF files. It runs on Linux x86-64.
 
 ## Check offline first
 
-From the repository root, build Gust with Go 1.26 or newer. Use Zig 0.17.1
+From the repository root, build Gust with Go 1.27.5 or newer. Use Zig 0.17.1
 or 0.16.0 and the usual Linux shell tools including `gzip` and `sha256sum`.
 Run the check [headlessly](headless.md).
 
