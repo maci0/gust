@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"debug/buildinfo"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -22,8 +24,8 @@ import (
 )
 
 type binary struct {
-	id   string
-	data []byte
+	id      string
+	payload func() ([]byte, error)
 }
 
 func loadBinary() (binary, error) {
@@ -46,19 +48,37 @@ func loadBinary() (binary, error) {
 	if info.Path != "gust/cmd/gust" || values["GOOS"] != "linux" || values["GOARCH"] != "amd64" || values["-trimpath"] != "true" {
 		return binary{}, errors.New("set GUST_WORKER_BIN to the matching Linux amd64 Gust binary built with -trimpath")
 	}
-	data, err := os.ReadFile(path)
+	file, err := store.Describe(path, "gust")
 	if err != nil {
 		return binary{}, err
 	}
+	// Most sessions already have this binary. Hash once to identify it,
+	// then compress at most once, only if a remote cache actually misses.
+	return binary{id: file.Hash, payload: sync.OnceValues(func() ([]byte, error) {
+		return compressBinary(path, file)
+	})}, nil
+}
+
+func compressBinary(path string, file store.File) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
 	var compressed bytes.Buffer
 	gz, _ := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
-	if _, err := gz.Write(data); err != nil {
-		return binary{}, err
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(gz, h), io.LimitReader(f, file.Size+1))
+	if err != nil {
+		return nil, err
+	}
+	if n != file.Size || hex.EncodeToString(h.Sum(nil)) != file.Hash {
+		return nil, errors.New("worker executable changed during bootstrap")
 	}
 	if err := gz.Close(); err != nil {
-		return binary{}, err
+		return nil, err
 	}
-	return binary{id: store.Sum(data), data: compressed.Bytes()}, nil
+	return compressed.Bytes(), nil
 }
 
 // This script is constant except for a lowercase SHA-256 and decimal sizes.
@@ -76,17 +96,19 @@ check() { echo "%[1]s  $1" | sha256sum -c - >/dev/null 2>&1; }
 if test -x "$bin" && check "$bin"; then
   echo GUST-HAVE
 else
-  head -c %[3]d >/dev/null
+  head -c %[2]d >/dev/null
   echo GUST-SEND
+  IFS= read -r size
+  case "$size" in *[!0-9]*|"") exit 1 ;; esac
   tmp=$(mktemp "$base/bin/.upload.XXXXXXXX")
   trap "rm -f \"$tmp\"" EXIT
-  head -c %[2]d | gzip -d > "$tmp"
+  head -c "$size" | gzip -d > "$tmp"
   check "$tmp"
   chmod 700 "$tmp"
   mv -f "$tmp" "$bin"
   trap - EXIT
 fi
-exec "$bin" __worker`, bin.id, len(bin.data), helloSize)
+exec "$bin" __worker`, bin.id, helloSize)
 }
 
 // Exec constructs a command for one explicitly enrolled Sortie session.
@@ -225,7 +247,14 @@ func (t *transport) handshake(bin binary, h worker.Hello, hello []byte) error {
 	case "GUST-HAVE\n":
 		return t.conn.AwaitReady(h)
 	case "GUST-SEND\n":
-		if _, err := t.in.Write(bin.data); err != nil {
+		payload, err := bin.payload()
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(t.in, len(payload)); err != nil {
+			return err
+		}
+		if _, err := t.in.Write(payload); err != nil {
 			return err
 		}
 		return t.conn.Start(h)

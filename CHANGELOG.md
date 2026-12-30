@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Skip compression of Gust's Linux worker executable when the enrolled machines already hold the matching binary. Verify the executable again during an upload.
+
 ## 0.5.0 - 2026-12-31
 
 ### Added

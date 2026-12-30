@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,7 +26,7 @@ func testBinary(t *testing.T, body string) binary {
 	if err := gz.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return binary{id: store.Sum([]byte(body)), data: buf.Bytes()}
+	return binary{id: store.Sum([]byte(body)), payload: func() ([]byte, error) { return buf.Bytes(), nil }}
 }
 
 // The bootstrap is the real shell fragment passed to Sortie. Run it in a
@@ -48,7 +49,11 @@ func TestBootstrapIntegrityAndFrameBoundary(t *testing.T) {
 		cmd.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin"}
 		input := next
 		if send {
-			input = bytes.Join([][]byte{next, upload.data, next}, nil)
+			data, err := upload.payload()
+			if err != nil {
+				t.Fatal(err)
+			}
+			input = bytes.Join([][]byte{next, fmt.Appendf(nil, "%d\n", len(data)), data, next}, nil)
 		}
 		cmd.Stdin = bytes.NewReader(input)
 		got, err := cmd.CombinedOutput()
@@ -82,6 +87,26 @@ func TestBootstrapIntegrityAndFrameBoundary(t *testing.T) {
 	}
 	if names, err := os.ReadDir(filepath.Dir(path)); err != nil || len(names) != 1 {
 		t.Fatalf("bootstrap left temporary files: %v, %v", names, err)
+	}
+}
+
+func TestLazyUploadRejectsExecutableReplacement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "worker")
+	if err := os.WriteFile(path, []byte("first"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	id, err := store.Describe(path, "gust")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := compressBinary(path, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("other"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := compressBinary(path, id); err == nil {
+		t.Fatal("compressed a replacement binary under the old hash")
 	}
 }
 
