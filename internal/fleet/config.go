@@ -53,8 +53,8 @@ func (c Config) Validate() error {
 	if c.Sortie != "" && !binPattern.MatchString(c.Sortie) {
 		return errors.New("invalid sortie command path")
 	}
-	if c.WorkerSlots < 0 || c.WorkerSlots > maxSlots {
-		return fmt.Errorf("worker slots must be between 0 and %d", maxSlots)
+	if c.WorkerSlots < 0 {
+		return errors.New("the number of worker slots cannot be negative")
 	}
 	return nil
 }

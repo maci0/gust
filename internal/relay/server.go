@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os/exec"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 )
@@ -17,8 +15,8 @@ import (
 const grace = time.Second
 
 // Serve is the relay. It runs until the connection closes, then ends every
-// command it started. The command function decides what a request may run.
-func Serve(in io.Reader, out io.Writer, command func(Request) (*exec.Cmd, error)) error {
+// command it started. The command function starts what a request asks for.
+func Serve(in io.Reader, out io.Writer, command func(Request) (*Command, error)) error {
 	s := &server{w: newWire(in, out), command: command, streams: map[uint32]*session{}, idle: map[string][]*process{}}
 	err := s.serve()
 	s.close()
@@ -30,7 +28,7 @@ func Serve(in io.Reader, out io.Writer, command func(Request) (*exec.Cmd, error)
 
 type server struct {
 	w       *wire
-	command func(Request) (*exec.Cmd, error)
+	command func(Request) (*Command, error)
 
 	mu        sync.Mutex
 	streams   map[uint32]*session
@@ -47,10 +45,7 @@ type session struct {
 
 type process struct {
 	Request
-	cmd    *exec.Cmd
-	in     io.WriteCloser
-	out    io.ReadCloser
-	errors tail
+	*Command
 	expire *time.Timer
 	user   *session // nil while idle
 	ended  bool
@@ -133,22 +128,11 @@ func (s *server) open(id uint32, r Request) error {
 }
 
 func (s *server) start(t *session, r Request) error {
-	cmd, err := s.command(r)
+	command, err := s.command(r)
 	if err != nil {
 		return err
 	}
-	p := &process{Request: r, cmd: cmd}
-	cmd.Stderr = &p.errors
-	cmd.WaitDelay = grace
-	if p.in, err = cmd.StdinPipe(); err != nil {
-		return err
-	}
-	if p.out, err = cmd.StdoutPipe(); err != nil {
-		return err
-	}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
+	p := &process{Request: r, Command: command}
 	s.mu.Lock()
 	gone := s.closed || s.streams[t.id] != t
 	if !gone {
@@ -171,7 +155,7 @@ func (s *server) attach(p *process, t *session) {
 	p.user, t.p = t, p
 	s.processes.Go(func() {
 		// This ends when the stream does, or when the command stops reading.
-		_, _ = io.Copy(p.in, struct{ io.Reader }{t})
+		_, _ = io.Copy(p.In, struct{ io.Reader }{t})
 	})
 }
 
@@ -179,7 +163,7 @@ func (s *server) attach(p *process, t *session) {
 func (s *server) read(p *process) {
 	buf := make([]byte, maxData)
 	for {
-		n, err := p.out.Read(buf)
+		n, err := p.Out.Read(buf)
 		s.mu.Lock()
 		t := p.user
 		if t == nil {
@@ -198,14 +182,14 @@ func (s *server) read(p *process) {
 		}
 	}
 	p.stop()
-	_ = p.cmd.Wait()
+	last := p.Wait()
 	s.mu.Lock()
 	t := p.user
 	p.ended = true
 	s.forget(p)
 	s.mu.Unlock()
 	if t != nil {
-		s.finish(t, p.errors.String())
+		s.finish(t, last)
 	}
 }
 
@@ -301,38 +285,4 @@ func (s *server) close() {
 		s.processes.Go(p.stop)
 	}
 	s.processes.Wait()
-}
-
-// stop closes the command's input, which ends a worker, and kills whatever
-// is left after a moment.
-func (p *process) stop() {
-	p.once.Do(func() {
-		p.in.Close()
-		time.AfterFunc(grace, func() {
-			_ = p.cmd.Process.Kill() // Harmless if it has ended.
-			p.out.Close()            // A child of the command may still hold it.
-		})
-	})
-}
-
-// tail keeps the last words of a command's error output.
-type tail struct {
-	mu   sync.Mutex
-	text []byte
-}
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.text = append(t.text, p...)
-	if extra := len(t.text) - 4096; extra > 0 {
-		t.text = append(t.text[:0], t.text[extra:]...)
-	}
-	return len(p), nil
-}
-
-func (t *tail) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return strings.ToValidUTF8(strings.TrimSpace(string(t.text)), "?")
 }

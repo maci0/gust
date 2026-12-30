@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"bytes"
 	"context"
 	wire "encoding/binary"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"gust/internal/relay"
 	"gust/internal/store"
 	"gust/internal/worker"
 	"gust/internal/zig"
@@ -28,77 +30,102 @@ func TestWorkerPeer(t *testing.T) {
 		return
 	}
 	name := os.Args[len(os.Args)-1]
-	read := func() []byte {
-		var n uint32
-		if err := wire.Read(os.Stdin, wire.BigEndian, &n); err == io.EOF {
-			os.Exit(0)
-		} else if err != nil || n > 1<<20 {
-			os.Exit(2)
-		}
-		buf := make([]byte, n)
-		if _, err := io.ReadFull(os.Stdin, buf); err != nil {
-			os.Exit(3)
-		}
-		return buf
-	}
-	send := func(v any) {
-		data, err := json.Marshal(v)
-		if err != nil {
-			os.Exit(4)
-		}
-		if _, err := os.Stdout.Write(wire.BigEndian.AppendUint32(nil, uint32(len(data)))); err != nil {
-			os.Exit(5)
-		}
-		if _, err := os.Stdout.Write(data); err != nil {
-			os.Exit(6)
-		}
-	}
-	var hello worker.Hello
-	if err := json.Unmarshal(read(), &hello); err != nil || hello.Protocol != worker.Protocol {
-		os.Exit(7)
-	}
 	if name == "gust-early" {
+		// Answer only after receiving a full Hello. A client that waits for
+		// GUST-HAVE before sending it cannot complete this test.
+		first := make([]byte, len(relay.Hello()))
+		if _, err := io.ReadFull(os.Stdin, first); err != nil {
+			os.Exit(7)
+		}
 		if _, err := io.WriteString(os.Stdout, "GUST-HAVE\n"); err != nil {
 			os.Exit(9)
 		}
+		os.Exit(serveFixture(name, io.MultiReader(bytes.NewReader(first), os.Stdin)))
+	}
+	os.Exit(serveFixture(name, os.Stdin))
+}
+
+func serveFixture(name string, in io.Reader) int {
+	err := relay.Serve(in, os.Stdout, func(relay.Request) (*relay.Command, error) {
+		return relay.Conversation(context.Background(), func(ctx context.Context, in io.Reader, out io.Writer) error {
+			return fixtureWorker(ctx, name, in, out)
+		}), nil
+	})
+	if err != nil {
+		return 1
+	}
+	return 0
+}
+
+func fixtureWorker(ctx context.Context, name string, in io.Reader, out io.Writer) error {
+	read := func(value any) error {
+		var n uint32
+		if err := wire.Read(in, wire.BigEndian, &n); err != nil {
+			return err
+		}
+		if n > 1<<20 {
+			return errors.New("oversized message")
+		}
+		buf := make([]byte, n)
+		if _, err := io.ReadFull(in, buf); err != nil {
+			return err
+		}
+		return json.Unmarshal(buf, value)
+	}
+	send := func(v any) error {
+		data, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		_, err = out.Write(append(wire.BigEndian.AppendUint32(nil, uint32(len(data))), data...))
+		return err
+	}
+	var hello worker.Hello
+	if err := read(&hello); err != nil || hello.Protocol != worker.Protocol {
+		return errors.New("invalid hello")
 	}
 	if name == "gust-wrong" {
 		hello.ToolID = store.Sum([]byte("wrong tool"))
+	}
+	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), "deny-new")); err == nil {
+		return errors.New("fixture denies new conversations")
 	}
 	ready := worker.Ready{ToolID: hello.ToolID}
 	if name == "gust-multi" {
 		ready.CPUs = 2
 	}
-	send(ready)
+	if err := send(ready); err != nil {
+		return err
+	}
 	for {
 		var action zig.Action
-		if json.Unmarshal(read(), &action) != nil {
-			os.Exit(10)
-		}
-		if len(action.Args) == 0 {
-			if name == "gust-changed" {
-				action.ToolID = store.Sum([]byte("changed tool"))
-			}
-			send(worker.Ready{ToolID: action.ToolID})
-			continue
+		if err := read(&action); err != nil {
+			return nil
 		}
 		if name == "gust-stuck" {
-			read() // Never answer. The client has to close the stream.
+			<-ctx.Done() // Never answer. The client has to close the stream.
+			return nil
 		}
 		if name == "gust-multi" && slices.Contains(action.Args, "hold") {
 			gate, err := net.Dial("unix", os.Getenv("FLEET_TEST_ACTION_SOCKET"))
 			if err != nil {
-				os.Exit(11)
+				return err
 			}
-			if _, err := io.ReadFull(gate, make([]byte, 1)); err != nil {
-				os.Exit(12)
-			}
+			_, err = io.ReadFull(gate, make([]byte, 1))
 			gate.Close()
+			if err != nil {
+				return err
+			}
 		}
-		if name == "gust-drop" || (name == "gust-multi" && slices.Contains(action.Args, "drop")) {
-			os.Exit(8)
+		if name == "gust-drop" {
+			os.Exit(8) // The whole machine is gone.
 		}
-		send(map[string]string{"Error": "fixture rejected this job"})
+		if name == "gust-multi" && slices.Contains(action.Args, "drop") {
+			return errors.New("fixture dropped this conversation")
+		}
+		if err := send(map[string]string{"Error": "fixture rejected this job"}); err != nil {
+			return err
+		}
 	}
 }
 
@@ -120,11 +147,8 @@ case "$2" in
     gust-slow) exec /bin/sleep 60 ;;
     gust-down) echo "fixture unavailable" >&2; exit 92 ;;
     gust-lost) exec /bin/bash -c 'exec 3<&0; read -t 5 -r ignored <&3 2>/dev/null & exit 93' ;;
-    gust-multi) if test -f "$HOME/deny-new"; then exit 94; fi ;;
 esac
 if test "$2" = gust-early; then
-    # The peer responds only after receiving a full Hello. A client that
-    # waits for GUST-HAVE before sending it cannot complete this test.
     exec "$FLEET_TEST_BIN" -test.run='^TestWorkerPeer$' -- "$2"
 fi
 echo GUST-HAVE
@@ -370,7 +394,7 @@ func TestParallelStreamsAndRetirement(t *testing.T) {
 	if _, name, err := p.Compile(plan); name != "gust-multi" || err == nil || errors.Is(err, worker.ErrAction) {
 		t.Fatalf("second stream did not fail independently: %s %v", name, err)
 	}
-	contacts(t, "gust-multi", "gust-multi")
+	contacts(t, "gust-multi")
 	release <- struct{}{}
 	if err := <-done; !errors.Is(err, worker.ErrAction) {
 		t.Fatalf("first stream did not survive: %v", err)
@@ -386,7 +410,7 @@ func TestParallelStreamsAndRetirement(t *testing.T) {
 			t.Fatalf("exhausted pool did not immediately allow local retry: %q %v", name, err)
 		}
 	}
-	contacts(t, "gust-multi", "gust-multi")
+	contacts(t, "gust-multi")
 }
 
 func TestPlacementPrefersIdleThenKnownBytes(t *testing.T) {
@@ -470,7 +494,7 @@ func TestFailedOpenKeepsExistingStreamWithoutOpeningAgain(t *testing.T) {
 	if _, _, err := p.Compile(fixturePlan()); err == nil {
 		t.Fatal("expected the exhausted host to request local fallback")
 	}
-	contacts(t, "gust-multi", "gust-multi")
+	contacts(t, "gust-multi")
 }
 
 func TestRetryOnAnotherConnectedWorker(t *testing.T) {

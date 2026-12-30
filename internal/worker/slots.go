@@ -15,7 +15,7 @@ import (
 	"gust/internal/store"
 )
 
-func compileSlots() int { return min(64, runtime.GOMAXPROCS(0)) }
+func compileSlots() int { return runtime.GOMAXPROCS(0) }
 
 // Independent worker processes use the same lock files. Never unlink these
 // files while the store is in use: flock protects the inode, not its path.

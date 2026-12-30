@@ -103,20 +103,6 @@ func TestRelayKeepsWorkersForLaterBuilds(t *testing.T) {
 	}
 }
 
-func TestIdleWorkerWithAnotherToolchainIsReplaced(t *testing.T) {
-	p := keepPool(t, "gust-changed")
-	behindGateway(t, p)
-	for range 2 {
-		if err := p.Check()[0]; err != nil {
-			t.Fatal(err)
-		}
-		p.Close()
-		p = next(t, p)
-	}
-	logins(t, "relay")
-	contacts(t, "gust-changed", "gust-changed")
-}
-
 func TestWithoutARelayWorkersConnectDirectly(t *testing.T) {
 	p := fakePool(t, "gust-1", "gust-2")
 	behindGateway(t, p)
@@ -172,5 +158,39 @@ func TestRelayRunsOnlySortie(t *testing.T) {
 	}
 	if _, err := (Config{Workers: []string{"gust-1"}, Sortie: "sh -c id"}).Exec(t.Context(), "gust-1", "true"); err == nil {
 		t.Error("accepted a shell command")
+	}
+}
+
+// All jobs on a machine share one session, and losing one of them leaves the
+// others alone.
+func TestOneSessionCarriesEveryJobOfAMachine(t *testing.T) {
+	for _, via := range []bool{false, true} {
+		p := fakePool(t, "gust-multi")
+		if via {
+			behindGateway(t, p)
+		}
+		p.config.WorkerSlots = 20
+		var held []*slot
+		for range 20 {
+			s, err := p.take(nil)
+			if err == nil {
+				err = p.connect(t.Context(), s)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			held = append(held, s)
+		}
+		held[3].conn.close()
+		for i, s := range held {
+			_, err := s.conn.conn.Submit(p.s, fixturePlan())
+			if lost := !errors.Is(err, worker.ErrAction); lost != (i == 3) {
+				t.Errorf("job %d: %v", i, err)
+			}
+		}
+		for _, s := range held {
+			p.release(s, nil, nil, nil)
+		}
+		contacts(t, "gust-multi")
 	}
 }

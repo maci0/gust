@@ -96,31 +96,22 @@ func TestIdlePoolLeavesKeeperAlone(t *testing.T) {
 	contacts(t)
 }
 
-func TestDifferentToolchainOpensItsOwnSession(t *testing.T) {
+func TestAnotherToolchainUsesTheSameSession(t *testing.T) {
 	p := keepPool(t, "gust-1")
 	compiles(t, p)
 	p.Close()
 	p = next(t, p)
 	p.hello.ToolID = store.Sum([]byte("another toolchain"))
 	compiles(t, p)
-	contacts(t, "gust-1", "gust-1")
-}
-
-func TestChangedWorkerIsReopened(t *testing.T) {
-	p := keepPool(t, "gust-changed")
-	compiles(t, p)
-	p.Close()
-	p = next(t, p)
-	compiles(t, p)
-	contacts(t, "gust-changed", "gust-changed")
+	contacts(t, "gust-1")
 }
 
 func TestInterruptedBuildDropsItsSession(t *testing.T) {
 	p := keepPool(t, "gust-1")
 	compiles(t, p)
-	key := p.hosts[0].slots[0].conn.key
+	key := p.hosts[0].machine.t.key
 	p.Close()
-	borrowed := borrow(t.Context(), key, p.hello)
+	borrowed := lease(key)
 	if borrowed == nil {
 		t.Fatal("could not borrow the kept session")
 	}
@@ -176,7 +167,7 @@ func TestIdleSessionExpires(t *testing.T) {
 	p := keepPool(t, "gust-1")
 	p.config.Idle = time.Second
 	compiles(t, p)
-	exited := p.hosts[0].slots[0].conn.done
+	exited := p.hosts[0].machine.t.done
 	p.Close()
 	if len(Links()) != 1 {
 		t.Fatal("session was not kept")

@@ -2,7 +2,6 @@ package fleet
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 	"time"
 
 	"gust/internal/store"
-	"gust/internal/worker"
 )
 
 // Opening a Sortie session takes seconds. A keeper process holds verified
@@ -72,9 +70,9 @@ func parseIdle(text string) (time.Duration, error) {
 }
 
 // linkKey covers the complete remote command, including the hash of the
-// worker executable, and the client's exact toolchain.
-func linkKey(cmd *exec.Cmd, hello []byte) string {
-	return store.Sum(append([]byte(cmd.Path+"\x00"+strings.Join(cmd.Args, "\x00")+"\x00"), hello...))
+// worker executable. Any toolchain can use the connection.
+func linkKey(cmd *exec.Cmd) string {
+	return store.Sum([]byte(cmd.Path + "\x00" + strings.Join(cmd.Args, "\x00")))
 }
 
 // keepDir returns a directory only this user can enter.
@@ -218,21 +216,6 @@ func lease(key string) *transport {
 	return t
 }
 
-// borrow returns a kept stream after its worker has confirmed its toolchain.
-// Any doubt drops the stream, and the caller opens a new session.
-func borrow(ctx context.Context, key string, h worker.Hello) *transport {
-	t := lease(key)
-	if t == nil {
-		return nil
-	}
-	t.conn = worker.NewConn(t.out, t.in)
-	if err := t.within(ctx, renewTimeout, func() error { return t.conn.Renew(h) }); err != nil {
-		t.close()
-		return nil
-	}
-	return t
-}
-
 // KeeperCommand is the Gust executable that implements __keep. Only the real
 // program sets it. Any other executable, such as a test binary, would ignore
 // the argument, run itself again and start further keepers without end.
@@ -251,18 +234,6 @@ var startKeeper = func(dir string) error {
 		return err
 	}
 	return cmd.Process.Release()
-}
-
-// park leaves a healthy worker stream open for the next build. It reports
-// false when the caller still owns the stream and has to close it.
-func (t *transport) park(name, via string, idle time.Duration) bool {
-	if idle <= 0 || !t.conn.Idle() {
-		return false
-	}
-	if t.stream != nil {
-		return t.stream.Keep() == nil
-	}
-	return t.hand([]string{name}, via, idle)
 }
 
 // hand gives the descriptors of a connection to the keeper.

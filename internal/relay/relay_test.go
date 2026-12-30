@@ -65,14 +65,14 @@ func start(t *testing.T) *link {
 	}
 	l := &link{in: in, out: out, started: make(chan string, 20_000), done: make(chan error, 1)}
 	go func() {
-		l.done <- Serve(fromClient, toClient, func(r Request) (*exec.Cmd, error) {
+		l.done <- Serve(fromClient, toClient, func(r Request) (*Command, error) {
 			if r.Program == "refused" {
 				return nil, errors.New("not an enrolled worker")
 			}
 			l.started <- r.Name
 			cmd := exec.Command(os.Args[0])
 			cmd.Env = append(os.Environ(), "RELAY_TEST_COMMAND="+r.Program)
-			return cmd, nil
+			return Process(cmd)
 		})
 		fromClient.Close()
 		toClient.Close()
@@ -302,7 +302,7 @@ func TestLostConnectionEndsEverything(t *testing.T) {
 
 func TestBadPeersAreRefused(t *testing.T) {
 	serve := func(frames ...[]byte) error {
-		return Serve(bytes.NewReader(slices.Concat(frames...)), io.Discard, func(Request) (*exec.Cmd, error) {
+		return Serve(bytes.NewReader(slices.Concat(frames...)), io.Discard, func(Request) (*Command, error) {
 			return nil, errors.New("unused")
 		})
 	}
@@ -377,7 +377,7 @@ func TestThousandMachinesOnOneConnection(t *testing.T) {
 	fromRelay, out := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(in, out, func(Request) (*exec.Cmd, error) { return exec.Command("/bin/cat"), nil })
+		done <- Serve(in, out, func(Request) (*Command, error) { return Process(exec.Command("/bin/cat")) })
 		out.Close()
 	}()
 	go func() { _, _ = toRelay.Write(Hello()) }()

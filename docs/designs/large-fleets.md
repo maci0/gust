@@ -18,7 +18,7 @@ Nothing in the code limits the number of machines. Several costs grow with it:
 | Cost | Measured on 2026-12-31 | What it means for large fleets |
 | --- | --- | --- |
 | One SSH process and login per stream | 19 of 64 simultaneous logins were refused | [Solved](#one-connection-many-streams). One process and one login for all streams |
-| `sortie exec` | About 3.5 s for each stream, against 0.2 s for the SSH login | Each extra stream on the same machine pays it again |
+| `sortie exec` | About 3.5 s, against 0.2 s for the SSH login | Paid [once per machine](#one-process-per-machine) |
 | Choosing a machine | About 6 µs per job with 100,000 and with 1,000,000 machines | [Solved](#choose-without-looking-at-everyone) |
 | Sending a shared source | Once per machine, from the client | The client's upload becomes the bottleneck |
 | Enrolling | Every name is listed | Unusable for thousands of machines |
@@ -39,7 +39,7 @@ There are no simultaneous logins left to refuse, and the client runs one SSH pro
 
 ### One process per machine
 
-A machine starts one worker process, which runs several jobs over the same kind of numbered streams. `sortie exec` is then paid once per machine instead of once per job slot. The number of jobs follows the machine's CPUs and memory, without a fixed maximum.
+**Implemented.** A machine starts one worker process, which runs all of its jobs over the same kind of numbered streams. `sortie exec` is paid once per machine instead of once per job slot. The number of jobs follows the machine's CPUs, without a fixed maximum. The [worker slots design](worker-slots.md) has the details.
 
 ### Send each file once
 
@@ -92,7 +92,7 @@ Outputs also have to return to the client. 100,000 debug programs of 12.6 MB are
 1. ~~Replace the scan with ordered free streams and a queue of waiting jobs.~~ Done.
 2. ~~Add the numbered streams as a package with its own tests.~~ Done.
 3. ~~Add the relay and use it when a gateway is set. Keep one connection between builds.~~ Done.
-4. Run several jobs in one worker process.
+4. ~~Run several jobs in one worker process.~~ Done.
 5. Keep shared files at the relay.
 6. Accept ranges and groups.
 7. Connect relays to relays.

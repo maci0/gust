@@ -231,18 +231,6 @@ func (c *Conn) AwaitReady(h Hello) error {
 // CPUs reports the worker's effective CPU count, or zero for an older peer.
 func (c *Conn) CPUs() int { return c.cpus }
 
-// Renew asks a worker from an earlier build to check its toolchain again. An
-// action without arguments carries the expected identity and no work.
-func (c *Conn) Renew(h Hello) error {
-	if err := c.send(zig.Action{Version: h.Version, ToolID: h.ToolID}); err != nil {
-		return err
-	}
-	return c.AwaitReady(h)
-}
-
-// Idle reports whether both directions are at a message boundary.
-func (c *Conn) Idle() bool { return c.in.Buffered() == 0 && c.out.Buffered() == 0 }
-
 type Outcome struct {
 	Result         store.Result
 	Cached         bool

@@ -91,103 +91,194 @@ func ssh(ctx context.Context, via, remote string) *exec.Cmd {
 }
 
 func (c Config) openRelay(ctx context.Context, bin binary) (*transport, *relay.Client, error) {
-	hello := relay.Hello()
-	// The gateway's login shell may not be a POSIX shell.
-	script := bootstrap(bin, len(hello), "__relay")
-	if strings.Contains(script, "'") {
-		return nil, nil, errors.New("unsafe relay bootstrap")
-	}
-	remote := "sh -c '" + script + "'"
-	key := linkKey(ssh(ctx, c.Via, remote), hello)
-	var client *relay.Client
-	if c.Idle > 0 {
-		if t := lease(key); t != nil {
-			err := t.within(ctx, renewTimeout, func() (err error) {
-				if _, err = t.in.Write(hello); err == nil {
-					client, err = relay.Connect(t.out, t.in)
-				}
-				return err
-			})
-			if err == nil {
-				return t, client, nil
-			}
-			t.close()
+	return c.dial(ctx, bin, func(ctx context.Context) (*exec.Cmd, error) {
+		// The gateway's login shell may not be a POSIX shell.
+		script := bootstrap(bin, len(relay.Hello()), "__relay")
+		if strings.Contains(script, "'") {
+			return nil, errors.New("unsafe relay bootstrap")
 		}
-	}
-	t, err := c.login(ctx, func() (*transport, error) {
-		child, cancel := context.WithCancel(context.WithoutCancel(ctx))
-		t, err := launch(ssh(child, c.Via, remote), cancel, c.Idle > 0)
-		if err != nil {
-			return nil, err
-		}
-		t.key = key
-		err = t.within(ctx, openTimeout, func() error {
-			in, sent, err := t.prepare(bin, hello)
-			if err == nil && !sent {
-				_, err = t.in.Write(hello)
-			}
-			if err == nil {
-				client, err = relay.Connect(in, t.in)
-			}
-			return err
-		})
-		if err != nil {
-			select {
-			case <-t.done: // Read the exit status before cancel changes it.
-			case <-time.After(500 * time.Millisecond):
-			}
-			t.cancel()
-			t.close()
-			if t.code == 255 { // OpenSSH's own errors
-				err = errLogin
-			}
-			return nil, t.detail(err)
-		}
-		return t, nil
+		return ssh(ctx, c.Via, "sh -c '"+script+"'"), nil
 	})
-	return t, client, err
 }
 
-// through opens a worker stream on the relay. A worker that an earlier build
-// left idle has to confirm its toolchain, and is replaced if it does not.
-func (c Config) through(ctx context.Context, r *relay.Client, name string, bin binary, h worker.Hello) (*transport, error) {
-	hello, err := h.Frame()
+// machine is the connection to one worker process, which carries all jobs of
+// a build on that machine.
+type machine struct {
+	mu     sync.Mutex
+	t      *transport
+	client *relay.Client
+}
+
+// open connects a machine on first use, through the relay if there is one.
+func (p *Pool) open(ctx context.Context, h *host) (*relay.Client, error) {
+	m := &h.machine
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.client != nil {
+		return m.client, m.client.Err()
+	}
+	bin, err := p.binary()
 	if err != nil {
 		return nil, err
 	}
+	r, err := p.relay()
+	switch {
+	case err != nil:
+	case r != nil:
+		m.t, m.client, err = p.config.through(ctx, r, h.name, bin)
+	default:
+		m.t, m.client, err = p.config.dial(ctx, bin, func(ctx context.Context) (*exec.Cmd, error) {
+			return p.config.Exec(ctx, h.name, bootstrap(bin, len(relay.Hello()), "__worker"))
+		})
+	}
+	return m.client, err
+}
+
+// close leaves a healthy machine open for the next build.
+func (m *machine) close(c Config, name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.client == nil {
+		return
+	}
+	if c.Idle > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if _, err := m.client.Detach(ctx); err == nil {
+			if m.t.stream != nil && m.t.stream.Keep() == nil {
+				return
+			}
+			if m.t.stream == nil && m.t.hand([]string{name}, c.Via, c.Idle) {
+				return
+			}
+		}
+	}
+	m.t.close()
+}
+
+// converse starts a job slot on a connected machine. The worker checks its
+// toolchain for every conversation.
+func converse(ctx context.Context, m *relay.Client, name string, h worker.Hello) (*transport, error) {
+	s, _, err := m.Open(ctx, relay.Request{Name: name, Fresh: true})
+	if err != nil {
+		return nil, err
+	}
+	t := &transport{in: s, out: s, stream: s, cancel: func() { s.Close() }, conn: worker.NewConn(s, s)}
+	if err := t.within(ctx, openTimeout, func() error { return t.conn.Start(h) }); err != nil {
+		t.close()
+		return nil, err
+	}
+	return t, nil
+}
+
+// through reaches a machine by a stream on the gateway's relay. The relay may
+// still run its worker from an earlier build.
+func (c Config) through(ctx context.Context, r *relay.Client, name string, bin binary) (*transport, *relay.Client, error) {
 	request := relay.Request{
-		Name: name, Program: c.Sortie, Script: bootstrap(bin, len(hello), "__worker"),
+		Name: name, Program: c.Sortie, Script: bootstrap(bin, len(relay.Hello()), "__worker"),
 		Fresh: c.Idle <= 0, Idle: int64(c.Idle / time.Second),
 	}
-	request.Key = store.Sum([]byte(strings.Join([]string{name, c.Sortie, request.Script, string(hello)}, "\x00")))
+	request.Key = store.Sum([]byte(strings.Join([]string{name, c.Sortie, request.Script}, "\x00")))
 	for {
 		s, reused, err := r.Open(ctx, request)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		t := &transport{key: request.Key, in: s, out: s, stream: s, cancel: func() { s.Close() }}
-		if reused {
-			t.conn = worker.NewConn(s, s)
-			err = t.within(ctx, renewTimeout, func() error { return t.conn.Renew(h) })
-		} else {
-			err = t.within(ctx, openTimeout, func() error { return t.handshake(bin, h, hello) })
-		}
+		t := &transport{in: s, out: s, stream: s, cancel: func() { s.Close() }}
+		client, err := t.greet(ctx, bin, reused)
 		if err == nil {
-			return t, nil
+			return t, client, nil
 		}
 		t.close()
 		if !reused || ctx.Err() != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		request.Fresh = true
 	}
 }
 
+// dial starts a session process, or takes over the one that the keeper holds
+// for exactly this command.
+func (c Config) dial(ctx context.Context, bin binary, command func(context.Context) (*exec.Cmd, error)) (*transport, *relay.Client, error) {
+	cmd, err := command(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	key := linkKey(cmd)
+	if c.Idle > 0 {
+		if t := lease(key); t != nil {
+			if client, err := t.greet(ctx, bin, true); err == nil {
+				return t, client, nil
+			}
+			t.close()
+		}
+	}
+	var client *relay.Client
+	t, err := c.login(ctx, func() (*transport, error) {
+		// A kept session outlives this build, so cancellation applies while
+		// connecting and compiling, not to the process itself.
+		child, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		cmd, err := command(child)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+		t, err := launch(cmd, cancel, c.Idle > 0)
+		if err != nil {
+			return nil, err
+		}
+		t.key = key
+		if client, err = t.greet(ctx, bin, false); err == nil {
+			return t, nil
+		}
+		select {
+		case <-t.done: // Read the exit status before cancel changes it.
+		case <-time.After(500 * time.Millisecond):
+		}
+		t.cancel()
+		t.close()
+		if c.Via != "" && t.code == 255 { // OpenSSH's own errors
+			err = errLogin
+		}
+		return nil, t.detail(err)
+	})
+	return t, client, err
+}
+
+// greet starts to use a connection. A new one has to install and start Gust
+// first. A kept one already runs it.
+func (t *transport) greet(ctx context.Context, bin binary, running bool) (client *relay.Client, err error) {
+	hello, limit := relay.Hello(), openTimeout
+	if running {
+		limit = renewTimeout
+	}
+	err = t.within(ctx, limit, func() error {
+		in, sent := bufio.NewReader(t.out), false
+		if !running {
+			if in, sent, err = t.prepare(bin, hello); err != nil {
+				return err
+			}
+		}
+		if !sent {
+			if _, err := t.in.Write(hello); err != nil {
+				return err
+			}
+		}
+		client, err = relay.Connect(in, t.in)
+		return err
+	})
+	return client, err
+}
+
 // Relay serves one client on a gateway. It runs Sortie only for names that
 // Gust may use, although its client could run anything there over SSH.
 func Relay(ctx context.Context, in io.Reader, out io.Writer) error {
-	return relay.Serve(in, out, func(r relay.Request) (*exec.Cmd, error) {
-		return Config{Workers: []string{r.Name}, Sortie: r.Program}.Exec(ctx, r.Name, r.Script)
+	return relay.Serve(in, out, func(r relay.Request) (*relay.Command, error) {
+		cmd, err := Config{Workers: []string{r.Name}, Sortie: r.Program}.Exec(ctx, r.Name, r.Script)
+		if err != nil {
+			return nil, err
+		}
+		return relay.Process(cmd)
 	})
 }
 

@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
 
 	"gust/internal/fleet"
+	"gust/internal/relay"
 	"gust/internal/report"
 	"gust/internal/store"
 	"gust/internal/worker"
@@ -50,7 +52,12 @@ func serve(ctx context.Context) int {
 	}
 	s, err := store.Open(home + "/.cache/gust/worker")
 	if err == nil {
-		err = worker.Serve(ctx, s, os.Stdin, os.Stdout)
+		// One process serves every job the client sends to this machine.
+		err = relay.Serve(os.Stdin, os.Stdout, func(relay.Request) (*relay.Command, error) {
+			return relay.Conversation(ctx, func(ctx context.Context, in io.Reader, out io.Writer) error {
+				return worker.Serve(ctx, s, in, out)
+			}), nil
+		})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust worker:", err)

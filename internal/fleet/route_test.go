@@ -320,7 +320,7 @@ func TestAutoOverflowUsesMultipleStreamsOnOneWorker(t *testing.T) {
 	if first == second || first.host != second.host {
 		t.Fatal("overflow did not use two streams to one worker")
 	}
-	contacts(t, "gust-multi", "gust-multi")
+	contacts(t, "gust-multi")
 }
 
 func TestWaitingActionsGoBeforeCopies(t *testing.T) {

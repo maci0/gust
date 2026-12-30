@@ -73,9 +73,9 @@ export GUST_KEEPALIVE=off
 
 A longer time also works, such as `GUST_KEEPALIVE=1h`. The [design](../designs/sessions.md) explains how interrupted builds and changed workers are handled.
 
-Gust opens extra streams only when jobs need them. It spreads jobs over idle workers first, then favors inputs already present on workers with equal load. The worker limits simultaneous compiles to its effective CPU count, even when more streams are active. Set [`GUST_WORKER_SLOTS`](../contracts/configuration.md) to cap streams independently. At most one stream per worker stays open after a build.
+Each machine runs one worker process for all of its jobs, so only the first one waits for `sortie exec`. Gust spreads jobs over idle workers first, then favors workers that already hold the inputs. The worker limits simultaneous compiles to its CPU count and prepares further jobs meanwhile. Set [`GUST_WORKER_SLOTS`](../contracts/configuration.md) to change how many jobs one worker may hold.
 
-After a connection fails to open, Gust stops opening new streams to that worker for the build. Healthy streams stay available. A job interrupted by a transport failure can try an already open stream on another worker before compiling locally.
+If a machine cannot be opened, Gust leaves it alone for the rest of the build. A job that loses its connection can try another connected worker before compiling locally.
 
 ## Stop using workers
 

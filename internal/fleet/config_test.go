@@ -32,7 +32,7 @@ func TestWorkerSlotOverride(t *testing.T) {
 	if c, err := Load("", ""); err != nil || c.WorkerSlots != 0 {
 		t.Fatalf("automatic override = %d, %v", c.WorkerSlots, err)
 	}
-	for _, bad := range []string{"-1", "65", "auto"} {
+	for _, bad := range []string{"-1", "auto"} {
 		t.Setenv("GUST_WORKER_SLOTS", bad)
 		if _, err := Load("", ""); err == nil {
 			t.Errorf("accepted GUST_WORKER_SLOTS=%s", bad)

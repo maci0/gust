@@ -30,7 +30,7 @@ build 2 ←─ borrows the pipes ┘
 
 ### Session key
 
-A stream is reused only for the same Sortie command, gateway, session name, Gust executable, Zig version and toolchain fingerprint. An upgrade of Gust or Zig opens a new session, and the old one expires.
+A session is reused only for the same Sortie command, gateway, session name and Gust executable. An upgrade of Gust opens a new session, and the old one expires. Different Zig versions share a session, because the worker checks its toolchain at the start of every job slot.
 
 ### Failure rules
 
@@ -38,7 +38,7 @@ A stream is reused only for the same Sortie command, gateway, session name, Gust
 | --- | --- |
 | A build is killed or interrupted | It never returns the stream, so the keeper closes it. A half-sent message cannot reach another build |
 | The worker disappeared while idle | The check fails within five seconds and the build opens a new session |
-| The worker's Zig changed | The worker refuses, and the build opens a new session, which verifies everything again |
+| The worker's Zig changed | The worker reports a different toolchain. The build continues without that machine |
 | Two builds want the same worker | The second opens its own session. Streams are never shared |
 | The keeper is missing or fails | The build works as it did before |
 | `gust workers disconnect` during a build | That build finishes, then closes its session |

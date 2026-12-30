@@ -4,7 +4,7 @@
 
 ### Added
 
-- Run concurrent Zig jobs on each enrolled worker. Limit compiles by worker CPU capacity, avoid duplicate shared uploads and tune the number of streams with `GUST_WORKER_SLOTS`.
+- Run concurrent Zig jobs on each enrolled worker, all over one session per machine. Only the first job waits for the session to open. Limit compiles by worker CPU capacity, avoid duplicate shared uploads and set the number of jobs with `GUST_WORKER_SLOTS`.
 - Choose a worker in the same time for any size of fleet. Machines a build does not need cost nothing, and a job whose machine cannot be opened tries the next one. SSH logins that a busy gateway refuses are tried again.
 - Reach every worker behind a gateway over one SSH connection. Gust starts a [relay](docs/decisions/0005-relay.md) on the gateway, which carries all streams and keeps idle workers for the next build. If it cannot run there, each stream gets its own connection as before.
 

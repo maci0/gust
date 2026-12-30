@@ -14,8 +14,6 @@ import (
 	"gust/internal/zig"
 )
 
-const maxSlots = 64
-
 type slot struct {
 	host   *host
 	conn   *transport
@@ -31,6 +29,7 @@ type host struct {
 	active    int
 	blobs     map[string]struct{}
 	openError error
+	machine   machine
 	in        *index // where the scheduler finds this machine, and its place there
 	at        int
 }
@@ -78,24 +77,19 @@ func newPool(ctx context.Context, c Config, s *store.Store, hello worker.Hello) 
 }
 
 // Close follows the last Do and waits for background work to return its
-// streams. At most one stream per worker stays open between builds.
+// streams. Each machine it used stays open for the next build.
 func (p *Pool) Close() {
 	p.cancel()
 	p.background.Wait()
 	var wg sync.WaitGroup
 	for _, h := range p.hosts {
 		wg.Go(func() {
-			parked := false
 			for _, s := range h.slots {
-				if s.conn == nil || s.failed != nil {
-					continue
-				}
-				if !parked && s.conn.park(h.name, p.config.Via, p.config.Idle) {
-					parked = true
-				} else {
+				if s.conn != nil {
 					s.conn.close()
 				}
 			}
+			h.machine.close(p.config, h.name)
 		})
 	}
 	wg.Wait()
@@ -115,17 +109,9 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 	if openError != nil {
 		return openError
 	}
-	bin, err := p.binary()
+	client, err := p.open(ctx, s.host)
 	if err == nil {
-		r, failed := p.relay()
-		switch {
-		case failed != nil:
-			err = failed
-		case r != nil:
-			s.conn, err = p.config.through(ctx, r, s.host.name, bin, p.hello)
-		default:
-			s.conn, err = p.config.connect(ctx, s.host.name, bin, p.hello)
-		}
+		s.conn, err = converse(ctx, client, s.host.name, p.hello)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -137,7 +123,7 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 		if limit == 0 {
 			// Leave room for transfers while the worker limits compiles.
 			cpus := s.conn.conn.CPUs()
-			limit = max(1, 2*min(maxSlots/2, max(0, cpus)))
+			limit = max(1, 2*cpus)
 		}
 		s.host.limit = limit
 		p.file(s.host)

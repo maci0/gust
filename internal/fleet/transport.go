@@ -213,44 +213,6 @@ func loginRefused(err error) bool {
 	return strings.Contains(text, "kex_exchange_identification") || strings.Contains(text, "Exceeded MaxStartups")
 }
 
-// connect opens a session of its own for one stream.
-func (c Config) connect(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
-	return c.login(ctx, func() (*transport, error) { return c.open(ctx, name, bin, h) })
-}
-
-func (c Config) open(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
-	hello, err := h.Frame()
-	if err != nil {
-		return nil, err
-	}
-	// A kept session outlives this build, so cancellation applies while
-	// connecting and compiling, not to the process itself.
-	child, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	cmd, err := c.Exec(child, name, bootstrap(bin, len(hello), "__worker"))
-	if err != nil {
-		cancel()
-		return nil, err
-	}
-	key := linkKey(cmd, hello)
-	if c.Idle > 0 {
-		if kept := borrow(ctx, key, h); kept != nil {
-			cancel()
-			return kept, nil
-		}
-	}
-	t, err := launch(cmd, cancel, c.Idle > 0)
-	if err != nil {
-		return nil, err
-	}
-	t.key = key
-	if err := t.within(ctx, openTimeout, func() error { return t.handshake(bin, h, hello) }); err != nil {
-		t.cancel()
-		t.close()
-		return nil, t.detail(err)
-	}
-	return t, nil
-}
-
 const openTimeout = 4 * time.Minute
 
 // within runs one exchange and ends the stream if it takes too long or the
@@ -318,16 +280,4 @@ func launch(cmd *exec.Cmd, cancel func(), keep bool) (*transport, error) {
 		close(t.done)
 	}()
 	return t, nil
-}
-
-func (t *transport) handshake(bin binary, h worker.Hello, hello []byte) error {
-	in, sent, err := t.prepare(bin, hello)
-	if err != nil {
-		return err
-	}
-	t.conn = worker.NewConn(in, t.in)
-	if sent {
-		return t.conn.AwaitReady(h)
-	}
-	return t.conn.Start(h)
 }
