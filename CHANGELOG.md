@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-31
+
 ### Added
 
 - Opt in to C and C++ distribution with `GUST_DISTCC=sortie`. Use installed distcc over the enrolled Sortie sessions, with one stdio request per connection and ccache on the client.
