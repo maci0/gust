@@ -61,9 +61,12 @@ func loadBinary() (binary, error) {
 	return binary{id: store.Sum(data), data: compressed.Bytes()}, nil
 }
 
-// This script is constant except for a lowercase SHA-256 and a decimal size.
+// This script is constant except for a lowercase SHA-256 and decimal sizes.
 // It shares the same binary-safe stdin/stdout as the worker that replaces it.
-func bootstrap(bin binary) string {
+// The client queues the ordinary Hello while the command starts. A cached
+// executable reads it directly. On a miss discard exactly that frame and
+// accept a fresh one after the verified executable upload.
+func bootstrap(bin binary, helloSize int) string {
 	return fmt.Sprintf(`set -eu
 umask 077
 base="$HOME/.cache/gust/worker"
@@ -73,6 +76,7 @@ check() { echo "%[1]s  $1" | sha256sum -c - >/dev/null 2>&1; }
 if test -x "$bin" && check "$bin"; then
   echo GUST-HAVE
 else
+  head -c %[3]d >/dev/null
   echo GUST-SEND
   tmp=$(mktemp "$base/bin/.upload.XXXXXXXX")
   trap "rm -f \"$tmp\"" EXIT
@@ -82,11 +86,7 @@ else
   mv -f "$tmp" "$bin"
   trap - EXIT
 fi
-exec "$bin" __worker`, bin.id, len(bin.data))
-}
-
-func (c Config) command(ctx context.Context, name string, bin binary) (*exec.Cmd, error) {
-	return c.Exec(ctx, name, bootstrap(bin))
+exec "$bin" __worker`, bin.id, len(bin.data), helloSize)
 }
 
 // Exec constructs a command for one explicitly enrolled Sortie session.
@@ -158,8 +158,12 @@ func (t *transport) close() {
 }
 
 func (c Config) connect(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
+	hello, err := h.Frame()
+	if err != nil {
+		return nil, err
+	}
 	child, cancel := context.WithCancel(ctx)
-	cmd, err := c.command(child, name, bin)
+	cmd, err := c.Exec(child, name, bootstrap(bin, len(hello)))
 	if err != nil {
 		cancel()
 		return nil, err
@@ -199,25 +203,33 @@ func (c Config) connect(ctx context.Context, name string, bin binary, h worker.H
 	}()
 	timer := time.AfterFunc(4*time.Minute, cancel)
 	defer timer.Stop()
-	reader := bufio.NewReader(t.out)
-	line, err := reader.ReadSlice('\n')
-	if err == nil {
-		switch string(line) {
-		case "GUST-HAVE\n":
-		case "GUST-SEND\n":
-			_, err = t.in.Write(bin.data)
-		default:
-			err = errors.New("unexpected response to worker bootstrap")
-		}
-	}
-	if err == nil {
-		t.conn = worker.NewConn(reader, t.in)
-		err = t.conn.Start(h)
-	}
-	if err != nil {
+	if err := t.handshake(bin, h, hello); err != nil {
 		cancel()
 		t.close()
 		return nil, t.detail(err)
 	}
 	return t, nil
+}
+
+func (t *transport) handshake(bin binary, h worker.Hello, hello []byte) error {
+	if _, err := t.in.Write(hello); err != nil {
+		return err
+	}
+	reader := bufio.NewReader(t.out)
+	line, err := reader.ReadSlice('\n')
+	if err != nil {
+		return err
+	}
+	t.conn = worker.NewConn(reader, t.in)
+	switch string(line) {
+	case "GUST-HAVE\n":
+		return t.conn.AwaitReady(h)
+	case "GUST-SEND\n":
+		if _, err := t.in.Write(bin.data); err != nil {
+			return err
+		}
+		return t.conn.Start(h)
+	default:
+		return errors.New("unexpected response to worker bootstrap")
+	}
 }

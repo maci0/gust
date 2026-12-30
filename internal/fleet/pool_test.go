@@ -55,6 +55,11 @@ func TestWorkerPeer(t *testing.T) {
 	if err := json.Unmarshal(read(), &hello); err != nil || hello.Protocol != worker.Protocol {
 		os.Exit(7)
 	}
+	if name == "gust-early" {
+		if _, err := io.WriteString(os.Stdout, "GUST-HAVE\n"); err != nil {
+			os.Exit(9)
+		}
+	}
 	if name == "gust-wrong" {
 		hello.ToolID = store.Sum([]byte("wrong tool"))
 	}
@@ -86,6 +91,11 @@ case "$2" in
     gust-down) echo "fixture unavailable" >&2; exit 92 ;;
     gust-lost) exec /bin/bash -c 'exec 3<&0; read -t 5 -r ignored <&3 2>/dev/null & exit 93' ;;
 esac
+if test "$2" = gust-early; then
+    # The peer responds only after receiving a full Hello. A client that
+    # waits for GUST-HAVE before sending it cannot complete this test.
+    exec "$FLEET_TEST_BIN" -test.run='^TestWorkerPeer$' -- "$2"
+fi
 echo GUST-HAVE
 exec "$FLEET_TEST_BIN" -test.run='^TestWorkerPeer$' -- "$2"
 `
@@ -150,6 +160,18 @@ func TestCheckOrder(t *testing.T) {
 			t.Fatalf("unexpected statuses: %v", got)
 		}
 	}
+}
+
+func TestHandshakeStartsBeforeBootstrapReply(t *testing.T) {
+	p := fakePool(t, "gust-early")
+	if err := p.Check()[0]; err != nil {
+		t.Fatalf("worker could not read the initial handshake: %v", err)
+	}
+	_, _, err := p.Compile(fixturePlan())
+	if !errors.Is(err, worker.ErrAction) {
+		t.Fatalf("lost action frame after pipelined handshake: %v", err)
+	}
+	contacts(t, "gust-early")
 }
 
 func TestRetireOnlyFailedTransports(t *testing.T) {

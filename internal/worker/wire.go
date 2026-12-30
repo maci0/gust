@@ -34,6 +34,17 @@ type Hello struct {
 	Version, ToolID string
 }
 
+// Frame prepares the ordinary handshake for a transport that can queue it
+// before the worker executable starts. It contains no build or source data.
+func (h Hello) Frame() ([]byte, error) {
+	var buf bytes.Buffer
+	c := Conn{out: bufio.NewWriter(&buf)}
+	if err := c.send(h); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 type Ready struct {
 	Error  string
 	ToolID string
@@ -195,6 +206,12 @@ func (c *Conn) Start(h Hello) error {
 	if err := c.send(h); err != nil {
 		return err
 	}
+	return c.AwaitReady(h)
+}
+
+// AwaitReady validates the worker identity after the caller sent Hello.
+// No action can be submitted until this succeeds.
+func (c *Conn) AwaitReady(h Hello) error {
 	var ready Ready
 	if err := c.recv(&ready); err != nil {
 		return err

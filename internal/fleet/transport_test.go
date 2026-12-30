@@ -44,11 +44,11 @@ func TestBootstrapIntegrityAndFrameBoundary(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", bootstrap(upload))
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", bootstrap(upload, len(next)))
 		cmd.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin"}
 		input := next
 		if send {
-			input = append(bytes.Clone(upload.data), next...)
+			input = bytes.Join([][]byte{next, upload.data, next}, nil)
 		}
 		cmd.Stdin = bytes.NewReader(input)
 		got, err := cmd.CombinedOutput()

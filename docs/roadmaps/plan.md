@@ -23,7 +23,7 @@ Ship a single executable with a small universal **Zig shim** and a **Go coordina
 
 ## Delivery order
 
-1. **Keep Zig working.** Finish and verify the change that overlaps the toolchain handshake with Sortie startup. A ready worker must match the compiler fingerprint before receiving project inputs.
+1. **Keep Zig working.** Verified offline and on four VMs. The [toolchain handshake](../architecture/build.md#worker-lifecycle) now overlaps Sortie startup. A ready worker must match the compiler fingerprint before receiving project inputs.
 2. **One shim across compilers.** Share one embedded Zig executable across the Zig protocol, C and C++ compiler names, and Cargo's Rust compiler wrapper. Choose the backend in Go once per build. Keep a working source build without an embedded shim.
 3. **Integrate build drivers.** Cover Make, Cargo, CMake and Ninja. Select existing ccache, distcc and sccache installations when appropriate. Support ccache with distcc on a miss. Preserve explicit wrappers, compiler paths, project flags, recursive builds and user cache settings. Start no public listener.
 4. **Measure and release.** Compare against direct compilers and the earlier wrapper routes. Verify exact argument delivery, standard streams, exit codes, no recursion, cache hits, invalidation and working outputs. Compare warm and fresh builds and publish the supported scope and measured costs.

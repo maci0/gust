@@ -29,6 +29,8 @@ A local miss rechecks the declared inputs after the compiler finishes and before
 
 [The pool](../../internal/fleet/pool.go) opens a connection only on a cache miss. One slot represents one Sortie session. [The transport](../../internal/fleet/transport.go) verifies the worker executable by SHA-256 and uploads it on the same stream if absent. The worker verifies its Zig distribution before requesting any project files.
 
+The launcher sends a length-prefixed handshake containing only the protocol version, Zig version and toolchain fingerprint while the remote shell starts. A cached worker reads it immediately. If an upload is required, the shell skips exactly that frame, verifies the uploaded executable and passes a second handshake to it. The launcher waits for the matching fingerprint before sending any action.
+
 [The protocol](../../internal/worker/wire.go) exchanges size-bounded control frames and one gzip member per missing blob. The client validates every requested hash against the job before sending any source, rechecks the input snapshot and never sends the host's environment. The worker materializes the job in a fresh directory and recompiles if stored output is damaged. Inputs and outputs are verified against the action manifest.
 
 A complete worker rejection leaves its stream usable. A broken connection removes the slot from this build. When the final slot fails, waiting compiles wake and use the local compiler. No cache entry certifies who built an object. Enroll only trusted workers.

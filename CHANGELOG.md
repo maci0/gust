@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+
+### Changed
+
+- Queue the compiler identity while Sortie starts the worker. A cached Gust executable can validate it immediately, saving one round trip before the first job.
+
 ## 0.3.0 - 2026-12-30
 
 ### Added
