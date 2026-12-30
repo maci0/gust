@@ -1,0 +1,18 @@
+---
+kind: design
+topic: concurrent Sortie worker streams
+audience: contributors
+status: implemented
+---
+
+# Run several jobs per worker
+
+The worker reports its effective CPU count at handshake and renewal. The client opens one stream per busy worker first. When there is more work, it opens more streams on demand, up to twice the reported CPU count by default. The worker limits compiles independently so uploads and result downloads can overlap compilation. A stream failure retires that stream for the build.
+
+The client ranks workers by active jobs first and known input bytes second. It remembers verified inputs from new compilations and outputs from both new and cached results. The worker still checks every requested input. Worker processes sharing a store reserve missing blobs in digest order. On Linux, each transfer uses a single file descriptor with [open-file-description byte-range locks](https://man7.org/linux/man-pages/man2/F_OFD_SETLK.2const.html). On macOS, the worker uses a separate lock file per digest. If a stream dies mid-upload, its locks are released and a waiting stream asks for what is still missing.
+
+After a failed open, the client stops opening streams to that worker for the rest of the build. Existing healthy streams remain available. A transport failure can retry once on an already open free stream at a different worker before returning to the local compiler.
+
+Each stream still uses the existing action exchange. An optimistic upload path and weighted compile slots need separate measurements and protocol work.
+
+Verify placement and stream failures with the [local protocol peer](../../internal/fleet/pool_test.go), shared transfers and compilation limits with the [worker tests](../../internal/worker/slots_test.go), and the end-to-end route with the [fleet checker](../cookbook/fleet.md).

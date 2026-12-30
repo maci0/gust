@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,7 +64,11 @@ func TestWorkerPeer(t *testing.T) {
 	if name == "gust-wrong" {
 		hello.ToolID = store.Sum([]byte("wrong tool"))
 	}
-	send(worker.Ready{ToolID: hello.ToolID})
+	ready := worker.Ready{ToolID: hello.ToolID}
+	if name == "gust-multi" {
+		ready.CPUs = 2
+	}
+	send(ready)
 	for {
 		var action zig.Action
 		if json.Unmarshal(read(), &action) != nil {
@@ -79,7 +84,17 @@ func TestWorkerPeer(t *testing.T) {
 		if name == "gust-stuck" {
 			read() // Never answer. The client has to close the stream.
 		}
-		if name == "gust-drop" {
+		if name == "gust-multi" && slices.Contains(action.Args, "hold") {
+			gate, err := net.Dial("unix", os.Getenv("FLEET_TEST_ACTION_SOCKET"))
+			if err != nil {
+				os.Exit(11)
+			}
+			if _, err := io.ReadFull(gate, make([]byte, 1)); err != nil {
+				os.Exit(12)
+			}
+			gate.Close()
+		}
+		if name == "gust-drop" || (name == "gust-multi" && slices.Contains(action.Args, "drop")) {
 			os.Exit(8)
 		}
 		send(map[string]string{"Error": "fixture rejected this job"})
@@ -101,9 +116,10 @@ set -eu
 test "$#" = 4 && test "$1" = exec && test "$3" = -- || exit 91
 echo "$2" >> "$HOME/contacts"
 case "$2" in
-    gust-slow) exec sleep 60 ;;
+    gust-slow) exec /bin/sleep 60 ;;
     gust-down) echo "fixture unavailable" >&2; exit 92 ;;
     gust-lost) exec /bin/bash -c 'exec 3<&0; read -t 5 -r ignored <&3 2>/dev/null & exit 93' ;;
+    gust-multi) if test -f "$HOME/deny-new"; then exit 94; fi ;;
 esac
 if test "$2" = gust-early; then
     # The peer responds only after receiving a full Hello. A client that
@@ -130,16 +146,23 @@ exec "$FLEET_TEST_BIN" -test.run='^TestWorkerPeer$' -- "$2"
 
 // Compile runs one action on a worker, without the client's local slots.
 func (p *Pool) Compile(plan zig.Plan) (worker.Outcome, string, error) {
-	w, err := p.take()
+	return p.compileRemote(plan.Files, func(c *worker.Conn) (worker.Outcome, error) {
+		return c.Submit(p.s, plan)
+	})
+}
+
+func (p *Pool) compileRemote(files []store.File, submit func(*worker.Conn) (worker.Outcome, error)) (worker.Outcome, string, error) {
+	inputs := uniqueInputs(files)
+	w, err := p.take(inputs)
 	name := ""
 	if w != nil {
-		name = w.name
+		name = w.host.name
 	}
 	if err != nil {
 		return worker.Outcome{}, name, err
 	}
-	out, err := p.submit(w, plan)
-	return out, name, err
+	out, err := p.runRemote(p.spare, w, inputs, submit)
+	return out.Outcome, out.Worker, err
 }
 
 func contacts(t *testing.T, want ...string) {
@@ -270,5 +293,182 @@ func TestExitedTransportWithInheritedStdout(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Error("gateway exit did not interrupt the blocked handshake")
 		<-done
+	}
+}
+
+func TestParallelStreamsAndRetirement(t *testing.T) {
+	p := fakePool(t, "gust-multi")
+	p.config.WorkerSlots = 2
+	first, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := p.compileRemote(nil, func(c *worker.Conn) (worker.Outcome, error) {
+			close(first)
+			<-release
+			return c.Submit(p.s, fixturePlan())
+		})
+		done <- err
+	}()
+	select {
+	case <-first:
+	case <-p.ctx.Done():
+		t.Fatal("first stream never started")
+	}
+	contacts(t, "gust-multi")
+	plan := fixturePlan()
+	plan.Args = append(plan.Args, "drop")
+	if _, name, err := p.Compile(plan); name != "gust-multi" || err == nil || errors.Is(err, worker.ErrAction) {
+		t.Fatalf("second stream did not fail independently: %s %v", name, err)
+	}
+	contacts(t, "gust-multi", "gust-multi")
+	release <- struct{}{}
+	if err := <-done; !errors.Is(err, worker.ErrAction) {
+		t.Fatalf("first stream did not survive: %v", err)
+	}
+	if _, _, err := p.Compile(fixturePlan()); !errors.Is(err, worker.ErrAction) {
+		t.Fatalf("first stream was not reused: %v", err)
+	}
+	if _, _, err := p.Compile(plan); err == nil || errors.Is(err, worker.ErrAction) {
+		t.Fatalf("lost worker was not reported: %v", err)
+	}
+	for range 3 {
+		if _, name, err := p.Compile(fixturePlan()); name != "gust-multi" || err == nil || errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("exhausted pool did not immediately allow local retry: %q %v", name, err)
+		}
+	}
+	contacts(t, "gust-multi", "gust-multi")
+}
+
+func TestPlacementPrefersIdleThenKnownBytes(t *testing.T) {
+	p := fakePool(t, "gust-multi", "gust-other")
+	large := store.File{Hash: store.Sum([]byte("large")), Size: 20}
+	small := store.File{Hash: store.Sum([]byte("small")), Size: 2}
+	done := make(chan error, 1)
+	active, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	go func() {
+		_, name, err := p.compileRemote([]store.File{large}, func(_ *worker.Conn) (worker.Outcome, error) {
+			close(active)
+			<-release
+			return worker.Outcome{}, nil
+		})
+		if err == nil && name != "gust-multi" {
+			err = errors.New("expected first configured worker")
+		}
+		done <- err
+	}()
+	select {
+	case <-active:
+	case <-p.ctx.Done():
+		t.Fatal("first worker never started")
+	}
+	success := func(*worker.Conn) (worker.Outcome, error) { return worker.Outcome{}, nil }
+	if _, name, err := p.compileRemote([]store.File{small}, success); err != nil || name != "gust-other" {
+		t.Fatalf("did not spread to unused worker: %s %v", name, err)
+	}
+	release <- struct{}{}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	cached := func(*worker.Conn) (worker.Outcome, error) { return worker.Outcome{Cached: true}, nil }
+	if _, name, err := p.compileRemote([]store.File{small, small, large}, cached); err != nil || name != "gust-multi" {
+		t.Fatalf("did not choose worker with more known bytes: %s %v", name, err)
+	}
+	if _, name, err := p.compileRemote([]store.File{small}, success); err != nil || name != "gust-other" {
+		t.Fatalf("did not choose worker with the known input: %s %v", name, err)
+	}
+	contacts(t, "gust-multi", "gust-other")
+}
+
+func TestFailedOpenKeepsExistingStreamWithoutOpeningAgain(t *testing.T) {
+	p := fakePool(t, "gust-multi")
+	entered, release := make(chan struct{}), make(chan struct{})
+	released := sync.OnceFunc(func() { close(release) })
+	defer released()
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := p.compileRemote(nil, func(c *worker.Conn) (worker.Outcome, error) {
+			close(entered)
+			<-release
+			return c.Submit(p.s, fixturePlan())
+		})
+		done <- err
+	}()
+	select {
+	case <-entered:
+	case <-p.ctx.Done():
+		t.Fatal("first stream never connected")
+	}
+	if err := os.WriteFile(filepath.Join(os.Getenv("HOME"), "deny-new"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.Compile(fixturePlan()); err == nil || errors.Is(err, worker.ErrAction) {
+		t.Fatalf("expected second connection to fail: %v", err)
+	}
+	released()
+	if err := <-done; !errors.Is(err, worker.ErrAction) {
+		t.Fatalf("first stream did not survive: %v", err)
+	}
+	if _, _, err := p.Compile(fixturePlan()); !errors.Is(err, worker.ErrAction) {
+		t.Fatalf("healthy stream was not reused: %v", err)
+	}
+	plan := fixturePlan()
+	plan.Args = append(plan.Args, "drop")
+	if _, _, err := p.Compile(plan); err == nil || errors.Is(err, worker.ErrAction) {
+		t.Fatalf("expected final stream to fail: %v", err)
+	}
+	if _, _, err := p.Compile(fixturePlan()); err == nil {
+		t.Fatal("expected the exhausted host to request local fallback")
+	}
+	contacts(t, "gust-multi", "gust-multi")
+}
+
+func TestRetryOnAnotherConnectedWorker(t *testing.T) {
+	p := fakePool(t, "gust-drop", "gust-ok")
+	for _, err := range p.Check() {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	attempts := 0
+	out, name, err := p.compileRemote(nil, func(c *worker.Conn) (worker.Outcome, error) {
+		attempts++
+		if attempts == 1 {
+			return c.Submit(p.s, fixturePlan())
+		}
+		return worker.Outcome{Cached: true}, nil
+	})
+	if err != nil || !out.Cached || name != "gust-ok" || attempts != 2 {
+		t.Fatalf("unexpected retry: %q, %+v, %v, %d attempts", name, out, err, attempts)
+	}
+}
+
+func TestCachedOutputsGuidePlacement(t *testing.T) {
+	p := fakePool(t, "gust-first", "gust-cached")
+	in := store.File{Hash: store.Sum([]byte("input")), Size: 5}
+	out := store.File{Hash: store.Sum([]byte("output")), Size: 6}
+	unused := func(*worker.Conn) (worker.Outcome, error) { return worker.Outcome{Cached: true}, nil }
+	if _, _, err := p.compileRemote(nil, unused); err != nil {
+		t.Fatal(err)
+	}
+	// Force the peer to take the cached job while the other stream is busy.
+	_, _, err := p.compileRemote(nil, func(*worker.Conn) (worker.Outcome, error) {
+		_, name, err := p.compileRemote([]store.File{in}, func(*worker.Conn) (worker.Outcome, error) {
+			return worker.Outcome{Cached: true, Result: store.Result{Files: []store.File{out}}}, nil
+		})
+		if name != "gust-cached" || err != nil {
+			t.Errorf("expected a cached result from the other worker: %q %v", name, err)
+		}
+		return worker.Outcome{Cached: true}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, name, err := p.compileRemote([]store.File{out}, unused); name != "gust-cached" || err != nil {
+		t.Fatalf("cached output did not guide placement: %q %v", name, err)
+	}
+	if _, name, err := p.compileRemote([]store.File{in}, unused); name != "gust-first" || err != nil {
+		t.Fatalf("cached result incorrectly implied that its inputs exist: %q %v", name, err)
 	}
 }

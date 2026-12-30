@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"debug/elf"
 	"errors"
 	"flag"
@@ -31,6 +32,7 @@ OPTIONS
   --workers NAMES    Select one to four comma-separated gust- names
   --gust PATH        Check a packaged executable (default bin/gust)
   --timeout TIME     Bound the entire run (default 15m)
+  --compare-slots N  Compare one stream with N using two fresh four-action builds
 
 ENVIRONMENT
   GUST_ZIG           Select the installed Zig 0.17 or 0.16 compiler
@@ -180,9 +182,9 @@ func (s *suite) graph(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			want := min(len(s.cfg.Workers), tr.summary.Remote)
-			if got := len(strings.Fields(string(contacts))); got != want {
-				return fmt.Errorf("%s: expected %d sessions, opened %d", phase, want, got)
+			minimum := min(len(s.cfg.Workers), tr.summary.Remote)
+			if got := len(strings.Fields(string(contacts))); got < minimum || got > tr.summary.Remote {
+				return fmt.Errorf("%s: expected %d to %d sessions, opened %d", phase, minimum, tr.summary.Remote, got)
 			}
 		}
 		if phase == "initial" {
@@ -252,6 +254,48 @@ func (s *suite) automatic(ctx context.Context) error {
 			}
 		}
 	}
+	return nil
+}
+
+func (s *suite) compareSlots(ctx context.Context, parallel int) error {
+	source := filepath.Join(s.project, "src", "compass.zig")
+	original, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	// Distinct input keys keep both arms cold without clearing any worker
+	// caches. The comments leave the program behavior unchanged.
+	var nonce [16]byte
+	rand.Read(nonce[:])
+	fmt.Fprintf(s.out, "Comparison fixture seed: %x\n", nonce)
+	for i, slots := range []int{1, parallel} {
+		if err := s.clean(); err != nil {
+			return err
+		}
+		if err := os.WriteFile(source, fmt.Appendf(bytes.Clone(original), "\n// fleetcheck %x/%d\n", nonce, i), 0600); err != nil {
+			return err
+		}
+		s.cfg.WorkerSlots = slots
+		label := fmt.Sprintf("slots-%d", slots)
+		tr, err := s.invoke(ctx, label, label, "build", "-j4", "-Doptimize="+s.opt)
+		if err != nil {
+			return err
+		}
+		if err := tr.checkGraph("initial", s.cfg.Workers, trace{}); err != nil {
+			return err
+		}
+		for _, a := range tr.actions {
+			if a.Cached {
+				return errors.New("comparison must compile each action on the worker")
+			}
+		}
+		for _, dir := range directions {
+			if err := s.checkNative(ctx, filepath.Join(s.project, "zig-out", "bin", dir), dir); err != nil {
+				return err
+			}
+		}
+	}
+	fmt.Fprintln(s.out, "PASS  Both stream limits compiled four cold actions and produced the expected programs")
 	return nil
 }
 
@@ -452,12 +496,14 @@ func run(args []string, out io.Writer) error {
 	var s suite
 	var gust, names string
 	var limit time.Duration
+	var compareSlots int
 	fs := flag.NewFlagSet("fleetcheck", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(out, usage) }
 	fs.BoolVar(&s.live, "live", false, "connect to enrolled workers")
 	fs.StringVar(&names, "workers", "", "worker names")
 	fs.StringVar(&gust, "gust", "bin/gust", "binary")
 	fs.DurationVar(&limit, "timeout", 15*time.Minute, "time limit")
+	fs.IntVar(&compareSlots, "compare-slots", 0, "compare one stream with this many")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -477,6 +523,15 @@ func run(args []string, out io.Writer) error {
 	s.cfg, err = configuration(s.live, names)
 	if err != nil {
 		return err
+	}
+	if compareSlots != 0 {
+		s.cfg.WorkerSlots = compareSlots
+		if compareSlots < 2 || len(s.cfg.Workers) != 1 {
+			return errors.New("--compare-slots needs at least two streams and exactly one worker")
+		}
+		if err := s.cfg.Validate(); err != nil {
+			return err
+		}
 	}
 	s.gust, err = executable(gust)
 	if err != nil {
@@ -522,6 +577,9 @@ func run(args []string, out io.Writer) error {
 	fmt.Fprintln(out)
 	header := "CHECK      REMOTE  W-HIT  C-HIT  LOCAL  RETRY  PASS       SENT   RECEIVED       TIME"
 	fmt.Fprintln(out, header)
+	if compareSlots != 0 {
+		return s.compareSlots(ctx, compareSlots)
+	}
 	if err := s.graph(ctx); err != nil {
 		return err
 	}

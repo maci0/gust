@@ -68,6 +68,7 @@ ENVIRONMENT
   GUST_ROUTE        Where Zig compiles: auto, remote or local
   GUST_LOCAL_JOBS   Limit for client compilers while workers are enrolled
   GUST_KEEPALIVE    Idle time for open sessions (default 10m), or off
+  GUST_WORKER_SLOTS Streams per worker (0 selects automatically)
   GUST_WORKER_BIN   Linux amd64 Gust executable to upload
   GUST_CONFIG       Worker configuration file
   GUST_CACHE_DIR    Directory for verified compiler outputs

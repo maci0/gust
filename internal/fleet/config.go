@@ -20,9 +20,10 @@ import (
 )
 
 type Config struct {
-	Workers []string `json:"workers"`
-	Via     string   `json:"via,omitempty"`
-	Sortie  string   `json:"sortie,omitempty"`
+	Workers     []string `json:"workers"`
+	Via         string   `json:"via,omitempty"`
+	Sortie      string   `json:"sortie,omitempty"`
+	WorkerSlots int      `json:"slots,omitempty"`
 	// Idle is how long an unused session stays open for the next build.
 	Idle time.Duration `json:"-"`
 	// Route is auto, remote, local or empty for the default. LocalJobs limits compilers on the
@@ -51,6 +52,9 @@ func (c Config) Validate() error {
 	}
 	if c.Sortie != "" && !binPattern.MatchString(c.Sortie) {
 		return errors.New("invalid sortie command path")
+	}
+	if c.WorkerSlots < 0 || c.WorkerSlots > maxSlots {
+		return fmt.Errorf("worker slots must be between 0 and %d", maxSlots)
 	}
 	return nil
 }
@@ -114,6 +118,12 @@ func Load(names, via string) (Config, error) {
 		c.Sortie = bin
 	}
 	var err error
+	if slots := os.Getenv("GUST_WORKER_SLOTS"); slots != "" {
+		c.WorkerSlots, err = strconv.Atoi(slots)
+		if err != nil {
+			return c, fmt.Errorf("invalid GUST_WORKER_SLOTS: %q", slots)
+		}
+	}
 	if c.Idle, err = parseIdle(os.Getenv("GUST_KEEPALIVE")); err != nil {
 		return c, err
 	}

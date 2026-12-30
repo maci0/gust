@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Run concurrent Zig jobs on each enrolled worker. Limit compiles by worker CPU capacity, avoid duplicate shared uploads and tune the number of streams with `GUST_WORKER_SLOTS`.
+
 ### Changed
 
 - Remember Zig's environment, native CPU and build runner between builds on Linux, until something they depend on changes. A warm build graph fell from [15.6 to 10.5 ms](docs/reports/startup.md), and a warm object from 8.0 to 5.0 ms.

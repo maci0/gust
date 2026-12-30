@@ -68,6 +68,12 @@ An unknown name fails before any worker connection.
 scripts/headless.sh go run ./scripts/fleetcheck --live --workers=gust-1,gust-2
 ```
 
+Use one enrolled worker to compare a single stream with four streams. Both builds use fresh action keys, verify placement and run the resulting programs. Elapsed time is reported separately from the pass conditions.
+
+```sh
+scripts/headless.sh go run ./scripts/fleetcheck --live --workers=gust-1 --compare-slots=4
+```
+
 ## Read the result
 
 Expect a final **PASS** and exit status zero. The checker uses four

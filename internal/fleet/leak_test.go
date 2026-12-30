@@ -25,11 +25,13 @@ func leaked(t *testing.T) string {
 func TestSessionsLeakNoGoroutines(t *testing.T) {
 	p := keepPool(t, "gust-1", "gust-drop", "gust-down")
 	for range 3 {
+		healthy := false
 		for range 6 {
-			_, _, err := p.Compile(fixturePlan())
-			if err != nil && !errors.Is(err, worker.ErrAction) && p.remaining.Load() == 0 {
-				t.Fatal("the healthy worker was retired", err)
-			}
+			_, name, err := p.Compile(fixturePlan())
+			healthy = healthy || (name == "gust-1" && errors.Is(err, worker.ErrAction))
+		}
+		if !healthy {
+			t.Fatal("the healthy worker completed no exchanges")
 		}
 		p.Close()
 		p = next(t, p)

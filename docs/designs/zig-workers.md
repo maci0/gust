@@ -24,6 +24,7 @@ status: in progress
 | Automatic Zig installation on a worker, verified by checksum | Released |
 | Local retry when a worker fails | Released |
 | Sessions that stay open between builds | [Implemented](sessions.md) |
+| Parallel jobs on one worker | [Implemented](worker-slots.md) |
 | Modules, generated Zig files, embedded files and fetched packages | Works |
 | C sources, `@cImport` and system libraries | Zig handles these locally, without caching |
 | Clients other than Linux x86-64 | Local cache only |
@@ -72,7 +73,7 @@ Linking against a system library reads files that a worker may not have. Hash th
 
 ### 4. More than one job per worker
 
-Each worker handles one compilation at a time. A machine with free cores and memory could take two. Measure how many threads a compilation really uses first. Zig's own code generators use several threads, while LLVM mostly uses one.
+Workers now run several compiles within a CPU-based limit. The [worker slots design](worker-slots.md) describes how streams and compile capacity are limited separately. Measure compile memory and thread use on larger projects before adding weighted slots.
 
 ### 5. Less traffic
 

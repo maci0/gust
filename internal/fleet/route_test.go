@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"net"
+	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -12,6 +15,7 @@ import (
 	"time"
 
 	"gust/internal/store"
+	"gust/internal/worker"
 	"gust/internal/zig"
 )
 
@@ -46,7 +50,7 @@ func TestOverflowUsesEverySlot(t *testing.T) {
 	}
 	got := make(chan place, 8)
 	for range 8 {
-		go func() { w, err := p.take(); got <- place{w, err} }()
+		go func() { w, err := p.take(nil); got <- place{w, err} }()
 	}
 	local, workers := 0, map[*slot]bool{}
 	for range 6 {
@@ -71,7 +75,7 @@ func TestOverflowUsesEverySlot(t *testing.T) {
 	p.local.release()
 	<-got
 	for w := range workers {
-		p.release(w)
+		p.release(w, nil, nil, nil)
 		break
 	}
 	<-got
@@ -80,16 +84,46 @@ func TestOverflowUsesEverySlot(t *testing.T) {
 func TestSlowWorkerDelaysNothing(t *testing.T) {
 	p := autoPool(t, 1, "gust-slow")
 	start := time.Now()
-	if _, err := p.take(); !errors.Is(err, ErrLocal) {
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
 		t.Fatal(err)
 	}
 	time.AfterFunc(50*time.Millisecond, p.local.release)
-	if _, err := p.take(); !errors.Is(err, ErrLocal) {
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
 		t.Fatal(err)
 	}
 	p.Close()
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("a connection that never opened held the build for %s", d)
+	}
+}
+
+func TestLosingBackgroundOpenReleasesReservation(t *testing.T) {
+	p := autoPool(t, 1, "gust-slow")
+	started := make(chan struct{})
+	load := p.binary
+	p.binary = func() (binary, error) {
+		close(started)
+		return load()
+	}
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
+		t.Fatal(err)
+	}
+	next := make(chan error, 1)
+	go func() { _, err := p.take(nil); next <- err }()
+	select {
+	case <-started:
+	case <-p.ctx.Done():
+		t.Fatal("background stream never reserved a slot")
+	}
+	p.local.release()
+	if err := <-next; !errors.Is(err, ErrLocal) {
+		t.Fatal(err)
+	}
+	p.local.release()
+	p.Close()
+	h := p.hosts[0]
+	if h.active != 0 || h.slots[0].busy {
+		t.Fatalf("background open left a reserved stream: active=%d busy=%v", h.active, h.slots[0].busy)
 	}
 }
 
@@ -145,7 +179,7 @@ func TestRandomFailuresCompleteOnce(t *testing.T) {
 // A worker that never answers costs nothing once the client is idle.
 func TestIdleClientOvertakesWorker(t *testing.T) {
 	p := autoPool(t, 1, "gust-stuck")
-	if _, err := p.take(); !errors.Is(err, ErrLocal) {
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
 		t.Fatal(err)
 	}
 	type reply struct {
@@ -181,6 +215,112 @@ func TestIdleClientOvertakesWorker(t *testing.T) {
 	if d := time.Since(start); d > 3*time.Second {
 		t.Fatalf("closing waited %s for an overtaken worker", d)
 	}
+	h := p.hosts[0]
+	if h.active != 0 || h.slots[0].busy || h.slots[0].failed == nil {
+		t.Fatalf("cancelled worker still owns the stream: active=%d busy=%v failure=%v", h.active, h.slots[0].busy, h.slots[0].failed)
+	}
+}
+
+func TestOvertakenWorkerReturnsHealthyStream(t *testing.T) {
+	p := autoPool(t, 1, "gust-multi")
+	// Unix socket names have a small limit even when the Go test work
+	// directory is deep inside a checkout.
+	dir, err := os.MkdirTemp("/tmp", "gust-overtake-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	address := filepath.Join(dir, "control.sock")
+	control, err := net.ListenUnix("unix", &net.UnixAddr{Name: address, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer control.Close()
+	deadline, _ := p.ctx.Deadline()
+	if err := control.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FLEET_TEST_ACTION_SOCKET", address)
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
+		t.Fatal(err)
+	}
+	plan := fixturePlan()
+	plan.Args = append(plan.Args, "hold")
+	type reply struct {
+		done Done
+		err  error
+	}
+	got := make(chan reply, 1)
+	go func() {
+		done, err := p.Do(plan, func(context.Context) (store.Result, error) {
+			return store.Result{Reply: []byte("here")}, nil
+		}, func(string, error) { t.Error("an overtaken worker is not a failure") })
+		got <- reply{done, err}
+	}()
+	gate, err := control.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Close()
+	if err := gate.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	p.local.release()
+	select {
+	case r := <-got:
+		if r.err != nil || r.done.Overtook != "gust-multi" || r.done.Worker != "" || string(r.done.Result.Reply) != "here" {
+			t.Fatalf("%+v %v", r.done, r.err)
+		}
+	case <-p.ctx.Done():
+		t.Fatal("the client did not overtake the worker")
+	}
+	if _, err := gate.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	settled := make(chan struct{})
+	go func() {
+		p.background.Wait()
+		close(settled)
+	}()
+	select {
+	case <-settled:
+	case <-p.ctx.Done():
+		t.Fatal("the overtaken worker never returned its stream")
+	}
+	h, s := p.hosts[0], p.hosts[0].slots[0]
+	if h.active != 0 || s.busy || s.failed != nil {
+		t.Fatalf("the overtaken stream did not return healthy: active=%d busy=%v failure=%v", h.active, s.busy, s.failed)
+	}
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
+		t.Fatal(err)
+	}
+	defer p.local.release()
+	if _, name, err := p.Compile(fixturePlan()); name != "gust-multi" || !errors.Is(err, worker.ErrAction) {
+		t.Fatalf("the next action did not reuse the stream: %q %v", name, err)
+	}
+	contacts(t, "gust-multi")
+}
+
+func TestAutoOverflowUsesMultipleStreamsOnOneWorker(t *testing.T) {
+	p := autoPool(t, 1, "gust-multi")
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
+		t.Fatal(err)
+	}
+	defer p.local.release()
+	first, err := p.take(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.release(first, nil, nil, nil)
+	second, err := p.take(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.release(second, nil, nil, nil)
+	if first == second || first.host != second.host {
+		t.Fatal("overflow did not use two streams to one worker")
+	}
+	contacts(t, "gust-multi", "gust-multi")
 }
 
 func TestWaitingActionsGoBeforeCopies(t *testing.T) {
@@ -217,11 +357,11 @@ func TestLostWorkersLeaveLocalSlots(t *testing.T) {
 	p := autoPool(t, 1, "gust-down")
 	lost := make(chan struct{})
 	p.Unavailable = func(string, error) { close(lost) }
-	if _, err := p.take(); !errors.Is(err, ErrLocal) {
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
 		t.Fatal(err)
 	}
 	next := make(chan error, 1)
-	go func() { _, err := p.take(); next <- err }()
+	go func() { _, err := p.take(nil); next <- err }()
 	<-lost
 	select {
 	case err := <-next:
@@ -238,12 +378,12 @@ func TestCancelStopsWaiting(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		p := New(ctx, Config{Route: "auto", LocalJobs: 1, Workers: []string{"gust-1"}}, nil, zig.Tool{}, "")
-		p.cold = nil // Opening a worker would leave the simulated clock.
-		if _, err := p.take(); !errors.Is(err, ErrLocal) {
+		p.hosts[0].openError = errors.New("test disables network") // Network I/O would leave the simulated clock.
+		if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
 			t.Fatal(err)
 		}
 		done := make(chan error, 2)
-		go func() { _, err := p.take(); done <- err }()
+		go func() { _, err := p.take(nil); done <- err }()
 		go func() { _, err := p.Local(nil); done <- err }()
 		synctest.Wait()
 		cancel()

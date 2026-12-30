@@ -71,6 +71,7 @@ A design explains how a feature works before and after it is built. The list is 
 | Design | Status |
 | --- | --- |
 | [Compile Zig on Gust workers](designs/zig-workers.md) | In progress |
+| [Run several jobs per worker](designs/worker-slots.md) | Implemented |
 | [Compile where it finishes first](designs/scheduling.md) | Implemented |
 | [Prove Gust on real Zig projects](designs/project-coverage.md) | Planned |
 | [Make the hot path do less](designs/hot-path.md) | In progress |

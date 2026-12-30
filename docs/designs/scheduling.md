@@ -15,7 +15,7 @@ Spare machines should add capacity. They must never make a build slower than usi
 
 The [scheduler](../../internal/fleet/route.go) has local slots and worker slots. `GUST_ROUTE=auto` fills the local slots first, opens workers in the background once those are busy, and gives each waiting action the first free slot. When the client runs out of new work, it overtakes workers that are still busy.
 
-`auto` is the default. The [live comparison](../reports/routing.md) measured 2.3 seconds for 24 debug programs, against 32.6 seconds when every program went to a worker. `GUST_ROUTE=remote` keeps that older behavior: each worker compiles one action at a time, and further misses wait for a free worker.
+`auto` is the default. The [live comparison](../reports/routing.md) measured 2.3 seconds for 24 debug programs, against 32.6 seconds when every program went to a worker. With `GUST_ROUTE=remote`, every miss waits for a free worker stream. The [worker stream limit](worker-slots.md) applies to both routes.
 
 In a [live test](../reports/sessions.md), one debug object took about 5.3 to 6.0 seconds on a reused session, mostly spent downloading 9.9 MB of output. A comparable object takes about 1.5 seconds on the client.
 
