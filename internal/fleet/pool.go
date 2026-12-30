@@ -128,14 +128,18 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 	}
 	start := time.Now()
 	m := &s.host.machine
+	var w *rustWorker
 	if p.rustLinks != nil {
-		m = p.rustLinks.take(s.host.name)
-		if m == nil {
-			err := errors.New("no Sortie connection is available")
-			p.mu.Lock()
-			s.host.openError = err
-			p.file(s.host)
-			p.mu.Unlock()
+		w = p.rustLinks.worker(s.host.name)
+		var err error
+		m, err = w.take(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				p.mu.Lock()
+				s.host.openError = err
+				p.file(s.host)
+				p.mu.Unlock()
+			}
 			return err
 		}
 		s.link = m
@@ -143,17 +147,21 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 	client, err := p.open(ctx, s.host.name, m)
 	if err == nil {
 		s.conn, err = converse(ctx, client, s.host.name, p.hello)
-		if err == nil {
-			s.conn.conn.ConnectTime = time.Since(start)
-		}
+	}
+	if w != nil {
+		err = w.opened(m, err)
+	}
+	if err == nil {
+		s.conn.conn.ConnectTime = time.Since(start)
+	} else if s.conn != nil {
+		s.conn.close()
+		s.conn = nil
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err != nil && ctx.Err() == nil {
-		if s.link == nil {
+		if w == nil || w.closedError() != nil {
 			s.host.openError = err
-		} else {
-			s.link.unavailable.Store(true)
 		}
 		p.file(s.host)
 	} else if err == nil && s == s.host.slots[0] {
@@ -268,6 +276,9 @@ func (p *Pool) submit(ctx context.Context, s *slot, inputs []store.File, submit 
 		s.conn.cancel()
 		s.conn.close()
 		failed = fmt.Errorf("connection retired: %w", s.conn.detail(err))
+		if s.link != nil && s.link.connectionError() != nil {
+			failed = p.rustLinks.worker(s.host.name).lost(failed)
+		}
 		return zero, failed
 	}
 	if !out.Cached {

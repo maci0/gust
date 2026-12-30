@@ -143,6 +143,10 @@ func fakePool(t *testing.T, names ...string) *Pool {
 set -eu
 test "$#" = 4 && test "$1" = exec && test "$3" = -- || exit 91
 echo "$2" >> "$HOME/contacts"
+if test -e "$HOME/deny-sortie"; then
+    echo "fixture unavailable" >&2
+    exit 92
+fi
 case "$2" in
     gust-slow) exec /bin/sleep 60 ;;
     gust-down) echo "fixture unavailable" >&2; exit 92 ;;

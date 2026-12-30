@@ -277,9 +277,10 @@ func (p *Pool) take(inputs []store.File) (*slot, error) {
 // files its machine now holds.
 func (p *Pool) release(s *slot, failed error, inputs, outputs []store.File) {
 	link := s.link
-	lost := failed != nil && link != nil && link.disconnected()
+	lost := failed != nil && link != nil && link.connectionError() != nil
+	var closed error
 	if lost {
-		link.unavailable.Store(true)
+		closed = p.rustLinks.worker(s.host.name).closedError()
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -297,6 +298,9 @@ func (p *Pool) release(s *slot, failed error, inputs, outputs []store.File) {
 	if failed != nil {
 		s.failed = failed
 		p.last = s
+		if closed != nil {
+			h.openError = closed
+		}
 		if p.rustLinks != nil {
 			h.slots = slices.DeleteFunc(h.slots, func(other *slot) bool {
 				return other == s || lost && !other.busy && other.link == link

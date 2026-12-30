@@ -106,7 +106,8 @@ type machine struct {
 	client      *relay.Client
 	openError   error
 	active      atomic.Int32
-	unavailable atomic.Bool
+	connected   bool // guarded by rustWorker.mu
+	unavailable bool // guarded by rustWorker.mu
 }
 
 const rustSortieConnections = 4
@@ -115,42 +116,151 @@ const rustSortieConnections = 4
 // pools. Each pool still schedules its own logical conversations.
 type RustLinks struct {
 	mu      sync.Mutex
-	workers map[string][]*machine
+	workers map[string]*rustWorker
 	gateway gateway
 }
 
-func (r *RustLinks) take(name string) *machine {
+type rustWorker struct {
+	mu        sync.Mutex
+	machines  []*machine
+	first     chan struct{} // open until the first connection's handshake finishes
+	lastError error
+	closed    error
+}
+
+func (r *RustLinks) worker(name string) *rustWorker {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	machines := r.workers[name]
+	if r.workers == nil {
+		r.workers = make(map[string]*rustWorker)
+	}
+	w := r.workers[name]
+	if w == nil {
+		w = &rustWorker{}
+		r.workers[name] = w
+	}
+	return w
+}
+
+func (w *rustWorker) take(ctx context.Context) (*machine, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		w.mu.Lock()
+		first := w.first
+		if first == nil {
+			m, err := w.reserve()
+			w.mu.Unlock()
+			return m, err
+		}
+		w.mu.Unlock()
+		select {
+		case <-first:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// reserve and rememberFailure run under the worker mutex.
+func (w *rustWorker) reserve() (*machine, error) {
+	if w.closed != nil {
+		return nil, w.closed
+	}
+	// A link can disappear while all its streams are idle.
+	for _, m := range w.machines {
+		if m.connected {
+			if err := m.connectionError(); err != nil {
+				w.rememberFailure(err)
+				break
+			}
+		}
+	}
+	if w.closed != nil {
+		return nil, w.closed
+	}
 	var best *machine
 	var load int32
-	for _, m := range machines {
-		if m.unavailable.Load() {
+	for _, m := range w.machines {
+		if m.unavailable {
 			continue
 		}
 		if n := m.active.Load(); best == nil || n < load {
 			best, load = m, n
 		}
 	}
-	if (best == nil || load > 0) && len(machines) < rustSortieConnections {
+	if (best == nil || load > 0) && len(w.machines) < rustSortieConnections {
 		best = &machine{}
-		if r.workers == nil {
-			r.workers = make(map[string][]*machine)
+		if len(w.machines) == 0 {
+			w.first = make(chan struct{})
 		}
-		r.workers[name] = append(machines, best)
+		w.machines = append(w.machines, best)
 	}
-	if best != nil {
-		best.active.Add(1)
+	if best == nil {
+		return nil, w.lastError
 	}
-	return best
+	best.active.Add(1)
+	return best, nil
+}
+
+func (w *rustWorker) opened(m *machine, err error) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.first != nil {
+		close(w.first)
+		w.first = nil
+	}
+	if w.closed != nil {
+		return w.closed
+	}
+	if err == nil {
+		m.connected = true
+	} else {
+		m.unavailable = true
+		w.rememberFailure(err)
+	}
+	return err
+}
+
+func (w *rustWorker) lost(err error) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed != nil {
+		return w.closed
+	}
+	w.rememberFailure(err)
+	return err
+}
+
+func (w *rustWorker) rememberFailure(err error) {
+	w.lastError = err
+	live := false
+	for _, m := range w.machines {
+		if m.connected {
+			if m.connectionError() != nil {
+				m.connected, m.unavailable = false, true
+			} else {
+				live = true
+			}
+		}
+	}
+	if !live {
+		w.closed = err
+	}
+}
+
+func (w *rustWorker) closedError() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.closed
 }
 
 // Close follows Close on every pool using these links.
 func (r *RustLinks) Close() {
 	var closing sync.WaitGroup
-	for name, machines := range r.workers {
-		for _, m := range machines {
+	for name, w := range r.workers {
+		for _, m := range w.machines {
 			closing.Go(func() { m.close(Config{}, name) })
 		}
 	}
@@ -158,10 +268,22 @@ func (r *RustLinks) Close() {
 	r.gateway.close(Config{})
 }
 
-func (m *machine) disconnected() bool {
+func (m *machine) connectionError() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.client != nil && m.client.Err() != nil
+	if m.client != nil {
+		if err := m.client.Err(); err != nil {
+			return err
+		}
+		if m.t.done != nil {
+			select {
+			case <-m.t.done:
+				return m.t.detail(io.EOF)
+			default:
+			}
+		}
+	}
+	return nil
 }
 
 // open connects a machine on first use, through the relay if there is one.

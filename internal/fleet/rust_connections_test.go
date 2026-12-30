@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 
 	"gust/internal/rustcompile"
@@ -83,7 +85,7 @@ func TestRustSortieConnectionsGrowAndReuse(t *testing.T) {
 			other.Close()
 			p.Close()
 			links.Close()
-			for _, m := range links.workers["gust-multi"] {
+			for _, m := range links.workers["gust-multi"].machines {
 				if m.client.Err() == nil {
 					t.Fatal("Sortie connection survived build close")
 				}
@@ -149,4 +151,76 @@ func TestRustSortieFailureRetriesOnlyItsJobs(t *testing.T) {
 		t.Fatalf("the active job on the other connection failed: %v", err)
 	}
 	contacts(t, "gust-multi", "gust-multi", "gust-multi")
+}
+
+func TestRustSortieDeadWorkerIsContactedOnce(t *testing.T) {
+	fixture := fakePool(t, "gust-down")
+	var links RustLinks
+	t.Cleanup(links.Close)
+	p := fixtureRustPool(t, fixture, &links, store.Sum(nil))
+	other := fixtureRustPool(t, fixture, &links, store.Sum([]byte("another compiler")))
+	var jobs sync.WaitGroup
+	failures := make([]error, 6)
+	for i := range failures {
+		pool := []*Pool{p, other}[i%2]
+		jobs.Go(func() { _, _, failures[i] = pool.Compile(fixturePlan()) })
+	}
+	jobs.Wait()
+	contacts(t, "gust-down")
+	first := failures[0]
+	for _, err := range failures {
+		if err == nil || !strings.Contains(err.Error(), "fixture unavailable") || err.Error() != first.Error() {
+			t.Fatalf("wanted the original connection error for each job, got %v", failures)
+		}
+	}
+}
+
+func TestRustSortieFailedExtraConnectionKeepsFirst(t *testing.T) {
+	fixture := fakePool(t, "gust-multi")
+	var links RustLinks
+	t.Cleanup(links.Close)
+	p := fixtureRustPool(t, fixture, &links, store.Sum(nil))
+	first := holdRustStream(t, p)
+	if err := os.WriteFile(filepath.Join(os.Getenv("HOME"), "deny-sortie"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.Compile(fixturePlan()); err == nil || !strings.Contains(err.Error(), "fixture unavailable") {
+		t.Fatalf("missing extra connection failure: %v", err)
+	}
+	p.release(first, nil, nil, nil)
+	for range 3 {
+		if _, _, err := p.Compile(fixturePlan()); !errors.Is(err, worker.ErrAction) {
+			t.Fatalf("the first connection was not reused: %v", err)
+		}
+	}
+	contacts(t, "gust-multi", "gust-multi")
+}
+
+func TestRustSortieLosingAllConnectionsClosesWorker(t *testing.T) {
+	fixture := fakePool(t, "gust-multi")
+	var links RustLinks
+	t.Cleanup(links.Close)
+	p := fixtureRustPool(t, fixture, &links, store.Sum(nil))
+	other := fixtureRustPool(t, fixture, &links, store.Sum([]byte("another compiler")))
+	first, last := holdRustStream(t, p), holdRustStream(t, p)
+	drop := func(s *slot) error {
+		t.Helper()
+		s.link.t.cancel()
+		<-s.link.t.done
+		_, err := p.runRemote(p.ctx, s, nil, func(c *worker.Conn) (worker.Outcome, error) {
+			return c.Submit(p.s, fixturePlan())
+		})
+		if err == nil || !strings.Contains(err.Error(), "connection retired") {
+			t.Fatalf("missing connection loss: %v", err)
+		}
+		return err
+	}
+	drop(first)
+	original := drop(last)
+	for _, pool := range []*Pool{p, other, p, other} {
+		if _, _, err := pool.Compile(fixturePlan()); err == nil || err.Error() != original.Error() {
+			t.Fatalf("wanted the last connection error %q, got %v", original, err)
+		}
+	}
+	contacts(t, "gust-multi", "gust-multi")
 }
