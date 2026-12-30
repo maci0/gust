@@ -20,9 +20,12 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cargo`, `gust rustc` | [Use sccache when eligible](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust workers set`, `list`, `check`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md) |
+| `gust cache` | [Show, verify, prune or clear the local cache](#cache-maintenance) |
+| `gust doctor` | [Check the installation](#installation-check) without contacting a worker |
+| `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |
 | `gust update` | [Check for, install or roll back a release](../cookbook/update.md) |
 | `gust version` | Show the Gust version and source revision |
-| `gust help`, `--help`, `-h` | Show the command summary |
+| `gust help`, `--help`, `-h` | Show the command summary. `gust help cache` shows the page for one of Gust's own commands |
 
 The [configuration reference](configuration.md) lists precedence, defaults and file locations.
 
@@ -64,7 +67,62 @@ Tested with Zig 0.17.1 and 0.16.0. A `hit` restores a previous successful action
 
 Pure Zig files, declared modules, generated Zig sources inside the project and literal imports and embedded files are eligible. Computed paths, symlinks, external dependencies, C imports, native system libraries and unsupported flags stay with the original tool. Watching, incremental and interactive build-server modes use ordinary Zig. When a compiler reply cannot be verified, Gust reruns the original command so the normal error is visible.
 
-Gust keeps compiled output in the user's cache. Assume debug binaries can contain paths and data embedded by your build. The cache has no automatic size limit yet.
+Gust keeps compiled output in the user's cache. Assume debug binaries can contain paths and data embedded by your build. The cache has no automatic size limit. Use [`gust cache prune`](#cache-maintenance) to set one yourself.
+
+## Cache maintenance
+
+Show the location and size of the client cache.
+
+```sh
+gust cache
+```
+
+Keep the most recently used results, up to a total size.
+
+```sh
+gust cache prune --max-size 10G
+```
+
+| Command | Effect | Exit status |
+| --- | --- | --- |
+| `gust cache stats` | Report the location, results, files and size. This is the default | 0 |
+| `gust cache verify` | Hash every file, check every record and remove damaged entries | 1 if it found damage |
+| `gust cache prune --max-size SIZE` | Remove the least recently used results above the size | 0 |
+| `gust cache clear` | Remove every result | 0 |
+
+Sizes are bytes, or a number followed by `K`, `M`, `G` or `T`. Add `--json` for `path`, `actions`, `blobs` and `bytes`. Verification adds `damaged`. Pruning and clearing add `removed_bytes`.
+
+These commands are safe while builds run. A build that loses an entry compiles it again. Pruning leaves files written during the last hour, because a running build may still need them, so the size can stay above the limit for that long. Gust records the last use of a result once a day. The caches on workers, and those of ccache, sccache and Zig, are separate.
+
+## Installation check
+
+```sh
+gust doctor
+```
+
+Each line is `ok`, `info` or `problem`. A missing optional tool is `info`. A problem comes with a suggested fix and sets exit status 1. With `--json`, the result contains `version`, `revision`, `platform`, `healthy` and a `checks` list with `name`, `status`, `detail` and `fix`. The command runs `zig version` and opens no connection. Use `gust workers check` to test the workers themselves.
+
+## Shell completion
+
+For Bash, add this line to `~/.bashrc`.
+
+```sh
+source <(gust completion bash)
+```
+
+For Zsh, add this line to `~/.zshrc` after `compinit`.
+
+```sh
+source <(gust completion zsh)
+```
+
+For Fish, save the script once.
+
+```sh
+gust completion fish > ~/.config/fish/completions/gust.fish
+```
+
+After a tool name such as `make`, completion continues with that tool's own suggestions where the shell supports it.
 
 ## Direct outputs
 

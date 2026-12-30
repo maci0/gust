@@ -5,6 +5,9 @@
 ### Added
 
 - Update an installed release with `gust update`. Check first with `--check`, select a version with `--version`, install verified local files with `--from`, and read the result with `--json`.
+- Check an installation with `gust doctor`, including suggested fixes and JSON output. It never contacts a worker.
+- Show, verify, prune and clear the local cache with `gust cache`. Pruning removes the least recently used results and is safe during builds.
+- Complete commands and options in Bash, Zsh and Fish with `gust completion`. Read a page for one command with `gust help cache`.
 - Install the agent skill with `make install-skill`.
 - Document the project brief, configuration, trust model, vocabulary, troubleshooting and development workflow. Tests reject undocumented commands, settings, trace events, Make targets and packages.
 

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const (
@@ -308,7 +309,22 @@ func (s *Store) Save(key string, result Result) error {
 	})
 }
 
+// Lookup returns a record whose outputs are all present. Installing an output
+// verifies its content.
 func (s *Store) Lookup(key string) (Result, bool) {
+	result, ok := s.read(key)
+	if !ok {
+		return Result{}, false
+	}
+	for _, f := range result.Files {
+		if !s.Has(f) {
+			return Result{}, false
+		}
+	}
+	return result, true
+}
+
+func (s *Store) read(key string) (Result, bool) {
 	if !ValidHash(key) {
 		return Result{}, false
 	}
@@ -329,10 +345,18 @@ func (s *Store) Lookup(key string) (Result, bool) {
 	if !bytes.Equal(hash, h.Sum(nil)) || json.Unmarshal(payload, &result) != nil || Validate(result.Files) != nil {
 		return Result{}, false
 	}
-	for _, f := range result.Files {
-		if !s.Has(f) {
-			return Result{}, false
-		}
-	}
 	return result, true
+}
+
+// Touch records that a build used an action, so pruning removes older ones
+// first. Failing to do so only affects that order.
+func (s *Store) Touch(key string) {
+	if !ValidHash(key) {
+		return
+	}
+	path := filepath.Join(s.Dir, "actions", key[:2], key)
+	now := time.Now()
+	if st, err := os.Lstat(path); err == nil && now.Sub(st.ModTime()) > touchAfter {
+		_ = os.Chtimes(path, now, now)
+	}
 }

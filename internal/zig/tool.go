@@ -30,6 +30,9 @@ var zonField = regexp.MustCompile(`(?m)^    \.([a-z_]+) = ("(?:[^"\\]|\\.)*"),$`
 var versionPattern = regexp.MustCompile(`^0\.(16|17)\.[0-9]+$`)
 var seedPattern = regexp.MustCompile(`^0x[0-9a-f]+$`)
 
+// Supported reports whether Gust understands this release's compiler protocol.
+func Supported(version string) bool { return versionPattern.MatchString(version) }
+
 func Discover(ctx context.Context, exe, cache string) (Tool, error) {
 	return discover(ctx, exe, cache, nil)
 }

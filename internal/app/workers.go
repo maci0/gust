@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,7 +58,26 @@ func serve(ctx context.Context) int {
 	return 0
 }
 
+const workersHelp = `USAGE
+  gust [--via=HOST] workers [list | set NAME... | check | clear]
+
+COMMANDS
+  list      Show enrolled sessions without connecting
+  set       Replace the selection with these gust- sessions
+  check     Connect and compare each worker's compiler with yours
+  clear     Forget the selection. The machines keep running
+
+EXAMPLES
+  gust workers set gust-1 gust-2             Use two local Sortie sessions
+  gust --via=buildhost workers set gust-1    Reach Sortie over SSH
+  gust workers check                         Verify before building
+`
+
 func workers(ctx context.Context, opts options, args []string) int {
+	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
+		fmt.Print(workersHelp)
+		return 0
+	}
 	action := "list"
 	if len(args) > 0 {
 		action = args[0]

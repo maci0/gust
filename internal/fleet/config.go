@@ -3,11 +3,13 @@
 package fleet
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -104,4 +106,27 @@ func Load(names, via string) (Config, error) {
 		c.Sortie = bin
 	}
 	return c, c.Validate()
+}
+
+// Ready checks everything needed to open a connection that can be verified
+// without the network: the gateway client or Sortie CLI and the worker binary.
+func (c Config) Ready() error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	for _, name := range c.Workers {
+		cmd, err := c.Exec(context.Background(), name, "true")
+		if err != nil {
+			return err
+		}
+		if cmd.Err != nil {
+			return cmd.Err
+		}
+		if _, err := exec.LookPath(cmd.Path); err != nil {
+			return fmt.Errorf("cannot run Sortie: %w", err)
+		}
+		break
+	}
+	_, err := loadBinary()
+	return err
 }

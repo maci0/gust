@@ -67,9 +67,10 @@ gust workers set gust-1 gust-2
 
 ## When something goes wrong
 
-1. Run again with `--trace` and read the reason.
-2. Run with `--no-cache`. If that also fails, fix the project or toolchain.
-3. Run `gust workers check` if remote work is missing.
+1. Run `gust doctor --json`. Follow the `fix` of any check whose `status` is `problem`.
+2. Run the build again with `--trace` and read the reason.
+3. Run with `--no-cache`. If that also fails, fix the project or toolchain.
+4. Run `gust workers check` if remote work is missing.
 
 A `pass` or `retry` line is not a build failure. Do not edit `build.zig`, a Makefile or compiler settings to make Gust work.
 

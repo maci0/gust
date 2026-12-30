@@ -35,7 +35,10 @@ USAGE
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
   gust [options] workers [list | set NAME... | check | clear]
+  gust cache [stats | verify | prune --max-size SIZE | clear]
+  gust doctor [--json]
   gust update [--check] [--version TAG] [--from DIR] [--json]
+  gust completion bash | zsh | fish
   gust version
 
 TOOLS
@@ -81,6 +84,8 @@ EXAMPLES
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
   gust cargo build --release         Build a release with Cargo
+  gust doctor                        Check this installation
+  gust cache prune --max-size 10G    Keep the most recent results
   gust update --check                Look for a newer release
 `
 
@@ -153,14 +158,24 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		}
 		args = args[1:]
 	}
-	if len(args) == 0 || args[0] == "help" {
+	if len(args) == 0 || (args[0] == "help" && len(args) == 1) {
 		fmt.Print(help)
 		return 0
+	}
+	// A page exists only for Gust's own commands. Tools explain themselves.
+	if args[0] == "help" {
+		args = []string{args[1], "--help"}
 	}
 	switch args[0] {
 	case "version":
 		fmt.Printf("gust %s (%s)\n", version, revision)
 		return 0
+	case "cache":
+		return cacheCommand(args[1:], os.Stdout, os.Stderr)
+	case "doctor":
+		return doctor(ctx, opts, args[1:], version, revision, os.Stdout, os.Stderr)
+	case "completion":
+		return completion(args[1:], os.Stdout, os.Stderr)
 	case "update":
 		return upgrade.Run(ctx, args[1:], version, revision)
 	case "workers":
@@ -287,6 +302,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	if hit, ok := b.store.Lookup(key); ok {
 		reply, path, err := b.restore(p, hit, true, true)
 		if err == nil {
+			b.store.Touch(key)
 			b.hits.Add(1)
 			b.record(start, "hit", key, p, "", worker.Outcome{})
 			return reply, path, nil

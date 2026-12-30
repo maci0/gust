@@ -6,13 +6,19 @@ audience: users, operators, agents
 
 # Troubleshooting
 
-Start by asking Gust what it did. The trace names every decision and goes to stderr.
+Check the installation first. This needs no network and suggests a fix for each problem.
+
+```sh
+gust doctor
+```
+
+Then ask Gust what it did. The trace names every decision and goes to stderr.
 
 ```sh
 gust --trace zig build
 ```
 
-Then check whether the problem also happens without Gust.
+Check whether the problem also happens without Gust.
 
 ```sh
 gust --no-cache zig build
@@ -77,6 +83,20 @@ Gust adds a few milliseconds of startup work. A tiny project can finish faster w
 
 Run the build with `--trace` and read the selected route. Gust uses only installed tools and never replaces a wrapper you configured. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache. For CMake, [configure through Gust](traditional.md#cmake) so the generated build stores the launcher.
 
+## The cache is too large or looks damaged
+
+Keep the most recent results and remove the rest.
+
+```sh
+gust cache prune --max-size 10G
+```
+
+Check every stored file. Damaged entries are removed and compiled again when needed.
+
+```sh
+gust cache verify
+```
+
 ## Start with an empty cache
 
 Point one build at a new directory. Your normal cache stays as it is.
@@ -87,4 +107,4 @@ GUST_CACHE_DIR=$(mktemp -d) gust --trace zig build
 
 ## Report a problem
 
-Include the output of `gust version` and `zig version`, the command, and the trace. Remove private paths and names first.
+Include the output of `gust doctor`, the command, and the trace. Remove private paths and names first.

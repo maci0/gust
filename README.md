@@ -96,7 +96,10 @@ To work on Gust itself, start with [AGENTS.md](AGENTS.md) and [the brief](docs/b
 | `gust --local …` | Keep a build on this machine |
 | `gust --no-cache …` | Run the original tool directly |
 | `gust workers list` | Show enrolled workers |
+| `gust doctor` | Check the installation and get fixes |
+| `gust cache` | Show, verify or limit the local cache |
 | `gust update --check` | Look for a newer release |
+| `gust completion fish` | Set up [completion](docs/contracts/cli.md#shell-completion) for Bash, Zsh or Fish |
 | `gust --help` | Show all commands and settings |
 
 ## Compatibility

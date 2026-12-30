@@ -60,11 +60,12 @@ Worker names must begin with `gust-`. Duplicate names, unsafe host names and she
 | `~/.config/gust/workers.json` | Enrolled workers |
 | `~/.cache/gust/actions` | Records of successful compilations |
 | `~/.cache/gust/blobs` | Verified compiler outputs, stored by SHA-256 |
-| `~/.cache/gust/support` | Small Zig helper sources used at startup |
+| `~/.cache/gust/shims` | The compiler shim, stored by its hash |
+| `~/.cache/gust/support` | Small Zig helper sources and remembered toolchain fingerprints |
 | `~/.cache/gust/tmp` | Reserved for temporary files |
 
 macOS uses the matching directories under `~/Library/Application Support` and `~/Library/Caches`. `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` apply on Linux.
 
 A worker keeps its executable, toolchains and own cache below `~/.cache/gust/worker` in its home directory.
 
-The cache has no size limit yet. With no Gust build running, you can delete the client cache directory. The next build recreates it and compiles again.
+The cache has no automatic size limit. [`gust cache`](cli.md#cache-maintenance) shows, verifies, prunes and clears it.
