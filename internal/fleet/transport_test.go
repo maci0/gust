@@ -45,7 +45,7 @@ func TestBootstrapIntegrityAndFrameBoundary(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", bootstrap(upload, len(next)))
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", bootstrap(upload, len(next), "__worker"))
 		cmd.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin"}
 		input := next
 		if send {
@@ -132,7 +132,7 @@ func TestBoundedDiagnostic(t *testing.T) {
 	if _, err := log.WriteString(strings.Repeat("x", 5000)); err != nil {
 		t.Fatal(err)
 	}
-	tr := &transport{log: log}
+	tr := &transport{files: []*os.File{nil, nil, log}}
 	sentinel := errors.New("closed")
 	detail := tr.detail(sentinel)
 	if !errors.Is(detail, sentinel) || strings.Count(detail.Error(), "x") != 4096 {

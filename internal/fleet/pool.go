@@ -49,6 +49,7 @@ type Pool struct {
 	spare      context.Context
 	cancel     context.CancelFunc
 	background sync.WaitGroup
+	gateway    gateway
 
 	mu       sync.Mutex
 	hosts    []*host // machines used so far, in configured order
@@ -98,6 +99,7 @@ func (p *Pool) Close() {
 		})
 	}
 	wg.Wait()
+	p.gateway.close(p.config)
 }
 
 func (p *Pool) connect(ctx context.Context, s *slot) error {
@@ -115,7 +117,15 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 	}
 	bin, err := p.binary()
 	if err == nil {
-		s.conn, err = p.config.connect(ctx, s.host.name, bin, p.hello)
+		r, failed := p.relay()
+		switch {
+		case failed != nil:
+			err = failed
+		case r != nil:
+			s.conn, err = p.config.through(ctx, r, s.host.name, bin, p.hello)
+		default:
+			s.conn, err = p.config.connect(ctx, s.host.name, bin, p.hello)
+		}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

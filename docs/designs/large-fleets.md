@@ -17,7 +17,7 @@ Nothing in the code limits the number of machines. Several costs grow with it:
 
 | Cost | Measured on 2026-12-31 | What it means for large fleets |
 | --- | --- | --- |
-| One SSH process and login per stream | 19 of 64 simultaneous logins were refused. [Refused logins are tried again](worker-slots.md) | 100,000 streams would need 100,000 processes on the client |
+| One SSH process and login per stream | 19 of 64 simultaneous logins were refused | [Solved](#one-connection-many-streams). One process and one login for all streams |
 | `sortie exec` | About 3.5 s for each stream, against 0.2 s for the SSH login | Each extra stream on the same machine pays it again |
 | Choosing a machine | About 6 µs per job with 100,000 and with 1,000,000 machines | [Solved](#choose-without-looking-at-everyone) |
 | Sending a shared source | Once per machine, from the client | The client's upload becomes the bottleneck |
@@ -27,12 +27,13 @@ Nothing in the code limits the number of machines. Several costs grow with it:
 
 ### One connection, many streams
 
-The client opens **one SSH connection** to the gateway and starts a small relay there, `gust __relay`. The relay runs `sortie exec` on the gateway for each machine the client asks for, and carries all streams over the one connection.
+**Implemented** in the [relay package](../../internal/relay/server.go) and [gateway.go](../../internal/fleet/gateway.go), after [decision 0005](../decisions/0005-relay.md). The client opens **one SSH connection** to the gateway and starts a small relay there, `gust __relay`. The relay runs `sortie exec` on the gateway for each machine the client asks for, and carries all streams over the one connection.
 
 - The relay is the same Gust executable, installed with the same [verified upload](../architecture/build.md#worker-lifecycle) that workers already use. It opens no network port and ends with the connection.
 - Each message carries a stream number and a length. Every stream has its own receive window, so a large download cannot block the others.
 - Workers do not change. A stream through the relay carries exactly the bytes that a direct one does.
-- The session keeper holds this one connection instead of one per machine.
+- The session keeper holds this one connection instead of one per machine. The relay keeps the idle workers. Both sides exchange a last frame before the handover, so the next build starts at a clean boundary.
+- If SSH itself refuses the login for good, Gust gives up on that gateway at once instead of trying every machine behind it.
 
 There are no simultaneous logins left to refuse, and the client runs one SSH process for any fleet.
 
@@ -89,14 +90,14 @@ Outputs also have to return to the client. 100,000 debug programs of 12.6 MB are
 ## Implementation steps
 
 1. ~~Replace the scan with ordered free streams and a queue of waiting jobs.~~ Done.
-2. Add the numbered streams as a package with its own tests, without changing any connection.
-3. Add the relay and use it when a gateway is set. Keep one connection between builds.
+2. ~~Add the numbered streams as a package with its own tests.~~ Done.
+3. ~~Add the relay and use it when a gateway is set. Keep one connection between builds.~~ Done.
 4. Run several jobs in one worker process.
 5. Keep shared files at the relay.
 6. Accept ranges and groups.
 7. Connect relays to relays.
 
-Steps 1 and 2 are independent of the Rust worker changes in progress. Coordinate the later ones, because both change the connection code.
+Steps 4 and 5 touch the worker protocol, which the Rust workers in progress also change. Coordinate them.
 
 ## Checks
 
@@ -118,6 +119,5 @@ Starting or stopping machines, a permanent server with an open port, and leaving
 
 ## Open questions
 
-- May Gust run its relay on the gateway? It already runs `sortie` there. The relay adds a cached executable and a store, both in the user's cache directory.
-- Why does `sortie exec` take 3.5 seconds, and can Sortie keep that part open? Step 3 measures it from the gateway itself.
+- Why does `sortie exec` take 3.5 seconds, and can Sortie keep that part open?
 - How many `sortie exec` processes does one gateway carry comfortably? This sets the size of a group.

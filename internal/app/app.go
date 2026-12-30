@@ -130,6 +130,13 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		}
 		return 0
 	}
+	if len(args) == 1 && args[0] == "__relay" {
+		if err := fleet.Relay(ctx, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 1
+		}
+		return 0
+	}
 	if len(args) == 1 && args[0] == "__worker" {
 		return serve(ctx)
 	}

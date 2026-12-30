@@ -76,6 +76,6 @@ Sessions kept between builds use a private socket in `$XDG_RUNTIME_DIR/gust`, or
 
 Inside a Zig project, `gust` in the project's own Zig cache holds notes about outputs that Gust has verified. Deleting it is safe.
 
-A worker keeps its executable, toolchains and own cache below `~/.cache/gust/worker` in its home directory.
+A worker keeps its executable, toolchains and own cache below `~/.cache/gust/worker` in its home directory. A gateway keeps only the executable there, for the [relay](../decisions/0005-relay.md).
 
 The cache has no automatic size limit. [`gust cache`](cli.md#cache-maintenance) shows, verifies, prunes and clears it.

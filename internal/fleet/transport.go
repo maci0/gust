@@ -1,7 +1,6 @@
 package fleet
 
 import (
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -22,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"gust/internal/relay"
 	"gust/internal/store"
 	"gust/internal/worker"
 )
@@ -89,7 +89,7 @@ func compressBinary(path string, file store.File) ([]byte, error) {
 // The client queues the ordinary Hello while the command starts. A cached
 // executable reads it directly. On a miss discard exactly that frame and
 // accept a fresh one after the verified executable upload.
-func bootstrap(bin binary, helloSize int) string {
+func bootstrap(bin binary, helloSize int, mode string) string {
 	return fmt.Sprintf(`set -eu
 umask 077
 base="$HOME/.cache/gust/worker"
@@ -111,7 +111,7 @@ else
   mv -f "$tmp" "$bin"
   trap - EXIT
 fi
-exec "$bin" __worker`, bin.id, helloSize)
+exec "$bin" %[3]s`, bin.id, helloSize, mode)
 }
 
 // Exec constructs a command for one explicitly enrolled Sortie session.
@@ -131,7 +131,7 @@ func (c Config) Exec(ctx context.Context, name, script string) (*exec.Cmd, error
 			return nil, errors.New("unsafe worker bootstrap")
 		}
 		remote := cli + " exec " + name + " -- '" + script + "'"
-		return exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=12", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", "--", c.Via, remote), nil
+		return ssh(ctx, c.Via, remote), nil
 	}
 	if c.Sortie == "" {
 		if _, err := exec.LookPath(cli); err != nil {
@@ -145,23 +145,29 @@ func (c Config) Exec(ctx context.Context, name, script string) (*exec.Cmd, error
 
 type transport struct {
 	key    string
-	in     *os.File
-	out    *os.File
-	log    *os.File // the session's stderr, already unlinked
+	in     io.WriteCloser
+	out    io.ReadCloser
+	files  []*os.File    // in, out and the unlinked stderr of a process
+	stream *relay.Stream // set instead of files on a relay
 	cancel func()
 	conn   *worker.Conn
 	once   sync.Once
 	done   chan struct{} // closed when a process started here exits
+	code   int           // its exit status, valid once done is closed
 	lease  *net.UnixConn // set when a keeper owns the session
 }
 
 func (t *transport) detail(err error) error {
-	st, statErr := t.log.Stat()
+	if t.files == nil {
+		return err // The relay adds the last words itself.
+	}
+	log := t.files[2]
+	st, statErr := log.Stat()
 	if statErr != nil {
 		return err
 	}
 	buf := make([]byte, 4096)
-	n, _ := t.log.ReadAt(buf, max(0, st.Size()-int64(len(buf))))
+	n, _ := log.ReadAt(buf, max(0, st.Size()-int64(len(buf))))
 	if text := strings.TrimSpace(string(buf[:n])); text != "" {
 		return fmt.Errorf("%w (%s)", err, text)
 	}
@@ -182,13 +188,13 @@ func (t *transport) close() {
 	})
 }
 
-// connect opens a session. An SSH server under many simultaneous logins
-// refuses some of them at random, by default from the tenth on. Those are
-// tried again after a growing, random pause, so any number of workers can
-// connect at once. Every other error is final.
-func (c Config) connect(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
+// login repeats an attempt that an SSH server refused. Under many simultaneous
+// logins, servers refuse some at random, by default from the tenth on. The
+// pauses grow and are random, so any number of workers can connect at once.
+// Every other error is final.
+func (c Config) login(ctx context.Context, attempt func() (*transport, error)) (*transport, error) {
 	for pause := 100 * time.Millisecond; ; pause *= 2 {
-		t, err := c.open(ctx, name, bin, h)
+		t, err := attempt()
 		if err == nil || c.Via == "" || !loginRefused(err) || pause > 5*time.Second {
 			return t, err
 		}
@@ -207,6 +213,11 @@ func loginRefused(err error) bool {
 	return strings.Contains(text, "kex_exchange_identification") || strings.Contains(text, "Exceeded MaxStartups")
 }
 
+// connect opens a session of its own for one stream.
+func (c Config) connect(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
+	return c.login(ctx, func() (*transport, error) { return c.open(ctx, name, bin, h) })
+}
+
 func (c Config) open(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
 	hello, err := h.Frame()
 	if err != nil {
@@ -215,17 +226,52 @@ func (c Config) open(ctx context.Context, name string, bin binary, h worker.Hell
 	// A kept session outlives this build, so cancellation applies while
 	// connecting and compiling, not to the process itself.
 	child, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	cmd, err := c.Exec(child, name, bootstrap(bin, len(hello)))
+	cmd, err := c.Exec(child, name, bootstrap(bin, len(hello), "__worker"))
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	t := &transport{key: linkKey(cmd, hello), done: make(chan struct{}), cancel: cancel}
+	key := linkKey(cmd, hello)
 	if c.Idle > 0 {
-		if kept := borrow(ctx, t.key, h); kept != nil {
+		if kept := borrow(ctx, key, h); kept != nil {
 			cancel()
 			return kept, nil
 		}
+	}
+	t, err := launch(cmd, cancel, c.Idle > 0)
+	if err != nil {
+		return nil, err
+	}
+	t.key = key
+	if err := t.within(ctx, openTimeout, func() error { return t.handshake(bin, h, hello) }); err != nil {
+		t.cancel()
+		t.close()
+		return nil, t.detail(err)
+	}
+	return t, nil
+}
+
+const openTimeout = 4 * time.Minute
+
+// within runs one exchange and ends the stream if it takes too long or the
+// build is cancelled.
+func (t *transport) within(ctx context.Context, limit time.Duration, exchange func() error) error {
+	timer := time.AfterFunc(limit, t.cancel)
+	stop := context.AfterFunc(ctx, t.cancel)
+	err := exchange()
+	intime := timer.Stop()
+	if !stop() && err == nil {
+		err = context.Cause(ctx)
+	}
+	if !intime && err == nil {
+		err = context.DeadlineExceeded
+	}
+	return err
+}
+
+// launch starts a session process on pipes that can outlive this build.
+func launch(cmd *exec.Cmd, cancel func(), keep bool) (*transport, error) {
+	if keep {
 		// Keep Ctrl-C in the terminal from reaching a session we may keep.
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	}
@@ -256,61 +302,32 @@ func (c Config) open(ctx context.Context, name string, bin binary, h worker.Hell
 	if err := os.Remove(log.Name()); err != nil {
 		return fail(err)
 	}
-	t.in, t.out, t.log = in, out, log
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, log
 	if err := cmd.Start(); err != nil {
 		return fail(err)
 	}
 	stdin.Close()
 	stdout.Close()
+	t := &transport{in: in, out: out, files: []*os.File{in, out, log}, done: make(chan struct{}), cancel: cancel}
 	go func() {
 		_ = cmd.Wait()
+		t.code = cmd.ProcessState.ExitCode()
 		if err := out.SetReadDeadline(time.Now().Add(250 * time.Millisecond)); err != nil {
 			_ = out.Close()
 		}
 		close(t.done)
 	}()
-	timer := time.AfterFunc(4*time.Minute, cancel)
-	defer timer.Stop()
-	stop := context.AfterFunc(ctx, cancel)
-	err = t.handshake(bin, h, hello)
-	if !stop() && err == nil {
-		err = context.Cause(ctx)
-	}
-	if err != nil {
-		cancel()
-		t.close()
-		return nil, t.detail(err)
-	}
 	return t, nil
 }
 
 func (t *transport) handshake(bin binary, h worker.Hello, hello []byte) error {
-	if _, err := t.in.Write(hello); err != nil {
-		return err
-	}
-	reader := bufio.NewReader(t.out)
-	line, err := reader.ReadSlice('\n')
+	in, sent, err := t.prepare(bin, hello)
 	if err != nil {
 		return err
 	}
-	t.conn = worker.NewConn(reader, t.in)
-	switch string(line) {
-	case "GUST-HAVE\n":
+	t.conn = worker.NewConn(in, t.in)
+	if sent {
 		return t.conn.AwaitReady(h)
-	case "GUST-SEND\n":
-		payload, err := bin.payload()
-		if err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintln(t.in, len(payload)); err != nil {
-			return err
-		}
-		if _, err := t.in.Write(payload); err != nil {
-			return err
-		}
-		return t.conn.Start(h)
-	default:
-		return errors.New("unexpected response to worker bootstrap")
 	}
+	return t.conn.Start(h)
 }

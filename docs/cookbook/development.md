@@ -24,6 +24,7 @@ You need Go 1.27.5, Git, Make and Bash. Zig 0.17.1 is needed for the embedded sh
 | `internal/zig` | Zig discovery, fingerprints, input scanning, action keys and compiler protocol |
 | `internal/store` | Verified blobs, action records and safe output staging |
 | `internal/fleet` | Worker enrollment, scheduling and Sortie transport |
+| `internal/relay` | Many worker streams over one connection, and the relay that runs on a gateway |
 | `internal/worker` | Worker process, wire protocol and Zig installation on a worker |
 | `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |

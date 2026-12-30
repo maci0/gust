@@ -61,7 +61,7 @@ Each JSON line has an `event` field.
 | `remote` | Completed by the named worker, from its cache when `cached` is true |
 | `retry` | A worker failed. The same action continues on the client |
 | `script` | `build.zig` itself was compiled on the client, or restored when `cached` is true. Not part of the totals |
-| `unavailable` | The automatic route could not open the named worker, for the given `reason`. The build continues without it |
+| `unavailable` | The automatic route could not open the named worker, for the given `reason`. The build continues without it. If `worker` is `the relay`, each worker gets its own SSH connection instead |
 | `pass` | The original compiler handles the request, for the given `reason` |
 | `cache` | A cache entry was discarded or could not be saved, for the given `reason` |
 | `summary` | Totals for the invocation |

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -44,11 +45,11 @@ type Link struct {
 }
 
 type keepRequest struct {
-	Op     string // lease, park, release, list or stop
-	Key    string
-	Worker string
-	Via    string
-	Idle   time.Duration
+	Op      string // lease, park, release, list or stop
+	Key     string
+	Workers []string // one, or all that a relay holds
+	Via     string
+	Idle    time.Duration
 }
 
 type keepReply struct {
@@ -101,7 +102,7 @@ func keepDir() (string, error) {
 	return dir, nil
 }
 
-func socketPath(dir string) string { return filepath.Join(dir, "keep1.sock") }
+func socketPath(dir string) string { return filepath.Join(dir, "keep2.sock") }
 
 func writeMessage(c *net.UnixConn, value any, files ...*os.File) error {
 	data, err := json.Marshal(value)
@@ -199,9 +200,8 @@ func ask(c *net.UnixConn, r keepRequest, files ...*os.File) (keepReply, []*os.Fi
 	return reply, got, err
 }
 
-// borrow returns a kept stream after its worker has confirmed its toolchain.
-// Any doubt drops the stream, and the caller opens a new session.
-func borrow(ctx context.Context, key string, h worker.Hello) *transport {
+// lease takes a kept stream from the keeper, or returns nil.
+func lease(key string) *transport {
 	c, err := dialKeeper()
 	if err != nil {
 		return nil
@@ -213,13 +213,20 @@ func borrow(ctx context.Context, key string, h worker.Hello) *transport {
 		return nil
 	}
 	_ = c.SetDeadline(time.Time{})
-	t := &transport{key: key, in: files[0], out: files[1], log: files[2], lease: c}
-	t.cancel = func() { t.in.Close(); t.out.Close(); c.Close() }
+	t := &transport{key: key, in: files[0], out: files[1], files: files, lease: c}
+	t.cancel = func() { closeAll(files[:2]); c.Close() }
+	return t
+}
+
+// borrow returns a kept stream after its worker has confirmed its toolchain.
+// Any doubt drops the stream, and the caller opens a new session.
+func borrow(ctx context.Context, key string, h worker.Hello) *transport {
+	t := lease(key)
+	if t == nil {
+		return nil
+	}
 	t.conn = worker.NewConn(t.out, t.in)
-	stop := context.AfterFunc(ctx, t.cancel)
-	timer := time.AfterFunc(renewTimeout, t.cancel)
-	err = t.conn.Renew(h)
-	if !timer.Stop() || !stop() || err != nil {
+	if err := t.within(ctx, renewTimeout, func() error { return t.conn.Renew(h) }); err != nil {
 		t.close()
 		return nil
 	}
@@ -246,15 +253,23 @@ var startKeeper = func(dir string) error {
 	return cmd.Process.Release()
 }
 
-// park hands a healthy stream to the keeper. It reports false when the
-// caller still owns the stream and has to close it.
+// park leaves a healthy worker stream open for the next build. It reports
+// false when the caller still owns the stream and has to close it.
 func (t *transport) park(name, via string, idle time.Duration) bool {
 	if idle <= 0 || !t.conn.Idle() {
 		return false
 	}
+	if t.stream != nil {
+		return t.stream.Keep() == nil
+	}
+	return t.hand([]string{name}, via, idle)
+}
+
+// hand gives the descriptors of a connection to the keeper.
+func (t *transport) hand(workers []string, via string, idle time.Duration) bool {
 	if t.lease != nil {
 		_ = t.lease.SetDeadline(time.Now().Add(2 * time.Second))
-		reply, _, err := ask(t.lease, keepRequest{Op: "release", Idle: idle})
+		reply, _, err := ask(t.lease, keepRequest{Op: "release", Workers: workers, Idle: idle})
 		t.once.Do(t.cancel) // The keeper has its own copies of the pipes.
 		return err == nil && reply.OK
 	}
@@ -280,13 +295,13 @@ func (t *transport) park(name, via string, idle time.Duration) bool {
 		}
 	}
 	defer c.Close()
-	reply, _, err := ask(c, keepRequest{Op: "park", Key: t.key, Worker: name, Via: via, Idle: idle}, t.in, t.out, t.log)
+	reply, _, err := ask(c, keepRequest{Op: "park", Key: t.key, Workers: workers, Via: via, Idle: idle}, t.files...)
 	if err != nil || !reply.OK {
 		return false
 	}
 	// The session process outlives this build. It exits once the keeper
 	// closes the last copy of its input.
-	t.once.Do(func() { t.in.Close(); t.out.Close(); t.log.Close() })
+	t.once.Do(func() { closeAll(t.files) })
 	return true
 }
 
@@ -315,8 +330,13 @@ func Disconnect() (int, error) {
 
 type kept struct {
 	Link
-	files []*os.File
-	timer *time.Timer
+	workers []string
+	files   []*os.File
+	timer   *time.Timer
+}
+
+func validNames(names []string) bool {
+	return len(names) > 0 && !slices.ContainsFunc(names, func(s string) bool { return !namePattern.MatchString(s) })
 }
 
 type keeper struct {
@@ -328,7 +348,7 @@ type keeper struct {
 
 // Keep serves one private directory until its last stream expires.
 func Keep(dir string) error {
-	lock, err := os.OpenFile(filepath.Join(dir, "keep1.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	lock, err := os.OpenFile(filepath.Join(dir, "keep2.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
 	if err != nil {
 		return err
 	}
@@ -349,15 +369,14 @@ func Keep(dir string) error {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
-			k.stop()
+			k.clear()
 			return nil
 		}
 		go k.serve(c.(*net.UnixConn))
 	}
 }
 
-func (k *keeper) stop() []Link {
-	k.quit.Do(func() { k.ln.Close() })
+func (k *keeper) clear() []Link {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	links := k.list()
@@ -379,7 +398,11 @@ func (k *keeper) stopIfEmpty() {
 func (k *keeper) list() []Link {
 	links := make([]Link, 0, len(k.links))
 	for _, l := range k.links {
-		links = append(links, l.Link)
+		for _, name := range l.workers {
+			link := l.Link
+			link.Worker = name
+			links = append(links, link)
+		}
 	}
 	return links
 }
@@ -421,12 +444,14 @@ func (k *keeper) serve(c *net.UnixConn) {
 		k.mu.Unlock()
 		_ = writeMessage(c, keepReply{OK: true, Links: links})
 	case "stop":
-		_ = writeMessage(c, keepReply{OK: true, Links: k.stop()})
+		// Closing the listener ends the process, so answer first.
+		_ = writeMessage(c, keepReply{OK: true, Links: k.clear()})
+		k.quit.Do(func() { k.ln.Close() })
 	case "park":
 		k.mu.Lock()
-		ok := k.links[r.Key] == nil && len(files) == 3 && store.ValidHash(r.Key) && namePattern.MatchString(r.Worker)
+		ok := k.links[r.Key] == nil && len(files) == 3 && store.ValidHash(r.Key) && validNames(r.Workers)
 		if ok {
-			l := &kept{Link: Link{Worker: r.Worker, Via: r.Via, Opened: time.Now()}, files: files}
+			l := &kept{Link: Link{Via: r.Via, Opened: time.Now()}, workers: r.Workers, files: files}
 			k.links[r.Key] = l
 			k.idle(r.Key, l, r.Idle)
 			files = nil
@@ -460,8 +485,9 @@ func (k *keeper) lease(c *net.UnixConn, key string) {
 		closeAll(extra)
 	}
 	k.mu.Lock()
-	ok := err == nil && r.Op == "release" && k.links[key] == l
+	ok := err == nil && r.Op == "release" && k.links[key] == l && validNames(r.Workers)
 	if ok {
+		l.workers = r.Workers
 		k.idle(key, l, r.Idle)
 	} else if k.links[key] == l {
 		k.drop(key)

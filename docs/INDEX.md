@@ -43,6 +43,7 @@ audience: users, operators, contributors
 | See what remembering startup answers saves | [Startup measurements](reports/startup.md) |
 | See how the CPU query affects startup | [Native CPU detection](reports/native.md) |
 | See what session reuse saves | [Session measurements](reports/sessions.md) |
+| Compare one shared connection with many | [Relay measurements](reports/relay.md) |
 | Decide whether workers will speed up a build | [Routing measurements](reports/routing.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
@@ -62,6 +63,7 @@ audience: users, operators, contributors
 | [0002 · Zig for the shim, Go for the service](decisions/0002-implementation.md) | Why two languages? |
 | [0003 · Keep Sortie sessions open](decisions/0003-kept-sessions.md) | Why is there a background process? |
 | [0004 · Use Go's SIMD package](decisions/0004-simd-scanner.md) | Why depend on an experimental package? |
+| [0005 · Run a relay on the gateway](decisions/0005-relay.md) | Why does Gust also run on the SSH host? |
 
 Decisions are Gust's architecture decision records, often called ADRs. Questions that are still open live at the end of the [design](#designs) they affect.
 
