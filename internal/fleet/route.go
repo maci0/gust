@@ -111,61 +111,6 @@ func (l *limit) withdraw(ready chan struct{}) {
 	l.release()
 }
 
-// take chooses where the next action runs. The automatic route prefers a free
-// local slot. Once those are busy it opens one more worker in the background
-// and takes whatever is free first, so no action ever waits for a connection.
-// ErrLocal means the caller owns a local slot. Any other error names the last
-// worker that failed.
-func (p *Pool) take() (*slot, error) {
-	if err := p.ctx.Err(); err != nil {
-		return nil, err
-	}
-	if len(p.all) == 0 {
-		return nil, errors.New("no workers configured")
-	}
-	exhausted := p.exhausted
-	var local chan struct{}
-	if p.auto {
-		local = p.local.request(false)
-		select {
-		case <-local:
-			return nil, ErrLocal
-		default:
-		}
-		p.open()
-		exhausted = nil // The local slots can finish the build alone.
-	}
-	select {
-	case <-local:
-		return nil, ErrLocal
-	case w := <-p.available:
-		if local != nil {
-			p.local.withdraw(local)
-		}
-		return w, nil
-	case <-exhausted:
-		return p.last, p.last.failed
-	case <-p.ctx.Done():
-		if local != nil {
-			p.local.withdraw(local)
-		}
-		return nil, p.ctx.Err()
-	}
-}
-
-func (p *Pool) open() {
-	select {
-	case w := <-p.cold:
-		p.background.Go(func() {
-			if err := p.connect(p.spare, w); err != nil && p.spare.Err() == nil {
-				p.Unavailable(w.name, err)
-			}
-			p.release(w)
-		})
-	default:
-	}
-}
-
 // Done is one finished action. Worker is empty if the client compiled it.
 // Overtook names a worker that was still busy with the same action.
 type Done struct {
@@ -178,7 +123,14 @@ type Done struct {
 // result that arrives first. A slow worker therefore costs no time. Do calls
 // retry when a worker fails, before the action continues on the client.
 func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
-	w, err := p.take()
+	return p.do(plan.Files, func(c *worker.Conn) (worker.Outcome, error) {
+		return c.Submit(p.s, plan)
+	}, local, retry)
+}
+
+func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome, error), local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
+	inputs := uniqueInputs(files)
+	w, err := p.take(inputs)
 	if errors.Is(err, ErrLocal) {
 		return p.compile(p.ctx, local)
 	}
@@ -187,7 +139,7 @@ func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, erro
 	}
 	if err != nil {
 		if w != nil {
-			retry(w.name, err)
+			retry(w.host.name, err)
 		}
 		return p.Local(local)
 	}
@@ -198,8 +150,8 @@ func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, erro
 	}
 	remote := make(chan reply, 1)
 	p.background.Go(func() {
-		out, err := p.submit(w, plan)
-		remote <- reply{Done{Outcome: out, Worker: w.name}, err}
+		done, err := p.runRemote(p.spare, w, inputs, submit)
+		remote <- reply{done, err}
 	})
 	var idle chan struct{}
 	if p.auto {
@@ -216,7 +168,7 @@ func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, erro
 		if p.ctx.Err() != nil {
 			return Done{}, p.ctx.Err()
 		}
-		retry(w.name, r.err)
+		retry(r.Worker, r.err)
 		return p.Local(local)
 	case <-idle:
 	}
@@ -236,12 +188,12 @@ func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, erro
 			return r.Done, nil
 		}
 		if p.ctx.Err() == nil {
-			retry(w.name, r.err)
+			retry(r.Worker, r.err)
 		}
 		l := <-here
 		return l.Done, l.err
 	case l := <-here:
-		l.Overtook = w.name
+		l.Overtook = w.host.name
 		return l.Done, l.err
 	}
 }

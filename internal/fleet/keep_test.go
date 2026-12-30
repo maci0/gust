@@ -118,7 +118,7 @@ func TestChangedWorkerIsReopened(t *testing.T) {
 func TestInterruptedBuildDropsItsSession(t *testing.T) {
 	p := keepPool(t, "gust-1")
 	compiles(t, p)
-	key := p.all[0].conn.key
+	key := p.hosts[0].slots[0].conn.key
 	p.Close()
 	borrowed := borrow(t.Context(), key, p.hello)
 	if borrowed == nil {
@@ -176,7 +176,7 @@ func TestIdleSessionExpires(t *testing.T) {
 	p := keepPool(t, "gust-1")
 	p.config.Idle = time.Second
 	compiles(t, p)
-	exited := p.all[0].conn.done
+	exited := p.hosts[0].slots[0].conn.done
 	p.Close()
 	if len(Links()) != 1 {
 		t.Fatal("session was not kept")

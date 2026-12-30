@@ -41,6 +41,7 @@ The [configuration reference](configuration.md) lists precedence, defaults and f
 | `GUST_ROUTE` | Where Zig compiles with workers enrolled: `auto`, `remote` or `local` |
 | `GUST_LOCAL_JOBS` | Limit for Zig compilers on the client while workers are enrolled |
 | `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |
+| `GUST_WORKER_SLOTS` | Override the maximum number of concurrent streams per enrolled worker. See [configuration](configuration.md#environment-variables) |
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
 | `GUST_DISTCC=sortie` | Use the [opt-in Sortie transport](../cookbook/distcc.md) when distcc is available and no distcc host or SSH setting is explicit |
 | `GUST_DISTCCD` | Absolute path to a compatible distccd on each selected worker |

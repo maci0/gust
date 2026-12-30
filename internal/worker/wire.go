@@ -48,6 +48,7 @@ func (h Hello) Frame() ([]byte, error) {
 type Ready struct {
 	Error  string
 	ToolID string
+	CPUs   int `json:",omitempty"`
 }
 
 type answer struct {
@@ -65,6 +66,7 @@ type Conn struct {
 	encoder *gzip.Writer
 	decoder *gzip.Reader
 	scratch []byte
+	cpus    int
 }
 
 func NewConn(in io.Reader, out io.Writer) *Conn {
@@ -222,8 +224,12 @@ func (c *Conn) AwaitReady(h Hello) error {
 	if ready.ToolID != h.ToolID {
 		return errors.New("worker toolchain differs")
 	}
+	c.cpus = ready.CPUs
 	return nil
 }
+
+// CPUs reports the worker's effective CPU count, or zero for an older peer.
+func (c *Conn) CPUs() int { return c.cpus }
 
 // Renew asks a worker from an earlier build to check its toolchain again. An
 // action without arguments carries the expected identity and no work.

@@ -49,7 +49,7 @@ GUST_ROUTE=remote gust --trace zig build
 
 `GUST_LOCAL_JOBS` lowers your machine's share. The [routing measurements](../reports/routing.md) show when workers pay off.
 
-A local cache hit never needs a network connection. If a worker disappears, Gust retries the job on the launcher. To prevent any remote submissions on one run, use `gust --local zig build`.
+A local cache hit never needs a network connection. If a worker disappears, Gust can retry on another connected worker before compiling on the launcher. To prevent remote submissions on one run, use `gust --local zig build`.
 
 ## Keep sessions open
 
@@ -72,6 +72,10 @@ export GUST_KEEPALIVE=off
 ```
 
 A longer time also works, such as `GUST_KEEPALIVE=1h`. The [design](../designs/sessions.md) explains how interrupted builds and changed workers are handled.
+
+Gust opens extra streams only when jobs need them. It spreads jobs over idle workers first, then favors inputs already present on workers with equal load. The worker limits simultaneous compiles to its effective CPU count, even when more streams are active. Set [`GUST_WORKER_SLOTS`](../contracts/configuration.md) to cap streams independently. At most one stream per worker stays open after a build.
+
+After a connection fails to open, Gust stops opening new streams to that worker for the build. Healthy streams stay available. A job interrupted by a transport failure can try an already open stream on another worker before compiling locally.
 
 ## Stop using workers
 

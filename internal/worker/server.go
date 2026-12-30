@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gust/internal/store"
 	"gust/internal/zig"
@@ -27,7 +28,7 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 	if err != nil {
 		return c.send(Ready{Error: err.Error()})
 	}
-	if err := c.send(Ready{ToolID: h.ToolID}); err != nil {
+	if err := c.send(Ready{ToolID: h.ToolID, CPUs: compileSlots()}); err != nil {
 		return err
 	}
 	for {
@@ -39,7 +40,7 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 			return err
 		}
 		if len(a.Args) == 0 && len(a.Files) == 0 {
-			ready := Ready{ToolID: h.ToolID}
+			ready := Ready{ToolID: h.ToolID, CPUs: compileSlots()}
 			if id, err := t.Fingerprint(s.Dir); err != nil || id != h.ToolID || a.ToolID != h.ToolID || a.Version != h.Version {
 				ready = Ready{Error: "the worker toolchain changed"}
 			}
@@ -72,29 +73,10 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 		}
 	}
 	if !hit {
-		seen := make(map[string]bool)
-		var needed []store.File
-		var request answer
-		for _, f := range a.Files {
-			if seen[f.Hash] {
-				continue
-			}
-			seen[f.Hash] = true
-			if validBlob(s, f) {
-				continue
-			}
-			needed = append(needed, f)
-			request.Need = append(request.Need, f.Hash)
-		}
-		if len(needed) > 0 {
-			if err := c.send(request); err != nil {
-				return err
-			}
-			for _, f := range needed {
-				if err := c.readFile(s, f); err != nil {
-					return err
-				}
-			}
+		ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+		defer cancel()
+		if err := c.receiveInputs(ctx, s, a.Files); err != nil {
+			return err
 		}
 		work, err := os.MkdirTemp(filepath.Join(s.Dir, "tmp"), "job-*")
 		if err != nil {
@@ -110,7 +92,9 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 		if err := validate(t, a, dir); err != nil {
 			return c.send(answer{Error: err.Error()})
 		}
-		result, err = a.Compile(ctx, t, dir, filepath.Join(work, "cache"), s)
+		result, err = withCompileSlot(ctx, s, func() (store.Result, error) {
+			return a.Compile(ctx, t, dir, filepath.Join(work, "cache"), s)
+		})
 		if err != nil {
 			return c.send(answer{Error: err.Error()})
 		}

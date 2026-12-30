@@ -14,10 +14,30 @@ func isolatedConfig(t *testing.T) string {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "settings"))
-	for _, key := range []string{"GUST_VIA", "GUST_SORTIE", "GUST_CONFIG", "GUST_WORKERS", "GUST_WORKER_BIN", "GUST_ROUTE", "GUST_LOCAL_JOBS"} {
+	for _, key := range []string{"GUST_VIA", "GUST_SORTIE", "GUST_CONFIG", "GUST_WORKERS", "GUST_WORKER_BIN", "GUST_WORKER_SLOTS", "GUST_ROUTE", "GUST_LOCAL_JOBS"} {
 		t.Setenv(key, "")
 	}
 	return dir
+}
+
+func TestWorkerSlotOverride(t *testing.T) {
+	isolatedConfig(t)
+	if err := (Config{Workers: []string{"gust-1"}, WorkerSlots: 4}).Save(); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := Load("", ""); err != nil || c.WorkerSlots != 4 {
+		t.Fatalf("saved slots = %d, %v", c.WorkerSlots, err)
+	}
+	t.Setenv("GUST_WORKER_SLOTS", "0")
+	if c, err := Load("", ""); err != nil || c.WorkerSlots != 0 {
+		t.Fatalf("automatic override = %d, %v", c.WorkerSlots, err)
+	}
+	for _, bad := range []string{"-1", "65", "auto"} {
+		t.Setenv("GUST_WORKER_SLOTS", bad)
+		if _, err := Load("", ""); err == nil {
+			t.Errorf("accepted GUST_WORKER_SLOTS=%s", bad)
+		}
+	}
 }
 
 func TestConfigEnrollment(t *testing.T) {
