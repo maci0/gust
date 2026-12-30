@@ -27,6 +27,7 @@ audience: users, operators, contributors
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
+| Review the Go toolchain and performance checks | [Go 1.27 adoption](roadmaps/go.md) |
 | Rehearse a tagged build or install an asset | [Release guide](../RELEASES.md) |
 | Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |
 

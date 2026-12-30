@@ -6,49 +6,59 @@ audience: users, contributors
 
 # Gust implementation plan
 
-The goal is **Give Us Spare Threads**. A developer prefixes an ordinary build with `gust`. The project retains its dependency graph, compiler flags, diagnostics, test execution and choice of target. A verified cache hit can satisfy an action locally. Independent misses can use trusted workers. Unsupported work and failed connections must still allow the original build to run.
+Gust means **Give Us Spare Threads**. Prefix a normal command with `gust`. Preserve the project's build graph, compiler, linker, targets, flags, exit status, diagnostics and tests. Reuse successful compilations locally. Schedule independent misses on trusted Sortie workers and recover locally if a machine disappears. Keep the tool useful with zero workers. Zig comes first.
 
-## Architecture to preserve
+## Work queue
 
-Ship a single executable with a small universal **Zig shim** and a **Go coordinator and worker**. The shim is the entry point for frequent compiler invocations. The Go launcher chooses routes, manages the cache and schedules jobs. Each project's compiler still produces the code. See [why the boundary is one compiler invocation](../decisions/0001-compiler-boundary.md) and [why the languages are split](../decisions/0002-implementation.md).
+Use `make plan` at the start of work, after each checkpoint and after restoring context. Pick the next open item, update its code, tests and documentation together, then commit and push that unit. Keep going through the queue after releasing. The checkboxes below are the durable state of this implementation, including work in the current session. Mark an item complete only with linked evidence. Record a blocked dependency alongside the affected item and continue independent work.
 
-## Verified foundation
+### 1. Compiler boundary and correctness
 
-| Capability | Evidence |
-| --- | --- |
-| Zig 0.17.1 and 0.16.0 first | [Compiler checks](../cookbook/verification.md) for cold builds, warm builds, edits, execution and cross targets |
-| Native Zig distribution on Sortie | [Four-worker verification](../cookbook/fleet.md) for placement, client and worker hits, AArch64 ELF files, test execution, fallback and errors |
-| Make, Ninja, CMake and Cargo delegation | [Installed tools](../cookbook/traditional.md) for C, C++ and Rust cache hits and a localhost distcc check |
-| C and C++ on Sortie through distcc | [Opt-in transport](../cookbook/distcc.md) tested with a matching toolchain on four VMs, including cache replay and header invalidation |
-| Go and Zig choice | [All eight combinations](../reports/engines.md) measured on five hosts, with separate live transport comparisons |
+- [x] **Language split**. Use one small universal Zig shim for every frequent invocation and a Go coordinator and worker in one release binary. Retain a Go fallback. The [boundary decision](../decisions/0001-compiler-boundary.md), [language decision](../decisions/0002-implementation.md) and [eight measured combinations](../reports/engines.md) explain the split.
+- [x] **Zig first**. Intercept `gust zig build`, direct compile, test and run commands on 0.17.1 and 0.16.0. Keep the build runner local. Verify graph dependencies, cache invalidation, native execution, error status and cross-target artifacts in [real compiler checks](../cookbook/verification.md).
+- [x] **Verified input and output cache**. Key compiler identity, target, options, imports and embedded files. Stage complete outputs, validate hashes, discard overlapping edits and pass unsupported work to Zig. See [architecture](../architecture/build.md) and [the fleet fixture](../cookbook/fleet.md).
+- [ ] **Project coverage**. Exercise a larger multi-module Zig project with generated sources, tests, a library and consumer, and independent artifacts. Compare with a direct build. Track exact accelerated and deferred actions, edits, deleted outputs, diagnostics, paths with spaces, concurrency and foreign object formats.
 
-## Delivery order
+### 2. Sortie distribution
 
-1. **Keep Zig working.** Verified offline and on four VMs. The [toolchain handshake](../architecture/build.md#worker-lifecycle) now overlaps Sortie startup. A ready worker must match the compiler fingerprint before receiving project inputs.
-2. **One shim across compilers.** Implemented and tested. [One embedded Zig executable](../architecture/build.md#one-shim-for-several-compilers) handles the Zig protocol, C and C++ compiler names and Cargo's Rust compiler wrapper. Go chooses a backend once per build. Source builds retain a fallback.
-3. **Integrate build drivers.** Make, Cargo, CMake and Ninja have [headless smoke coverage](../cookbook/traditional.md#verify-the-integration). The suite checks ccache, distcc and sccache delegation, explicit wrappers, compiler paths, recursive builds and user cache settings. Gust starts no public listener.
-4. **Measure and release.** The [delegation comparison](../reports/delegation.md) includes direct cache use, the earlier wrapper routes and the combined shim. Verify exact argument delivery, standard streams, exit codes, no recursion, cache hits, invalidation and working outputs before release.
-5. **Extend direct Sortie distribution to C and C++.** First identify eligible compile-only actions, compiler identity, target, headers and dependency outputs. [Preprocessed bytes alone can hide diagnostics or change generated code](../reports/cpp-preprocessing.md). Keep linking local. Require cross-target checks, header invalidation, matching results and failure recovery before claiming support.
-6. **Extend direct Sortie distribution to Rust.** Keep Cargo in charge of the graph. [Dependency files omit inputs and can exist after failure](../reports/rust-inputs.md). Account for crate inputs, compiler identity, features, environment, generated files, metadata and multiple outputs. Keep unverified build scripts and procedural macros local. Check a real multi-crate project, incremental changes and failure paths before enabling a route.
+- [x] **Enrollment and placement**. Use [Sortie shell sessions](../cookbook/sortie.md) locally or over SSH. Persist explicit enrollment. Test four VMs, matching toolchains, client hits without connections, worker hits, lost workers, errors and AArch64 in [the fleet suite](../cookbook/fleet.md).
+- [x] **Bootstrap**. Queue the toolchain handshake. Hash the worker and compress only on request. Check binary integrity, frame boundaries and replacement during upload in [transport tests](../../internal/fleet/transport_test.go).
+- [ ] **Cross-build connections**. Reuse verified standard streams across separate commands, with private local control, no public listener, bounded idle lifetime and explicit one-shot mode. Revalidate stale connections and compiler changes. Exercise interruption, competing clients, expiry, gateway loss, cleanup and zero contact on client hits. Report local connection state and let operators disconnect without releasing VMs.
+- [ ] **Efficient transfers and routing**. Avoid redundant upload, download, compression and verification work. Check distinct input and output digests, corrupted caches, bounded memory, queue cancellation and recovery under concurrent jobs. Measure cold setup, hot connection reuse, placement, wire bytes and misses separately on all assigned workers.
+- [ ] **Operational path**. Make it easy to configure, preflight, use, diagnose and disable an explicitly trusted pool. Include agent-readable enrollment and per-build results. Verify a new installation end to end with the same commands users run. Never provision or release infrastructure as a side effect of a build.
 
-External caches retain their own storage. The optional distcc transport reuses the enrolled machines. A native C or Rust worker would also need to understand those compilers' input and output semantics. The [CLI contract](../contracts/cli.md) and [changelog](../../CHANGELOG.md) describe what is available now.
+### 3. Performance and resource use
+
+The stretch targets are **10,000× lower wall time** and **99% lower resource use**. Always name the comparison, workload and resource. A faster microbenchmark cannot establish a faster build. A cache hit that sends zero bytes says nothing about peak memory. Publish the actual ratios, including regressions and misses. Never trade away source checks, diagnostics or tests to meet a number.
+
+- [ ] **Go 1.27**. Follow the [Go adoption checks](go.md). Keep the latest verified stable patch in sync across source, tests and release artifacts. Cover compiler defaults, JSON, timers, leak checks, portable CPU features and platform requirements.
+- [ ] **Zig startup**. Measure compiler discovery, native CPU probing, fingerprint scans, Maker, shim dispatch and parallelism separately. Check exact target and CPU feature parity on both supported lines. Preserve cold builds and cache invalidation after changing the compiler or its library.
+- [ ] **Hot cache**. Profile hashing, source scanning, manifest handling, staging and restoration. Reduce repeated reads, allocations and writes. Verify digest corruption, concurrent edits, symlinks, hard links, mismatched modes, deleted files and output isolation. Never use a writable hard link into the cache.
+- [ ] **SIMD**. Compare scalar and hardware-accelerated scans with boundary, Unicode, malformed-input and randomized equivalence tests. Check native SHA and compression performance using the [codec harness](../reports/codecs.md). Ship portable fallbacks and record why a measured candidate was kept or rejected.
+- [ ] **Resource evidence**. Run alternating paired comparisons with a released baseline, ordinary compilers and candidate. Cover cold, warm, edited and distributed builds. Measure elapsed and CPU time, peak resident memory, disk I/O, allocation counts and transfers where available. Save sanitized results with hardware, versions, sample counts and limits.
+
+### 4. Make, CMake, Ninja, C and C++
+
+- [x] **Transparent delegation**. Reuse available ccache, sccache and distcc through `gust make`, `gust cmake`, `gust ninja` and direct compilers. Preserve explicit launchers, nested builds and cache settings. See [traditional verification](../cookbook/traditional.md#verify-the-integration) and [timings](../reports/delegation.md).
+- [x] **distcc on Sortie**. Keep distccd on one-shot standard streams. Verify matching C and C++ compilers, actual remote execution, header edits and replay in [the distcc suite](../cookbook/distcc.md).
+- [ ] **Direct C and C++ workers**. Handle eligible compile-only commands with original sources, local headers, exact compiler and target, options and dependency outputs. [Preprocessed bytes alone can change code or diagnostics](../reports/cpp-preprocessing.md). Compare native and cross-target results, edited and missing headers, output paths, warnings, compiler errors and local retry. Keep unsupported invocations local.
+- [ ] **Faster C and C++ linking**. Measure installed linker options end to end. Preserve the project default and explicit selections. Offer verified opt-in acceleration where compatible, trace the choice, check native outputs, symbols, libraries and failure handling, and leave unsupported cross links untouched.
+
+### 5. Cargo and Rust
+
+- [x] **Compiler wrapper**. Select sccache for `gust cargo` and `gust rustc` where appropriate. Preserve explicit wrappers and incremental builds. Verify with [installed tools](../cookbook/traditional.md).
+- [ ] **Direct Rust workers**. Keep Cargo in charge. Key compiler identity, target, edition, features, flags, crate inputs, generated files, environment dependencies and external libraries. [Dependency info alone is incomplete](../reports/rust-inputs.md). Preserve metadata, libraries, dep-info and diagnostics. Keep build scripts, procedural macros and unverifiable inputs local. Compare real multi-crate cold builds, replay, dependency edits, failed compiles and worker loss.
 
 ## Release readiness
 
-Each milestone below needs a repeatable check. A release is a checkpoint. Keep working through the open items after publishing one.
-
-| Work | Acceptance check |
-| --- | --- |
-| Reuse trusted Sortie connections across builds | Two separate builds share a verified worker, local hits need no session, and cancellation, stale connections, compiler changes and idle cleanup are covered. Operators can inspect and close local connections without touching the VMs. |
-| Reduce startup, CPU time, memory and disk writes | Compare paired cold builds, warm builds and edits against a released binary. Verify the artifacts, cache keys, worker placement and error paths. Record wall time and resource counters separately. Keep hardware-specific optimizations only when measured. |
-| Simplify installation and upgrades | Install from source or a verified asset, check for upgrades, update atomically and preserve the working executable on any verification failure. Test with an isolated install directory. |
-| Support people and coding agents | Provide an offline diagnostic, predictable machine-readable output, cache inspection and maintenance, command help and a short README path from install to a verified distributed build. |
-| Complete the compiler integrations | Use the checks for steps 5 and 6 above, including realistic projects, a disconnected worker and real Sortie runs. Publish the precise eligibility rules alongside the working commands. |
+- [ ] **Install and update**. Verify `make install`, custom directories, a binary-only installation, version checks, atomic updates, pinned rollback, invalid packages and preservation of a working installation. Support offline releases and authenticated downloads. Follow [the release process](../../RELEASES.md).
+- [ ] **Diagnostics and cache care**. Show tools, versions, shim, configuration and capabilities without a network request. Offer stable machine-readable output, actionable errors and a way to inspect, verify and bound local cache usage. Protect other projects and active outputs. Test corrupt records and interrupted maintenance.
+- [ ] **Human and agent experience**. Put quick start first in a polished README. Provide a command reference, useful aligned help, examples, shell completion, troubleshooting and a copyable agent workflow. Document local and gateway Sortie flows, prerequisites, privacy, direct and delegated routes, cache limits and how to verify actual execution.
+- [ ] **Release checks**. Test from a clean tagged checkout. Check native behavior and inspect foreign artifacts, checksums and provenance for all four Linux and macOS targets. Reproduce local, staging and live checks. Publish and verify the exact downloaded assets, then check the installation and update path. Record any hosted checks blocked by infrastructure.
 
 ## Rules for every task
 
-- Start from the [contributor instructions](../../AGENTS.md). Carry [reusable tooling](../../AGENTS.md#reusable-tools-first) and [deterministic checks](../../AGENTS.md#deterministic-automation-is-the-default) into each subtask. Extend maintained scripts and fixtures. Automate every repeatable pass or fail condition.
-- Run [headlessly](../cookbook/headless.md) from the first command. Inspect foreign binaries without executing them. Use Gamescope's headless backend only when a compositor is necessary.
-- Use only the currently assigned `gust-` sessions, within the current allocation. Keep results locally. Never transfer credentials, the whole checkout or the launcher environment. Use [the Sortie guide](../cookbook/sortie.md) for enrollment.
-- Verify behavior before measuring speed. Record what was timed, the baseline, sample counts and limitations. Check the trace for unexpected fallback. A faster incorrect result fails.
-- Update documentation as behavior changes. Commit and push scoped units. Follow the [release guide](../../RELEASES.md) for frequent verified releases. Record any unfinished step here when handing off.
+- Start with [AGENTS.md](../../AGENTS.md). Apply [reusable tooling](../../AGENTS.md#reusable-tools-first) and [deterministic automation](../../AGENTS.md#deterministic-automation-is-the-default) to every task, subtask, release and benchmark. Reuse maintained tools. Add deterministic checks wherever possible. Timings are evidence, never correctness gates.
+- Run [headlessly](../cookbook/headless.md) from the first command, including delegated work. No desktop windows or Wine. Inspect foreign binaries without executing them. Only use headless Gamescope if a compositor is essential.
+- Only use explicitly allocated `gust-` sessions. Respect active fleet, time and delegation limits. Launch serially when authorized. Keep durable results locally. Never transfer credentials, personal details, an entire checkout or the launcher environment.
+- Every change updates its authoritative docs and tests. Check the trace and artifacts. Work through the outstanding items even after a successful milestone. Commit and push tested changes frequently and cut verified releases. Keep [the documentation index](../INDEX.md), [changelog](../../CHANGELOG.md) and this list current.

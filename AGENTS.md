@@ -4,6 +4,8 @@ Gust means **Give Us Spare Threads**. Zig is the first priority. The user should
 
 ## Start here every session
 
+Run `make plan` at the start, **during the current session after every checkpoint**, and when resuming after a context change. Work the open checklist in order of dependency with Zig first. Mark a task complete only with linked evidence. A release or a context change does not close the remaining tasks.
+
 Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [language decision](docs/decisions/0002-implementation.md) before the first change. Check the working tree, recent commits and [changelog](CHANGELOG.md) before choosing the next task. Preserve unrelated work. Use the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md) to find the relevant contract and verification instructions.
 
 - Keep **one small universal Zig shim and one Go coordinator** in one release executable. Go owns policy, scheduling, hashing, caches, transfers and Sortie workers. The shim forwards compiler calls or executes the selected tool. Preserve the actual compiler and project settings. Benchmark changes against the existing route.

@@ -24,6 +24,10 @@ check:
 clean:
 	rm -rf bin dist
 
+.PHONY: plan
+plan:
+	@awk '/^##+ / { section = $$0 } /^- \[ \] / { if (last != section) { print "\n" section; last = section } print; remaining++ } END { print "\nOpen tasks:", 0 + remaining }' docs/roadmaps/plan.md
+
 .PHONY: smoke
 smoke: build
 	scripts/zig-smoke.sh

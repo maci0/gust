@@ -157,3 +157,31 @@ func TestContributorEntryPoints(t *testing.T) {
 		}
 	}
 }
+
+func TestRoadmapHasEvidence(t *testing.T) {
+	plan := read(t, "roadmaps/plan.md")
+	re := regexp.MustCompile(`^- \[([ x])\] \*\*([^*]+)\*\*\. .+`)
+	seen := map[string]bool{}
+	for line := range strings.SplitSeq(plan, "\n") {
+		if !strings.HasPrefix(line, "- [") {
+			continue
+		}
+		m := re.FindStringSubmatch(line)
+		if m == nil {
+			t.Errorf("invalid task line %q", line)
+			continue
+		}
+		if seen[m[2]] {
+			t.Errorf("duplicate task %q", m[2])
+		}
+		seen[m[2]] = true
+		if m[1] == "x" && !link.MatchString(line) {
+			t.Errorf("completed task %q has no evidence link", m[2])
+		}
+	}
+	for _, key := range []string{"Zig first", "Go 1.27", "SIMD", "Cross-build connections", "Install and update", "Release checks"} {
+		if !seen[key] {
+			t.Errorf("missing acceptance check for %q", key)
+		}
+	}
+}
