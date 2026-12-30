@@ -11,3 +11,4 @@
 - Wrap Zig 0.17.1 and 0.16.0 build graphs without modifying projects or compiler installations.
 - Cache independent Zig compiler actions, including cross-compilation, generated modules and embedded files. Restore verified outputs after cleaning the Zig cache.
 - Keep program and test execution local. Use `gust --trace zig build` to see cache hits, compilations and fallbacks.
+- Preserve Windows debug symbols and import libraries on direct builds, including renamed executables and DLLs.

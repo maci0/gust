@@ -32,3 +32,13 @@ Tested with Zig 0.17.1 and 0.16.0. A `hit` restores a previous successful action
 Pure Zig files, declared modules, generated Zig sources inside the project and literal imports and embedded files are eligible. Computed paths, symlinks, external dependencies, C imports, native system libraries and unsupported flags stay with the original tool. Watching, incremental and interactive build-server modes use ordinary Zig. When a compiler reply cannot be verified, Gust reruns the original command so the normal error is visible.
 
 Gust keeps compiled output in the user's cache. Assume debug binaries can contain paths and data embedded by your build. The cache has no automatic size limit yet.
+
+## Direct outputs
+
+For a direct compile, Gust restores the main file and its companions together.
+On Windows targets, a debug executable gets its matching `.pdb`. A DLL can
+also have an import library. For example, building `demo.zig` with
+`-femit-bin=out/renamed.dll` can produce `out/renamed.dll`, `out/renamed.pdb`
+and `out/demo.lib`. Intermediate objects stay in the compiler cache. Gust
+defers to Zig for unfamiliar output sets, destinations outside the project,
+symlinks and special files.

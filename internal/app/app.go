@@ -259,24 +259,9 @@ func (b *build) restore(p zig.Plan, result store.Result, cached bool) ([]byte, s
 	if p.Listen {
 		return result.Reply, "", nil
 	}
-	primary, err := p.Primary(result.Files)
+	primary, err := p.Publish(b.store, result.Files)
 	if err != nil {
 		return nil, "", err
 	}
-	output := p.Output
-	if output == "" && !p.Run && p.Args[0] != "test" {
-		output = primary.Path
-	}
-	if output != "" {
-		if st, err := os.Lstat(output); err == nil && !st.Mode().IsRegular() {
-			return nil, "", errors.New("special output file")
-		}
-		if _, err := os.Stat(filepath.Dir(output)); err != nil {
-			return nil, "", err
-		}
-		if err := b.store.Install(primary, output); err != nil {
-			return nil, "", err
-		}
-	}
-	return nil, filepath.Join(dir, primary.Path), nil
+	return nil, filepath.Join(dir, primary), nil
 }

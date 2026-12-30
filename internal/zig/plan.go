@@ -53,6 +53,9 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 			return p, fmt.Errorf("local toolchain environment %s", k)
 		}
 	}
+	if !listen && args[0] == "test-obj" {
+		return p, errors.New("test-obj requires native test options")
+	}
 	args = slices.Clone(args)
 	if listen {
 		if args[len(args)-1] != "--listen=-" {
@@ -164,9 +167,6 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 			p.Run = false
 			continue
 		case "-femit-bin":
-			if !listen && args[0] == "test" {
-				p.Output = "test"
-			}
 			continue
 		}
 		switch {
@@ -235,6 +235,7 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 	p.Cache = abs(dir, p.Cache)
 	var err error
 	p.Files, err = src.manifest()
+	p.prepareOutput()
 	return p, err
 }
 
