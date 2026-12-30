@@ -25,7 +25,7 @@ import (
 	"gust/internal/zig"
 )
 
-const Protocol = 4
+const Protocol = 5
 
 // ErrAction marks a complete worker rejection. The next action can safely
 // reuse this connection. Other errors can leave a partially consumed frame.
@@ -55,10 +55,11 @@ type Ready struct {
 }
 
 type answer struct {
-	Error  string
-	Need   []string
-	Hit    bool
-	Result store.Result
+	Error                 string
+	Need                  []string
+	Hit                   bool
+	Result                store.Result
+	Queue, Compile, Stage time.Duration `json:",omitempty"`
 }
 
 type Conn struct {
@@ -66,16 +67,42 @@ type Conn struct {
 	out *bufio.Writer
 	// Each direction processes exactly one gzip member at a time. Reset
 	// the codec between files to avoid allocating its tables for every input.
-	encoder     *gzip.Writer
-	decoder     *gzip.Reader
-	scratch     []byte
-	cpus        int
-	rustID      string
-	ConnectTime time.Duration
+	encoder                 *gzip.Writer
+	decoder                 *gzip.Reader
+	scratch                 []byte
+	cpus                    int
+	rustID                  string
+	ConnectTime             time.Duration
+	readBytes, writtenBytes int64
 }
 
 func NewConn(in io.Reader, out io.Writer) *Conn {
-	return &Conn{in: bufio.NewReaderSize(in, 128<<10), out: bufio.NewWriterSize(out, 128<<10)}
+	c := &Conn{}
+	c.in = bufio.NewReaderSize(countReader{in, &c.readBytes}, 128<<10)
+	c.out = bufio.NewWriterSize(countWriter{out, &c.writtenBytes}, 128<<10)
+	return c
+}
+
+type countReader struct {
+	io.Reader
+	total *int64
+}
+
+func (r countReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	*r.total += int64(n)
+	return n, err
+}
+
+type countWriter struct {
+	io.Writer
+	total *int64
+}
+
+func (w countWriter) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	*w.total += int64(n)
+	return n, err
 }
 
 func (c *Conn) send(value any) error {
@@ -237,11 +264,13 @@ func (c *Conn) AwaitReady(h Hello) error {
 func (c *Conn) CPUs() int { return c.cpus }
 
 type Outcome struct {
-	Result             store.Result
-	Cached             bool
-	Sent, Received     int64
-	ToolSent           int64
-	ToolSetup, Connect time.Duration
+	Result                                         store.Result
+	Cached                                         bool
+	Sent, Received                                 int64
+	ToolSent                                       int64
+	ToolSetup, Connect                             time.Duration
+	WireSent, WireReceived, ToolWireSent           int64
+	Send, Receive, Queue, Compile, Schedule, Stage time.Duration
 }
 
 // Submit is serialized per connection. A worker can request only hashes that
@@ -254,24 +283,26 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 
 func (c *Conn) SubmitRust(s *store.Store, a rustcompile.Action) (Outcome, error) {
 	var setup time.Duration
-	var toolSent int64
+	var toolSent, toolWireSent int64
 	connect := c.ConnectTime
 	c.ConnectTime = 0
 	if c.rustID != a.ToolID {
 		start := time.Now()
+		wireStart := c.writtenBytes
 		var err error
 		toolSent, err = c.setupRust(s, a)
 		if err != nil {
 			return Outcome{}, err
 		}
 		setup = time.Since(start)
+		toolWireSent = c.writtenBytes - wireStart
 		c.rustID = a.ToolID
 	}
 	out, err := c.submit(s, a, "/", a.Files, func(result store.Result) error {
 		_, err := a.CheckResult(result)
 		return err
 	})
-	out.ToolSetup, out.ToolSent, out.Connect = setup, toolSent, connect
+	out.ToolSetup, out.ToolSent, out.ToolWireSent, out.Connect = setup, toolSent, toolWireSent, connect
 	return out, err
 }
 
@@ -283,7 +314,9 @@ func (c *Conn) setupRust(s *store.Store, a rustcompile.Action) (int64, error) {
 	if err := c.send(t); err != nil {
 		return 0, err
 	}
-	response, sent, err := c.receiveAnswer(s, "/", t.Files)
+	var transfer Outcome
+	response, err := c.receiveAnswer(s, "/", t.Files, &transfer)
+	sent := transfer.Sent
 	if err != nil {
 		return sent, err
 	}
@@ -301,11 +334,13 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 	if err := store.Validate(files); err != nil {
 		return out, err
 	}
+	wireIn, wireOut := c.readBytes, c.writtenBytes
+	start := time.Now()
 	if err := c.send(action); err != nil {
 		return out, err
 	}
-	response, sent, err := c.receiveAnswer(s, dir, files)
-	out.Sent = sent
+	out.Send = time.Since(start)
+	response, err := c.receiveAnswer(s, dir, files, &out)
 	if err != nil {
 		return out, err
 	}
@@ -321,27 +356,30 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 	if err := store.Validate(response.Result.Files); err != nil {
 		return out, err
 	}
+	start = time.Now()
 	for _, f := range response.Result.Files {
 		if err := c.readFile(s, f); err != nil {
 			return out, err
 		}
 		out.Received += f.Size
 	}
+	out.Receive = time.Since(start)
+	out.Queue, out.Compile, out.Stage = response.Queue, response.Compile, response.Stage
+	out.WireReceived, out.WireSent = c.readBytes-wireIn, c.writtenBytes-wireOut
 	out.Cached = response.Hit
 	out.Result = response.Result
 	return out, nil
 }
 
-func (c *Conn) receiveAnswer(s *store.Store, dir string, files []store.File) (answer, int64, error) {
+func (c *Conn) receiveAnswer(s *store.Store, dir string, files []store.File, out *Outcome) (answer, error) {
 	var response answer
-	var sent int64
 	if err := c.recv(&response); err != nil {
-		return response, sent, err
+		return response, err
 	}
 	if len(response.Need) > 0 {
 		if response.Error != "" || response.Hit || len(response.Result.Reply) != 0 ||
 			len(response.Result.Files) != 0 || len(response.Need) > len(files) {
-			return response, sent, errors.New("contradictory worker input request")
+			return response, errors.New("contradictory worker input request")
 		}
 		inputs := make(map[string]store.File, len(files))
 		for _, f := range files {
@@ -351,34 +389,36 @@ func (c *Conn) receiveAnswer(s *store.Store, dir string, files []store.File) (an
 		for _, hash := range response.Need {
 			f, ok := inputs[hash]
 			if !ok {
-				return response, sent, errors.New("worker requested an undeclared input")
+				return response, errors.New("worker requested an undeclared input")
 			}
 			delete(inputs, hash)
 			needed = append(needed, f)
 		}
 		root, err := os.OpenRoot(dir)
 		if err != nil {
-			return response, sent, err
+			return response, err
 		}
 		defer root.Close()
+		start := time.Now()
 		for _, f := range needed {
 			if err := c.upload(s, root, f); err != nil {
-				return response, sent, err
+				return response, err
 			}
-			sent += f.Size
+			out.Sent += f.Size
 		}
 		if err := c.out.Flush(); err != nil {
-			return response, sent, err
+			return response, err
 		}
+		out.Send += time.Since(start)
 		response = answer{}
 		if err := c.recv(&response); err != nil {
-			return response, sent, err
+			return response, err
 		}
 		if response.Hit || len(response.Need) > 0 {
-			return response, sent, errors.New("unexpected worker response after upload")
+			return response, errors.New("unexpected worker response after upload")
 		}
 	}
-	return response, sent, nil
+	return response, nil
 }
 
 // Validate the compiler report independently of the worker. Zig 0.16 reports

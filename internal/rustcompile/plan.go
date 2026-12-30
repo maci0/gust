@@ -91,6 +91,27 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 		}
 	}
 	files = append(files, p.externs...)
+	native := map[string]store.File{}
+	if p.isNativeLink() {
+		for _, path := range deps.paths {
+			if !strings.HasSuffix(path, ".rmeta") || !p.binaryInput(path) && !below(path, sysroot) {
+				continue
+			}
+			rlib := strings.TrimSuffix(path, ".rmeta") + ".rlib"
+			if info, err := os.Lstat(rlib); err == nil && info.Mode().IsRegular() {
+				files = append(files, rlib)
+			}
+		}
+		a.Link, err = planNativeLink(ctx, t, p, env, deps.paths)
+		if err != nil {
+			return a, err
+		}
+		for _, f := range a.Link.Files {
+			path := "/" + f.Path
+			native[path] = f
+			files = append(files, path)
+		}
+	}
 	for _, path := range p.externs {
 		if strings.HasSuffix(path, ".so") {
 			macros = append(macros, path)
@@ -119,6 +140,10 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 	}
 	defer root.Close()
 	for _, path := range slices.Compact(files) {
+		if f, ok := native[path]; ok {
+			a.Files = append(a.Files, f)
+			continue
+		}
 		if f, ok := t.standard[path]; ok {
 			if !t.unchanged(path) {
 				return a, errors.New("Rust standard library changed")
@@ -360,6 +385,14 @@ func (a Action) VerifyInputs(t Tool) error {
 			return strings.Compare(file.Path, path)
 		}); !found {
 			return errors.New("Rust native archive search changed")
+		}
+	}
+	if a.Link != nil {
+		for _, alias := range a.Link.Aliases {
+			path, err := filepath.EvalSymlinks(alias.Path)
+			if err != nil || path != alias.Target {
+				return errors.New("native linker input alias changed")
+			}
 		}
 	}
 	for _, path := range a.PathDirs {

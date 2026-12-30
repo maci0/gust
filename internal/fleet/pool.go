@@ -223,7 +223,13 @@ func (p *Pool) submit(ctx context.Context, s *slot, inputs []store.File, submit 
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
-	timer := time.AfterFunc(20*time.Minute, s.conn.cancel)
+	timeout := 20 * time.Minute
+	if p.hello.Compiler == "rustc" {
+		for _, f := range inputs {
+			timeout += time.Duration(f.Size/(512<<10)) * time.Second
+		}
+	}
+	timer := time.AfterFunc(timeout, s.conn.cancel)
 	stop := context.AfterFunc(ctx, s.conn.cancel)
 	out, err := submit(s.conn.conn)
 	if !timer.Stop() && (err == nil || errors.Is(err, worker.ErrAction)) {

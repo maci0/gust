@@ -25,6 +25,7 @@ OPTIONS
   -tmp DIR      Parent of the disposable fixture (default system temp)
   -gust PATH    Run the offline worker checks with this Gust executable
   -cargo PATH   Cargo for the worker checks (default cargo on PATH)
+  -native-link  Also compare a thin-LTO executable linked by the worker
 
 EXAMPLES
   scripts/headless.sh go run ./scripts/rustcheck         Use system temp
@@ -241,6 +242,7 @@ func main() {
 	tmp := flag.String("tmp", "", "")
 	gust := flag.String("gust", "", "")
 	cargo := flag.String("cargo", "cargo", "")
+	nativeLink := flag.Bool("native-link", false, "")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		flag.Usage()
@@ -251,7 +253,7 @@ func main() {
 	if *gust == "" {
 		err = check(ctx, *rustc, *tmp, os.Stdout)
 	} else {
-		err = checkWorkers(ctx, *gust, *rustc, *cargo, *tmp, os.Stdout)
+		err = checkWorkers(ctx, *gust, *rustc, *cargo, *tmp, *nativeLink, os.Stdout)
 	}
 	cancel()
 	if err != nil {

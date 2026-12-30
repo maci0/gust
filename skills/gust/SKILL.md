@@ -49,6 +49,8 @@ Compiler messages also use stderr, so parse only lines that begin with `{`.
 
 Check for `remote` events to verify distribution. Direct Rust events use `command: "rustc"`; read each `local` reason for Cargo fallback. Use `GUST_ROUTE=remote` to test fixed remote placement and `--trace` to see wrapper selection.
 
+For Rust link measurements, use `--trace=json`. Compare `compile_ms` with `send_ms`, `receive_ms`, `queue_ms` and `tool_setup_ms`. Use `wire_sent_bytes` and `wire_received_bytes` for compressed stream traffic and `tool_sent_bytes` to check whether a worker already had the compiler runtime.
+
 ## Use Sortie workers
 
 Check the existing selection first.

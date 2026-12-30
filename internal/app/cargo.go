@@ -355,7 +355,11 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	}
 	b.report(event{Event: "remote", Name: p.Name, Key: key, Worker: host, Cached: out.Cached,
 		Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds(), Scan: scan, ScanWait: scanWait,
-		Probe: probe, IncrementalDisabled: removed,
-		ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds()})
+		Probe: probe, IncrementalDisabled: removed, rustRemoteMetrics: &rustRemoteMetrics{
+			ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds(),
+			ToolWireSent: out.ToolWireSent, WireSent: out.WireSent, WireReceived: out.WireReceived,
+			Send: out.Send.Milliseconds(), Receive: out.Receive.Milliseconds(), Schedule: out.Schedule.Milliseconds(),
+			Queue: out.Queue.Milliseconds(), Compile: out.Compile.Milliseconds(), Stage: out.Stage.Milliseconds(),
+		}})
 	return &reply
 }

@@ -80,6 +80,8 @@ Run the offline Rust worker checks on Linux x86-64 with Bubblewrap, a native Rus
 scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/rustc -cargo /usr/bin/cargo
 ```
 
+On Linux x86-64 with the supported GNU linker driver and binutils or LLD installed, add `-native-link` to compare a thin-LTO executable byte for byte with a direct Cargo link.
+
 ## Test settings
 
 | Variable | Effect |

@@ -74,24 +74,40 @@ func waitLock(ctx context.Context, try func() (bool, error)) error {
 }
 
 func withCompileSlot(ctx context.Context, s *store.Store, compile func() (store.Result, error)) (store.Result, error) {
+	return withCompileSlots(ctx, s, 1, compile)
+}
+
+func withCompileSlots(ctx context.Context, s *store.Store, weight int, compile func() (store.Result, error)) (store.Result, error) {
 	dir, err := lockDir(s)
 	if err != nil {
 		return store.Result{}, err
 	}
 	n := compileSlots()
-	f, err := awaitLock(ctx, func() (*os.File, error) {
-		for i := range n {
-			f, err := tryLock(filepath.Join(dir, fmt.Sprintf("compile-%d", i)))
-			if f != nil || err != nil {
-				return f, err
-			}
+	weight = min(n, weight)
+	if weight > 1 {
+		// Multiple large links must not hold partial reservations while
+		// waiting for each other's compiler slot.
+		f, err := awaitLock(ctx, func() (*os.File, error) { return tryLock(filepath.Join(dir, "compile-heavy")) })
+		if err != nil {
+			return store.Result{}, err
 		}
-		return nil, nil
-	})
-	if err != nil {
-		return store.Result{}, err
+		defer f.Close()
 	}
-	defer f.Close()
+	for range weight {
+		f, err := awaitLock(ctx, func() (*os.File, error) {
+			for i := range n {
+				f, err := tryLock(filepath.Join(dir, fmt.Sprintf("compile-%d", i)))
+				if f != nil || err != nil {
+					return f, err
+				}
+			}
+			return nil, nil
+		})
+		if err != nil {
+			return store.Result{}, err
+		}
+		defer f.Close()
+	}
 	return compile()
 }
 

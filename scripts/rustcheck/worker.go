@@ -102,7 +102,7 @@ type compilerEvent struct {
 	IncrementalDisabled          bool `json:"incremental_disabled"`
 }
 
-func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Writer) error {
+func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLink bool, out io.Writer) error {
 	var err error
 	resolve := func(name string) string {
 		if err != nil {
@@ -261,6 +261,12 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 		return err
 	}
 	fmt.Fprintln(out, "PASS  Rust worker parity, replay, edits, private inputs, errors, outage, dispatch, terminal input and interruption")
+	if nativeLink {
+		if err := c.checkNativeLink(); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "PASS  Thin-LTO executable matches the direct link and uses the already installed worker runtime")
+	}
 	return nil
 }
 
