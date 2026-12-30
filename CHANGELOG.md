@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-31
+
 ### Added
 
 - Use one embedded Zig shim for Zig, C, C++ and Rust. The Go launcher selects installed ccache, sccache or distcc tools and preserves explicit wrappers.
