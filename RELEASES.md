@@ -1,0 +1,117 @@
+---
+kind: cookbook
+topic: releases
+audience: users, maintainers
+---
+
+# Gust releases
+
+## Install a verified binary
+
+Run the installer in a Gust checkout with the GitHub CLI signed in. It resolves
+the latest published version, selects the native binary and verifies its
+SHA-256 before replacing the executable in `$HOME/.local/bin`.
+
+```sh
+scripts/release-install.sh
+export PATH="$HOME/.local/bin:$PATH"
+gust --version
+```
+
+To try a specific release alongside the current one, set `BINDIR` to a new
+directory and pass its tag. This example uses the first release.
+
+```sh
+trial=$(mktemp -d)
+BINDIR="$trial" scripts/release-install.sh v0.1.0
+"$trial/gust" --version
+```
+
+The installer refuses a missing, duplicate or incorrect checksum, a destination
+symlink or a directory named `gust`. A checksum detects a damaged download.
+The binary and checksum share the same GitHub release, so both depend on the
+publishing account and workflow. A [source build](README.md#quick-start)
+is also available.
+
+## Release files
+
+Each release contains four executables, `checksums.txt` and `build-info.json`.
+The manifest records each executable's Go build information, including its
+target, compiler and full Git revision. The checksum file covers the four
+executables and the manifest. The Linux executables are statically linked.
+
+| Host | Processor | Filename ending |
+| --- | --- | --- |
+| Linux | Intel or AMD x86-64 | `linux_amd64` |
+| Linux | Arm64 | `linux_arm64` |
+| macOS | Intel | `darwin_amd64` |
+| macOS | Apple silicon | `darwin_arm64` |
+
+## Rehearse locally
+
+Use a Linux x86-64 host with Go, Git, Make, Bash, the `file` utility and
+Zig 0.17.1. Go selects the pinned 1.27.5 toolchain for the release build.
+The [release command](scripts/release/main.go) runs formatting, vet, race
+and real Zig checks, builds all targets, checks the embedded build records
+and exercises the packaged Linux x86-64 executable. All other binaries are
+inspected as files on this host.
+
+Use a fresh output directory. A rehearsal includes local changes and records
+the Git working tree state in the manifest. It leaves Git references and
+published releases untouched.
+
+```sh
+stage=$(mktemp -d)
+scripts/headless.sh go run ./scripts/release rehearse "$stage/assets"
+(cd "$stage/assets" && sha256sum -c checksums.txt)
+```
+
+The [Zig checks](docs/cookbook/verification.md) exercise compiler behavior.
+For just the release safeguards, run the independent suite. Its GitHub CLI
+is a local test double.
+
+```sh
+scripts/headless.sh go test -race ./scripts/release
+```
+
+## Publish a version
+
+A tag push triggers publication. Review [VERSION](VERSION) and the
+[changelog](CHANGELOG.md) together. Set `VERSION` to a new
+`MAJOR.MINOR.PATCH` number. Keep `## Unreleased` empty and put the
+release notes under a matching `## MAJOR.MINOR.PATCH - YYYY-MM-DD`
+heading immediately below it. Include at least one bullet. Commit and push
+the reviewed changes to `main` before tagging.
+
+After a successful rehearsal, run this from the clean release commit.
+The checks require the commit to be on the remote main branch and Git
+refuses an existing tag.
+
+```sh
+(
+  set -eu
+  git fetch --tags origin
+  test -z "$(git status --porcelain)"
+  git merge-base --is-ancestor HEAD origin/main
+  tag="v$(cat VERSION)"
+  git tag "$tag" HEAD
+  git push origin "refs/tags/$tag"
+)
+```
+
+The [workflow](.github/workflows/release.yml) tests pushes to main and
+rehearses pull requests. On tags it verifies the source and changelog,
+rejects a stale version, builds with the pinned toolchain and checks the
+native executables on all four hosts. Only the final publication job has
+write access. That job reconstructs both manifests, checks the original
+remote tag object and publishes the files with the dated changelog entry.
+
+After the run succeeds, confirm the uploaded assets and release URL.
+
+```sh
+gh release view "v$(cat VERSION)" --json tagName,url,assets
+```
+
+A transient runner failure can be retried against the original tag. If the
+source needs a fix, release a new version. Keep published tags and files
+immutable.

@@ -26,4 +26,5 @@ Gust keeps your build graph on this machine. Each independent compiler invocatio
 | Check native builds, cross targets and failures | [Verification guide](docs/cookbook/verification.md) |
 | Understand compiler interception and cache keys | [Architecture](docs/architecture/build.md) |
 | See what's shipped or planned | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmaps/plan.md) |
+| Install a verified binary or prepare a tag | [Releases](RELEASES.md) |
 | Find all guides and design decisions | [Documentation index](docs/INDEX.md) |

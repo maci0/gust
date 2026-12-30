@@ -2,12 +2,12 @@
 
 ## Unreleased
 
-- Run verification headlessly by default, with an explicit Gamescope headless mode for tests that require a compositor.
-
 ## 0.1.0 - 2026-12-30
 
 ### Added
 
+- Run verification headlessly by default, with an explicit Gamescope headless mode for checks that require a compositor.
+- Package four native binaries and checksums from tagged, tested commits.
 - Wrap Zig 0.17.1 and 0.16.0 build graphs without modifying projects or compiler installations.
 - Cache independent Zig compiler actions, including cross-compilation, generated modules and embedded files. Restore verified outputs after cleaning the Zig cache.
 - Keep program and test execution local. Use `gust --trace zig build` to see cache hits, compilations and fallbacks.

@@ -15,6 +15,7 @@ audience: users, operators, contributors
 | Keep tests off the desktop, including cross-compiles | [Headless checks and Gamescope](cookbook/headless.md) |
 | Test a change and reproduce a cache hit | [Verification](cookbook/verification.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
+| Rehearse a tagged build or install an asset | [Release guide](../RELEASES.md) |
 | Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |
 
 ## Where a new fact belongs

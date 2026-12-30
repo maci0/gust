@@ -28,3 +28,7 @@ GUST_ZIG=zig16 make smoke
 ```
 
 Use traces when reviewing performance. A correct executable alone cannot establish whether the cache was used or the compiler ran locally.
+
+## Adding a check
+
+When an outcome has a deterministic test, make it a repeatable assertion. Use the same entry point locally and in CI. Reserve manual inspection for properties the program cannot check. A measurable failure belongs in the test suite with its inputs, expected output and an informative failure message. See [the automation policy](../../AGENTS.md#deterministic-automation-is-the-default).

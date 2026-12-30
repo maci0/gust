@@ -31,3 +31,12 @@ Always prefer reusable, general-purpose tooling and scripts wherever practical. 
 - When a step can recur, turn it into a maintained command, script or automated test in the same change. Take paths, commands, worker lists and versions as inputs. Choose sensible defaults and avoid assumptions about a particular workstation, account, checkout or fleet.
 - Include a repeatable example, useful failure diagnostics and a way to verify the result. Test the reusable entry point instead of maintaining a separate hand-run procedure.
 - Include reuse and headless operation in delegated tasks and completion checks. Scratch probes are fine for exploration. Move useful findings into maintained tests or tools before closing the task.
+
+## Deterministic automation is the default
+
+**If a task or a check can be expressed deterministically, implement it that way and use it every time.** This applies equally to agents, people, delegated work and CI. Do not rely on an agent improvising the same procedure each run or eyeballing output that a program can check.
+
+1. Define explicit inputs and observable success and failure conditions. Prefer stable ordering, isolated fixtures, fixed or reported seeds, exact tool versions where compatibility matters and bounded waits.
+2. Encode the procedure once in production code, a reusable tool or a test. Wire repeatable checks into the appropriate Make target and CI. Fail with a useful nonzero status when an invariant breaks.
+3. Check the result itself. For a distributed build, prove which workers compiled which actions, compare output behavior or file contents, and detect unintended local fallback. Keep timing measurements separate from correctness gates.
+4. Document how to reproduce the result and any remaining judgment calls. If a check requires live infrastructure, provide a deterministic local test for the protocol and a separate opt-in live check.

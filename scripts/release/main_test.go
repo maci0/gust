@@ -1,0 +1,236 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const log = "# Changelog\n\n## Unreleased\n\n## 0.1.2 - 2026-12-30\n\n### Added\n\n- Tested\n\n## 0.1.1 - 2026-12-29\n- Older\n"
+
+func TestNotes(t *testing.T) {
+	got, err := notes(log, "0.1.2")
+	if err != nil || got != "### Added\n\n- Tested\n" {
+		t.Fatalf("unexpected release notes %q, %v", got, err)
+	}
+	for _, bad := range []string{
+		strings.Replace(log, "Unreleased", "Unreleased\n- Pending changes", 1),
+		strings.Replace(log, "12-30", "02-30", 1),
+		strings.Replace(log, "0.1.2", "0.1.3", 1),
+		strings.Replace(log, "- Tested", "No changes", 1),
+	} {
+		if _, err := notes(bad, "0.1.2"); err == nil {
+			t.Errorf("unexpectedly accepted %q", bad)
+		}
+	}
+}
+
+func write(t *testing.T, path, contents string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(contents), 0700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCandidate(t *testing.T) {
+	for _, key := range []string{"DIRTY", "SHALLOW", "HEAD_SHA", "UNMERGED", "NEWER"} {
+		t.Setenv(key, "")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", dir)
+	write(t, "CHANGELOG.md", log)
+	write(t, "git", `#!/bin/sh
+case "$*" in
+    status*) echo "$DIRTY" ;;
+    'rev-parse --is-shallow-repository') echo "${SHALLOW:-false}" ;;
+    'rev-parse --verify refs/tags/v0.1.2^{commit}') echo "${HEAD_SHA:-123}" ;;
+    'merge-base --is-ancestor 123 refs/remotes/origin/main') test -z "$UNMERGED" ;;
+    for-each-ref*) echo "$NEWER v0.1.2 v0.1.1" ;;
+    *) exit 1 ;;
+esac
+`)
+	c := candidate{version: "0.1.2", commit: "123", tagged: true}
+	if _, err := c.checkTag("v0.1.2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.checkTag("v0.1.3"); err == nil {
+		t.Fatal("accepted a tag that differs from VERSION")
+	}
+	for k, v := range map[string]string{"DIRTY": "modified", "SHALLOW": "true", "HEAD_SHA": "456", "UNMERGED": "yes", "NEWER": "v0.2.0"} {
+		t.Run(k, func(t *testing.T) {
+			t.Setenv(k, v)
+			if _, err := c.checkTag("v0.1.2"); err == nil {
+				t.Fatalf("accepted %s=%s", k, v)
+			}
+		})
+	}
+}
+
+func TestPublishUsesOriginalTag(t *testing.T) {
+	script, err := filepath.Abs("../publish.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", dir)
+	t.Setenv("GITHUB_REPOSITORY", "example/gust")
+	t.Setenv("GITHUB_REF_NAME", "v0.1.2")
+	t.Setenv("GITHUB_REF", "refs/tags/v0.1.2")
+	t.Setenv("GITHUB_SHA", "123")
+	t.Setenv("GITHUB_EVENT_NAME", "push")
+	t.Setenv("RUNNER_TEMP", dir)
+	write(t, "VERSION", "0.1.2\n")
+	write(t, "git", `#!/bin/sh
+case "$*" in
+    'rev-parse HEAD'|'rev-parse refs/tags/v0.1.2^{commit}') echo 123 ;;
+    'rev-parse refs/tags/v0.1.2') echo annotation ;;
+    *) exit 1 ;;
+esac
+`)
+	write(t, "gh", `#!/bin/sh
+case "$*" in
+    'api repos/example/gust/git/ref/tags/v0.1.2 --jq .object.sha') echo "$REMOTE_TAG" ;;
+    'release create v0.1.2 --repo example/gust --verify-tag '*) echo published > result ;;
+    *) exit 1 ;;
+esac
+`)
+	t.Setenv("REMOTE_TAG", "changed")
+	if err := exec.Command(bash, script).Run(); err == nil {
+		t.Fatal("accepted a retagged commit")
+	}
+	if _, err := os.Stat("result"); !os.IsNotExist(err) {
+		t.Fatal("published despite a changed tag")
+	}
+	t.Setenv("REMOTE_TAG", "annotation")
+	if out, err := exec.Command(bash, script).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if _, err := os.Stat("result"); err != nil {
+		t.Fatal("expected publication through the recording CLI")
+	}
+}
+
+func TestVerifiedInstall(t *testing.T) {
+	installer, err := filepath.Abs("../release-install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "install dir")
+	t.Setenv("BINDIR", dest)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TEST_CAPTURE", filepath.Join(dir, "download"))
+	write(t, filepath.Join(dir, "gh"), `#!/bin/sh
+set -eu
+case "$1 $2" in
+    "release view") echo v1.2.3 ;;
+    "release download")
+        test "$4" = --pattern
+        test "$6" = --pattern
+        test "$7" = checksums.txt
+        test "$8" = --dir
+        echo "$3" > "$TEST_CAPTURE"
+        echo trusted > "$9/$5"
+        cd "$9"
+        if command -v sha256sum >/dev/null; then sha256sum "$5"; else shasum -a 256 "$5"; fi > checksums.txt
+        case "$CASE" in
+            corrupt) echo damaged > "$5" ;;
+            absent) echo > checksums.txt ;;
+            duplicate) cat checksums.txt checksums.txt > dup && mv dup checksums.txt ;;
+        esac ;;
+    *) exit 1 ;;
+esac
+`)
+	for _, test := range []struct {
+		scenario, tag, want string
+	}{
+		{"latest", "", "v1.2.3"},
+		{"pinned", "v0.3.4", "v0.3.4"},
+		{"corrupt", "", ""},
+		{"absent", "", ""},
+		{"duplicate", "", ""},
+		{"invalid", "v1.2.3/extra", ""},
+	} {
+		t.Run(test.scenario, func(t *testing.T) {
+			t.Setenv("CASE", test.scenario)
+			if err := os.MkdirAll(dest, 0700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dest, "gust")
+			write(t, path, "previous")
+			args := []string{installer}
+			if test.tag != "" {
+				args = append(args, test.tag)
+			}
+			out, err := exec.Command("bash", args...).CombinedOutput()
+			if (err == nil) != (test.want != "") {
+				t.Fatalf("unexpected result %v: %s", err, out)
+			}
+			expected := "previous"
+			if test.want != "" {
+				expected = "trusted\n"
+				tag, err := os.ReadFile(os.Getenv("TEST_CAPTURE"))
+				if err != nil || strings.TrimSpace(string(tag)) != test.want {
+					t.Fatalf("expected %q, downloaded %q: %v", test.want, tag, err)
+				}
+			}
+			if contents, err := os.ReadFile(path); err != nil || string(contents) != expected {
+				t.Fatalf("installed %q: %v", contents, err)
+			}
+		})
+	}
+}
+
+func TestAssetGuards(t *testing.T) {
+	dir := t.TempDir()
+	c := candidate{version: "0.1.0", tagged: true}
+	for _, target := range targets {
+		write(t, filepath.Join(dir, c.binary(target)), "test")
+	}
+	write(t, filepath.Join(dir, "checksums.txt"), "")
+	reject := func(reason string) {
+		t.Helper()
+		if err := c.manifests(dir, false); err == nil || !strings.Contains(err.Error(), reason) {
+			t.Fatalf("wanted %q, got %v", reason, err)
+		}
+	}
+	reject("number of release files")
+	link := filepath.Join(dir, "build-info.json")
+	if err := os.Symlink("checksums.txt", link); err != nil {
+		t.Fatal(err)
+	}
+	reject("unexpected release entry")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	write(t, link, "")
+	if err := c.manifests(dir, false); err == nil {
+		t.Fatal("accepted a non-Go executable")
+	}
+	got, err := checksums(dir, []string{"checksums.txt", "build-info.json"})
+	const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	if err != nil || string(got) != empty+"  build-info.json\n"+empty+"  checksums.txt\n" {
+		t.Fatalf("unexpected checksum list %q, %v", got, err)
+	}
+}
+
+func TestVersionSyntax(t *testing.T) {
+	for _, s := range []string{"0.1.0", "1.12.34", "109.100.10"} {
+		if !versionPattern.MatchString(s) {
+			t.Fatalf("incorrectly rejected %s", s)
+		}
+	}
+	for _, s := range []string{"", "v1.2.3", "01.1.2", "1.2.3-rc.1", "1.2.3/extra", "1.2"} {
+		if versionPattern.MatchString(s) {
+			t.Fatalf("incorrectly accepted %s", s)
+		}
+	}
+}
