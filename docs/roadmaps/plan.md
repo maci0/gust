@@ -6,7 +6,16 @@ audience: users, contributors
 
 # Gust implementation plan
 
-Gust means **Give Us Spare Threads**. Prefix a normal command with `gust`. Preserve the project's build graph, compiler, linker, targets, flags, exit status, diagnostics and tests. Reuse successful compilations locally. Schedule independent misses on trusted Sortie workers and recover locally if a machine disappears. Keep the tool useful with zero workers. Zig comes first.
+Gust means **Give Us Spare Threads**. Prefix a normal command with `gust`. The [brief](../brief.md) records the owner's requirements. This page turns them into tasks with acceptance checks. Preserve the project's build graph, compiler, linker, targets, flags, exit status, diagnostics and tests. Reuse successful compilations locally. Schedule independent misses on trusted Sortie workers and recover locally if a machine disappears. Keep the tool useful with zero workers. Zig comes first.
+
+## Current order
+
+1. Finish the installation, update and diagnostic commands, then release them.
+2. Reuse Sortie connections between builds.
+3. Reduce startup, hashing and cache restoration costs. Measure CPU, memory and I/O as well as time.
+4. Test larger Zig projects, then add faster linking and direct C, C++ and Rust workers.
+
+Documentation is part of every step. Reorder this list when a dependency changes.
 
 ## Work queue
 
@@ -32,9 +41,10 @@ Use `make plan` at the start of work, after each checkpoint and after restoring 
 The stretch targets are **10,000× lower wall time** and **99% lower resource use**. Always name the comparison, workload and resource. A faster microbenchmark cannot establish a faster build. A cache hit that sends zero bytes says nothing about peak memory. Publish the actual ratios, including regressions and misses. Never trade away source checks, diagnostics or tests to meet a number.
 
 - [ ] **Go 1.27**. Follow the [Go adoption checks](go.md). Keep the latest verified stable patch in sync across source, tests and release artifacts. Cover compiler defaults, JSON, timers, leak checks, portable CPU features and platform requirements.
-- [ ] **Zig startup**. Measure compiler discovery, native CPU probing, fingerprint scans, Maker, shim dispatch and parallelism separately. Check exact target and CPU feature parity on both supported lines. Preserve cold builds and cache invalidation after changing the compiler or its library.
+- [ ] **Zig startup**. Measure compiler discovery, native CPU probing, fingerprint scans, Maker, shim dispatch and parallelism separately. Check exact target and CPU feature parity on both supported lines. Preserve cold builds and cache invalidation after changing the compiler or its library. **Done:** the CPU query runs alongside `zig env`, which cut a warm object build from 11.4 to 8.6 ms. **Next:** avoid the remaining compiler launches where the result can be proven unchanged. See [the measurements](../reports/native.md).
 - [ ] **Hot cache**. Profile hashing, source scanning, manifest handling, staging and restoration. Reduce repeated reads, allocations and writes. Verify digest corruption, concurrent edits, symlinks, hard links, mismatched modes, deleted files and output isolation. Never use a writable hard link into the cache.
 - [ ] **SIMD**. Compare scalar and hardware-accelerated scans with boundary, Unicode, malformed-input and randomized equivalence tests. Check native SHA and compression performance using the [codec harness](../reports/codecs.md). Ship portable fallbacks and record why a measured candidate was kept or rejected.
+- [ ] **Coordinator overhead**. Count processes, file reads and system calls per warm action. Remove work repeated between actions of the same build, such as hashing a shared input more than once. Preserve the final input check.
 - [ ] **Resource evidence**. Run alternating paired comparisons with a released baseline, ordinary compilers and candidate. Cover cold, warm, edited and distributed builds. Measure elapsed and CPU time, peak resident memory, disk I/O, allocation counts and transfers where available. Save sanitized results with hardware, versions, sample counts and limits.
 
 ### 4. Make, CMake, Ninja, C and C++
@@ -51,14 +61,17 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 
 ## Release readiness
 
-- [ ] **Install and update**. Verify `make install`, custom directories, a binary-only installation, version checks, atomic updates, pinned rollback, invalid packages and preservation of a working installation. Support offline releases and authenticated downloads. Follow [the release process](../../RELEASES.md).
-- [ ] **Diagnostics and cache care**. Show tools, versions, shim, configuration and capabilities without a network request. Offer stable machine-readable output, actionable errors and a way to inspect, verify and bound local cache usage. Protect other projects and active outputs. Test corrupt records and interrupted maintenance.
-- [ ] **Human and agent experience**. Put quick start first in a polished README. Provide a command reference, useful aligned help, examples, shell completion, troubleshooting and a copyable agent workflow. Document local and gateway Sortie flows, prerequisites, privacy, direct and delegated routes, cache limits and how to verify actual execution.
+- [x] **Documentation coverage**. Keep the [brief](../brief.md), [configuration](../contracts/configuration.md), [trust model](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development guide](../cookbook/development.md) and [agent skill](../../skills/gust/SKILL.md) complete. [Tests](../docs_test.go) reject undocumented commands, settings, trace events, Make targets and packages.
+- [ ] **Install and update**. `gust update` supports checks, pinned versions, local packages, rollback and JSON. See [the guide](../cookbook/update.md). **Remaining:** verify the published binary end to end, update without requiring the GitHub CLI now that releases are public, and install with one command without a checkout. Verify `make install`, custom directories, a binary-only installation, version checks, atomic updates, pinned rollback, invalid packages and preservation of a working installation. Support offline releases and authenticated downloads. Follow [the release process](../../RELEASES.md).
+- [ ] **Diagnostics**. Add `gust doctor`, with `--json`. Show tools, versions, shim, configuration and capabilities without a network request. Give each failure a next step. A missing optional tool is information, not an error.
+- [ ] **Cache care**. Add `gust cache` commands to show usage, verify content and bound disk use. Protect other projects and active outputs. Test corrupt records, concurrent builds and interrupted maintenance. Add an automatic limit only if it cannot delay a build.
+- [ ] **Shell completion**. Generate Bash, Zsh and Fish completion from the same command table as the help text.
+- [ ] **Human and agent experience**. The README, [troubleshooting](../cookbook/troubleshooting.md) and [agent skill](../../skills/gust/SKILL.md) are in place. **Remaining:** per-command help, and a fresh installation test that follows the README and skill exactly as written. Put quick start first in a polished README. Provide a command reference, useful aligned help and examples. Document local and gateway Sortie flows, prerequisites, privacy, direct and delegated routes, cache limits and how to verify actual execution.
 - [ ] **Release checks**. Test from a clean tagged checkout. Check native behavior and inspect foreign artifacts, checksums and provenance for all four Linux and macOS targets. Reproduce local, staging and live checks. Publish and verify the exact downloaded assets, then check the installation and update path. Record any hosted checks blocked by infrastructure.
 
 ## Rules for every task
 
-- Start with [AGENTS.md](../../AGENTS.md). Apply [reusable tooling](../../AGENTS.md#reusable-tools-first) and [deterministic automation](../../AGENTS.md#deterministic-automation-is-the-default) to every task, subtask, release and benchmark. Reuse maintained tools. Add deterministic checks wherever possible. Timings are evidence, never correctness gates.
+- Start with [the brief](../brief.md) and [AGENTS.md](../../AGENTS.md). Record new instructions there before acting on them. Apply [reusable tooling](../../AGENTS.md#reusable-tools-first) and [deterministic automation](../../AGENTS.md#deterministic-automation-is-the-default) to every task, subtask, release and benchmark. Reuse maintained tools. Add deterministic checks wherever possible. Timings are evidence, never correctness gates.
 - Run [headlessly](../cookbook/headless.md) from the first command, including delegated work. No desktop windows or Wine. Inspect foreign binaries without executing them. Only use headless Gamescope if a compositor is essential.
 - Only use explicitly allocated `gust-` sessions. Respect active fleet, time and delegation limits. Launch serially when authorized. Keep durable results locally. Never transfer credentials, personal details, an entire checkout or the launcher environment.
 - Every change updates its authoritative docs and tests. Check the trace and artifacts. Work through the outstanding items even after a successful milestone. Commit and push tested changes frequently and cut verified releases. Keep [the documentation index](../INDEX.md), [changelog](../../CHANGELOG.md) and this list current.

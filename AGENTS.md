@@ -4,13 +4,20 @@ Gust means **Give Us Spare Threads**. Zig is the first priority. The user should
 
 ## Start here every session
 
-Run `make plan` at the start, **during the current session after every checkpoint**, and when resuming after a context change. Work the open checklist in order of dependency with Zig first. Mark a task complete only with linked evidence. A release or a context change does not close the remaining tasks.
+1. Read [the brief](docs/brief.md). It holds the owner's requirements and standing instructions. **Never make the owner repeat one.**
+2. Run `make plan`. Run it again **during the current session after every checkpoint** and when resuming after a context change.
+3. Take the next open task in order of dependency, with Zig first. Finish its code, tests, documentation and roadmap entry together.
+4. Commit, push and return to step 2.
 
-Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [language decision](docs/decisions/0002-implementation.md) before the first change. Check the working tree, recent commits and [changelog](CHANGELOG.md) before choosing the next task. Preserve unrelated work. Use the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md) to find the relevant contract and verification instructions.
+**Do not stop while authorized tasks remain open.** A release, a passing check or a context change is a checkpoint. Mark a task complete only with linked evidence.
+
+**Write new instructions down before acting on them.** Put requirements in the brief, working rules in this file and tasks in the plan. Push that change first. When the owner asks for documentation, do it before any other work and reply with the commit link.
+
+Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [language decision](docs/decisions/0002-implementation.md) before the first change. The [development guide](docs/cookbook/development.md) has the code map, every Make target and the checks required for each kind of change. Check the working tree, recent commits and [changelog](CHANGELOG.md) before choosing the next task. Preserve unrelated work. Use the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md) to find the relevant contract and verification instructions.
 
 - Keep **one small universal Zig shim and one Go coordinator** in one release executable. Go owns policy, scheduling, hashing, caches, transfers and Sortie workers. The shim forwards compiler calls or executes the selected tool. Preserve the actual compiler and project settings. Benchmark changes against the existing route.
 - Apply [headless operation](docs/cookbook/headless.md), [reusable tooling](#reusable-tools-first) and [deterministic checks](#deterministic-automation-is-the-default) from the first command, including investigations, benchmarks and delegated subtasks. Carry those requirements into every task and handoff.
-- Respect the user's current time, fleet and delegation limits. Time-limited permissions end with the task they covered. Never treat a historical allocation, benchmark size or example as new authorization.
+- Use at most two subagents unless the owner grants more. Use only the allocated `gust-` sessions. Respect the user's current time, fleet and delegation limits. Time-limited permissions end with the task they covered. Never treat a historical allocation, benchmark size or example as new authorization.
 - Protect personal details, credentials and private project data. Use only authorized destinations and repository contexts. Keep local identities, secrets, gateway names and session state out of committed fixtures and logs.
 - Keep the [roadmap](docs/roadmaps/plan.md) accurate as work lands. Distinguish implemented behavior, verified results and future work. Record unfinished changes and specific blockers so a fresh session can resume without relying on chat history.
 
@@ -19,7 +26,7 @@ Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [langua
 - **Run all checks headlessly**, including subagent and release checks. Use [scripts/headless.sh](scripts/headless.sh) for ad hoc tests. Keep Windows and other foreign targets compile-only. Never open Wine or a window on the desktop. If a compositor is essential, use [Gamescope with the headless backend](docs/cookbook/headless.md). If that fails, report the limitation without a visible retry.
 
 - Use the Go and Zig standard libraries where practical. Keep the Go fallback interoperable. Tool-specific code belongs under `internal/`.
-- Run `make enginecheck` on Linux x86-64 for changes to the benchmark engines or shim protocol. Run `make shimcheck` after building the native payload and `make traditional-smoke` for Make, Ninja, CMake and Cargo. Follow the [wrapper verification guide](docs/cookbook/traditional.md#verify-the-integration) for installed tools. Never use a timing threshold as a correctness gate. Archive verified measurements only after removing local paths and machine-specific personal data.
+- Run `make enginecheck` on Linux x86-64 for changes to the benchmark engines or shim protocol. Run `make shimcheck` after building the native payload and `make traditional-smoke` for Make, Ninja, CMake and Cargo. Follow the [wrapper verification guide](docs/cookbook/traditional.md#verify-the-integration) for installed tools. Never use a timing threshold as a correctness gate. Archive verified measurements only after removing local paths and machine-specific personal data. This repository is public.
 - Run `make check` for formatting, vet and race tests. For compiler changes run `make smoke` with Zig 0.17.1, then the [compatibility checks](docs/cookbook/verification.md) for affected versions. Follow the [fleet checks](docs/cookbook/fleet.md) for worker changes. A successful build can hide a local retry. Assert the trace as well as the outputs.
 - For changes to the [distcc Sortie transport](docs/cookbook/distcc.md), use `make distcccheck` with the installed tools and repeat the opt-in live check within the assigned fleet. Keep this transport on one-shot standard streams. Never open a distccd listener.
 - Keep generated data, personal paths, credentials and VM session state out of the repository. Use `.scratch/` for experiments. If using Python, run it through uv.
@@ -33,7 +40,7 @@ Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [langua
 
 ## Change discipline
 
-- Keep one home for each fact. Follow [the docs map](docs/INDEX.md) and update the relevant guide, contract and changelog with each user-visible change. Separate intended behavior, decisions, running code and measurement reports. Add a page to the index when it first becomes useful.
+- Keep one home for each fact. Follow [the docs map](docs/INDEX.md) and update the relevant guide, contract, roadmap and changelog with each user-visible change. Update the [agent skill](skills/gust/SKILL.md) when a command or trace changes. `make check` fails when a command, setting, trace event, Make target or package is undocumented. Separate intended behavior, decisions, running code and measurement reports. Add a page to the index when it first becomes useful.
 - Use a quick start immediately after a README title. Put explanations before executable-only fenced blocks. Keep CLI reference sections and examples aligned.
 - Commit and push small, path-scoped units frequently. Cut verified releases regularly using the [release process](RELEASES.md) with matching notes and checksums. Never move a released tag or add attribution trailers. Keep the structure aligned with Gauntlet, Batoneer, Turbopaseo and Coppiz, and use Raftz and Shoreless as additional documentation references.
 - For an ongoing implementation request, publishing is a checkpoint. Recheck the [open acceptance checks](docs/roadmaps/plan.md#release-readiness) after each release and continue through the authorized work. Keep installation, upgrades, diagnostics and the agent workflow usable alongside compiler changes. Report a real blocker and keep working on independent items.

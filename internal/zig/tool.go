@@ -5,7 +5,6 @@ import (
 	"context"
 	_ "embed"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -32,32 +31,24 @@ var versionPattern = regexp.MustCompile(`^0\.(16|17)\.[0-9]+$`)
 var seedPattern = regexp.MustCompile(`^0x[0-9a-f]+$`)
 
 func Discover(ctx context.Context, exe, cache string) (Tool, error) {
-	tool, err := environment(ctx, exe)
-	if err != nil {
-		return Tool{}, err
-	}
-	return tool.nativeTarget(ctx, cache)
+	return discover(ctx, exe, cache, nil)
 }
 
-// Preflight overlaps independent checks after resolving the compiler.
-// A nonempty shim also asks Zig to prepare its runner. Never start the build or
-// distribute work until all three checks succeed.
+// Preflight starts the toolchain check and optional runner lookup as soon
+// as zig env resolves. Wait for those and the live CPU query before building.
 func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Tool, string, *exec.Cmd, error) {
-	tool, err := environment(ctx, exe)
-	if err != nil {
-		return Tool{}, "", nil, err
-	}
 	var (
 		work                      sync.WaitGroup
 		id                        string
 		runner                    *exec.Cmd
 		fingerprintErr, runnerErr error
 	)
-	work.Go(func() { id, fingerprintErr = tool.Fingerprint(cache) })
-	if shim != "" {
-		work.Go(func() { runner, runnerErr = tool.Runner(ctx, shim, cache, args) })
-	}
-	resolved, targetErr := tool.nativeTarget(ctx, cache)
+	resolved, targetErr := discover(ctx, exe, cache, func(tool Tool) {
+		work.Go(func() { id, fingerprintErr = tool.Fingerprint(cache) })
+		if shim != "" {
+			work.Go(func() { runner, runnerErr = tool.Runner(ctx, shim, cache, args) })
+		}
+	})
 	work.Wait()
 	if err := errors.Join(targetErr, fingerprintErr, runnerErr); err != nil {
 		return Tool{}, "", nil, err
@@ -97,33 +88,35 @@ func environment(ctx context.Context, exe string) (Tool, error) {
 	return tool, nil
 }
 
-func (tool Tool) nativeTarget(ctx context.Context, cache string) (Tool, error) {
-	// Use the matching Zig standard library to serialize all host CPU feature
-	// additions and subtractions. A model name alone can miss disabled features.
-	src, err := writeSource(cache, "native.zig", nativeSource)
-	if err != nil {
-		return tool, err
-	}
-	cmd := exec.CommandContext(ctx, tool.Exe, "run", src)
-	cmd.Dir = filepath.Dir(src)
-	cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=", "ZIG_DEBUG_CMD=",
-		"ZIG_LIB_DIR="+tool.Lib, "ZIG_GLOBAL_CACHE_DIR="+tool.Global)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return tool, fmt.Errorf("native target query: %w", err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(lines) < 2 || lines[len(lines)-2] != tool.Target {
-		return tool, errors.New("cannot determine native target")
-	}
-	tool.Target, tool.CPU = lines[len(lines)-2], lines[len(lines)-1]
-	return tool, nil
-}
-
 func writeSource(cache, name string, data []byte) (string, error) {
-	path := filepath.Join(cache, "support", store.Sum(data), name)
-	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
-		return path, nil
+	// Keep the probe and build runner inside the caller's cache. Never
+	// compile through a link or try to read a special file as Zig source.
+	dir, err := filepath.Abs(cache)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return "", err
+	}
+	for _, part := range []string{"support", store.Sum(data)} {
+		dir = filepath.Join(dir, part)
+		if err := os.Mkdir(dir, 0700); err != nil {
+			st, statErr := os.Lstat(dir)
+			if statErr != nil || !st.IsDir() {
+				return "", errors.New("invalid Zig support directory")
+			}
+		}
+	}
+	path := filepath.Join(dir, name)
+	if st, err := os.Lstat(path); err == nil {
+		if !st.Mode().IsRegular() {
+			return "", errors.New("invalid Zig support file")
+		}
+		if st.Size() == int64(len(data)) {
+			if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
+				return path, nil
+			}
+		}
 	}
 	return path, store.Atomic(path, 0600, func(w io.Writer) error { _, err := w.Write(data); return err })
 }

@@ -50,7 +50,7 @@ func hasAnchor(data, name string) bool {
 
 func TestHandbook(t *testing.T) {
 	idx := read(t, "INDEX.md")
-	pages := []string{"../AGENTS.md", "../README.md", "../CHANGELOG.md", "../RELEASES.md"}
+	pages := []string{"../AGENTS.md", "../README.md", "../CHANGELOG.md", "../RELEASES.md", "../skills/gust/SKILL.md"}
 	if err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -128,12 +128,13 @@ func TestContributorEntryPoints(t *testing.T) {
 		want []string
 	}{
 		{"../AGENTS.md", []string{
+			"docs/brief.md", "docs/cookbook/development.md", "skills/gust/SKILL.md",
 			"docs/roadmaps/plan.md", "docs/decisions/0002-implementation.md",
 			"docs/cookbook/headless.md", "docs/cookbook/verification.md", "docs/cookbook/fleet.md",
 			"#reusable-tools-first", "#deterministic-automation-is-the-default", "RELEASES.md",
 		}},
 		{"roadmaps/plan.md", []string{
-			"../../AGENTS.md", "../../AGENTS.md#reusable-tools-first",
+			"../brief.md", "../../AGENTS.md", "../../AGENTS.md#reusable-tools-first",
 			"../../AGENTS.md#deterministic-automation-is-the-default",
 			"../cookbook/headless.md", "../cookbook/fleet.md", "../cookbook/traditional.md", "../../RELEASES.md",
 		}},
@@ -182,6 +183,75 @@ func TestRoadmapHasEvidence(t *testing.T) {
 	for _, key := range []string{"Zig first", "Go 1.27", "SIMD", "Cross-build connections", "Install and update", "Release checks"} {
 		if !seen[key] {
 			t.Errorf("missing acceptance check for %q", key)
+		}
+	}
+}
+
+func mustMatch(t *testing.T, text, pattern string) []string {
+	t.Helper()
+	var found []string
+	for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(text, -1) {
+		found = append(found, m[1])
+	}
+	if len(found) == 0 {
+		t.Fatalf("nothing matches %s. Update this check along with the code", pattern)
+	}
+	return found
+}
+
+// Compare the handbook with the program so that a new command, setting,
+// trace event, Make target or package cannot ship without documentation.
+func TestDocumentationCoverage(t *testing.T) {
+	app := read(t, "../internal/app/app.go")
+	source := ""
+	if err := filepath.WalkDir("../internal", func(path string, d fs.DirEntry, err error) error {
+		if err == nil && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+			source += read(t, path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cli, config := read(t, "contracts/cli.md"), read(t, "contracts/configuration.md")
+	skill, guide := read(t, "../skills/gust/SKILL.md"), read(t, "cookbook/development.md")
+	help := strings.SplitN(app, "`", 3)[1]
+
+	for _, name := range mustMatch(t, help, `(?m)^  gust (?:\[options\] )?([a-z]+)`) {
+		if name != "compiler" && !strings.Contains(cli, "`gust "+name) {
+			t.Errorf("gust %s is missing from contracts/cli.md", name)
+		}
+	}
+	for _, flag := range mustMatch(t, help, `(?m)^  (?:-[a-z], |    )(--[a-z-]+)`) {
+		if !strings.Contains(cli+read(t, "cookbook/update.md"), flag) {
+			t.Errorf("%s is missing from the command reference", flag)
+		}
+	}
+	for _, name := range mustMatch(t, source, `"(GUST_[A-Z_]+)=?"`) {
+		if strings.HasPrefix(name, "GUST_INTERNAL_") || name == "GUST_" {
+			continue
+		}
+		if !strings.Contains(config, "`"+name+"`") || !strings.Contains(help, "  "+name+" ") {
+			t.Errorf("%s must appear in contracts/configuration.md and gust --help", name)
+		}
+	}
+	events := mustMatch(t, app+read(t, "../internal/app/trace.go"), `(?:Event: |b\.record\(start, )"([a-z]+)"`)
+	for _, name := range events {
+		if !strings.Contains(cli, "| `"+name+"` |") || !strings.Contains(skill, "| `"+name+"` |") {
+			t.Errorf("trace event %s must appear in contracts/cli.md and the agent skill", name)
+		}
+	}
+	for _, name := range mustMatch(t, read(t, "../Makefile"), `(?m)^([a-z][a-z-]*):`) {
+		if !strings.Contains(guide, "| `make "+name+"` |") {
+			t.Errorf("make %s is missing from cookbook/development.md", name)
+		}
+	}
+	dirs, err := os.ReadDir("../internal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range dirs {
+		if d.IsDir() && !strings.Contains(guide, "`internal/"+d.Name()+"`") {
+			t.Errorf("internal/%s is missing from the code map", d.Name())
 		}
 	}
 }

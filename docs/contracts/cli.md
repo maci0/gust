@@ -20,7 +20,11 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cargo`, `gust rustc` | [Use sccache when eligible](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust workers set`, `list`, `check`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md) |
+| `gust update` | [Check for, install or roll back a release](../cookbook/update.md) |
 | `gust version` | Show the Gust version and source revision |
+| `gust help`, `--help`, `-h` | Show the command summary |
+
+The [configuration reference](configuration.md) lists precedence, defaults and file locations.
 
 | Setting | Meaning |
 | --- | --- |
@@ -40,7 +44,19 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 
 `--workers` and `--via` select Sortie sessions for Zig. The optional distcc transport uses the saved enrollment or environment overrides. Other build drivers use their own cache configuration. Use `--trace` with those drivers to see the selected backend. A line ending in `[Zig shim]` comes from the embedded executable.
 
-JSON action events use `hit`, `local`, `remote`, `pass` or `retry`. The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes` and `duration_ms`. Byte counts cover uncompressed content. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
+Each JSON line has an `event` field.
+
+| Event | Meaning |
+| --- | --- |
+| `hit` | Restored from the client cache |
+| `local` | Compiled on the client |
+| `remote` | Completed by the named worker, from its cache when `cached` is true |
+| `retry` | A worker failed. The same action continues on the client |
+| `pass` | The original compiler handles the request, for the given `reason` |
+| `cache` | A cache entry was discarded or could not be saved, for the given `reason` |
+| `summary` | Totals for the invocation |
+
+The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes` and `duration_ms`. Fields without a value may be missing. Compiler messages share stderr, so parse only lines that begin with `{`. Byte counts cover uncompressed content. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
 
 ## Eligibility
 

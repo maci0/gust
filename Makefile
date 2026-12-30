@@ -10,14 +10,18 @@ build:
 	GO="$(GO)" VERSION="$(VERSION)" REVISION="$(REVISION)" scripts/headless.sh scripts/build.sh bin/gust
 
 install: build
-	install -d "$(BINDIR)"
-	install -m 755 bin/gust "$(BINDIR)/gust"
+	@BINDIR="$(BINDIR)" scripts/install.sh binary
+
+.PHONY: install-skill
+install-skill:
+	@scripts/install.sh skill
 
 test:
 	scripts/headless.sh $(GO) test ./...
 
 check:
 	scripts/headless-test.sh
+	scripts/headless.sh scripts/install-test.sh
 	test -z "$$("$$( $(GO) env GOROOT )/bin/gofmt" -l cmd internal scripts docs)"
 	scripts/headless.sh $(GO) mod tidy -diff
 	scripts/headless.sh $(GO) vet ./...

@@ -20,6 +20,7 @@ import (
 	"gust/internal/fleet"
 	"gust/internal/store"
 	"gust/internal/traditional"
+	"gust/internal/upgrade"
 	"gust/internal/worker"
 	"gust/internal/zig"
 )
@@ -34,6 +35,7 @@ USAGE
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
   gust [options] workers [list | set NAME... | check | clear]
+  gust update [--check] [--version TAG] [--from DIR] [--json]
   gust version
 
 TOOLS
@@ -62,7 +64,7 @@ ENVIRONMENT
   GUST_CACHE_DIR    Directory for verified compiler outputs
   GUST_ZIG          Zig executable to use
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
-  GUST_TRACE        Set to 1 to trace compiler decisions
+  GUST_TRACE        Set to 1 for traces or json for Zig events
   DISTCC_HOSTS      Trusted distcc hosts for C and C++
   GUST_DISTCC       Set to sortie to use enrolled distcc workers
   GUST_DISTCCD      Absolute distccd path on those workers
@@ -79,6 +81,7 @@ EXAMPLES
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
   gust cargo build --release         Build a release with Cargo
+  gust update --check                Look for a newer release
 `
 
 type options struct {
@@ -158,6 +161,8 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	case "version":
 		fmt.Printf("gust %s (%s)\n", version, revision)
 		return 0
+	case "update":
+		return upgrade.Run(ctx, args[1:], version, revision)
 	case "workers":
 		return workers(ctx, opts, args[1:])
 	case "make", "cmake", "ninja", "cargo", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":

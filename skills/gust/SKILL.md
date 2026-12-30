@@ -1,0 +1,76 @@
+---
+name: gust
+description: Use Gust to speed up Zig, C, C++ and Rust builds with a verified cache and Sortie workers. Covers prefixing build commands, reading traces, enrolling gust- sessions, checking where work ran and recovering from failures. Use when a project is built with gust, or when asked to cache or distribute a build.
+---
+
+# Build with Gust
+
+Put `gust` in front of the project's normal build command. Keep every argument as it is.
+
+```sh
+gust zig build test
+```
+
+The exit status, compiler errors and test results are those of the original tool. Judge the build by its exit status.
+
+## Pick a command
+
+| Project | Command |
+| --- | --- |
+| Zig | `gust zig build` |
+| Make | `gust make -j8` |
+| CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
+| Ninja | `gust ninja` |
+| Cargo | `gust cargo build` |
+
+## See what happened
+
+For Zig, request JSON events on stderr.
+
+```sh
+gust --trace=json zig build 2> gust-trace.jsonl
+```
+
+Compiler messages also use stderr, so parse only lines that begin with `{`.
+
+| `event` | Meaning |
+| --- | --- |
+| `hit` | Restored from the local cache |
+| `local` | Compiled on this machine |
+| `remote` | Handled by `worker`. `cached` is true if the worker already had the result |
+| `retry` | A worker failed and the action is compiling locally |
+| `pass` | Returned to the original compiler. `reason` says why |
+| `cache` | A cache maintenance message in `reason` |
+| `summary` | Totals for the build |
+
+Never claim that a build was distributed because it succeeded. Check for `remote` events. For Make and Cargo, use `--trace` and read the selected route.
+
+## Use Sortie workers
+
+Check the existing selection first.
+
+```sh
+gust workers list
+gust workers check
+```
+
+If the user has given you sessions, enroll exactly those names.
+
+```sh
+gust workers set gust-1 gust-2
+```
+
+- Use only sessions the user allocated, with names beginning with `gust-`.
+- Never start, stop or release a machine as part of a build.
+- Source files are sent to workers, and their output runs locally. Enroll trusted machines only.
+- Use `gust --local` when source must stay on this machine.
+
+## When something goes wrong
+
+1. Run again with `--trace` and read the reason.
+2. Run with `--no-cache`. If that also fails, fix the project or toolchain.
+3. Run `gust workers check` if remote work is missing.
+
+A `pass` or `retry` line is not a build failure. Do not edit `build.zig`, a Makefile or compiler settings to make Gust work.
+
+Full documentation starts at the [index](../../docs/INDEX.md). See [troubleshooting](../../docs/cookbook/troubleshooting.md) and the [command reference](../../docs/contracts/cli.md).

@@ -1,0 +1,88 @@
+---
+kind: cookbook
+topic: development
+audience: contributors, agents
+---
+
+# Develop Gust
+
+Read the [brief](../brief.md) and run `make plan` first. Then build and test from the repository root.
+
+```sh
+make build
+make check
+```
+
+You need Go 1.27.5, Git, Make and Bash. Zig 0.17.1 is needed for the embedded shim and the compiler tests.
+
+## Code map
+
+| Path | Responsibility |
+| --- | --- |
+| `cmd/gust` | Entry point, signals and version |
+| `internal/app` | Command line, build coordination, traces and the shim's Go counterpart |
+| `internal/zig` | Zig discovery, fingerprints, input scanning, action keys and compiler protocol |
+| `internal/store` | Verified blobs, action records and safe output staging |
+| `internal/fleet` | Worker enrollment, scheduling and Sortie transport |
+| `internal/worker` | Worker process, wire protocol and Zig installation on a worker |
+| `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
+| `internal/shim` | The universal Zig shim, its embedding and socket protocol |
+| `internal/upgrade` | Verified self-update |
+| `scripts` | Release tooling, benchmarks and end-to-end checks |
+| `skills/gust` | Instructions for agents that use Gust |
+
+The [architecture guide](../architecture/build.md) follows one build through these packages.
+
+## Make targets
+
+| Target | Purpose |
+| --- | --- |
+| `make plan` | Print open tasks from the roadmap |
+| `make build` | Build `bin/gust` |
+| `make install` | Build and install to `BINDIR`, by default `~/.local/bin` |
+| `make install-skill` | Link the agent skill into `SKILLDIR`, by default `~/.agents/skills` |
+| `make test` | Run unit tests |
+| `make check` | Check formatting, modules, vet, race tests and documentation |
+| `make smoke` | Build the Zig example end to end |
+| `make fleetcheck` | Test distribution with simulated workers |
+| `make distcccheck` | Test distcc over a simulated Sortie connection |
+| `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
+| `make shimcheck` | Test the embedded Zig shim |
+| `make enginecheck` | Verify the comparison engines |
+| `make engines` | Build the comparison engines |
+| `make enginebench` | Time the Go and Zig component combinations |
+| `make shimbench` | Time the compiler shim |
+| `make input-check` | Reproduce the C++ and Rust input experiments |
+| `make go-latest` | Compare the pinned Go version with the official feed |
+| `make clean` | Remove `bin` and `dist` |
+
+## Which checks to run
+
+| Change | Run |
+| --- | --- |
+| Any change | `make check` |
+| Zig discovery, planning or cache | `make smoke` with both [supported versions](verification.md) |
+| Worker, transport or protocol | `make fleetcheck`, then the [live check](fleet.md#check-enrolled-sortie-workers) |
+| Shim | `GUST_BUILD_SHIM=on make build`, then `make shimcheck` and `make enginecheck` |
+| Make, CMake, Ninja, Cargo or compiler wrappers | `make traditional-smoke` |
+| distcc | `make distcccheck` |
+| Performance | A [paired comparison](verification.md#compare-two-gust-revisions) |
+| Release tooling | The [release rehearsal](../../RELEASES.md) |
+
+## Test settings
+
+| Variable | Effect |
+| --- | --- |
+| `GUST_BUILD_SHIM` | `auto`, `on` or `off` for embedding the Zig shim |
+| `GUST_TEST_ZIG` | Zig executable for the real compiler tests. Without it they are skipped |
+| `GUST_TEST_SHIM` | Native shim to exercise in tests |
+| `GUST_TEST_RUSTC` | Real rustc for the Rust wrapper tests |
+| `GUST_TEST_UPDATE_FROM`, `GUST_TEST_UPDATE_TAG` | Release directory and tag for the packaged update test |
+
+## Before you commit
+
+1. Update the page that owns the changed behavior, the [changelog](../../CHANGELOG.md) and the [plan](../roadmaps/plan.md).
+2. Run the checks for the change.
+3. Stage explicit paths. Leave unrelated work alone.
+4. Describe the change in the commit message, with no tool attribution.
+5. Push, then run `make plan` and continue.

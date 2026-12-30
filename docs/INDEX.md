@@ -9,6 +9,14 @@ audience: users, operators, contributors
 | Task | Page |
 | --- | --- |
 | Run a complete example | [Quick start](../README.md#quick-start) |
+| Find out what was asked for and how to work | [The brief](brief.md) |
+| Use Gust from an agent | [Agent skill](../skills/gust/SKILL.md) |
+| Fix a problem | [Troubleshooting](cookbook/troubleshooting.md) |
+| Update or roll back an installation | [Update guide](cookbook/update.md) |
+| Look up a setting or file location | [Configuration](contracts/configuration.md) |
+| Decide which machines to trust and see what is sent | [Trust and privacy](architecture/trust.md) |
+| Look up a term | [Glossary](glossary.md) |
+| Find the code, Make target or check for a change | [Development guide](cookbook/development.md) |
 | Wrap Make, CMake, Ninja, Cargo and compiler drivers | [Traditional compiler tools](cookbook/traditional.md) |
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
@@ -24,6 +32,7 @@ audience: users, operators, contributors
 | Compare warm Make and Cargo dispatch | [Shared compiler shim measurements](reports/delegation.md) |
 | Check whether preprocessed input is enough for C or C++ | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Check the inputs and outputs a native Rust worker would need | [Rust dependency and artifact checks](reports/rust-inputs.md) |
+| See how the CPU query affects startup | [Native CPU detection](reports/native.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |

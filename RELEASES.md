@@ -30,7 +30,7 @@ BINDIR="$trial" scripts/release-install.sh v0.1.0
 The installer refuses a missing, duplicate or incorrect checksum, a destination
 symlink or a directory named `gust`. A checksum detects a damaged download.
 The binary and checksum share the same GitHub release, so both depend on the
-publishing account and workflow. A [source build](README.md#quick-start)
+publishing account and workflow. A [source build](docs/cookbook/development.md)
 is also available.
 
 If the current version's release files are already in `dist`, install from

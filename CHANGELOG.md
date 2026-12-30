@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- Update an installed release with `gust update`. Check first with `--check`, select a version with `--version`, install verified local files with `--from`, and read the result with `--json`.
+- Install the agent skill with `make install-skill`.
+- Document the project brief, configuration, trust model, vocabulary, troubleshooting and development workflow. Tests reject undocumented commands, settings, trace events, Make targets and packages.
+
 ### Changed
 
+- Start the native CPU query alongside `zig env`. A warm single-object build dropped from about 11.4 to 8.6 ms in [paired runs](docs/reports/native.md).
+- Replace the installed executable atomically with `make install`, and refuse to overwrite a symlink or directory.
 - Skip compression of Gust's Linux worker executable when the enrolled machines already hold the matching binary. Verify the executable again during an upload.
 - Use Go 1.27.5 for development and release builds. Check the stable Go feed with `make go-latest`. Validate CPU baselines and the macOS 13 minimum in packaged binaries.
 

@@ -1,61 +1,117 @@
 # Gust · Give Us Spare Threads
 
+**Put `gust` in front of your build. Repeated work comes from a cache, and new Zig work can spread across your Sortie machines.**
+
 ## Quick start
 
-Build Gust with Go 1.27.5 or newer. Run the four-target example twice with Zig 0.17.1 or 0.16.0 to see the cache work.
+Install the latest release from a checkout, using the signed-in GitHub CLI.
 
 ```sh
-make build
-export PATH="$PWD/bin:$PATH"
-cd examples/zig
+git clone https://github.com/ywy50/gust
+cd gust
+scripts/release-install.sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Then build your own project the way you always do.
+
+```sh
+gust zig build
+```
+
+Run it again with a trace to see what came from the cache.
+
+```sh
 gust --trace zig build
-gust --trace zig build
 ```
 
-In your own Zig project, prefix your usual command with `gust`.
+There is nothing to change in `build.zig`. To build Gust from source, use `make install` with Go 1.27.5. Everything below is detail.
+
+## One prefix for every build
+
+| Your project | Run | What Gust adds |
+| --- | --- | --- |
+| **Zig** | `gust zig build` | Its own verified cache and distribution to Sortie workers |
+| **Make** | `gust make -j8` | Installed ccache, distcc or sccache |
+| **CMake** | `gust cmake -S . -B build`, then `gust cmake --build build` | The same, through a persistent launcher |
+| **Ninja** | `gust ninja` | The same |
+| **Cargo** | `gust cargo build` | Installed sccache |
+
+Gust preserves compiler flags, error messages, exit codes and any wrapper you already configured. If it cannot cache something safely, the original compiler handles it.
+
+## Use your spare machines
+
+[Sortie](https://github.com/maci0/sortie) gives you remote machines. Gust turns the ones you choose into compiler workers. You enroll them once.
 
 ```sh
-gust zig build test
+gust workers set gust-1 gust-2
+gust workers check
 ```
 
-Gust keeps your build graph on this machine. Each independent compiler invocation can reuse a cached result. Test binaries and programs run here, including on cache hits. No edits to `build.zig` or the installed compiler are required.
+After that, `gust zig build` uses them automatically.
 
-For remote builds, [enroll your Sortie workers once](docs/cookbook/sortie.md). Subsequent builds use the same commands.
+```text
+ your machine                                  Sortie workers
+┌──────────────────────────────┐              ┌──────────────┐
+│ zig build ─→ shim ─→ gust    │── misses ───→│ gust-1       │
+│                       │      │              ├──────────────┤
+│               local cache    │←─ outputs ───│ gust-2       │
+└──────────────────────────────┘              └──────────────┘
+   tests and programs run here                  compile only
+```
 
-In a Make project, Gust automatically uses available C and C++ wrappers. Configure `DISTCC_HOSTS` to use an existing distcc pool.
+- **The build stays in charge locally.** Only independent compilations travel.
+- **A cache hit contacts nobody.**
+- **Losing a worker is fine.** Its job is compiled locally.
+- **Nothing is provisioned for you.** Gust uses only the `gust-` sessions you name.
+
+Workers receive the source files they compile and return code that runs on your machine, so enroll only machines you trust. The [Sortie guide](docs/cookbook/sortie.md) covers launching sessions, gateways and matching toolchains. C and C++ can [use the same machines through distcc](docs/cookbook/distcc.md).
+
+## How fast is it?
+
+Both columns are fully cached builds with four parallel jobs on one workstation.
+
+| Project | Zig alone | With Gust |
+| --- | ---: | ---: |
+| 64 objects | 97.7 ms | **45.6 ms** |
+| 4 small executables | **13.8 ms** | 23.6 ms |
+
+Gust pays a small fixed cost per build and saves time on every compiler call, so it helps most with many build steps. These figures predate later [startup improvements](docs/reports/native.md). The [full measurements](docs/reports/shim.md) include commands to reproduce them.
+
+## For agents
+
+The [Gust skill](skills/gust/SKILL.md) explains how to run builds, read JSON traces and prove where work ran. Link it into your agent's skill directory.
 
 ```sh
-gust make -j8
+make install-skill
 ```
 
-In a Cargo project, Gust selects an installed sccache when the project has no explicit wrapper.
+To work on Gust itself, start with [AGENTS.md](AGENTS.md) and [the brief](docs/brief.md).
 
-```sh
-gust cargo build
-```
+## Everyday commands
 
-For CMake, configure once through Gust so the generated build stores a compiler launcher.
-
-```sh
-gust cmake -S . -B build
-gust cmake --build build
-```
-
-For a standalone Ninja project, keep your usual targets and options.
-
-```sh
-gust ninja
-```
-
-Releases embed one Zig shim for all supported tools. C, C++ and Rust projects need no Zig installation. Gust distributes Zig directly. C and C++ can [opt in to distcc over Sortie](docs/cookbook/distcc.md) with matching compilers and distccd on the workers. Cargo uses sccache's own backend.
-
-| I want to… | Start here |
+| Command | Use it to |
 | --- | --- |
-| Check what ran and why | [CLI and compatibility](docs/contracts/cli.md) |
-| Use ccache, distcc or sccache | [Make, CMake, Ninja, Cargo and compiler wrappers](docs/cookbook/traditional.md) |
-| Check native builds, cross targets and failures | [Verification guide](docs/cookbook/verification.md) |
-| Understand compiler interception and cache keys | [Architecture](docs/architecture/build.md) |
-| See where Gust helps and where it costs time | [Real builds](docs/reports/shim.md) · [Go and Zig comparison](docs/reports/engines.md) |
-| See what's shipped or planned | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmaps/plan.md) |
-| Install a verified binary or prepare a tag | [Releases](RELEASES.md) |
-| Find all guides and design decisions | [Documentation index](docs/INDEX.md) |
+| `gust --trace …` | See every cache and worker decision |
+| `gust --local …` | Keep a build on this machine |
+| `gust --no-cache …` | Run the original tool directly |
+| `gust workers list` | Show enrolled workers |
+| `gust update --check` | Look for a newer release |
+| `gust --help` | Show all commands and settings |
+
+## Compatibility
+
+Gust runs on Linux and macOS 13 or newer, on x86-64 and ARM64. It supports Zig 0.17.1 and 0.16.0. Remote Zig compilation currently needs a Linux x86-64 client and workers. It can cross-compile for other targets. Linux x86-64 is tested by running it. The other release binaries are cross-compiled and inspected.
+
+## Learn more
+
+| I want to… | Read |
+| --- | --- |
+| Fix a problem | [Troubleshooting](docs/cookbook/troubleshooting.md) |
+| Look up a command or setting | [Command line](docs/contracts/cli.md) · [Configuration](docs/contracts/configuration.md) |
+| Know what leaves my machine | [Trust and privacy](docs/architecture/trust.md) |
+| Understand how it works | [Architecture](docs/architecture/build.md) · [Glossary](docs/glossary.md) |
+| Update or roll back | [Update guide](docs/cookbook/update.md) · [Releases](RELEASES.md) |
+| See what changed and what is next | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmaps/plan.md) |
+| Contribute | [Development guide](docs/cookbook/development.md) |
+| Browse everything | [Documentation index](docs/INDEX.md) |

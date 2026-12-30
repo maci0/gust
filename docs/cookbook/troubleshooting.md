@@ -1,0 +1,90 @@
+---
+kind: cookbook
+topic: troubleshooting
+audience: users, operators, agents
+---
+
+# Troubleshooting
+
+Start by asking Gust what it did. The trace names every decision and goes to stderr.
+
+```sh
+gust --trace zig build
+```
+
+Then check whether the problem also happens without Gust.
+
+```sh
+gust --no-cache zig build
+```
+
+If the second command fails too, the problem is in the project or toolchain.
+
+## Everything compiles again
+
+| Trace shows | Reason | What to do |
+| --- | --- | --- |
+| `pass` with a reason | Gust could not verify the inputs, so Zig handled the call | Look up the reason below |
+| `local` on each run with a different key | An input changes on every build, such as a generated timestamp | Make the generated file stable |
+| `local` once, then `hit` | Normal first build | Nothing |
+| No Gust lines at all | The command does not compile, or the build called a compiler by an absolute path | See [compiler wrappers](traditional.md) |
+
+Common reasons on a `pass` line:
+
+| Reason | Meaning |
+| --- | --- |
+| `computed import or embedded file` | The file name is not a plain string, so Gust cannot find the input in advance |
+| `C import requires the local include environment` | The source uses `@cImport` |
+| `external or private source dependency` | A source file is outside the project or in a private location |
+| `symlink input` | An input is reached through a symbolic link |
+| `unsupported argument` | Gust does not know how this option affects the result |
+| `input changed during compilation` | A file was edited while it was compiling |
+
+A `pass` is safe. You get Zig's ordinary result at ordinary speed. The [eligibility rules](../contracts/cli.md#eligibility) list what can be cached.
+
+## Nothing runs on the workers
+
+List the current selection.
+
+```sh
+gust workers list
+```
+
+Check the connections and toolchains.
+
+```sh
+gust workers check
+```
+
+| Message | Cause and fix |
+| --- | --- |
+| `No workers configured` | [Enroll your sessions](sortie.md#enroll-sessions-once) |
+| `invalid worker` | Session names must begin with `gust-` |
+| `different compiler or standard library` | The worker's Zig differs from yours. Use an official Linux x86-64 release on the client |
+| `Zig version has no pinned archive` | Gust cannot install this version on a worker. Install the same Zig there yourself |
+| `download Zig` | The worker could not reach ziglang.org, or lacks curl, tar or xz |
+| `set GUST_WORKER_BIN` | The client is not Linux x86-64, or its binary was built without `-trimpath`. Use a release binary |
+| An SSH error | Run `ssh` to the gateway by hand. Gust uses batch mode and never asks for a password |
+| `retrying … locally` | A worker failed during the build. The result is still correct. Check whether the session is running |
+
+A hit in the client cache never contacts a worker. To see remote work, change a source file or use an empty `GUST_CACHE_DIR`.
+
+## A small build got slower
+
+Gust adds a few milliseconds of startup work. A tiny project can finish faster with plain Zig, and a small object can compile faster locally than it travels. Compare `--local`, `--no-cache` and the normal route on your project. The [measurements](../reports/shim.md) show where Gust helps.
+
+## ccache, distcc or sccache is not used
+
+Run the build with `--trace` and read the selected route. Gust uses only installed tools and never replaces a wrapper you configured. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache. For CMake, [configure through Gust](traditional.md#cmake) so the generated build stores the launcher.
+
+## Start with an empty cache
+
+Point one build at a new directory. Your normal cache stays as it is.
+
+```sh
+GUST_CACHE_DIR=$(mktemp -d) gust --trace zig build
+```
+
+## Report a problem
+
+Include the output of `gust version` and `zig version`, the command, and the trace. Remove private paths and names first.

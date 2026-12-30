@@ -1,0 +1,42 @@
+---
+kind: architecture
+topic: trust and privacy
+audience: users, operators, contributors
+---
+
+# What Gust trusts and what leaves your machine
+
+Gust protects against accidents, damaged files and stale results. **It does not protect you from a malicious worker.** A worker returns object code and executables that your build then links and runs. Enroll only machines you would allow to run code on your computer.
+
+## What leaves the machine
+
+| Route | Sent | Destination |
+| --- | --- | --- |
+| Local build, client cache hit | Nothing | |
+| Zig on enrolled workers | Compiler arguments, plus the source and embedded files the compilation needs | The selected `gust-` session |
+| First use of a worker | The Gust executable, Zig version and toolchain fingerprint | The selected `gust-` session |
+| C and C++ through distcc | Preprocessed source, paths and arguments, as defined by distcc | Configured distcc hosts or selected sessions |
+| Rust through sccache | Whatever your sccache settings allow | sccache's configured storage |
+| `gust update` | A request for release files using your GitHub CLI login | GitHub |
+
+Gust has no telemetry. A build never checks for updates. A new worker may download a pinned Zig archive from ziglang.org and verify its SHA-256.
+
+Gust never sends the whole checkout, your environment variables or credentials. A worker can request a file only by a hash that the job already declared, so it cannot ask for an arbitrary path.
+
+An embedded file is an input. If your program embeds a secret with `@embedFile`, a remote compilation needs that file and receives it. Use `--local` for that build.
+
+## Checks on every result
+
+- The worker must report the same Zig version and toolchain fingerprint before it receives any source.
+- Inputs and outputs are checked against SHA-256 manifests with size limits.
+- The client checks its sources again before accepting a result. An edit made during the build discards the reply.
+- Cache entries are verified when they are read. A damaged entry becomes a miss.
+- Outputs are copied. Your build tree never receives a writable link into the cache.
+
+These checks detect corruption and mismatched toolchains. They do not prove that a worker ran the compiler honestly.
+
+## Local boundaries
+
+The shim talks to Gust over a Unix socket in a private directory. Gust opens no network port. Worker traffic uses the standard streams of `sortie exec`, through SSH when a gateway is set.
+
+Worker selection comes from your user configuration, environment or command line, never from the project. Gust does not start, stop or release Sortie machines.
