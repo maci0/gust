@@ -24,3 +24,11 @@ The pure Zig path hashes the compiler, Zig standard library, compiler runtime an
 The [release build](../../scripts/build.sh) embeds a native [Zig shim](../../internal/shim/shim.zig) in Gust. Gust verifies its digest and stages it privately before use. Builds without this payload can use the equivalent Go entry point. Each invocation sends the working directory and argument vector over the private socket, with an explicit byte length and NUL separators. An empty response hands control to the original compiler. A full response carries Zig's binary messages. The shim reads the one-shot compiler request, forwards the complete response to the build runner and acknowledges delivery. The [shim measurements](../reports/shim.md) include both implementations.
 
 A local miss rechecks the declared inputs after the compiler finishes and before saving an action. A concurrent edit forces ordinary Zig to handle the request. Named imports take precedence over same-named files on disk, including for embedded data. A scan that would leave a module root or enter a symlink defers to Zig.
+
+## Worker lifecycle
+
+[The pool](../../internal/fleet/pool.go) opens a connection only on a cache miss. One slot represents one Sortie session. [The transport](../../internal/fleet/transport.go) verifies the worker executable by SHA-256 and uploads it on the same stream if absent. The worker verifies its Zig distribution before requesting any project files.
+
+[The protocol](../../internal/worker/wire.go) exchanges size-bounded control frames and one gzip member per missing blob. The client validates every requested hash against the job before sending any source, rechecks the input snapshot and never sends the host's environment. The worker materializes the job in a fresh directory and recompiles if stored output is damaged. Inputs and outputs are verified against the action manifest.
+
+A complete worker rejection leaves its stream usable. A broken connection removes the slot from this build. When the final slot fails, waiting compiles wake and use the local compiler. No cache entry certifies who built an object. Enroll only trusted workers.

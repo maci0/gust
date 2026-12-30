@@ -1,0 +1,113 @@
+package fleet
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gust/internal/store"
+)
+
+func testBinary(t *testing.T, body string) binary {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	if _, err := gz.Write([]byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return binary{id: store.Sum([]byte(body)), data: buf.Bytes()}
+}
+
+// The bootstrap is the real shell fragment passed to Sortie. Run it in a
+// private directory with only a harmless executable that echoes its input.
+func TestBootstrapIntegrityAndFrameBoundary(t *testing.T) {
+	dir := isolatedConfig(t)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	if _, err := exec.LookPath("sha256sum"); err != nil {
+		t.Skip("Linux worker bootstrap requires sha256sum")
+	}
+	const body = "#!/bin/sh\nset -eu\ntest \"$1\" = __worker\nexec cat\n"
+	bin := testBinary(t, body)
+	path := filepath.Join(dir, ".cache", "gust", "worker", "bin", bin.id)
+	next := []byte{0, 0, 0, 3, 0xff, 0, 0x0a}
+	run := func(upload binary, send bool, want string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", bootstrap(upload))
+		cmd.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin"}
+		input := next
+		if send {
+			input = append(bytes.Clone(upload.data), next...)
+		}
+		cmd.Stdin = bytes.NewReader(input)
+		got, err := cmd.CombinedOutput()
+		if want == "" {
+			if err == nil || bytes.Contains(got, next) {
+				t.Fatalf("corrupt binary executed: %q, %v", got, err)
+			}
+			return
+		}
+		if err != nil || !bytes.Equal(got, append([]byte(want+"\n"), next...)) {
+			t.Fatalf("bootstrap sent %q, %v", got, err)
+		}
+	}
+	// A transport whose bytes disagree with the expected digest must fail
+	// before publication, even if those bytes form a valid gzip member.
+	bad := testBinary(t, body+"\n")
+	bad.id = bin.id
+	run(bad, true, "")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("wrong executable published")
+	}
+	run(bin, true, "GUST-SEND")
+	run(bin, false, "GUST-HAVE")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 99\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	run(bin, true, "GUST-SEND")
+	st, err := os.Stat(path)
+	if err != nil || st.Mode().Perm() != 0700 {
+		t.Fatalf("unexpected mode: %v, %v", st, err)
+	}
+	if names, err := os.ReadDir(filepath.Dir(path)); err != nil || len(names) != 1 {
+		t.Fatalf("bootstrap left temporary files: %v, %v", names, err)
+	}
+}
+
+func TestRejectForeignWorkerExecutable(t *testing.T) {
+	isolatedConfig(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GUST_WORKER_BIN", exe)
+	// This Go test executable is native, but not the Gust command.
+	if _, err := loadBinary(); err == nil {
+		t.Fatal("accepted a different Go program")
+	}
+}
+
+func TestBoundedDiagnostic(t *testing.T) {
+	tr := new(transport)
+	line := strings.Repeat("x", 5000)
+	n, err := tr.Write([]byte(line))
+	if err != nil || n != len(line) {
+		t.Fatal("partial diagnostic write")
+	}
+	sentinel := errors.New("closed")
+	detail := tr.detail(sentinel)
+	if !errors.Is(detail, sentinel) || strings.Count(detail.Error(), "x") != 4096 {
+		t.Fatalf("sentinel lost or diagnostics not bounded, length %d", len(detail.Error()))
+	}
+}

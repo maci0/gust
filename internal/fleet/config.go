@@ -22,7 +22,7 @@ type Config struct {
 }
 
 var namePattern = regexp.MustCompile(`^gust-[a-zA-Z0-9][a-zA-Z0-9_.-]{0,57}$`)
-var hostPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]*$`)
+var hostPattern = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 var binPattern = regexp.MustCompile(`^[a-zA-Z0-9_./][a-zA-Z0-9_./+-]*$`)
 
 func (c Config) Validate() error {

@@ -5,6 +5,7 @@
 - Dispatch independent Zig compilations to trusted Sortie sessions. Verify the worker toolchain, send missing inputs only and retry a failed worker locally.
 - Check only eligible Zig library trees during preflight. Reject partial input reports outside the fingerprint.
 - Respect repeated target options and module boundaries. Recheck local inputs before recording any new compilation.
+- Recover when a session disappears or a cached blob is damaged. Reuse healthy connections and compression buffers for later actions.
 - Exercise real and simulated workers with the same headless fleet checks.
 - Embed a native Zig compiler shim in the release executable. Length-prefixed messages and delivery acknowledgments make failed handoffs visible.
 

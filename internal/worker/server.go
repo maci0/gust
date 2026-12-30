@@ -50,15 +50,29 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 	}
 	key := a.Key()
 	result, hit := s.Lookup(key)
+	if hit {
+		// Lookup verifies the action record and blob sizes. A same-size
+		// damaged blob would otherwise poison every retry from every client.
+		hit = checkReply(a, result.Reply) == nil
+		for _, f := range result.Files {
+			if !validBlob(s, f) {
+				hit = false
+				break
+			}
+		}
+	}
 	if !hit {
 		seen := make(map[string]bool)
 		var needed []store.File
 		var request answer
 		for _, f := range a.Files {
-			if seen[f.Hash] || s.Has(f) {
+			if seen[f.Hash] {
 				continue
 			}
 			seen[f.Hash] = true
+			if validBlob(s, f) {
+				continue
+			}
 			needed = append(needed, f)
 			request.Need = append(request.Need, f.Hash)
 		}
@@ -103,6 +117,14 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 		}
 	}
 	return c.out.Flush()
+}
+
+func validBlob(s *store.Store, f store.File) bool {
+	if !s.Has(f) {
+		return false
+	}
+	got, err := store.Describe(s.Blob(f.Hash), f.Path)
+	return err == nil && got.Hash == f.Hash && got.Size == f.Size
 }
 
 func validate(t zig.Tool, a zig.Action, dir string) error {

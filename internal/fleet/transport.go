@@ -119,7 +119,7 @@ func (c Config) Exec(ctx context.Context, name, script string) (*exec.Cmd, error
 }
 
 type transport struct {
-	cmd    *exec.Cmd
+	done   chan struct{}
 	in     io.WriteCloser
 	out    io.ReadCloser
 	cancel context.CancelFunc
@@ -151,7 +151,7 @@ func (t *transport) close() {
 		t.out.Close()
 		// Give the normal EOF a chance to reach the remote worker.
 		timer := time.AfterFunc(time.Second, t.cancel)
-		_ = t.cmd.Wait()
+		<-t.done
 		timer.Stop()
 		t.cancel()
 	})
@@ -164,22 +164,39 @@ func (c Config) connect(ctx context.Context, name string, bin binary, h worker.H
 		cancel()
 		return nil, err
 	}
-	t := &transport{cmd: cmd, cancel: cancel}
+	t := &transport{done: make(chan struct{}), cancel: cancel}
 	cmd.Stderr = t
 	cmd.WaitDelay = 2 * time.Second
 	if t.in, err = cmd.StdinPipe(); err != nil {
 		cancel()
 		return nil, err
 	}
-	if t.out, err = cmd.StdoutPipe(); err != nil {
+	// Own the read end so Wait can run immediately without closing a
+	// buffered worker reply. A helper that inherited the gateway's stdout
+	// must not hold the handshake or a compiler read open after it exits.
+	out, writer, err := os.Pipe()
+	if err != nil {
 		t.in.Close()
 		cancel()
 		return nil, err
 	}
+	t.out = out
+	cmd.Stdout = writer
 	if err := cmd.Start(); err != nil {
+		t.in.Close()
+		out.Close()
+		writer.Close()
 		cancel()
 		return nil, err
 	}
+	writer.Close()
+	go func() {
+		_ = cmd.Wait()
+		if err := out.SetReadDeadline(time.Now().Add(250 * time.Millisecond)); err != nil {
+			_ = out.Close()
+		}
+		close(t.done)
+	}()
 	timer := time.AfterFunc(4*time.Minute, cancel)
 	defer timer.Stop()
 	reader := bufio.NewReader(t.out)

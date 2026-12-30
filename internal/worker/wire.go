@@ -5,20 +5,29 @@ package worker
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gust/internal/store"
 	"gust/internal/zig"
 )
 
 const Protocol = 1
+
+// ErrAction marks a complete worker rejection. The next action can safely
+// reuse this connection. Other errors can leave a partially consumed frame.
+var ErrAction = errors.New("worker rejected action")
 
 type Hello struct {
 	Protocol        int
@@ -40,10 +49,15 @@ type answer struct {
 type Conn struct {
 	in  *bufio.Reader
 	out *bufio.Writer
+	// Each direction processes exactly one gzip member at a time. Reset
+	// the codec between files to avoid allocating its tables for every input.
+	encoder *gzip.Writer
+	decoder *gzip.Reader
+	scratch []byte
 }
 
 func NewConn(in io.Reader, out io.Writer) *Conn {
-	return &Conn{bufio.NewReaderSize(in, 128<<10), bufio.NewWriterSize(out, 128<<10)}
+	return &Conn{in: bufio.NewReaderSize(in, 128<<10), out: bufio.NewWriterSize(out, 128<<10)}
 }
 
 func (c *Conn) send(value any) error {
@@ -76,7 +90,10 @@ func (c *Conn) recv(value any) error {
 	}
 	data := make([]byte, n)
 	if _, err := io.ReadFull(c.in, data); err != nil {
-		return io.ErrUnexpectedEOF
+		if err == io.EOF {
+			return io.ErrUnexpectedEOF
+		}
+		return err
 	}
 	return json.Unmarshal(data, value)
 }
@@ -89,28 +106,89 @@ func (c *Conn) writeFile(path string, f store.File) error {
 		return err
 	}
 	defer in.Close()
-	gz, err := gzip.NewWriterLevel(c.out, gzip.BestSpeed)
-	if err != nil {
-		return err
+	return c.compress(in, f)
+}
+
+func (c *Conn) compress(in io.Reader, f store.File) error {
+	if c.encoder == nil {
+		gz, err := gzip.NewWriterLevel(c.out, gzip.BestSpeed)
+		if err != nil {
+			return err
+		}
+		c.encoder = gz
+		c.scratch = make([]byte, 32<<10)
+	} else {
+		c.encoder.Reset(c.out)
 	}
-	n, err := io.Copy(gz, io.LimitReader(in, f.Size+1))
+	n, err := io.CopyBuffer(c.encoder, io.LimitReader(in, f.Size+1), c.scratch)
 	if err != nil {
 		return err
 	}
 	if n != f.Size {
 		return fmt.Errorf("size changed for %q", f.Path)
 	}
-	return gz.Close()
+	return c.encoder.Close()
 }
 
-func (c *Conn) readFile(s *store.Store, f store.File) error {
-	gz, err := gzip.NewReader(c.in)
+// The checkout may change while a VM boots. Verify a stable snapshot before
+// sending any bytes of the file. Large embeds use an anonymous temporary file
+// so that the client never keeps an extra source cache or buffers gigabytes.
+func (c *Conn) upload(s *store.Store, root *os.Root, f store.File) error {
+	info, err := root.Lstat(f.Path)
 	if err != nil {
 		return err
 	}
-	defer gz.Close()
-	gz.Multistream(false)
-	return s.Put(f, gz)
+	if !info.Mode().IsRegular() || info.Size() != f.Size {
+		return fmt.Errorf("source changed: %q", f.Path)
+	}
+	in, err := root.Open(f.Path)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if f.Size <= 1<<20 {
+		data := make([]byte, f.Size+1)
+		n, err := io.ReadFull(in, data)
+		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+			return err
+		}
+		if int64(n) != f.Size || store.Sum(data[:n]) != f.Hash {
+			return fmt.Errorf("source changed: %q", f.Path)
+		}
+		return c.compress(bytes.NewReader(data[:n]), f)
+	}
+	snapshot, err := os.CreateTemp(filepath.Join(s.Dir, "tmp"), "upload-*")
+	if err != nil {
+		return err
+	}
+	defer snapshot.Close()
+	if err := os.Remove(snapshot.Name()); err != nil {
+		return err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(h, snapshot), io.LimitReader(in, f.Size+1))
+	if err != nil {
+		return err
+	}
+	if n != f.Size || hex.EncodeToString(h.Sum(nil)) != f.Hash {
+		return fmt.Errorf("source changed: %q", f.Path)
+	}
+	if _, err := snapshot.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return c.compress(snapshot, f)
+}
+
+func (c *Conn) readFile(s *store.Store, f store.File) error {
+	if c.decoder == nil {
+		c.decoder = new(gzip.Reader)
+	}
+	if err := c.decoder.Reset(c.in); err != nil {
+		return err
+	}
+	defer c.decoder.Close()
+	c.decoder.Multistream(false)
+	return s.Put(f, c.decoder)
 }
 
 func (c *Conn) Start(h Hello) error {
@@ -140,6 +218,9 @@ type Outcome struct {
 // appeared in this action, never a path of its own choosing.
 func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 	var out Outcome
+	if err := store.Validate(p.Files); err != nil {
+		return out, err
+	}
 	if err := c.send(p.Action); err != nil {
 		return out, err
 	}
@@ -148,17 +229,30 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 		return out, err
 	}
 	if len(response.Need) > 0 {
+		if response.Error != "" || response.Hit || len(response.Result.Reply) != 0 ||
+			len(response.Result.Files) != 0 || len(response.Need) > len(p.Files) {
+			return out, errors.New("contradictory worker input request")
+		}
 		inputs := make(map[string]store.File, len(p.Files))
 		for _, f := range p.Files {
 			inputs[f.Hash] = f
 		}
+		needed := make([]store.File, 0, len(response.Need))
 		for _, hash := range response.Need {
 			f, ok := inputs[hash]
 			if !ok {
 				return out, errors.New("worker requested an undeclared input")
 			}
 			delete(inputs, hash)
-			if err := c.writeFile(filepath.Join(p.Dir, f.Path), f); err != nil {
+			needed = append(needed, f)
+		}
+		root, err := os.OpenRoot(p.Dir)
+		if err != nil {
+			return out, err
+		}
+		defer root.Close()
+		for _, f := range needed {
+			if err := c.upload(s, root, f); err != nil {
 				return out, err
 			}
 			out.Sent += f.Size
@@ -170,11 +264,17 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 		if err := c.recv(&response); err != nil {
 			return out, err
 		}
+		if response.Hit || len(response.Need) > 0 {
+			return out, errors.New("unexpected worker response after upload")
+		}
 	}
 	if response.Error != "" {
-		return out, fmt.Errorf("worker: %s", response.Error)
+		if response.Hit || len(response.Need) != 0 || len(response.Result.Reply) != 0 || len(response.Result.Files) != 0 {
+			return out, errors.New("contradictory worker response")
+		}
+		return out, fmt.Errorf("%w: %s", ErrAction, response.Error)
 	}
-	if _, err := zig.Parse(response.Result.Reply, p.Version); err != nil {
+	if err := checkReply(p.Action, response.Result.Reply); err != nil {
 		return out, err
 	}
 	if err := store.Validate(response.Result.Files); err != nil {
@@ -189,4 +289,46 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 	out.Cached = response.Hit
 	out.Result = response.Result
 	return out, nil
+}
+
+// Validate the compiler report independently of the worker. Zig 0.16 reports
+// some absolute paths inside the disposable job directory. Resolve those
+// relative to the worker's source root without accessing the client's disk.
+func checkReply(a zig.Action, data []byte) error {
+	report, err := zig.Parse(data, a.Version)
+	if err != nil {
+		return err
+	}
+	var root string
+	var project bool
+	for _, input := range report.Inputs {
+		path := input[1:]
+		if input[0] == 1 || input[0] == 5 {
+			project = true
+		}
+		if input[0] == 1 && strings.HasPrefix(a.Version, "0.16.") && filepath.IsAbs(path) {
+			i := strings.LastIndex(path, "/tmp/job-")
+			if i < 0 || filepath.Clean(path) != path {
+				return errors.New("invalid absolute worker input")
+			}
+			job, file, ok := strings.Cut(path[i+len("/tmp/job-"):], "/src/")
+			if !ok || job == "" || strings.Trim(job, "0123456789") != "" || file == "" {
+				return errors.New("invalid worker input directory")
+			}
+			jobRoot := strings.TrimSuffix(path, "/"+file)
+			if root != "" && jobRoot != root {
+				return errors.New("inconsistent worker input directory")
+			}
+			root = jobRoot
+		} else if !fs.ValidPath(path) || path == "." {
+			return errors.New("invalid worker input path")
+		}
+	}
+	if !project {
+		return errors.New("worker did not report any project inputs")
+	}
+	if root == "" {
+		root = "/src"
+	}
+	return a.CheckInputs(report, root, "/cache")
 }
