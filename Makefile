@@ -40,9 +40,17 @@ shimbench: bin/zig-shim
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '-s -w' -o bin/shimbench ./scripts/shimbench
 	scripts/headless.sh bin/shimbench -samples 24 -starts 300
 
-.PHONY: traditional-smoke
+.PHONY: traditional-smoke shimcheck
 traditional-smoke: build
 	scripts/traditional-smoke.sh
+
+# Test the same embedded payload as the release stage. Use the prepared
+# executable when a package build has just compiled all four targets.
+SHIM_TEST_BIN ?= $(CURDIR)/internal/shim/generated/linux_amd64
+shimcheck:
+	test -x "$(SHIM_TEST_BIN)"
+	scripts/headless.sh zig test internal/shim/delegate.zig
+	GUST_TEST_SHIM="$(SHIM_TEST_BIN)" scripts/headless.sh $(GO) test -race -tags=gustshim -count=1 ./internal/shim ./internal/traditional
 
 .PHONY: engines enginecheck enginebench
 engines: bin/zig-shim

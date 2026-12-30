@@ -1,0 +1,177 @@
+package traditional
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"gust/internal/shim"
+	"gust/internal/store"
+)
+
+// Route variables exist only in the launched build. The shim consumes them,
+// restores PATH and replaces itself with the selected executable.
+const routePrefix = "GUST_INTERNAL_TRAD_"
+
+func toolKey(name string) string {
+	return routePrefix + "TOOL_" + strings.ToUpper(strings.ReplaceAll(name, "++", "XX"))
+}
+
+// A nested gust invocation has its own options. The enclosing Make process
+// still needs its shims, so undo its changes only for lookups and the child.
+func lookup(name string) (string, error) {
+	resolved, err := exec.LookPath(name)
+	parent := os.Getenv(routePrefix + "DIR")
+	if err != nil || parent == "" || filepath.Dir(resolved) != parent {
+		return resolved, err
+	}
+	original := os.Getenv(toolKey(name))
+	if !filepath.IsAbs(original) || filepath.Dir(original) == parent {
+		return "", exec.ErrNotFound
+	}
+	return exec.LookPath(original)
+}
+
+func cleanPath() string {
+	path, parent := os.Getenv("PATH"), os.Getenv(routePrefix+"DIR")
+	if parent == "" {
+		return path
+	}
+	parts := filepath.SplitList(path)
+	parts = slices.DeleteFunc(parts, func(dir string) bool { return dir == parent })
+	return strings.Join(parts, string(os.PathListSeparator))
+}
+
+func buildEnv() []string {
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, routePrefix) })
+	if os.Getenv(routePrefix+"DIR") != "" {
+		env = append(env, "PATH="+cleanPath())
+	}
+	return env
+}
+
+func (o Options) payload() string {
+	if !shim.Available() {
+		return ""
+	}
+	cache, err := store.UserDir()
+	if err == nil {
+		var path string
+		path, err = shim.Install(cache)
+		if err == nil {
+			return path
+		}
+	}
+	o.trace("shim", "cannot install embedded shim: "+err.Error())
+	return ""
+}
+
+// CMake records the launcher in its generated tree. Give it a stable name
+// alongside the immutable shim, never a path in the build's temporary PATH.
+func (o Options) launcher(alias string) string {
+	payload := o.payload()
+	if payload == "" {
+		return ""
+	}
+	name := filepath.Join(filepath.Dir(payload), alias)
+	target := filepath.Base(payload)
+	if err := os.Symlink(target, name); err == nil {
+		return name
+	}
+	if link, err := os.Readlink(name); err == nil && link == target {
+		return name
+	}
+	o.trace(alias, "cannot install compiler launcher")
+	return ""
+}
+
+func (c compiler) route(cmd *exec.Cmd, role string, opts Options) {
+	cmd.Env = append(cmd.Env, routePrefix+role+"="+c.program)
+	if opts.Trace {
+		cmd.Env = append(cmd.Env, routePrefix+role+"_TRACE="+c.label)
+	}
+	for _, kv := range c.settings {
+		cmd.Env = append(cmd.Env, routePrefix+"SET_"+kv)
+	}
+}
+
+func (c compiler) direct(cmd *exec.Cmd, exe, tool string, args []string, opts Options) {
+	alias, role := "gust-cc", "C"
+	if tool == "rustc" {
+		alias, role = "gust-rustc", "RUST"
+	}
+	if launcher := opts.launcher(alias); launcher != "" {
+		c.route(cmd, role, opts)
+		cmd.Path = launcher
+	} else {
+		opts.trace(tool, c.label)
+		cmd.Env = append(cmd.Env, c.settings...)
+		cmd.Path = c.program
+	}
+	cmd.Args = append([]string{cmd.Path, exe}, args...)
+}
+
+// Source builds without a Zig toolchain use a fixed fallback for CMake.
+// It stores neither a project's arguments nor a user's wrapper paths.
+// Outside Gust a configured tree always invokes its original compiler.
+const cmakeFallback = `#!/bin/sh
+set -eu
+if [ -z "${GUST_INTERNAL_TRAD_C:-}" ]; then exec "$@"; fi
+case "${1##*/}" in ccache|sccache|distcc) exec "$@" ;; esac
+if [ -n "${GUST_INTERNAL_TRAD_C_TRACE:-}" ]; then
+    printf 'gust: gust-cc  %s\n' "$GUST_INTERNAL_TRAD_C_TRACE" >&2
+fi
+if [ "${GUST_INTERNAL_TRAD_SET_CCACHE_PREFIX+x}" = x ]; then
+    if [ -z "$GUST_INTERNAL_TRAD_SET_CCACHE_PREFIX" ] || [ -z "${CCACHE_PREFIX+x}" ]; then
+        export CCACHE_PREFIX="$GUST_INTERNAL_TRAD_SET_CCACHE_PREFIX"
+    fi
+fi
+if [ "${GUST_INTERNAL_TRAD_SET_CCACHE_PREFIX_CPP+x}" = x ]; then
+    export CCACHE_PREFIX_CPP="$GUST_INTERNAL_TRAD_SET_CCACHE_PREFIX_CPP"
+fi
+if [ "${GUST_INTERNAL_TRAD_SET_CCACHE_REMOTE_STORAGE+x}" = x ]; then
+    export CCACHE_REMOTE_STORAGE="$GUST_INTERNAL_TRAD_SET_CCACHE_REMOTE_STORAGE"
+fi
+if [ "${GUST_INTERNAL_TRAD_SET_SCCACHE_IGNORE_SERVER_IO_ERROR+x}" = x ]; then
+    export SCCACHE_IGNORE_SERVER_IO_ERROR="$GUST_INTERNAL_TRAD_SET_SCCACHE_IGNORE_SERVER_IO_ERROR"
+fi
+exec "$GUST_INTERNAL_TRAD_C" "$@"
+`
+
+func fallbackLauncher() (string, error) {
+	cache, err := store.UserDir()
+	if err != nil {
+		return "", err
+	}
+	data := []byte(cmakeFallback)
+	path := filepath.Join(cache, "shims", store.Sum(data), "gust-cc")
+	st, err := os.Lstat(path)
+	if err == nil && st.Mode().IsRegular() && st.Mode().Perm() == 0700 && st.Size() == int64(len(data)) {
+		if prev, err := os.ReadFile(path); err == nil && bytes.Equal(prev, data) {
+			return path, nil
+		}
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	return path, store.Atomic(path, 0700, func(w io.Writer) error { _, err := w.Write(data); return err })
+}
+
+func (c compiler) cmake(cmd *exec.Cmd, args []string, opts Options) {
+	launcher := opts.launcher("gust-cc")
+	c.route(cmd, "C", opts)
+	if launcher == "" {
+		path, err := fallbackLauncher()
+		if err != nil {
+			opts.trace("cmake", "cannot prepare launcher: "+err.Error())
+			return
+		}
+		launcher = path
+	}
+	configureCMake(cmd, args, launcher, opts)
+}

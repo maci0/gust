@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,7 +14,7 @@ import (
 // recipes spelling gcc or clang directly, without editing variables, flags,
 // MAKEFLAGS, or the recursive jobserver. Already wrapped commands get a direct
 // route to the real launcher so it finds the original compiler on PATH.
-func (c compiler) shims(opts Options) (string, error) {
+func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	var names []string
 	for _, name := range compilers {
 		if exe := optional(name); exe != "" && !c.wrapped(exe) {
@@ -31,9 +32,21 @@ func (c compiler) shims(opts Options) (string, error) {
 		os.RemoveAll(dir)
 		return "", errors.New("cannot place a compiler shim in this temporary directory")
 	}
-	for _, name := range append(names, launchers...) {
+	payload := opts.payload()
+	var aliases []string
+	// Run an ordinary CMake configuration against the original compiler
+	// paths. CMake persists absolute paths beyond this build's lifetime.
+	for _, name := range slices.Concat(names, launchers, []string{"cmake"}) {
 		target := optional(name)
 		if target == "" {
+			continue
+		}
+		aliases = append(aliases, toolKey(name)+"="+target)
+		if payload != "" {
+			if err := os.Symlink(payload, filepath.Join(dir, name)); err != nil {
+				os.RemoveAll(dir)
+				return "", err
+			}
 			continue
 		}
 		var script strings.Builder
@@ -54,6 +67,16 @@ func (c compiler) shims(opts Options) (string, error) {
 			os.RemoveAll(dir)
 			return "", err
 		}
+	}
+	// A generated Ninja or Make graph may also call CMake's persistent
+	// launcher directly, even in a source build with shell PATH shims.
+	c.route(cmd, "C", opts)
+	cmd.Env = append(cmd.Env, routePrefix+"DIR="+dir)
+	cmd.Env = append(cmd.Env, aliases...)
+	// An absolute /path/to/ccache in a recipe bypasses our ccache alias.
+	// Its own lookup of a bare "cc" must still find the actual compiler.
+	if _, explicit := os.LookupEnv("CCACHE_PATH"); !explicit && optional("ccache") != "" {
+		cmd.Env = append(cmd.Env, "CCACHE_PATH="+cleanPath())
 	}
 	return dir, nil
 }

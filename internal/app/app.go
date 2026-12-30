@@ -29,6 +29,8 @@ const help = `gust — give us spare threads
 USAGE
   gust [options] zig [arguments...]
   gust [options] make [arguments...]
+  gust [options] cmake [arguments...]
+  gust [options] ninja [arguments...]
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
   gust [options] workers [list | set NAME... | check | clear]
@@ -37,8 +39,10 @@ USAGE
 TOOLS
   zig            Cache Zig artifacts and distribute to enrolled workers
   make           Wrap C and C++ compilers during the build
+  cmake          Configure compiler launchers or build an existing tree
+  ninja          Wrap C and C++ drivers found on PATH
   cargo          Select sccache when Cargo has no explicit wrapper
-  compiler       cc, c++, gcc, g++, clang or clang++
+  compiler       cc, c++, gcc, g++, clang, clang++ or rustc
 
 OPTIONS
   -v, --trace          Show each compiler decision on stderr
@@ -68,6 +72,9 @@ EXAMPLES
   gust --trace zig build test        See which tests compiled or hit cache
   gust zig build-obj src/main.zig    Produce an object file
   gust make -j8                      Build eight jobs in parallel
+  gust cmake -S . -B build           Configure a CMake build tree
+  gust cmake --build build           Build the configured project
+  gust ninja -C build                Run Ninja in a build directory
   gust cargo build --release         Build a release with Cargo
 `
 
@@ -147,7 +154,7 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		return 0
 	case "workers":
 		return workers(ctx, opts, args[1:])
-	case "make", "cargo", "cc", "c++", "gcc", "g++", "clang", "clang++":
+	case "make", "cmake", "ninja", "cargo", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":
 		if opts.names != "" || opts.via != "" {
 			fmt.Fprintln(os.Stderr, "gust: --workers and --via select Zig workers. Configure DISTCC_HOSTS or sccache for other compilers.")
 			return 2
@@ -182,17 +189,6 @@ func run(cmd *exec.Cmd) int {
 	return 0
 }
 
-func cachePath() (string, error) {
-	if dir := os.Getenv("GUST_CACHE_DIR"); dir != "" {
-		return filepath.Abs(dir)
-	}
-	base, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "gust"), nil
-}
-
 func runZig(ctx context.Context, opts options, exe string, args []string) int {
 	native := func() int { return run(exec.CommandContext(ctx, exe, args...)) }
 	if len(args) == 0 || opts.bypass || (!zig.IsCompile(args) && args[0] != "build" && args[0] != "run") ||
@@ -218,7 +214,7 @@ func runZig(ctx context.Context, opts options, exe string, args []string) int {
 }
 
 func (b *build) start(exe string, args []string) (int, error) {
-	cache, err := cachePath()
+	cache, err := store.UserDir()
 	if err != nil {
 		return 0, err
 	}

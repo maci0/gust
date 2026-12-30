@@ -32,11 +32,11 @@ func (o Options) trace(tool, decision string) {
 // Run forwards every tool argument as received, including make's -j flags and
 // Cargo's -- separator. Only the child sees the adjusted environment.
 func Run(ctx context.Context, tool string, args []string, opts Options) int {
-	if tool != "make" && tool != "cargo" && !slices.Contains(compilers, tool) {
+	if tool != "make" && tool != "ninja" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
 	}
-	exe, err := exec.LookPath(tool)
+	exe, err := lookup(tool)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		if errors.Is(err, exec.ErrNotFound) {
@@ -46,24 +46,33 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	}
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	cmd.Env = os.Environ()
+	cmd.Env = buildEnv()
 	switch {
 	case opts.NoCache:
 		opts.trace(tool, "pass through")
 	case tool == "cargo":
 		configureCargo(cmd, args, opts)
+	case tool == "rustc":
+		c := selectRust(opts)
+		if c.program == "" || c.wrapped(exe) {
+			opts.trace(tool, "no automatic wrapper")
+		} else {
+			c.direct(cmd, exe, tool, args, opts)
+		}
 	default:
 		c := selectCompiler(opts)
 		switch {
 		case c.program == "":
 			opts.trace(tool, "no eligible compiler wrapper")
-		case tool == "make":
-			dir, err := c.shims(opts)
+		case tool == "cmake":
+			c.cmake(cmd, args, opts)
+		case tool == "make" || tool == "ninja":
+			dir, err := c.shims(cmd, opts)
 			if err != nil {
 				opts.trace(tool, "pass through: "+err.Error())
 			} else if dir != "" {
 				defer os.RemoveAll(dir)
-				cmd.Env = append(cmd.Env, "PATH="+dir+":"+os.Getenv("PATH"))
+				cmd.Env = append(cmd.Env, "PATH="+dir+":"+cleanPath())
 				opts.trace(tool, "compiler shims ready")
 			} else {
 				opts.trace(tool, "compilers absent or already wrapped")
@@ -71,10 +80,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		case c.wrapped(exe):
 			opts.trace(tool, "existing compiler wrapper")
 		default:
-			opts.trace(tool, c.label)
-			cmd.Path = c.program
-			cmd.Args = append([]string{c.program, exe}, args...)
-			cmd.Env = append(cmd.Env, c.settings...)
+			c.direct(cmd, exe, tool, args, opts)
 		}
 	}
 	if err := cmd.Run(); err != nil {
@@ -97,7 +103,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 // Only use tools found by absolute PATH entries. A project-local ./ccache
 // must never silently acquire all of the project's compiler inputs.
 func optional(name string) string {
-	path, err := exec.LookPath(name)
+	path, err := lookup(name)
 	if err != nil || !filepath.IsAbs(path) {
 		return ""
 	}
@@ -145,6 +151,9 @@ func serverFallback() []string {
 // Avoid wrapping compiler aliases installed by an existing cache or a parent
 // gust make. A toolchain may use symlinks or hard links for masquerading.
 func (c compiler) wrapped(path string) bool {
+	if isShim(path) {
+		return true
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return true

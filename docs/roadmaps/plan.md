@@ -18,14 +18,14 @@ Ship a single executable with a small universal **Zig shim** and a **Go coordina
 | --- | --- |
 | Zig 0.17.1 and 0.16.0 first | [Compiler checks](../cookbook/verification.md) for cold builds, warm builds, edits, execution and cross targets |
 | Native Zig distribution on Sortie | [Four-worker verification](../cookbook/fleet.md) for placement, client and worker hits, AArch64 ELF files, test execution, fallback and errors |
-| Make and Cargo delegation | [Installed tools](../cookbook/traditional.md) for C, C++ and Rust cache hits and a localhost distcc check |
+| Make, Ninja, CMake and Cargo delegation | [Installed tools](../cookbook/traditional.md) for C, C++ and Rust cache hits and a localhost distcc check |
 | Go and Zig choice | [All eight combinations](../reports/engines.md) measured on five hosts, with separate live transport comparisons |
 
 ## Delivery order
 
 1. **Keep Zig working.** Verified offline and on four VMs. The [toolchain handshake](../architecture/build.md#worker-lifecycle) now overlaps Sortie startup. A ready worker must match the compiler fingerprint before receiving project inputs.
-2. **One shim across compilers.** Share one embedded Zig executable across the Zig protocol, C and C++ compiler names, and Cargo's Rust compiler wrapper. Choose the backend in Go once per build. Keep a working source build without an embedded shim.
-3. **Integrate build drivers.** Cover Make, Cargo, CMake and Ninja. Select existing ccache, distcc and sccache installations when appropriate. Support ccache with distcc on a miss. Preserve explicit wrappers, compiler paths, project flags, recursive builds and user cache settings. Start no public listener.
+2. **One shim across compilers.** Implemented and tested. [One embedded Zig executable](../architecture/build.md#one-shim-for-several-compilers) handles the Zig protocol, C and C++ compiler names and Cargo's Rust compiler wrapper. Go chooses a backend once per build. Source builds retain a fallback.
+3. **Integrate build drivers.** Make, Cargo, CMake and Ninja have [headless smoke coverage](../cookbook/traditional.md#verify-the-integration). The suite checks ccache, distcc and sccache delegation, explicit wrappers, compiler paths, recursive builds and user cache settings. Gust starts no public listener.
 4. **Measure and release.** Compare against direct compilers and the earlier wrapper routes. Verify exact argument delivery, standard streams, exit codes, no recursion, cache hits, invalidation and working outputs. Compare warm and fresh builds and publish the supported scope and measured costs.
 5. **Extend direct Sortie distribution to C and C++.** First identify eligible compile-only actions, compiler identity, target, headers and dependency outputs. Keep linking local. Require cross-target checks, header invalidation, matching results and failure recovery before claiming support.
 6. **Extend direct Sortie distribution to Rust.** Keep Cargo in charge of the graph. Account for crate inputs, compiler identity, features, environment, generated files, metadata and multiple outputs. Keep unverified build scripts and procedural macros local. Check a real multi-crate project, incremental changes and failure paths before enabling a route.

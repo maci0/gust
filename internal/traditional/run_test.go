@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gust/internal/shim"
 )
 
 // Exercise the exported entry point in its own process so tests can set a
@@ -43,7 +45,7 @@ func setup(t *testing.T) *fixture {
 			t.Fatal(err)
 		}
 	}
-	f.env = []string{"PATH=" + f.bin, "HOME=" + dir, "TMPDIR=" + f.tmp, "CARGO_HOME=" + dir + "/cargo-home", "GUST_HELPER=traditional", "GORACE=atexit_sleep_ms=0"}
+	f.env = []string{"PATH=" + f.bin, "HOME=" + dir, "TMPDIR=" + f.tmp, "CARGO_HOME=" + dir + "/cargo-home", "GUST_CACHE_DIR=" + filepath.Join(dir, "cache"), "GUST_HELPER=traditional", "GORACE=atexit_sleep_ms=0"}
 	return f
 }
 func (f *fixture) script(name, body string) {
@@ -229,6 +231,17 @@ for arg do printf ' <%s>' "$arg"; done`)
 			want := tc.want
 			if want == "auto" {
 				want = filepath.Join(f.bin, "sccache")
+				if shim.Available() {
+					root := filepath.Join(f.dir, "cache")
+					payload, err := shim.Install(root)
+					if err != nil {
+						t.Fatal(err)
+					}
+					want = filepath.Join(filepath.Dir(payload), "gust-rustc")
+					if got, err := filepath.EvalSymlinks(want); err != nil || got != payload {
+						t.Fatalf("Cargo launcher does not share the native payload: %v", err)
+					}
+				}
 			}
 			want = "[" + want + "]"
 			for _, arg := range tc.args {

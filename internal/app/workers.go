@@ -90,7 +90,7 @@ func workers(ctx context.Context, opts options, args []string) int {
 
 func check(ctx context.Context, c fleet.Config) int {
 	fail := func(err error) int { fmt.Fprintln(os.Stderr, "gust:", err); return 1 }
-	path, err := cachePath()
+	path, err := store.UserDir()
 	if err != nil {
 		return fail(err)
 	}

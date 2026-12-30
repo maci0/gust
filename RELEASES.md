@@ -64,13 +64,13 @@ install one executable and select the Zig toolchain for their project.
 ## Rehearse locally
 
 Use a Linux x86-64 host with Go, Git, Make, Bash, `file`, `gzip`, `sha256sum`,
-Zig 0.17.1, C and C++ compilers, Cargo and rustc. Go selects the pinned
+Zig 0.17.1, C and C++ compilers, CMake 3.17 or newer, Ninja, Cargo and rustc. Go selects the pinned
 1.27.5 toolchain for the release build.
 The [release command](scripts/release/main.go) runs formatting, vet, race
 and real Zig checks, builds all targets and checks the embedded build records.
-It tests the native shim's socket protocol and runs the packaged Linux x86-64
+It tests the native shim's socket protocol and compiler aliases and runs the packaged Linux x86-64
 executable through the [Zig smoke tests](scripts/zig-smoke.sh),
-[Make and Cargo checks](scripts/traditional-smoke.sh) and the
+[Make, Ninja, CMake and Cargo checks](scripts/traditional-smoke.sh) and the
 [offline fleet check](docs/cookbook/fleet.md#check-offline-first). These
 checks use local processes and never need live Sortie sessions.
 All other binaries are inspected as files on this host.

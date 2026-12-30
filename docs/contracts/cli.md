@@ -15,7 +15,10 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `gust zig build-exe`, `build-lib`, `build-obj` | Build a standalone artifact, honoring explicit output paths |
 | `gust zig test`, `gust zig run` | Cache compilation and run the result locally |
 | `gust zig version`, `env`, `fmt` and other commands | Pass directly to Zig |
-| `gust make`, `gust cargo`, `gust cc` and C/C++ drivers | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
+| `gust make`, `gust ninja` | Intercept C and C++ compiler names resolved on the build's search path |
+| `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
+| `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
+| `gust cargo`, `gust rustc` | [Use sccache when eligible](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust workers set`, `list`, `check`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md) |
 | `gust version` | Show the Gust version and source revision |
 
@@ -32,6 +35,8 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `--no-cache` | Invoke the underlying tool directly. Its own cache still applies |
 | `GUST_CACHE_DIR` | Override the `gust` directory under the OS user cache directory |
 | `GUST_ZIG` | Select a Zig executable by path or command name |
+
+`--workers` and `--via` select Sortie sessions for Zig. Other build drivers use their own cache and worker configuration. Use `--trace` with those drivers to see the selected backend. A line ending in `[Zig shim]` comes from the embedded executable.
 
 JSON action events use `hit`, `local`, `remote`, `pass` or `retry`. The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes` and `duration_ms`. Byte counts cover uncompressed content. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
 

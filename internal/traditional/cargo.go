@@ -7,14 +7,19 @@ import (
 	"strings"
 )
 
-func configureCargo(cmd *exec.Cmd, args []string, o Options) {
-	if o.Local {
-		o.trace("cargo", "local, no automatic sccache")
-		return
+func selectRust(o Options) compiler {
+	// sccache rejects even compiler version probes when incremental
+	// compilation is explicitly enabled by Cargo.
+	if o.Local || os.Getenv("CARGO_INCREMENTAL") == "1" {
+		return compiler{}
 	}
-	exe := optional("sccache")
-	if exe == "" {
-		o.trace("cargo", "sccache unavailable")
+	return compiler{program: optional("sccache"), label: "sccache", settings: serverFallback()}
+}
+
+func configureCargo(cmd *exec.Cmd, args []string, o Options) {
+	c := selectRust(o)
+	if c.program == "" {
+		o.trace("cargo", "no automatic sccache")
 		return
 	}
 	settings := cargoSettings(args)
@@ -22,9 +27,15 @@ func configureCargo(cmd *exec.Cmd, args []string, o Options) {
 		o.trace("cargo", "preserved explicit Cargo settings")
 		return
 	}
-	cmd.Env = append(cmd.Env, "RUSTC_WRAPPER="+exe)
-	cmd.Env = append(cmd.Env, serverFallback()...)
 	label := "RUSTC_WRAPPER=sccache"
+	if path := o.launcher("gust-rustc"); path != "" {
+		c.route(cmd, "RUST", o)
+		cmd.Env = append(cmd.Env, "RUSTC_WRAPPER="+path)
+		label = "sccache via Zig shim"
+	} else {
+		cmd.Env = append(cmd.Env, "RUSTC_WRAPPER="+c.program)
+		cmd.Env = append(cmd.Env, c.settings...)
+	}
 	// Incremental rustc invocations are not cacheable by sccache. Override
 	// Cargo's development default only if the user has made no other choice.
 	if !settings.incremental {
@@ -46,7 +57,7 @@ func cargoSettings(args []string) cargoConfig {
 	}
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		if name == "CARGO_INCREMENTAL" || strings.HasPrefix(name, "CARGO_PROFILE_") && strings.HasSuffix(name, "_INCREMENTAL") {
+		if name == "CARGO_INCREMENTAL" || name == "CARGO_BUILD_INCREMENTAL" || strings.HasPrefix(name, "CARGO_PROFILE_") && strings.HasSuffix(name, "_INCREMENTAL") {
 			c.incremental = true
 		}
 	}
@@ -130,7 +141,7 @@ func (c *cargoConfig) inspect(path string, manifest bool) {
 				line = strings.ReplaceAll(strings.ToLower(line), "_", "-")
 				key, _, _ := strings.Cut(line, "=")
 				key = strings.Trim(key, " \t\"'")
-				if !manifest && (key == "include" || strings.Contains(line, "rustc-wrapper") || strings.Contains(line, "rustc-workspace-wrapper")) {
+				if !manifest && (key == "include" || strings.Contains(line, "cargo-incremental") || strings.Contains(line, "rustc-wrapper") || strings.Contains(line, "rustc-workspace-wrapper")) {
 					c.wrapper = true
 				}
 				if strings.Contains(line, "incremental") || manifest && key == "workspace" {

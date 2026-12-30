@@ -26,6 +26,18 @@ var ErrContent = errors.New("content mismatch")
 
 type Store struct{ Dir string }
 
+// UserDir resolves Gust's private build cache before changing directories.
+func UserDir() (string, error) {
+	if dir := os.Getenv("GUST_CACHE_DIR"); dir != "" {
+		return filepath.Abs(dir)
+	}
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "gust"), nil
+}
+
 type File struct {
 	Path string
 	Hash string

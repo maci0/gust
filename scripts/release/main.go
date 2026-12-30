@@ -252,7 +252,7 @@ func (c candidate) build(dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := execute([]string{"GUST_TEST_SHIM=" + shim}, "scripts/headless.sh", "go", "test", "-count=1", "./internal/shim"); err != nil {
+	if err := execute([]string{"SHIM_TEST_BIN=" + shim}, "make", "shimcheck"); err != nil {
 		return err
 	}
 	// Force the packaged launcher to exercise its embedded shim regardless of
@@ -261,7 +261,7 @@ func (c candidate) build(dir string) error {
 	if err := execute(env, "scripts/zig-smoke.sh", exe); err != nil {
 		return err
 	}
-	if err := execute(nil, "scripts/traditional-smoke.sh", exe); err != nil {
+	if err := execute(nil, "scripts/traditional-smoke.sh", "--require-shim", exe); err != nil {
 		return err
 	}
 	if err := execute(env, "scripts/headless.sh", "go", "run", "./scripts/fleetcheck", "--gust", exe); err != nil {

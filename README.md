@@ -34,10 +34,25 @@ In a Cargo project, Gust selects an installed sccache when the project has no ex
 gust cargo build
 ```
 
+For CMake, configure once through Gust so the generated build stores a compiler launcher.
+
+```sh
+gust cmake -S . -B build
+gust cmake --build build
+```
+
+For a standalone Ninja project, keep your usual targets and options.
+
+```sh
+gust ninja
+```
+
+Releases embed one Zig shim for all supported tools. C, C++ and Rust projects need no Zig installation. Their selected wrappers use their own caches and hosts. Gust's native Sortie distribution currently serves Zig.
+
 | I want to… | Start here |
 | --- | --- |
 | Check what ran and why | [CLI and compatibility](docs/contracts/cli.md) |
-| Use ccache, distcc or sccache | [Make, Cargo and compiler wrappers](docs/cookbook/traditional.md) |
+| Use ccache, distcc or sccache | [Make, CMake, Ninja, Cargo and compiler wrappers](docs/cookbook/traditional.md) |
 | Check native builds, cross targets and failures | [Verification guide](docs/cookbook/verification.md) |
 | Understand compiler interception and cache keys | [Architecture](docs/architecture/build.md) |
 | See where Gust helps and where it costs time | [Real builds](docs/reports/shim.md) · [Go and Zig comparison](docs/reports/engines.md) |

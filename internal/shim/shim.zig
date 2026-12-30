@@ -1,4 +1,5 @@
 const std = @import("std");
+const delegate = @import("delegate.zig");
 
 const socket_env = "GUST_INTERNAL_SOCKET";
 const real_env = "GUST_INTERNAL_ZIG";
@@ -48,6 +49,7 @@ fn compile(init: std.process.Init, args: []const []const u8) !Reply {
 pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
     const args = try init.minimal.args.toSlice(a);
+    try delegate.dispatch(init, args);
     const reply = compile(init, args[1..]) catch {
         const argv = try a.alloc([]const u8, args.len);
         argv[0] = try a.dupe(u8, init.environ_map.get(real_env) orelse return error.MissingCompiler);
@@ -67,4 +69,8 @@ pub fn main(init: std.process.Init) !void {
     var ack = reply.socket.writer(init.io, &.{});
     try ack.interface.writeAll(&.{1});
     try ack.interface.flush();
+}
+
+test {
+    _ = delegate;
 }

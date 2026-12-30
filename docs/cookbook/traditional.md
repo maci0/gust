@@ -1,30 +1,53 @@
 ---
 kind: cookbook
-topic: Make and Cargo
+topic: C, C++ and Rust compiler wrappers
 audience: users, operators, contributors
 ---
 
 # Use existing compiler wrappers
 
-Gust runs Make or Cargo on your computer. It selects installed wrappers for
-the compiler processes they start. These tools keep their own caches and
-worker settings. The [Sortie pool](fleet.md) serves Zig builds.
+Gust runs Make, Ninja, CMake and Cargo locally. Go selects the backend when the build starts. One embedded Zig executable handles the frequent compiler calls, restores the original search path and replaces itself with the chosen tool. C, C++ and Rust builds need their own compilers. Using a Gust release for them requires no Zig installation.
 
-## Make and direct C or C++ builds
+The installed tools keep their own caches and worker settings. The [Sortie pool](fleet.md) handles Zig. Setting up Sortie does not create distcc hosts or an sccache server.
 
-From a Make project, keep your usual targets and parallelism. Trace output
-on stderr shows which compiler commands reach a wrapper.
+## Make and Ninja
+
+From a Make project, keep the usual targets and job count. The trace on stderr shows each automatic wrapper call.
 
 ```sh
 gust --trace make -j4
 ```
 
-Gust puts temporary shims first on the build's `PATH` for installed commands
-named `cc`, `c++`, `gcc`, `g++`, `clang` and `clang++`. This covers recipes
-that use `$(CC)`, `$(CXX)` or a compiler name directly. It leaves compiler
-variables, Make flags and the recursive jobserver intact. An absolute
-compiler path or a different name such as a prefixed cross compiler bypasses
-these shims. Each of the six names also works directly after `gust`.
+For a standalone Ninja project, use the build directory containing `build.ninja`.
+
+```sh
+gust --trace ninja -C build
+```
+
+Gust puts temporary aliases first on the build's `PATH` for installed commands named `cc`, `c++`, `gcc`, `g++`, `clang` and `clang++`. It covers recipes using compiler variables or these names directly. It preserves Make's arguments, compiler variables and recursive jobserver. An absolute compiler path or a different name such as a prefixed cross compiler bypasses these aliases. A plain CMake command launched from Make receives the original compiler search path so a generated project will not depend on a temporary compiler alias.
+
+Each of the six compiler names also works directly after `gust`. From the Gust checkout, this checks a standalone C invocation without a build system.
+
+```sh
+printf 'int answer(void) { return 42; }\n' | gust --trace cc -x c -c -o /dev/null -
+```
+
+## CMake
+
+CMake usually stores absolute compiler paths. For Ninja or Makefile generators, use Gust for configuration and build. This example starts in a CMake project with CMake 3.17 or newer.
+
+```sh
+gust cmake -S . -B build -G Ninja
+gust --trace cmake --build build
+```
+
+During configuration, Gust supplies C and C++ compiler launcher defaults through CMake's environment. An existing build tree with absolute compiler commands and no launcher needs one explicit reconfiguration with Gust. A build-only command consumes the generated graph as it stands.
+
+CMake persists a launcher in its build tree. The launcher lives alongside Gust's verified shim in the user's cache. Outside Gust, it runs the original compiler directly. Keep that path while using the generated tree. If the cache is removed, regenerate the tree with Gust in a fresh build directory. The source tree and presets are unchanged.
+
+Explicit launcher environment values and command-line definitions take precedence, including empty values. Gust also checks the top-level project and literal local `.cmake` includes for launcher settings. The scan stops at 64 files or 1 MiB. Dynamic expressions, external includes and module lookup can define additional defaults beyond this check. Use the project's own launcher settings or `--no-cache` when configuring such projects.
+
+## C and C++ backend selection
 
 | Installed tools and settings | Automatic selection |
 | --- | --- |
@@ -34,42 +57,37 @@ these shims. Each of the six names also works directly after `gust`.
 | sccache | sccache |
 | No eligible tool | Original compiler |
 
-The first eligible row wins. An existing `CCACHE_PREFIX`, even an empty
-one, takes precedence over the automatic prefix. An explicit `CCACHE_DISABLE`
-skips automatic C and C++ cache selection. Configure only trusted distcc
-hosts with matching compilers. Gust starts no distccd listener.
+The first eligible row wins. An existing `CCACHE_PREFIX`, even an empty one, takes precedence over the automatic prefix. An explicit `CCACHE_DISABLE` skips automatic C and C++ cache selection. Gust supplies the original search path to ccache when `CCACHE_PATH` is unset, so an absolute ccache command can find the real compiler. Configure only trusted distcc hosts with matching compilers. Gust starts no distccd listener.
 
-## Cargo
+## Cargo and rustc
 
-From a Rust project, run the usual build. With sccache installed, the trace
-reports the selected Rust compiler wrapper.
+From a Rust project, use the usual Cargo command. With sccache installed, the trace shows the selected route.
 
 ```sh
 gust --trace cargo build
 ```
 
-Gust sets `RUSTC_WRAPPER` to sccache for this command. Incremental Rust
-compilations cannot use the sccache result cache, so Gust also sets
-`CARGO_INCREMENTAL=0` when it finds no explicit incremental setting.
-The existing Cargo profile or environment takes precedence.
+Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to sccache. Direct `gust rustc` also delegates to sccache when eligible.
 
-Gust leaves Cargo in control when it detects an existing compiler or
-workspace wrapper, including an empty `RUSTC_WRAPPER`. Its conservative
-configuration scan also defers to Cargo for `--config`, `-C`, configuration
-includes and unreadable config files. A trace confirms wrapper selection.
-Use the wrapper's statistics to confirm a cache hit.
+Incremental Rust compilations cannot use the sccache result cache. Gust sets `CARGO_INCREMENTAL=0` only when it detects no explicit incremental setting. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache selection because sccache 0.19.0 rejects even the compiler version probe in that environment.
+
+Gust leaves Cargo in control if it finds an existing compiler or workspace wrapper, including an empty `RUSTC_WRAPPER`. It defers to Cargo for `--config`, `-C`, configuration includes, unreadable config files and config-level overrides of `CARGO_INCREMENTAL`. A trace confirms wrapper selection. Use the wrapper's statistics to confirm a cache hit.
+
+If sccache is already your preferred wrapper, select it explicitly to use it directly.
+
+```sh
+RUSTC_WRAPPER=sccache gust cargo build
+```
 
 ## Keep builds local
 
-Use `--local` to skip automatic distcc and sccache selection. Gust allows
-local ccache with its prefixes and remote storage disabled.
+Use `--local` to skip automatic distcc and sccache selection. Gust allows local ccache with its prefixes and remote storage disabled.
 
 ```sh
 gust --local make
 ```
 
-Use `--no-cache` to skip all automatic wrapping. Both options preserve
-wrappers the project or user already configured.
+Use `--no-cache` to skip automatic wrapping. Both options preserve wrappers the project or user already configured.
 
 ```sh
 gust --no-cache cargo build
@@ -77,19 +95,24 @@ gust --no-cache cargo build
 
 ## Verify the integration
 
-From the Gust checkout, build the CLI and run an offline smoke test with
-recording wrappers. It requires Make, C and C++ compilers, Cargo and Rust.
-It compares object files, checks recursive Make and builds a Rust library.
+From the Gust checkout, run the offline smoke tests with recording wrappers. They need Make, Ninja, CMake, C and C++ compilers, Cargo and rustc. They check real objects, recursive Make, a plain CMake rebuild, explicit launchers, Cargo with and without incremental compilation and direct compiler invocations.
 
 ```sh
-make build
-scripts/traditional-smoke.sh
+make traditional-smoke
 ```
 
-With ccache, distcc and sccache installed, verify real cache hits with
-temporary cache directories, localhost-only distcc and a private sccache
-Unix socket. Both modes run [headlessly](headless.md).
+Use Zig 0.17.1 to build the embedded shim. Verify the native entry points, argument boundaries, environment, status, fallback and identity of the selected route.
 
 ```sh
-scripts/traditional-smoke.sh --installed
+GUST_BUILD_SHIM=on make build
+make shimcheck
+scripts/traditional-smoke.sh --require-shim
 ```
+
+With ccache, distcc and sccache installed, verify actual cache hits using temporary cache directories, localhost-only distcc and a private sccache Unix socket. All modes run [headlessly](headless.md).
+
+```sh
+scripts/traditional-smoke.sh --installed --require-shim
+```
+
+Source builds without a native payload retain shell wrappers for Make, Ninja and CMake, and direct sccache selection for Cargo. Omit `--require-shim` to verify those routes.

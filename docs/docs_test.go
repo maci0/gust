@@ -150,7 +150,7 @@ func TestContributorEntryPoints(t *testing.T) {
 	}
 	instructions := read(t, "../AGENTS.md")
 	makefile := read(t, "../Makefile")
-	for _, name := range []string{"check", "smoke", "enginecheck", "traditional-smoke"} {
+	for _, name := range []string{"check", "smoke", "enginecheck", "shimcheck", "traditional-smoke"} {
 		if !strings.Contains(instructions, "`make "+name+"`") ||
 			!strings.Contains(makefile, "\n"+name+":") {
 			t.Errorf("missing documented verification target make %s", name)

@@ -36,3 +36,18 @@ The launcher sends a length-prefixed handshake containing only the protocol vers
 [The protocol](../../internal/worker/wire.go) exchanges size-bounded control frames and one gzip member per missing blob. The client validates every requested hash against the job before sending any source, rechecks the input snapshot and never sends the host's environment. The worker materializes the job in a fresh directory and recompiles if stored output is damaged. Inputs and outputs are verified against the action manifest.
 
 A complete worker rejection leaves its stream usable. A broken connection removes the slot from this build. When the final slot fails, waiting compiles wake and use the local compiler. No cache entry certifies who built an object. Enroll only trusted workers.
+
+## One shim for several compilers
+
+The binary in [shim.zig](../../internal/shim/shim.zig) has two paths. Calls from Zig's build runner use the socket protocol above. The [delegation code](../../internal/shim/delegate.zig) uses the invoked name to recognize these other entry points.
+
+| Entry point | Compiler source | Action |
+| --- | --- | --- |
+| C or C++ driver name | Resolved by Go before adding temporary aliases | Pass the real executable and arguments to the selected wrapper |
+| `gust-cc` | First argument from CMake or the direct compiler CLI | Forward the whole compiler command |
+| `gust-rustc` | First argument from Cargo or the direct Rust CLI | Forward rustc and its arguments to sccache |
+| A named cache tool or CMake inside a Make or Ninja recipe | Original program on the search path | Remove temporary aliases so explicit commands run normally |
+
+The [Go launcher](../../internal/traditional/run.go) selects a route once and passes it through child-only environment variables. The native shim removes those variables and its directory from the search path before replacing its process image. A missing automatic wrapper allows a direct compiler call. Once a wrapper starts, its status is final. Gust never retries a compiler error as a successful cache hit.
+
+Outside Gust, a CMake launcher recorded in a generated tree executes the original compiler directly. The [wrapper guide](../cookbook/traditional.md) explains when launchers are installed and what is left to the project.

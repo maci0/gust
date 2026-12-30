@@ -4,6 +4,8 @@
 
 ### Added
 
+- Use one embedded Zig shim for Zig, C, C++ and Rust. The Go launcher selects installed ccache, sccache or distcc tools and preserves explicit wrappers.
+- Run `gust ninja`, `gust cmake` and `gust rustc`. Configure CMake through Gust once to include a persistent launcher for absolute compiler paths.
 - Install from a local release directory with the same checksum checks as a download. Supply the directory and the exact tag with `scripts/release-install.sh --from`.
 
 ### Changed
@@ -12,6 +14,7 @@
 
 ### Fixed
 
+- Respect nested build settings and skip automatic sccache for explicitly incremental Cargo builds.
 - Respect project-relative Zig library and cache paths, including cache paths with spaces.
 - Discard remote replies if a local input changed during compilation or cache retrieval. Let Zig rebuild the edited source before installing an output.
 
