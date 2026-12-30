@@ -1,0 +1,121 @@
+---
+kind: design
+topic: fleets of 100,000 machines and more
+audience: contributors, operators
+status: planned
+---
+
+# One connection for any number of machines
+
+## Goal
+
+Four machines and 100,000 machines work the same way, with the same commands. Gust sets no limit on the size of a fleet. A machine costs nothing until a build has work for it.
+
+## Current behavior
+
+Nothing in the code limits the number of machines. Several costs grow with it:
+
+| Cost | Measured on 2026-12-31 | What it means for large fleets |
+| --- | --- | --- |
+| One SSH process and login per stream | 19 of 64 simultaneous logins were refused. [Refused logins are tried again](worker-slots.md) | 100,000 streams would need 100,000 processes on the client |
+| `sortie exec` | About 3.5 s for each stream, against 0.2 s for the SSH login | Each extra stream on the same machine pays it again |
+| Choosing a machine | 4 µs per job with 64 machines, 16 µs with 1,000, 60 µs with 10,000 | [Every job looks at every machine](../../internal/fleet/pool.go). At 100,000 this alone would take minutes |
+| Sending a shared source | Once per machine, from the client | The client's upload becomes the bottleneck |
+| Enrolling | Every name is listed | Unusable for thousands of machines |
+
+## Design
+
+### One connection, many streams
+
+The client opens **one SSH connection** to the gateway and starts a small relay there, `gust __relay`. The relay runs `sortie exec` on the gateway for each machine the client asks for, and carries all streams over the one connection.
+
+- The relay is the same Gust executable, installed with the same [verified upload](../architecture/build.md#worker-lifecycle) that workers already use. It opens no network port and ends with the connection.
+- Each message carries a stream number and a length. Every stream has its own receive window, so a large download cannot block the others.
+- Workers do not change. A stream through the relay carries exactly the bytes that a direct one does.
+- The session keeper holds this one connection instead of one per machine.
+
+There are no simultaneous logins left to refuse, and the client runs one SSH process for any fleet.
+
+### One process per machine
+
+A machine starts one worker process, which runs several jobs over the same kind of numbered streams. `sortie exec` is then paid once per machine instead of once per job slot. The number of jobs follows the machine's CPUs and memory, without a fixed maximum.
+
+### Send each file once
+
+The client sends a missing file to the relay once. The relay keeps it in its own content-addressed store and passes it to every machine that needs it. Workers check the hash as before, so the relay cannot change a file unnoticed.
+
+### Open only what the build needs
+
+Machines are opened one waiting job at a time, as today. A fleet of 100,000 with 50 waiting jobs opens at most 50.
+
+### Choose without looking at everyone
+
+Free streams are kept in order of load, and waiting jobs in a queue of their own. Taking or returning a stream touches a few entries, not the whole fleet, and wakes only the job that receives it. Among equally loaded machines, Gust compares a small random sample for the one that already holds the most inputs.
+
+### Several gateways
+
+One relay should serve about 1,000 machines, limited by processes, open files and bandwidth on its host. Larger fleets are divided into **groups**, each with its own gateway. The client keeps one connection per group and picks a group before a machine. When even that is too many, a relay can connect to further relays with the same protocol. A tree of 320 by 320 reaches 100,000 machines with no more than 320 connections on any host.
+
+### Enroll by range
+
+`gust workers set gust-[1-100000]` names a whole range. The rule that [only named sessions are used](../architecture/trust.md) stays. Gust never discovers machines by itself.
+
+## What more machines cannot do
+
+**A build uses at most as many machines as it has compilations ready to run.** Zig compiles a whole program in one piece, so a project with 40 programs and tests can use 40 machines, however many are enrolled. Fleets of thousands pay off for very large C, C++ and Rust code, for many targets at once and for many builds sharing one fleet.
+
+Outputs also have to return to the client. 100,000 debug programs of 12.6 MB are more than a terabyte. Leaving outputs on the workers until something needs them requires support from each build tool and is a separate project.
+
+## Settings
+
+| Setting | Change |
+| --- | --- |
+| Worker names | Accept ranges |
+| Worker file | Accept a list of groups, each with `workers`, `via` and `sortie`. The current format stays valid |
+| `GUST_WORKER_SLOTS` | No fixed maximum |
+
+## Failure handling
+
+| Event | Result |
+| --- | --- |
+| One machine fails | Its jobs run elsewhere. With thousands of machines this is normal, so it is counted in the summary instead of reported one by one |
+| The relay or its connection fails | All its jobs return to the queue. Gust reconnects once, then continues with the other groups and the client |
+| The gateway cannot run the relay | Gust uses one SSH connection per stream, as today |
+| A slow machine | The [idle client](scheduling.md#overtaking-slow-workers) or an idle machine overtakes it |
+| A stream stops reading | Only that stream waits, because each has its own window |
+
+## Implementation steps
+
+1. Replace the scan with ordered free streams and a queue of waiting jobs.
+2. Add the numbered streams as a package with its own tests, without changing any connection.
+3. Add the relay and use it when a gateway is set. Keep one connection between builds.
+4. Run several jobs in one worker process.
+5. Keep shared files at the relay.
+6. Accept ranges and groups.
+7. Connect relays to relays.
+
+Steps 1 and 2 are independent of the Rust worker changes in progress. Coordinate the later ones, because both change the connection code.
+
+## Checks
+
+- The scheduler benchmark runs with 100,000 machines. The time per job must not grow with the fleet by more than a logarithm.
+- An offline test drives 10,000 simulated machines through one relay, with random failures and a fixed seed. Every job completes exactly once.
+- A stream that never reads does not delay the others.
+- The client starts one SSH process for any number of machines.
+- Cancelling a build leaves no process on the client, the gateway or a worker.
+- A relay that alters a byte is detected.
+- The live check runs the same build directly and through the relay, and compares results.
+
+## Measurement
+
+Compare direct connections and the relay with 4 machines and 4, 16 and 64 streams: time until the first and last job starts, uploaded bytes, client processes, memory and CPU. Simulate 1,000, 10,000 and 100,000 machines for the scheduler and relay. State clearly which results are simulated, because only four machines are available.
+
+## Out of scope
+
+Starting or stopping machines, a permanent server with an open port, and leaving outputs on workers.
+
+## Open questions
+
+- May Gust run its relay on the gateway? It already runs `sortie` there. The relay adds a cached executable and a store, both in the user's cache directory.
+- Why does `sortie exec` take 3.5 seconds, and can Sortie keep that part open? Step 3 measures it from the gateway itself.
+- How many `sortie exec` processes does one gateway carry comfortably? This sets the size of a group.

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
@@ -181,7 +182,32 @@ func (t *transport) close() {
 	})
 }
 
+// connect opens a session. An SSH server under many simultaneous logins
+// refuses some of them at random, by default from the tenth on. Those are
+// tried again after a growing, random pause, so any number of workers can
+// connect at once. Every other error is final.
 func (c Config) connect(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
+	for pause := 100 * time.Millisecond; ; pause *= 2 {
+		t, err := c.open(ctx, name, bin, h)
+		if err == nil || c.Via == "" || !loginRefused(err) || pause > 5*time.Second {
+			return t, err
+		}
+		select {
+		case <-time.After(pause/2 + rand.N(pause)):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// The client reports a refusal only in words, and exits with the same status
+// for every error.
+func loginRefused(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, "kex_exchange_identification") || strings.Contains(text, "Exceeded MaxStartups")
+}
+
+func (c Config) open(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
 	hello, err := h.Frame()
 	if err != nil {
 		return nil, err

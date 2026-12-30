@@ -5,6 +5,7 @@ import (
 	wire "encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -261,6 +262,54 @@ func TestEveryWorkerFailed(t *testing.T) {
 	slices.Sort(opened)
 	if !slices.Equal(opened, []string{"gust-down", "gust-drop"}) {
 		t.Fatalf("failed workers repeatedly contacted: %q", opened)
+	}
+}
+
+// An SSH server refuses some of many simultaneous logins. All workers have to
+// connect anyway, however many there are.
+func TestRefusedLoginsTryAgain(t *testing.T) {
+	var names []string
+	for i := range 64 {
+		names = append(names, fmt.Sprintf("gust-%d", i))
+	}
+	p := fakePool(t, names...)
+	p.config.Via = "gateway"
+	home := os.Getenv("HOME")
+	// Refuse the first two logins for every worker, as OpenSSH does.
+	const ssh = `#!/bin/sh
+for last; do :; done
+name=${last#sortie exec }
+name=${name%% *}
+echo login >> "$HOME/$name.logins"
+if test "$(/usr/bin/wc -l < "$HOME/$name.logins")" -le 2; then
+    echo 'kex_exchange_identification: read: Connection reset by peer' >&2
+    exit 255
+fi
+exec /bin/sh -c "$last"
+`
+	if err := os.WriteFile(filepath.Join(home, "ssh"), []byte(ssh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for i, err := range p.Check() {
+		if err != nil {
+			t.Fatal(names[i], err)
+		}
+	}
+}
+
+func TestOtherLoginErrorsAreFinal(t *testing.T) {
+	p := fakePool(t, "gust-1")
+	p.config.Via = "gateway"
+	home := os.Getenv("HOME")
+	const ssh = "#!/bin/sh\necho login >> \"$HOME/logins\"\necho 'gateway: Permission denied (publickey).' >&2\nexit 255\n"
+	if err := os.WriteFile(filepath.Join(home, "ssh"), []byte(ssh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Check()[0]; err == nil || !strings.Contains(err.Error(), "Permission denied") {
+		t.Fatal("lost the reason", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(home, "logins")); err != nil || string(data) != "login\n" {
+		t.Fatalf("repeated a login that cannot succeed: %q %v", data, err)
 	}
 }
 

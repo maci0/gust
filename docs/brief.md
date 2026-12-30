@@ -19,6 +19,7 @@ Gust means **Give Us Spare Threads**. distcc and ccache were the old way. A smal
 | Cross-compilation works the same way | [Fleet checks](cookbook/fleet.md) |
 | Use distcc, ccache and sccache transparently for traditional projects | [Compiler wrappers](cookbook/traditional.md) |
 | Work with [Sortie](https://github.com/maci0/sortie) machines, end to end, including setting up and reusing the connection | [Sortie guide](cookbook/sortie.md) · [connection work](roadmaps/plan.md#2-sortie-distribution) |
+| No limit on the number of machines. Building on 100,000 or more has to work, in an elegant way, and logins are never capped. | [Large fleets](designs/large-fleets.md) |
 | One universal Zig shim for every compiler. Go for the coordinator, cache and workers. | [Decision 0002](decisions/0002-implementation.md) |
 | Few dependencies. One executable to install. | [Decision 0002](decisions/0002-implementation.md) |
 | Faster C and C++ linking | [Linking work](roadmaps/plan.md#4-make-cmake-ninja-c-and-c) |
