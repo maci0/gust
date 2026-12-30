@@ -22,7 +22,7 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | Setting | Meaning |
 | --- | --- |
 | `--trace`, `-v`, `GUST_TRACE=1` | Report action keys, destinations, durations and totals |
-| `--trace=json` | Emit one JSON object per Zig action and a summary on stderr. Make and Cargo use text traces |
+| `--trace=json` | Emit one JSON object per Zig action and a summary on stderr. Use `--trace` for Make and Cargo |
 | `GUST_ZIG_SHIM` | Use the embedded shim by default. Set `go` for the Go fallback or an absolute path to a trusted test executable |
 | `--workers=NAMES`, `GUST_WORKERS` | Replace saved workers with a comma-separated list or `off`. Supply gateway and executable overrides again if needed |
 | `--via=HOST`, `GUST_VIA` | SSH host running Sortie |

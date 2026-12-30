@@ -6,7 +6,8 @@ Gust means **Give Us Spare Threads**. Start with the [quick start](README.md#qui
 
 - **Run all checks headlessly**, including subagent and release checks. Use [scripts/headless.sh](scripts/headless.sh) for ad hoc tests. Keep Windows and other foreign targets compile-only. Never open Wine or a window on the desktop. If a compositor is essential, use [Gamescope with the headless backend](docs/cookbook/headless.md). If that fails, report the limitation without a visible retry.
 
-- Use the Go standard library for the launcher and the worker. Keep both in the same versioned executable. Tool-specific code belongs under `internal/`.
+- Use the Go standard library for the launcher, coordinator and worker. Embed the per-action Zig shim in the same versioned executable. Keep the Go fallback interoperable. Follow [the implementation decision](docs/decisions/0002-implementation.md). Tool-specific code belongs under `internal/`.
+- Run `make enginecheck` on Linux x86-64 for changes to the benchmark engines or shim protocol. For Make and Cargo run `make traditional-smoke`. Never use a timing threshold as a correctness gate. Archive verified measurements only after removing local paths and machine-specific personal data.
 - Run `make check` for formatting, vet and race tests. For compiler changes run `make smoke` with Zig 0.17.1, then the [compatibility checks](docs/cookbook/verification.md) for affected versions. A successful build can hide a local retry. Assert the trace as well as the outputs.
 - Keep generated data, personal paths, credentials and VM session state out of the repository. Use `.scratch/` for experiments. If using Python, run it through uv.
 

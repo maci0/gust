@@ -13,11 +13,15 @@ audience: users, operators, contributors
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
 | Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |
+| Understand the language split | [Decision 0002](decisions/0002-implementation.md) |
 | Keep tests off the desktop, including cross-compiles | [Headless checks and Gamescope](cookbook/headless.md) |
 | Set up trusted Sortie workers | [Sortie setup](cookbook/sortie.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
 | Test a change and reproduce a cache hit | [Verification](cookbook/verification.md) |
 | Compare a Zig shim with the Go executable | [Compiler shim measurements](reports/shim.md) |
+| Compare all eight Go and Zig combinations | [Component and network measurements](reports/engines.md) |
+| Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
+| Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
 | Rehearse a tagged build or install an asset | [Release guide](../RELEASES.md) |
 | Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |

@@ -31,11 +31,27 @@ smoke: build
 fleetcheck: build
 	scripts/headless.sh go run ./scripts/fleetcheck
 
-shimbench: build
-	scripts/headless.sh zig build-exe internal/shim/shim.zig -Osafe -fsingle-threaded -fstrip -target x86_64-linux-musl -mcpu baseline -femit-bin=bin/zig-shim
+bin/zig-shim: export GUST_BUILD_SHIM = on
+bin/zig-shim: build
+	test "$$(uname -sm)" = "Linux x86_64"
+	install -m 755 internal/shim/generated/linux_amd64 bin/zig-shim
+
+shimbench: bin/zig-shim
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '-s -w' -o bin/shimbench ./scripts/shimbench
 	scripts/headless.sh bin/shimbench -samples 24 -starts 300
 
 .PHONY: traditional-smoke
 traditional-smoke: build
 	scripts/traditional-smoke.sh
+
+.PHONY: engines enginecheck enginebench
+engines: bin/zig-shim
+	scripts/headless.sh scripts/enginebench/build.sh
+
+enginecheck: engines
+	scripts/headless.sh zig test scripts/enginebench/zigengine/main.zig
+	GUST_TEST_ZIG=zig GUST_TEST_SHIM="$(CURDIR)/bin/zig-shim" scripts/headless.sh $(GO) test -race ./scripts/enginebench/... ./scripts/enginesummary
+	scripts/headless.sh bin/enginebench --jobs 4 --samples 1
+
+enginebench: engines
+	scripts/headless.sh bin/enginebench --jobs 32 --slots 4 --samples 24

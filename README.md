@@ -40,6 +40,7 @@ gust cargo build
 | Use ccache, distcc or sccache | [Make, Cargo and compiler wrappers](docs/cookbook/traditional.md) |
 | Check native builds, cross targets and failures | [Verification guide](docs/cookbook/verification.md) |
 | Understand compiler interception and cache keys | [Architecture](docs/architecture/build.md) |
+| See where Gust helps and where it costs time | [Real builds](docs/reports/shim.md) · [Go and Zig comparison](docs/reports/engines.md) |
 | See what's shipped or planned | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmaps/plan.md) |
 | Install a verified binary or prepare a tag | [Releases](RELEASES.md) |
 | Find all guides and design decisions | [Documentation index](docs/INDEX.md) |
