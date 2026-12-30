@@ -37,8 +37,8 @@ For 0.6.0, in this order:
 
 For 0.7.0, in this order. **The first step has the highest impact of all open work.**
 
-1. Add local slots, then overflow to workers. Sending every miss to a worker can currently make a small build slower.
-2. Record action times and compare routes. Confirm the result with paired builds on the VMs.
+1. ~~Add local slots, overflow to workers, and let an idle client overtake busy workers.~~ Done as `GUST_ROUTE=auto`.
+2. Compare the routes with paired builds on the VMs, then make `auto` the default.
 3. Hash each shared source once per build.
 4. Remember `zig env`, the CPU query and the build runner under complete keys.
 5. Skip restoring outputs that are already correct, then measure copy-on-write clones.
@@ -84,7 +84,7 @@ Use `make plan` at the start of work, after each checkpoint and after restoring 
 - [x] **Enrollment and placement**. Use [Sortie shell sessions](../cookbook/sortie.md) locally or over SSH. Persist explicit enrollment. Test four VMs, matching toolchains, client hits without connections, worker hits, lost workers, errors and AArch64 in [the fleet suite](../cookbook/fleet.md).
 - [x] **Bootstrap**. Queue the toolchain handshake. Hash the worker and compress only on request. Check binary integrity, frame boundaries and replacement during upload in [transport tests](../../internal/fleet/transport_test.go).
 - [x] **Cross-build connections**. A [private keeper](../designs/sessions.md) passes verified streams to later commands. On the live fleet a repeated check fell from 4.4 to 0.26 seconds. See the [report](../reports/sessions.md). [Tests](../../internal/fleet/keep_test.go) cover interruption, competing builds, expiry, changed workers, cancellation, unsafe directories and disconnecting during a build.
-- [ ] **Local and remote scheduling**. Run a miss locally while the client has room, and use workers for the overflow. Learn action times and compare routes. Follow the [design](../designs/scheduling.md) and its checks.
+- [ ] **Local and remote scheduling**. `GUST_ROUTE=auto` compiles on the client while it has room, uses workers for the overflow and overtakes slow workers at the end of a build. The [scheduler tests](../../internal/fleet/route_test.go) and the [fleet checker](../cookbook/fleet.md) cover it on both Zig versions. **Remaining:** publish the live comparison and make `auto` the default. Follow the [design](../designs/scheduling.md) and its checks.
 - [ ] **Efficient transfers and routing**. [Design](../designs/hot-path.md#transfers). Avoid redundant upload, download, compression and verification work. Check distinct input and output digests, corrupted caches, bounded memory, queue cancellation and recovery under concurrent jobs. Measure cold setup, hot connection reuse, placement, wire bytes and misses separately on all assigned workers.
 - [ ] **Operational path**. `gust workers list`, `check`, `disconnect` and `gust doctor` report the pool, with JSON for agents. **Remaining:** verify a new installation end to end with the same commands users run, and explain a worker's state after a failed build. Never provision or release infrastructure as a side effect of a build.
 

@@ -23,7 +23,7 @@ Gust builds with **Go 1.27.5**, released on 2026-12-08 and the newest version wh
 
 - [ ] Review each `go fix` suggestion. Apply those that make the code simpler, then let `make check` fail on new ones.
 - [ ] Use `testing/synctest` for the clock in the [scheduler](../designs/scheduling.md) tests.
-- [ ] Use `encoding/json/v2` for the next new file format, such as stored timings. It rejects duplicate names and invalid text.
+- [ ] Use `encoding/json/v2` for the next new file format. It rejects duplicate names and invalid text.
 - [ ] Measure allocations and memory of a warm build. The faster allocator and garbage collector are already active, so look for avoidable allocations. Checking the toolchain alone makes about 15,000.
 - [ ] Repeat the [transfer benchmark](../reports/codecs.md). Compression became faster in 1.27, which can change the best level.
 - [ ] Look at SIMD for ARM64 again when the portable package can report the position of a match.
