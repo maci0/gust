@@ -21,8 +21,9 @@ include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 fixture_macro::package_length!();
 unsafe extern "C" { fn fixture_native() -> usize; }
 pub fn answer() -> usize {
-    dep::VALUE + GENERATED + MANIFEST_BYTES + env!("FIXTURE_VALUE").len() + unsafe { fixture_native() }
+    dep::VALUE + GENERATED + MANIFEST_BYTES + env!("FIXTURE_VALUE").len() + DATA.len() + unsafe { fixture_native() }
 }
+const DATA: &[u8] = include_bytes!("fixture.data");
 `
 
 const proceduralMacro = `
@@ -51,6 +52,8 @@ fn main() {
         .arg(out.join("native.o")).status().unwrap().success());
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=fixture");
+    println!("cargo:rustc-link-search=native=/usr/lib");
+    println!("cargo:rustc-link-lib=dylib=m");
 }
 `
 
@@ -128,7 +131,7 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 	}
 	fixture := []struct{ name, data string }{
 		{"Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndep={path='dep'}\nfixture_macro={path='macros'}\n[profile.release]\nincremental=true\n"},
-		{"src/lib.rs", consumer}, {"build.rs", buildScript}, {"value.txt", "alpha"},
+		{"src/lib.rs", consumer}, {"src/fixture.data", "cargo-data"}, {"build.rs", buildScript}, {"value.txt", "alpha"},
 		{"native.c", "unsigned long fixture_native(void) { return 1; }\n"},
 		{"dep/Cargo.toml", "[package]\nname='dep'\nversion='0.1.0'\nedition='2021'\n"},
 		{"dep/src/lib.rs", "pub const VALUE: usize = 10;\n"},
@@ -188,6 +191,7 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 	for _, edit := range []struct{ path, value, dep string }{
 		{"src/lib.rs", consumer + "pub fn new_api() {}\n", "hit"},
 		{"dep/src/lib.rs", "pub const VALUE: usize = 27;\n", "remote"},
+		{"src/fixture.data", "changed-cargo-data", "hit"},
 		{"value.txt", "changed-variable", "hit"},
 	} {
 		if err := c.write(edit.path, edit.value); err != nil {

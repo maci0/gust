@@ -83,7 +83,7 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 			if strings.HasSuffix(path, ".so") {
 				macros = append(macros, path)
 			}
-		case sourceInput(path, a.PackageDir, a.GeneratedDir):
+		case sourcePath(path, a.PackageDir, a.GeneratedDir):
 			a.SourceFiles = append(a.SourceFiles, path)
 			files = append(files, path)
 		default:
@@ -107,22 +107,11 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 		}
 		files = append(files, a.PackageFiles...)
 	}
-	for _, search := range p.native {
-		entries, err := os.ReadDir(search)
-		if err != nil {
-			return a, errors.New("could not inspect Rust native library directory")
-		}
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".a") {
-				continue
-			}
-			path := filepath.Join(search, entry.Name())
-			if !p.nativeInput(path, a.PackageDir, a.GeneratedDir) {
-				return a, errors.New("unverified Rust native archive")
-			}
-			files = append(files, path)
-		}
+	archives, err := p.nativeArchives(a.PackageDir, a.GeneratedDir)
+	if err != nil {
+		return a, err
 	}
+	files = append(files, archives...)
 	slices.Sort(files)
 	root, err := os.OpenRoot("/")
 	if err != nil {
@@ -156,6 +145,52 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 		return a, err
 	}
 	return a, a.CheckTool(t)
+}
+
+func (p Invocation) nativeArchives(dir, generated string) ([]string, error) {
+	var archives, systemDirs []string
+	names := make(map[string]bool)
+	for _, name := range p.static {
+		names["lib"+name+".a"] = true
+	}
+	for _, search := range p.native {
+		if systemPath(search + "/") {
+			systemDirs = append(systemDirs, search)
+			continue
+		}
+		entries, err := os.ReadDir(search)
+		if err != nil {
+			return nil, errors.New("could not inspect Rust native library directory")
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasPrefix(entry.Name(), "lib") || !strings.HasSuffix(entry.Name(), ".a") {
+				continue
+			}
+			path := filepath.Join(search, entry.Name())
+			if !entry.Type().IsRegular() || !p.nativeInput(path, dir, generated) {
+				return nil, errors.New("unverified Rust native archive")
+			}
+			archives = append(archives, path)
+			names[entry.Name()] = true
+		}
+	}
+	// A system search directory may contain thousands of unrelated archives.
+	// Include only named static inputs and files that could shadow a staged archive.
+	for _, search := range systemDirs {
+		for name := range names {
+			path := filepath.Join(search, name)
+			info, err := os.Lstat(path)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil || !info.Mode().IsRegular() {
+				return nil, errors.New("unverified Rust system archive")
+			}
+			archives = append(archives, path)
+		}
+	}
+	slices.Sort(archives)
+	return slices.Compact(archives), nil
 }
 
 func Environment(env []string) map[string]string {
@@ -311,6 +346,22 @@ func validDirectory(path string) bool {
 }
 
 func (a Action) VerifyInputs(t Tool) error {
+	p, err := Parse(a.Args)
+	if err != nil {
+		return err
+	}
+	archives, err := p.nativeArchives(a.PackageDir, a.GeneratedDir)
+	if err != nil {
+		return err
+	}
+	for _, path := range archives {
+		name := strings.TrimPrefix(path, "/")
+		if _, found := slices.BinarySearchFunc(a.Files, name, func(file store.File, path string) int {
+			return strings.Compare(file.Path, path)
+		}); !found {
+			return errors.New("Rust native archive search changed")
+		}
+	}
 	for _, path := range a.PathDirs {
 		if !validDirectory(path) {
 			return errors.New("Rust dependency directory changed")

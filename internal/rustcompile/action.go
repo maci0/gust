@@ -20,6 +20,7 @@ type Invocation struct {
 	Args                  []string
 	Name, Source, OutDir  string
 	externs, deps, native []string
+	static                []string
 	incremental           bool
 	emissions             []string
 	suffix                string
@@ -28,6 +29,15 @@ type Invocation struct {
 
 var identifier = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
 var suffix = regexp.MustCompile(`^-[a-f0-9]+$`)
+var nativeName = regexp.MustCompile(`^[a-zA-Z0-9_+.-]+$`)
+
+func dynamicLibrary(value string) (string, bool) {
+	kind, name, qualified := strings.Cut(value, "=")
+	if !qualified {
+		return value, nativeName.MatchString(value)
+	}
+	return name, kind == "dylib" && nativeName.MatchString(name)
+}
 
 func absolute(path string) bool {
 	return filepath.IsAbs(path) && path != "/" && filepath.Clean(path) == path &&
@@ -57,12 +67,13 @@ func Parse(args []string) (Invocation, error) {
 	for _, arg := range args {
 		key, _, _ := strings.Cut(arg, "=")
 		switch key {
-		case "--print", "-vV", "-V", "--version", "--help":
+		case "--print", "-vV", "-V", "--version", "--help", "-":
 			return p, errors.New("compiler query")
 		}
 	}
 	// Build script and proc-macro paths can be relative. Classify these
 	// before interpreting any of their other arguments.
+	var artifacts bool
 	for i := 0; i < len(args); i++ {
 		key, value, inline := strings.Cut(args[i], "=")
 		if !inline && i+1 < len(args) {
@@ -73,12 +84,17 @@ func Parse(args []string) (Invocation, error) {
 			p.Name = value
 		case key == "--crate-type" && value == "proc-macro":
 			return p, errors.New("procedural macro")
+		case key == "--json":
+			artifacts = slices.Contains(strings.Split(value, ","), "artifacts")
 		}
 	}
 	if p.Name == "build_script_build" {
 		return p, errors.New("build script")
 	}
-	var library, jsonErrors, artifacts bool
+	if !artifacts {
+		return p, errors.New("compiler probe without Cargo artifact messages")
+	}
+	var library, jsonErrors bool
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -158,10 +174,14 @@ func Parse(args []string) (Invocation, error) {
 			}
 			continue
 		case "-l":
+			if _, ok := dynamicLibrary(value); ok {
+				continue
+			}
 			kind, name, _ := strings.Cut(value, "=")
-			if !slices.Contains([]string{"static", "static:+bundle", "static:-bundle"}, kind) || !identifier.MatchString(name) {
+			if !slices.Contains([]string{"static", "static:+bundle", "static:-bundle"}, kind) || !nativeName.MatchString(name) {
 				return p, errors.New("unsupported native link option")
 			}
+			p.static = append(p.static, name)
 			continue
 		case "-C":
 			option, value, _ := strings.Cut(value, "=")
@@ -262,7 +282,7 @@ type Action struct {
 
 func (a Action) Key() string {
 	b, _ := json.Marshal(a)
-	return store.Sum(append([]byte("gust-rust-v4\x00"), b...))
+	return store.Sum(append([]byte("gust-rust-v5\x00"), b...))
 }
 
 // Validate is also called by the worker before staging any data.
@@ -292,7 +312,7 @@ func (a Action) Validate() (Invocation, error) {
 	std := (Bundle{Exe: a.Compiler}).StdDir()
 	sources := make(map[string]bool, len(a.SourceFiles))
 	for _, path := range a.SourceFiles {
-		if !sourceInput(path, a.PackageDir, a.GeneratedDir) || sources[path] {
+		if !sourcePath(path, a.PackageDir, a.GeneratedDir) || sources[path] {
 			return p, errors.New("invalid Rust source manifest")
 		}
 		sources[path] = true
@@ -346,11 +366,6 @@ func sourcePath(path, dir, generated string) bool {
 	return sandboxPath(path) && (below(path, dir) || generated != "" && below(path, generated))
 }
 
-func sourceInput(path, dir, generated string) bool {
-	return sourcePath(path, dir, generated) &&
-		slices.Contains([]string{".rs", ".md", ".txt", ".json", ".toml", ".sh", ".html", ".js", ".ts", ".css", ".der", ".c", ".h", ".cc", ".inc"}, filepath.Ext(path))
-}
-
 func (p Invocation) binaryInput(path string) bool {
 	return sandboxPath(path) && rustArtifact(path) &&
 		(slices.Contains(p.externs, path) || slices.Contains(p.deps, filepath.Dir(path)))
@@ -359,7 +374,7 @@ func (p Invocation) binaryInput(path string) bool {
 func (p Invocation) nativeInput(path, dir, generated string) bool {
 	return sandboxPath(path) && strings.HasPrefix(filepath.Base(path), "lib") && strings.HasSuffix(path, ".a") &&
 		slices.Contains(p.native, filepath.Dir(path)) &&
-		(below(path, dir) || generated != "" && below(path, generated) || p.cargoArchive(path))
+		(below(path, dir) || generated != "" && below(path, generated) || p.cargoArchive(path) || systemPath(path))
 }
 
 func (p Invocation) cargoArchive(path string) bool {
