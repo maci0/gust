@@ -68,9 +68,11 @@ macOS always asks. Its key would need the `hw.optional` and `machdep.cpu` system
 
 ### 5. Clone instead of copying
 
-Btrfs, XFS, APFS and some network file systems can clone a file without copying its data. Clone into a temporary file, hash the clone, then rename it into place. That checks the exact bytes the build receives. Try the clone and fall back to a normal copy on any error, instead of guessing from the file system's name.
+**Implemented for Linux** in [clone_linux.go](../../internal/store/clone_linux.go). Btrfs, XFS and some network file systems can share a file's data without copying it. Gust clones into a temporary file, hashes the clone, then renames it into place. That checks the exact bytes the build receives.
 
-Go does this on its own only for a plain copy between two files. Gust hashes while it copies, so it needs a direct call. On macOS, set the permissions after cloning.
+**Never depend on the file system.** Clients, virtual machines and pods differ, and ext4 and most container file systems cannot clone. Gust tries, and copies as before on any error, instead of guessing from the file system's name. Steps that every machine needs, such as leaving correct outputs in place, must work with plain files and metadata.
+
+macOS still copies. A clone there needs a different call, and permissions set afterwards.
 
 Hard links are never used, because a later write to the output would change the cache.
 
@@ -108,7 +110,7 @@ A damaged, missing or unreadable remembered value counts as absent. A remembered
 
 1. Add per-step timing to the trace and a benchmark for each step in the table. This provides the missing figures.
 2. ~~Share source hashes within a build.~~ Done.
-3. ~~Skip correct outputs.~~ Done. Then add cloning.
+3. ~~Skip correct outputs, then add cloning.~~ Done, with cloning on Linux.
 4. ~~Remember discovery, with invalidation tests.~~ Done on Linux.
 5. ~~Walk the toolchain in parallel.~~ Done.
 6. Improve transfers.

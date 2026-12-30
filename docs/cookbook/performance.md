@@ -57,6 +57,13 @@ The [route benchmark](../../scripts/routebench/main.go) times complete Zig build
 scripts/headless.sh go run ./scripts/routebench --routes none,remote,auto --parts 1,4,16 --rounds 3
 ```
 
+With `--warm`, it also times repeated builds that the client cache answers. Projects are created in `TMPDIR`. **Check its file system**, because `/tmp` is often in memory and hides the cost of writing files.
+
+```sh
+mkdir -p .scratch/bench
+scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes none --parts 8 --rounds 3 --warm 20
+```
+
 ## 4. Avoid common mistakes
 
 - **Load.** Check that the machine is idle. Never run two benchmarks at once.

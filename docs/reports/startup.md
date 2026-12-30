@@ -18,7 +18,7 @@ The new version was faster in all 80 pairs of both workloads. The median saving 
 
 ## Method
 
-The [paired comparison](../../scripts/compare-builds.py) alternated release 0.6.0 and the new version with Zig 0.17.1 on an AMD Ryzen 9 7950X. Every action had to hit the client cache with the same key and the same output. Both versions were built from source with the same Go and Zig.
+The [paired comparison](../../scripts/compare-builds.py) alternated release 0.6.0 and the new version with Zig 0.17.1 on an AMD Ryzen 9 7950X. Every action had to hit the client cache with the same key and the same output. Both versions were built from source with the same Go and Zig. The projects and caches were in `/tmp`, which is in memory on this computer. [Builds on a disk](outputs.md) differ more.
 
 ```sh
 scripts/headless.sh uv run --offline --no-project scripts/compare-builds.py path/to/before path/to/after --samples 80

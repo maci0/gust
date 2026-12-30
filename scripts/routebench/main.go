@@ -3,6 +3,8 @@
 //
 // A route is none, remote or auto. A number limits compilers on the client:
 // none-8 passes -j8 without workers, and auto-8 sets GUST_LOCAL_JOBS=8.
+//
+// With --warm=N it times N repeated builds that the client cache answers.
 package main
 
 import (
@@ -63,15 +65,17 @@ pub fn main() !void {
 var routePattern = regexp.MustCompile(`^(none|remote|auto)(?:-([1-9][0-9]{0,3}))?$`)
 
 type result struct {
-	Route    string `json:"route"`
-	Parts    int    `json:"parts"`
-	Round    int    `json:"round"`
-	WallMS   int64  `json:"wall_ms"`
-	CPUMS    int64  `json:"client_cpu_ms"`
-	Local    int    `json:"local"`
-	Remote   int    `json:"remote"`
-	Retries  int    `json:"retries"`
-	Received int64  `json:"received_bytes"`
+	Route     string `json:"route"`
+	Parts     int    `json:"parts"`
+	Round     int    `json:"round"`
+	WallMS    int64  `json:"wall_ms"`
+	CPUMS     int64  `json:"client_cpu_ms"`
+	Local     int    `json:"local"`
+	Remote    int    `json:"remote"`
+	Retries   int    `json:"retries"`
+	Received  int64  `json:"received_bytes"`
+	WarmUS    int64  `json:"warm_us,omitempty"`
+	WarmCPUUS int64  `json:"warm_cpu_us,omitempty"`
 }
 
 func numbers(s string) ([]int, error) {
@@ -153,7 +157,7 @@ func count(trace []byte, r *result) error {
 	return nil
 }
 
-func measure(ctx context.Context, gust, route string, parts, round int, extra []string) (result, error) {
+func measure(ctx context.Context, gust, route string, parts, round, warm int, extra []string) (result, error) {
 	r := result{Route: route, Parts: parts, Round: round}
 	dir, err := os.MkdirTemp("", "routebench-")
 	if err != nil {
@@ -174,7 +178,32 @@ func measure(ctx context.Context, gust, route string, parts, round int, extra []
 		return r, fmt.Errorf("%s: %w\n%s", route, err, trace.Bytes()[max(0, trace.Len()-2000):])
 	}
 	r.CPUMS = (cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()).Milliseconds()
-	return r, count(trace.Bytes(), &r)
+	if err := count(trace.Bytes(), &r); err != nil || warm == 0 {
+		return r, err
+	}
+	// Outputs older than two seconds can be recognized by their metadata.
+	// The first repetition reads them once more, so it is not timed.
+	time.Sleep(2200 * time.Millisecond)
+	var wall, cpu []int64
+	for i := range warm + 1 {
+		cmd := command(ctx, gust, route, project, filepath.Join(dir, "cache"), extra)
+		trace.Reset()
+		cmd.Stderr = &trace
+		start := time.Now()
+		if err := cmd.Run(); err != nil {
+			return r, fmt.Errorf("warm %s: %w", route, err)
+		}
+		elapsed := time.Since(start).Microseconds()
+		if hits := bytes.Count(trace.Bytes(), []byte("{\"event\":\"hit\"")); hits != parts {
+			return r, fmt.Errorf("warm build had %d cache hits, expected %d", hits, parts)
+		}
+		if i > 0 {
+			wall = append(wall, elapsed)
+			cpu = append(cpu, (cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()).Microseconds())
+		}
+	}
+	r.WarmUS, r.WarmCPUUS = median(wall), median(cpu)
+	return r, nil
 }
 
 func median(values []int64) int64 {
@@ -189,6 +218,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	routes := flags.String("routes", "none,remote,auto", "comma-separated routes")
 	partList := flags.String("parts", "1,4,16", "comma-separated numbers of programs")
 	rounds := flags.Int("rounds", 3, "rounds per combination")
+	warm := flags.Int("warm", 0, "repeated builds to time after each cold one")
 	file := flags.String("out", "", "also write each run as a JSON line to this file")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -203,8 +233,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return fmt.Errorf("invalid route %q", name)
 		}
 	}
-	if *rounds < 1 {
-		return errors.New("--rounds must be positive")
+	if *rounds < 1 || *warm < 0 {
+		return errors.New("--rounds must be positive and --warm not negative")
 	}
 	exe, err := filepath.Abs(*gust)
 	if err != nil {
@@ -225,7 +255,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		for round := range *rounds {
 			for i := range names {
 				name := names[(i+round)%len(names)]
-				r, err := measure(ctx, exe, name, n, round, flags.Args())
+				r, err := measure(ctx, exe, name, n, round, *warm, flags.Args())
 				if err != nil {
 					return err
 				}
@@ -237,14 +267,18 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			}
 		}
 		for _, name := range names {
-			var wall, cpu []int64
+			var wall, cpu, warmWall, warmCPU []int64
 			var local, remote, retries int
 			for _, r := range all[name] {
 				wall, cpu = append(wall, r.WallMS), append(cpu, r.CPUMS)
+				warmWall, warmCPU = append(warmWall, r.WarmUS), append(warmCPU, r.WarmCPUUS)
 				local, remote, retries = local+r.Local, remote+r.Remote, retries+r.Retries
 			}
 			mid := median(wall)
 			fmt.Fprintf(out, "%-6d %-10s %7dms %7dms %7dms %9dms %6d %7d %8d\n", n, name, mid, wall[0], wall[len(wall)-1], median(cpu), local, remote, retries)
+			if *warm > 0 {
+				fmt.Fprintf(out, "%-6d %-10s %7.2fms   client CPU %.2fms\n", n, "  warm", float64(median(warmWall))/1000, float64(median(warmCPU))/1000)
+			}
 		}
 	}
 	return nil

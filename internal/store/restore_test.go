@@ -2,6 +2,8 @@ package store
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -120,6 +122,57 @@ func TestRestoreKeepsOnlyCorrectFiles(t *testing.T) {
 	}
 }
 
+// Large files take the clone path where the file system supports it. The
+// output must be independent of the cache either way.
+func TestLargeOutputIsIndependent(t *testing.T) {
+	for _, dir := range []string{"", os.Getenv("GUST_TEST_CLONE_DIR")} {
+		root := t.TempDir()
+		if dir != "" {
+			var err error
+			if root, err = os.MkdirTemp(dir, "clone-test-"); err != nil {
+				t.Fatal(err)
+			}
+			defer os.RemoveAll(root)
+		}
+		s, err := Open(filepath.Join(root, "store"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := bytes.Repeat([]byte("0123456789abcdef"), 20_000)
+		f := File{Path: "app", Hash: Sum(data), Size: int64(len(data)), Exec: true}
+		if err := s.Put(f, bytes.NewReader(data)); err != nil {
+			t.Fatal(err)
+		}
+		dest := filepath.Join(root, "app")
+		if err := s.Install(f, dest); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(dest); err != nil || !bytes.Equal(got, data) {
+			t.Fatal("wrong content", err)
+		}
+		out, err := os.OpenFile(dest, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := out.WriteAt([]byte("changed"), 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := out.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(s.Blob(f.Hash)); err != nil || !bytes.Equal(got, data) {
+			t.Fatal("writing to an output changed the cache", err)
+		}
+		// A damaged entry of the right size must not reach the build.
+		if err := os.WriteFile(s.Blob(f.Hash), bytes.ToUpper(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Install(f, dest); !errors.Is(err, ErrContent) || s.Has(f) {
+			t.Fatal("restored or kept a damaged entry", err)
+		}
+	}
+}
+
 func BenchmarkOutput(b *testing.B) {
 	root := b.TempDir()
 	s, err := Open(filepath.Join(root, "store"))
@@ -137,6 +190,18 @@ func BenchmarkOutput(b *testing.B) {
 			if err := s.Stage(files, dest); err != nil {
 				b.Fatal(err)
 			}
+		}
+	})
+	b.Run("Copy", func(b *testing.B) {
+		for b.Loop() {
+			in, err := os.Open(s.Blob(files[0].Hash))
+			if err != nil {
+				b.Fatal(err)
+			}
+			if err := Atomic(filepath.Join(root, "copy"), 0755, func(w io.Writer) error { return verifiedCopy(w, in, files[0]) }); err != nil {
+				b.Fatal(err)
+			}
+			in.Close()
 		}
 	})
 	b.Run("Compare", func(b *testing.B) {

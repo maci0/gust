@@ -148,6 +148,15 @@ func verifiedCopy(out io.Writer, in io.Reader, f File) error {
 	return nil
 }
 
+// verifiedClone avoids writing the data where the file system can share it.
+// It hashes the clone, which is what the build receives.
+func verifiedClone(out, in *os.File, f File) error {
+	if f.Size < 64<<10 || clone(out, in) != nil {
+		return verifiedCopy(out, in, f)
+	}
+	return verifiedCopy(io.Discard, out, f)
+}
+
 // Atomic stages bytes beside their destination, so renames don't cross mounts.
 func Atomic(path string, mode fs.FileMode, write func(io.Writer) error) error {
 	dir := filepath.Dir(path)
@@ -201,7 +210,7 @@ func (s *Store) Install(f File, dest string) error {
 	}
 	defer in.Close()
 	return Atomic(dest, f.Mode(), func(w io.Writer) error {
-		err := verifiedCopy(w, in, f)
+		err := verifiedClone(w.(*os.File), in, f)
 		if errors.Is(err, ErrContent) {
 			_ = os.Remove(path)
 		}

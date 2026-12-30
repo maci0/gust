@@ -5,7 +5,8 @@
 ### Changed
 
 - Remember Zig's environment, native CPU and build runner between builds on Linux, until something they depend on changes. Check the toolchain on several threads. A warm build graph fell from [15.5 to 8.9 ms](docs/reports/startup.md), and a warm object from 8.4 to 3.9 ms.
-- Leave correct Zig outputs in place instead of writing them again. A warm build of eight debug programs fell from [35.4 to 11.2 ms](docs/reports/outputs.md).
+- Leave correct Zig outputs in place instead of writing them again. A warm build of eight debug programs fell from [60.8 to 10.3 ms](docs/reports/outputs.md).
+- Share the data of large cached outputs on Linux file systems that support it, such as Btrfs and XFS. Other file systems copy as before.
 
 ## 0.6.0 - 2026-12-31
 

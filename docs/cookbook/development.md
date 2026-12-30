@@ -77,6 +77,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | --- | --- |
 | `GUST_BUILD_SHIM` | `auto`, `on` or `off` for embedding the Zig shim |
 | `GUST_HEADLESS_MEMORY`, `GUST_HEADLESS_TASKS` | [Limits](headless.md#resource-limits) for a headless command |
+| `GUST_TEST_CLONE_DIR` | Directory on a file system with clones, for the output test |
 | `GUST_TEST_ZIG` | Zig executable for the real compiler tests. Without it they are skipped |
 | `GUST_TEST_SHIM` | Native shim to exercise in tests |
 | `GUST_TEST_RUSTC` | Real rustc for the Rust wrapper tests |
