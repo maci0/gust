@@ -145,7 +145,8 @@ func (s *suite) environment(cache string, fail bool) ([]string, error) {
 	if runtime == "" {
 		runtime, keep = s.root, "GUST_KEEPALIVE=off"
 	}
-	env = append(env, keep, "XDG_RUNTIME_DIR="+runtime)
+	// Each check below proves work on the workers, so never compile here first.
+	env = append(env, keep, "GUST_ROUTE=remote", "XDG_RUNTIME_DIR="+runtime)
 	if shim := os.Getenv("GUST_ZIG_SHIM"); filepath.IsAbs(shim) {
 		env = append(env, "GUST_ZIG_SHIM="+shim)
 	}

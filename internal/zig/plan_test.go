@@ -295,3 +295,11 @@ func TestChangingSourceDuringCompile(t *testing.T) {
 		t.Fatal("missed same-size embedded file edit")
 	}
 }
+
+func TestLimitsJobs(t *testing.T) {
+	for args, want := range map[string]bool{"": false, "test": false, "-j4": true, "test -j2": true, "run -- -j4": false} {
+		if got := LimitsJobs(strings.Fields(args)); got != want {
+			t.Errorf("%q: %t", args, got)
+		}
+	}
+}

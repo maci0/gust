@@ -44,6 +44,19 @@ func abs(dir, name string) string {
 	return filepath.Join(dir, name)
 }
 
+// LimitsJobs reports whether the user chose Zig's number of parallel steps.
+func LimitsJobs(args []string) bool {
+	for _, s := range args {
+		if s == "--" {
+			break
+		}
+		if strings.HasPrefix(s, "-j") {
+			return true
+		}
+	}
+	return false
+}
+
 func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, error) {
 	p := Plan{Action: Action{ToolID: id, Version: t.Version}, Dir: dir, Listen: listen}
 	if len(args) == 0 || !(IsCompile(args) || args[0] == "run") {

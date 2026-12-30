@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +25,10 @@ type Config struct {
 	Sortie  string   `json:"sortie,omitempty"`
 	// Idle is how long an unused session stays open for the next build.
 	Idle time.Duration `json:"-"`
+	// Route is auto, remote, local or empty for the default. LocalJobs limits compilers on the
+	// client while workers are enrolled. Zero means the calculated default.
+	Route     string `json:"-"`
+	LocalJobs int    `json:"-"`
 }
 
 var namePattern = regexp.MustCompile(`^gust-[a-zA-Z0-9][a-zA-Z0-9_.-]{0,57}$`)
@@ -111,6 +116,16 @@ func Load(names, via string) (Config, error) {
 	var err error
 	if c.Idle, err = parseIdle(os.Getenv("GUST_KEEPALIVE")); err != nil {
 		return c, err
+	}
+	switch c.Route = os.Getenv("GUST_ROUTE"); c.Route {
+	case "", "auto", "remote", "local":
+	default:
+		return c, errors.New("GUST_ROUTE must be auto, remote or local")
+	}
+	if v := os.Getenv("GUST_LOCAL_JOBS"); v != "" {
+		if c.LocalJobs, err = strconv.Atoi(v); err != nil || c.LocalJobs < 1 || c.LocalJobs > maxLocalJobs {
+			return c, fmt.Errorf("GUST_LOCAL_JOBS must be a number from 1 to %d", maxLocalJobs)
+		}
 	}
 	return c, c.Validate()
 }

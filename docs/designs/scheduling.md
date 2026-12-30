@@ -13,7 +13,9 @@ Spare machines should add capacity. They must never make a build slower than usi
 
 ## Current behavior
 
-With workers enrolled, [every client cache miss goes to a worker](../../internal/app/app.go). Each worker compiles one action at a time. Further misses wait for a free worker, even while the client is idle. The client compiles only after a worker fails.
+The [scheduler](../../internal/fleet/route.go) has local slots and worker slots. `GUST_ROUTE=auto` fills the local slots first, opens workers in the background once those are busy, and gives each waiting action the first free slot. It does not estimate times yet, so an action with a large output can still be better off waiting for the client.
+
+The default is still `remote`: every client cache miss goes to a worker. Each worker compiles one action at a time, and further misses wait for a free worker even while the client is idle. `auto` becomes the default after the live comparison.
 
 In a [live test](../reports/sessions.md), one debug object took about 5.3 to 6.0 seconds on a reused session, mostly spent downloading 9.9 MB of output. A comparable object takes about 1.5 seconds on the client.
 
@@ -28,7 +30,9 @@ Every miss chooses between a **local slot** and a **worker slot**. The first ava
 1. If a local slot is free and nothing suggests a worker is faster, compile locally.
 2. If all local slots are busy and a worker is free, estimate both finish times and take the lower one.
 3. If everything is busy, wait for whichever route frees up first.
-4. If a worker fails, put the action back in the queue. It may use a local slot or another worker.
+4. If a worker fails during an action, compile that action in a local slot.
+
+No action waits for a connection. A worker joins the free slots only after its session is ready, and a build that ends first abandons the connection. A worker that cannot be opened is reported once as `unavailable` and is not tried again in that build.
 
 The route never changes the action key or the checks on the result.
 
@@ -43,7 +47,7 @@ The minimum is one. Measurements have to confirm or replace both figures. Zig do
 
 ### More parallel work
 
-If the user gave no `-j` option, pass the runner a limit of the local slots plus the enrolled workers. An explicit `-j` always wins. Steps that Gust does not compile, such as tests and custom commands, share this limit in Zig. The limit must therefore not rise when the client has little memory left.
+If the user gave no `-j` option and the local slots plus the enrolled workers exceed the CPU count, pass that sum to the runner. Otherwise Zig's own default is already high enough. An explicit `-j` always wins. Steps that Gust does not compile, such as tests and custom commands, share this limit in Zig. The limit must therefore not rise when the client has little memory left.
 
 ### Estimates
 
@@ -61,7 +65,7 @@ If the user gave no `-j` option, pass the runner a limit of the local slots plus
 
 A worker must be at least 30% faster to be chosen while a local slot is free. icecream uses a similar margin. It avoids sending source away for a doubtful benefit, and it can shrink once estimates prove reliable.
 
-When several actions wait, start the one with the longest expected compile time first. Short ones fill the gaps at the end. After a worker fails to connect, do not try it again for 60 seconds.
+When several actions wait, start the one with the longest expected compile time first. Short ones fill the gaps at the end. Connecting in the background makes a retry delay after a failed connection unnecessary.
 
 ### Stored timings
 
@@ -90,10 +94,10 @@ The trace adds the chosen route and its reason, such as `local slot free` or `wo
 
 ## Implementation steps
 
-1. Add a scheduler type to `internal/fleet` with local and worker slots. Move the choice out of `app.compile`. Keep `remote` as the only policy, so behavior does not change.
-2. Add `GUST_ROUTE` and `GUST_LOCAL_JOBS`. Select `remote` explicitly in the fleet checker.
-3. Add local-first routing with overflow, without estimates.
-4. Raise the runner's job limit when the user did not set one.
+1. ~~Add local and worker slots to `internal/fleet`, and move the choice out of `app.compile`.~~ Done.
+2. ~~Add `GUST_ROUTE` and `GUST_LOCAL_JOBS`. Select `remote` explicitly in the fleet checker.~~ Done.
+3. ~~Add local-first routing with overflow, without estimates.~~ Done.
+4. ~~Raise the runner's job limit when the user did not set one.~~ Done.
 5. Record timings and add estimates.
 6. Make `auto` the default after the live comparison.
 

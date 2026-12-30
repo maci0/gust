@@ -14,7 +14,7 @@ func isolatedConfig(t *testing.T) string {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "settings"))
-	for _, key := range []string{"GUST_VIA", "GUST_SORTIE", "GUST_CONFIG", "GUST_WORKERS", "GUST_WORKER_BIN"} {
+	for _, key := range []string{"GUST_VIA", "GUST_SORTIE", "GUST_CONFIG", "GUST_WORKERS", "GUST_WORKER_BIN", "GUST_ROUTE", "GUST_LOCAL_JOBS"} {
 		t.Setenv(key, "")
 	}
 	return dir

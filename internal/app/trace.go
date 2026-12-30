@@ -35,7 +35,7 @@ func (b *build) report(e event) {
 		}
 		return
 	}
-	if !b.opts.trace && e.Event != "retry" {
+	if !b.opts.trace && e.Event != "retry" && e.Event != "unavailable" {
 		return
 	}
 	d := time.Duration(e.Duration) * time.Millisecond
@@ -46,6 +46,8 @@ func (b *build) report(e event) {
 		fmt.Fprintf(os.Stderr, "gust: remote    %.12s   %s %s   %s   cached=%t   sent=%d   received=%d   %s\n", e.Key, e.Command, e.Name, e.Worker, e.Cached, e.Sent, e.Received, d)
 	case "retry":
 		fmt.Fprintf(os.Stderr, "gust: retrying %s locally after %s (%s)\n", e.Name, e.Worker, e.Reason)
+	case "unavailable":
+		fmt.Fprintf(os.Stderr, "gust: continuing without %s (%s)\n", e.Worker, e.Reason)
 	case "local", "hit":
 		fmt.Fprintf(os.Stderr, "gust: %-9s %.12s   %s %s   %s\n", e.Event, e.Key, e.Command, e.Name, d)
 	default:

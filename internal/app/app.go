@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,6 +66,8 @@ ENVIRONMENT
   GUST_WORKERS      Session names, or off for local compilation
   GUST_VIA          SSH alias of the Sortie host
   GUST_SORTIE       Sortie executable path on that host
+  GUST_ROUTE        Where Zig compiles: auto, remote or local
+  GUST_LOCAL_JOBS   Limit for client compilers while workers are enrolled
   GUST_KEEPALIVE    Idle time for open sessions (default 10m), or off
   GUST_WORKER_BIN   Linux amd64 Gust executable to upload
   GUST_CONFIG       Worker configuration file
@@ -302,8 +305,23 @@ func (b *build) start(exe string, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	var config fleet.Config
+	if !b.opts.local {
+		if config, err = fleet.Load(b.opts.names, b.opts.via); err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 2, nil
+		}
+		if config.Route == "local" {
+			config.Workers = nil
+		}
+	}
 	var shim string
 	if args[0] == "build" {
+		// Zig starts one compiler per CPU. Ask for more only if this client
+		// is too small to keep its local slots and every worker busy.
+		if n := config.Slots() + len(config.Workers); len(config.Workers) > 0 && n > runtime.GOMAXPROCS(0) && !zig.LimitsJobs(args[1:]) {
+			args = slices.Insert(slices.Clone(args), 1, "-j"+strconv.Itoa(n))
+		}
 		shim, err = shimPath(b.store.Dir)
 		if err != nil {
 			return 0, err
@@ -314,16 +332,12 @@ func (b *build) start(exe string, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if !b.opts.local {
-		config, err := fleet.Load(b.opts.names, b.opts.via)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "gust:", err)
-			return 2, nil
+	if len(config.Workers) > 0 {
+		b.pool = fleet.New(b.ctx, config, b.store, b.tool, b.id)
+		b.pool.Unavailable = func(name string, err error) {
+			b.report(event{Event: "unavailable", Worker: name, Reason: err.Error()})
 		}
-		if len(config.Workers) > 0 {
-			b.pool = fleet.New(b.ctx, config, b.store, b.tool, b.id)
-			defer b.pool.Close()
-		}
+		defer b.pool.Close()
 	}
 	if runner != nil {
 		return b.runGraph(runner)
@@ -379,7 +393,13 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		if b.ctx.Err() != nil {
 			return nil, "", b.ctx.Err()
 		}
-		b.report(event{Event: "retry", Key: key, Name: p.Name, Command: p.Args[0], Worker: host, Reason: err.Error()})
+		if !errors.Is(err, fleet.ErrLocal) {
+			b.report(event{Event: "retry", Key: key, Name: p.Name, Command: p.Args[0], Worker: host, Reason: err.Error()})
+			if err := b.pool.AcquireLocal(); err != nil {
+				return nil, "", err
+			}
+		}
+		defer b.pool.ReleaseLocal()
 	}
 	result, err := p.Compile(b.ctx, b.tool, b.dir, p.Cache, b.store)
 	if err != nil {

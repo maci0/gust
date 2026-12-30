@@ -98,6 +98,7 @@ set -eu
 test "$#" = 4 && test "$1" = exec && test "$3" = -- || exit 91
 echo "$2" >> "$HOME/contacts"
 case "$2" in
+    gust-slow) exec sleep 60 ;;
     gust-down) echo "fixture unavailable" >&2; exit 92 ;;
     gust-lost) exec /bin/bash -c 'exec 3<&0; read -t 5 -r ignored <&3 2>/dev/null & exit 93' ;;
 esac

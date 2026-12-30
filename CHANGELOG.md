@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Compile on the client first and send only the overflow to workers with `GUST_ROUTE=auto`. Workers connect in the background, so no compilation waits for a connection. `GUST_LOCAL_JOBS` sets the client's share. Sending every miss to a worker remains the default until live measurements are in.
+
 ## 0.6.0 - 2026-12-31
 
 ### Added

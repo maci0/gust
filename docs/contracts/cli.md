@@ -38,6 +38,8 @@ The [configuration reference](configuration.md) lists precedence, defaults and f
 | `--workers=NAMES`, `GUST_WORKERS` | Replace saved workers with a comma-separated list or `off`. Supply gateway and executable overrides again if needed |
 | `--via=HOST`, `GUST_VIA` | SSH host running Sortie |
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
+| `GUST_ROUTE` | Where Zig compiles with workers enrolled: `auto`, `remote` or `local` |
+| `GUST_LOCAL_JOBS` | Limit for Zig compilers on the client while workers are enrolled |
 | `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
 | `GUST_DISTCC=sortie` | Use the [opt-in Sortie transport](../cookbook/distcc.md) when distcc is available and no distcc host or SSH setting is explicit |
@@ -57,6 +59,7 @@ Each JSON line has an `event` field.
 | `local` | Compiled on the client |
 | `remote` | Completed by the named worker, from its cache when `cached` is true |
 | `retry` | A worker failed. The same action continues on the client |
+| `unavailable` | The automatic route could not open the named worker, for the given `reason`. The build continues without it |
 | `pass` | The original compiler handles the request, for the given `reason` |
 | `cache` | A cache entry was discarded or could not be saved, for the given `reason` |
 | `summary` | Totals for the invocation |

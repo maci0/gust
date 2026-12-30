@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,7 +23,17 @@ type slot struct {
 }
 
 type Pool struct {
+	// Unavailable reports a worker that could not be opened in the
+	// background, where no action is waiting for that worker's error.
+	Unavailable func(name string, err error)
+
 	ctx       context.Context
+	spare     context.Context // for workers opened in the background
+	cancel    context.CancelFunc
+	opening   sync.WaitGroup
+	auto      bool
+	local     chan struct{} // one entry per compiler running on the client
+	cold      chan *slot    // workers the automatic route has not opened yet
 	config    Config
 	hello     worker.Hello
 	s         *store.Store
@@ -35,8 +46,13 @@ type Pool struct {
 }
 
 func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *Pool {
+	spare, cancel := context.WithCancel(ctx)
 	p := &Pool{
-		ctx: ctx, config: c, s: s,
+		Unavailable: func(string, error) {},
+		ctx:         ctx, spare: spare, cancel: cancel, config: c, s: s,
+		auto:      cmp.Or(c.Route, defaultRoute) == "auto",
+		local:     make(chan struct{}, c.Slots()),
+		cold:      make(chan *slot, len(c.Workers)),
 		hello:     worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id},
 		binary:    sync.OnceValues(loadBinary),
 		available: make(chan *slot, len(c.Workers)),
@@ -46,12 +62,20 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 	for _, name := range c.Workers {
 		w := &slot{name: name}
 		p.all = append(p.all, w)
-		p.available <- w
+		if p.auto {
+			p.cold <- w
+		} else {
+			p.available <- w
+		}
 	}
 	return p
 }
 
+// Close must follow the last Compile. It abandons connections that are still
+// opening, so a finished build never waits for a worker it did not need.
 func (p *Pool) Close() {
+	p.cancel()
+	p.opening.Wait()
 	var wg sync.WaitGroup
 	for _, w := range p.all {
 		if w.conn != nil {
@@ -65,8 +89,8 @@ func (p *Pool) Close() {
 	wg.Wait()
 }
 
-func (p *Pool) connect(w *slot) error {
-	if err := p.ctx.Err(); err != nil {
+func (p *Pool) connect(ctx context.Context, w *slot) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if w.failed != nil {
@@ -77,7 +101,7 @@ func (p *Pool) connect(w *slot) error {
 	}
 	bin, err := p.binary()
 	if err == nil {
-		w.conn, err = p.config.connect(p.ctx, w.name, bin, p.hello)
+		w.conn, err = p.config.connect(ctx, w.name, bin, p.hello)
 	}
 	if err != nil {
 		w.failed = err
@@ -102,27 +126,28 @@ func (p *Pool) Check() []error {
 	result := make([]error, len(p.all))
 	var wg sync.WaitGroup
 	for i, w := range p.all {
-		wg.Go(func() { result[i] = p.connect(w) })
+		wg.Go(func() { result[i] = p.connect(p.ctx, w) })
 	}
 	wg.Wait()
 	return result
 }
 
+// Compile runs the action on a worker. ErrLocal means the client is the
+// better place and that the caller now holds a local slot.
 func (p *Pool) Compile(plan zig.Plan) (worker.Outcome, string, error) {
 	var zero worker.Outcome
 	if len(p.all) == 0 {
 		return zero, "", errors.New("no workers configured")
 	}
-	var w *slot
-	select {
-	case <-p.ctx.Done():
-		return zero, "", p.ctx.Err()
-	case <-p.exhausted:
-		return zero, p.last.name, p.last.failed
-	case w = <-p.available:
+	w, err := p.take()
+	if err != nil {
+		if errors.Is(err, ErrLocal) || p.ctx.Err() != nil {
+			return zero, "", err
+		}
+		return zero, p.last.name, err
 	}
 	defer p.release(w)
-	if err := p.connect(w); err != nil {
+	if err := p.connect(p.ctx, w); err != nil {
 		return zero, w.name, err
 	}
 	timer := time.AfterFunc(20*time.Minute, w.conn.cancel)

@@ -41,6 +41,7 @@ Compiler messages also use stderr, so parse only lines that begin with `{`.
 | `local` | Compiled on this machine |
 | `remote` | Handled by `worker`. `cached` is true if the worker already had the result |
 | `retry` | A worker failed and the action is compiling locally |
+| `unavailable` | `worker` could not be opened. The build continues without it |
 | `pass` | Returned to the original compiler. `reason` says why |
 | `cache` | A cache maintenance message in `reason` |
 | `summary` | Totals for the build |
