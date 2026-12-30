@@ -8,6 +8,10 @@
 - Check recursive Make, direct compilation and Cargo builds headlessly. Verify actual cache hits with the optional installed-tools check.
 - Compare all eight Go and Zig combinations for the shim, coordinator and worker. Verify cache behavior and compiled output independently of timing.
 
+### Changed
+
+- Prepare the build runner, check the host CPU and verify the toolchain in parallel. Each build still checks the current CPU and all applicable inputs.
+
 ## 0.2.0 - 2026-12-30
 
 ### Added

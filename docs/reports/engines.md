@@ -17,6 +17,8 @@ All variants run Zig 0.17.1 for a compilation. The three letters are the languag
 
 Each VM ran as its own build host for this table. Numbers are elapsed milliseconds from coordinator launch to exit, taking the median on each VM and then the median of those four values. This gives each machine equal weight. Each row used four slots. The small objects were 76,480 bytes each. A batch of four large debug objects was about 41.2 MB.
 
+Bold marks the lowest of the three displayed columns. Among all eight, ZGZ had the lowest portable client-hit medians, at 8.5 ms for small objects and 21.9 ms for large objects. ZZG had the lowest tuned large-compile median, at 693.4 ms. Any apparent benefit from switching workers on client hits is confined to this fixture's process management.
+
 ### Portable builds on four Sortie machines
 
 | Batch | Go only | Mixed | Zig only |
@@ -57,6 +59,8 @@ The portable Go binary can choose CPU instructions at runtime. The portable Zig 
 | 4 large compiles | 712.7 | 706.9 | **702.2** |
 
 With tuning, changing just the coordinator saved 13.8% on large worker hits. Changing just the worker saved 7.1%. The independent [fingerprinting](toolchain.md) and [hash and gzip](codecs.md) tests explain part of this sensitivity and include a Go run with the CPU features disabled. Small differences between runs do not establish a general language ranking.
+
+The stripped x86-64 test engine containing both server roles was also smaller in Zig. The portable Zig file was 421,608 bytes and the Go file 2,936,992 bytes. Those sizes exclude the production launcher and Sortie integration. The deployed Zig shim was 266,048 bytes before embedding.
 
 ## What was checked
 
@@ -124,3 +128,16 @@ To repeat the transport comparison with the same allocation, use the separate ne
 results=$(mktemp -d)
 scripts/headless.sh scripts/enginebench/suite.sh --network "$results/network"
 ```
+
+## Follow-up on the production coordinator
+
+The [startup measurements](shim.md#workstation-results) showed a cost on every build, including when all actions hit. Once Zig has identified the selected installation, the host CPU query, toolchain verification and runner selection are independent. The revised launcher overlaps them and waits for all applicable checks before starting any build. A FIFO regression test proves the probes overlap without using speed as the pass condition.
+
+The table shows 80 paired launches per workload on the workstation. Both executables used the same embedded Zig shim. The [comparison script](../cookbook/verification.md#compare-two-gust-revisions) used fresh private caches, warmed them first, alternated order, and verified matching action keys and artifact hashes outside the timer. These are separate runs from the earlier shim comparison.
+
+| Zig and warm workload | Sequential median | Parallel median | Parallel p95 | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| [0.17.1](preflight-0.17.1.json), four executables | 25.054 ms | 16.314 ms | 17.455 ms | 80/80 |
+| 0.17.1, one object | 13.803 ms | 10.281 ms | 12.032 ms | 79/80 |
+| [0.16.0](preflight-0.16.0.json), four executables | 35.829 ms | 31.599 ms | 34.828 ms | 78/80 |
+| 0.16.0, one object | 15.250 ms | 11.352 ms | 12.914 ms | 80/80 |

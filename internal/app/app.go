@@ -234,11 +234,15 @@ func (b *build) start(exe string, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	b.tool, err = zig.Discover(b.ctx, exe, b.store.Dir)
-	if err != nil {
-		return 0, err
+	var shim string
+	if args[0] == "build" {
+		shim, err = shimPath(b.store.Dir)
+		if err != nil {
+			return 0, err
+		}
 	}
-	b.id, err = b.tool.Fingerprint(b.store.Dir)
+	var runner *exec.Cmd
+	b.tool, b.id, runner, err = zig.Preflight(b.ctx, exe, b.store.Dir, shim, args[1:])
 	if err != nil {
 		return 0, err
 	}
@@ -253,8 +257,8 @@ func (b *build) start(exe string, args []string) (int, error) {
 			defer b.pool.Close()
 		}
 	}
-	if args[0] == "build" {
-		return b.runGraph(args[1:])
+	if runner != nil {
+		return b.runGraph(runner)
 	}
 	p, err := zig.PlanCompile(b.tool, b.id, b.dir, args, false)
 	if err != nil {

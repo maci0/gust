@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -130,15 +131,7 @@ func (b *build) handle(c net.Conn) {
 	}
 }
 
-func (b *build) runGraph(args []string) (int, error) {
-	shim, err := shimPath(b.store.Dir)
-	if err != nil {
-		return 0, err
-	}
-	cmd, err := b.tool.Runner(b.ctx, shim, b.store.Dir, args)
-	if err != nil {
-		return 0, err
-	}
+func (b *build) runGraph(cmd *exec.Cmd) (int, error) {
 	tmp, err := os.MkdirTemp("", "gust-")
 	if err != nil {
 		return 0, err

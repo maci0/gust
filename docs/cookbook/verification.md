@@ -29,6 +29,17 @@ GUST_ZIG=zig16 make smoke
 
 Use traces when reviewing performance. A correct executable alone cannot establish whether the cache was used or the compiler ran locally.
 
+## Compare two Gust revisions
+
+Use the [paired build comparison](../../scripts/compare-builds.py) when changing work that runs once per build. Build the baseline and candidate from separate checkouts. This example compares the latest installed release to the current working tree. It requires uv and no third-party Python packages.
+
+```sh
+make build
+scripts/headless.sh uv run --no-project scripts/compare-builds.py "$HOME/.local/bin/gust" bin/gust --samples 80
+```
+
+The comparison uses a new home and private Zig and Gust caches. It warms the four-executable example and a direct object build, alternates the order of the two programs and checks all action keys and output digests after each sample. An unexpected fallback or cache miss fails the run. Use `--zig zig16` for 0.16.0 or `--out` with a new file for paired timings in nanoseconds. Use [the component comparison](../reports/engines.md) when changing one role at a time.
+
 ## Adding a check
 
 When an outcome has a deterministic test, make it a repeatable assertion. Use the same entry point locally and in CI. Reserve manual inspection for properties the program cannot check. A measurable failure belongs in the test suite with its inputs, expected output and an informative failure message. See [the automation policy](../../AGENTS.md#deterministic-automation-is-the-default).

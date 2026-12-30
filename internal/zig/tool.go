@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"gust/internal/store"
 )
@@ -31,6 +32,40 @@ var versionPattern = regexp.MustCompile(`^0\.(16|17)\.[0-9]+$`)
 var seedPattern = regexp.MustCompile(`^0x[0-9a-f]+$`)
 
 func Discover(ctx context.Context, exe, cache string) (Tool, error) {
+	tool, err := environment(ctx, exe)
+	if err != nil {
+		return Tool{}, err
+	}
+	return tool.nativeTarget(ctx, cache)
+}
+
+// Preflight overlaps independent checks after resolving the compiler.
+// A nonempty shim also asks Zig to prepare its runner. Never start the build or
+// distribute work until all three checks succeed.
+func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Tool, string, *exec.Cmd, error) {
+	tool, err := environment(ctx, exe)
+	if err != nil {
+		return Tool{}, "", nil, err
+	}
+	var (
+		work                      sync.WaitGroup
+		id                        string
+		runner                    *exec.Cmd
+		fingerprintErr, runnerErr error
+	)
+	work.Go(func() { id, fingerprintErr = tool.Fingerprint(cache) })
+	if shim != "" {
+		work.Go(func() { runner, runnerErr = tool.Runner(ctx, shim, cache, args) })
+	}
+	resolved, targetErr := tool.nativeTarget(ctx, cache)
+	work.Wait()
+	if err := errors.Join(targetErr, fingerprintErr, runnerErr); err != nil {
+		return Tool{}, "", nil, err
+	}
+	return resolved, id, runner, nil
+}
+
+func environment(ctx context.Context, exe string) (Tool, error) {
 	var tool Tool
 	out, err := exec.CommandContext(ctx, exe, "env").Output()
 	if err != nil {
@@ -48,6 +83,11 @@ func Discover(ctx context.Context, exe, cache string) (Tool, error) {
 	if !versionPattern.MatchString(tool.Version) || !filepath.IsAbs(tool.Exe) || !filepath.IsAbs(tool.Lib) || !filepath.IsAbs(tool.Global) {
 		return tool, errors.New("unsupported zig env or compiler version")
 	}
+	tool.Target = fields["target"]
+	return tool, nil
+}
+
+func (tool Tool) nativeTarget(ctx context.Context, cache string) (Tool, error) {
 	// Use the matching Zig standard library to serialize all host CPU feature
 	// additions and subtractions. A model name alone can miss disabled features.
 	src, err := writeSource(cache, "native.zig", nativeSource)
@@ -57,12 +97,12 @@ func Discover(ctx context.Context, exe, cache string) (Tool, error) {
 	cmd := exec.CommandContext(ctx, tool.Exe, "run", src)
 	cmd.Dir = filepath.Dir(src)
 	cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=", "ZIG_DEBUG_CMD=")
-	out, err = cmd.CombinedOutput()
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return tool, fmt.Errorf("native target query: %w", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(lines) < 2 || lines[len(lines)-2] != fields["target"] {
+	if len(lines) < 2 || lines[len(lines)-2] != tool.Target {
 		return tool, errors.New("cannot determine native target")
 	}
 	tool.Target, tool.CPU = lines[len(lines)-2], lines[len(lines)-1]
