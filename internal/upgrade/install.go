@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
+
+	"gust/internal/report"
 )
 
 var errChanged = errors.New("the installed executable changed during the update. Check gust version before retrying")
@@ -87,7 +89,7 @@ func (t target) replace(ctx context.Context, data []byte) error {
 	}
 	defer old.Close()
 	if err := syscall.Flock(int(old.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return fmt.Errorf("cannot lock Gust for update. Check for another updater: %w", err)
+		return report.New("busy", "Wait for the other update, then run gust version", "another update is running: %w", err)
 	}
 	if !unchanged(t.original, old.Stat) {
 		return errChanged

@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -11,12 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"gust/internal/report"
 	"gust/internal/store"
 )
 
 const cacheHelp = `USAGE
-  gust cache [stats | verify | clear] [--json]
-  gust cache prune --max-size SIZE [--json]
+  gust cache [stats | verify] [--json]
+  gust cache clear [--dry-run] [--json]
+  gust cache prune --max-size SIZE [--dry-run] [--json]
 
 COMMANDS
   stats     Show the location and size of the local cache
@@ -26,6 +27,7 @@ COMMANDS
 
 OPTIONS
   --max-size SIZE  Bytes, or a number followed by K, M, G or T
+  --dry-run        Report what would be removed and change nothing
   --json           Print one machine-readable result
 
 EXAMPLES
@@ -39,6 +41,7 @@ type cacheReport struct {
 	store.Usage
 	Damaged *int   `json:"damaged,omitempty"`
 	Removed *int64 `json:"removed_bytes,omitempty"`
+	DryRun  bool   `json:"dry_run,omitempty"`
 }
 
 func parseSize(text string) (int64, error) {
@@ -71,59 +74,41 @@ func formatSize(n int64) string {
 
 // cacheCommand returns 1 when it found damage, so a script can react even
 // though the damaged entries are already gone.
-func cacheCommand(args []string, out, diag io.Writer) int {
-	action := "stats"
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		action, args = args[0], args[1:]
+func cacheCommand(p parsed, out io.Writer) (int, error) {
+	action := strings.TrimPrefix(p.name, "cache ")
+	var limit int64
+	if text, ok := p.values["--max-size"]; ok {
+		var err error
+		if limit, err = parseSize(text); err != nil {
+			return 0, report.As("usage", "See gust help cache", err)
+		}
 	}
-	flags := flag.NewFlagSet("gust cache", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	asJSON := flags.Bool("json", false, "")
-	limit := int64(-1)
-	flags.Func("max-size", "", func(text string) (err error) { limit, err = parseSize(text); return err })
-	err := flags.Parse(args)
-	if errors.Is(err, flag.ErrHelp) || action == "help" {
-		fmt.Fprint(out, cacheHelp)
-		return 0
-	}
-	switch {
-	case err != nil:
-	case flags.NArg() != 0:
-		err = fmt.Errorf("unexpected argument %q", flags.Arg(0))
-	case action != "stats" && action != "verify" && action != "prune" && action != "clear":
-		err = fmt.Errorf("unknown cache command %q", action)
-	case (action == "prune") != (limit >= 0):
-		err = errors.New("prune needs --max-size, and no other cache command accepts it")
-	}
+	r, err := maintain(action, limit, p.has("--dry-run"))
 	if err != nil {
-		fmt.Fprintf(diag, "gust: %v (see gust cache --help)\n", err)
-		return 2
+		return 0, err
 	}
-	r, err := maintain(action, limit)
-	if err != nil {
-		fmt.Fprintln(diag, "gust:", err)
-		return 1
-	}
-	if *asJSON {
+	if p.json {
 		if err := json.NewEncoder(out).Encode(r); err != nil {
-			return 1
+			return 0, err
 		}
 	} else {
 		fmt.Fprintf(out, "Location  %s\nResults   %d\nFiles     %d\nSize      %s\n", r.Path, r.Actions, r.Blobs, formatSize(r.Bytes))
 		if r.Damaged != nil {
 			fmt.Fprintf(out, "Damaged   %d removed\n", *r.Damaged)
 		}
-		if r.Removed != nil {
+		if r.Removed != nil && r.DryRun {
+			fmt.Fprintf(out, "Would free  %s\n", formatSize(*r.Removed))
+		} else if r.Removed != nil {
 			fmt.Fprintf(out, "Freed     %s\n", formatSize(*r.Removed))
 		}
 	}
 	if r.Damaged != nil && *r.Damaged > 0 {
-		return 1
+		return 1, nil
 	}
-	return 0
+	return 0, nil
 }
 
-func maintain(action string, limit int64) (cacheReport, error) {
+func maintain(action string, limit int64, dry bool) (cacheReport, error) {
 	var r cacheReport
 	dir, err := store.UserDir()
 	if err != nil {
@@ -138,10 +123,7 @@ func maintain(action string, limit int64) (cacheReport, error) {
 	if err != nil {
 		return r, err
 	}
-	before, err := s.Usage()
-	if err != nil {
-		return r, err
-	}
+	r.DryRun = dry
 	switch action {
 	case "verify":
 		n, err := s.Verify()
@@ -149,18 +131,18 @@ func maintain(action string, limit int64) (cacheReport, error) {
 		if err != nil {
 			return r, err
 		}
-	case "prune":
-		err = s.Prune(limit, time.Now())
-	case "clear":
-		err = s.Clear()
+	case "prune", "clear":
+		var freed int64
+		if action == "prune" {
+			freed, err = s.Prune(limit, time.Now(), dry)
+		} else {
+			freed, err = s.Clear(dry)
+		}
+		r.Removed = &freed
 	}
 	if err != nil {
 		return r, err
 	}
 	r.Usage, err = s.Usage()
-	if action == "prune" || action == "clear" {
-		freed := max(0, before.Bytes-r.Bytes)
-		r.Removed = &freed
-	}
 	return r, err
 }

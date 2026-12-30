@@ -14,9 +14,9 @@ Work through these in order. Each one ends in a verified release. The version nu
 
 | Release | What users get | Tasks | Design | Done when |
 | --- | --- | --- | --- | --- |
-| **0.6.0** Everyday use | Update, doctor, cache care, completion and fast repeat connections | **Self-describing command line**, **Reproducible releases**, **Operational path**, **Install and update**, **Human and agent experience**, **Release checks** | [Command line](../designs/cli.md) · [Sessions](../designs/sessions.md) · [Install](../designs/install.md) | A new user can install, build, connect workers and update by following the README alone |
+| **0.6.0** Everyday use | Update, doctor, cache care, completion and fast repeat connections | **Self-describing command line**, **Operational path**, **Install and update**, **Human and agent experience**, **Release checks** | [Command line](../designs/cli.md) · [Sessions](../designs/sessions.md) · [Install](../designs/install.md) | A new user can install, build, connect workers and update by following the README alone |
 | **0.7.0** Never slower | Work runs wherever it finishes first, with less overhead per build | **Local and remote scheduling**, **Efficient transfers and routing**, **Zig startup**, **Hot cache**, **Coordinator overhead** | [Zig workers](../designs/zig-workers.md) · [Scheduling](../designs/scheduling.md) · [Hot path](../designs/hot-path.md) | Automatic routing matches the better fixed route in paired live builds, and warm builds use less time and CPU than 0.6.0 |
-| **0.8.0** Real Zig projects | Zig projects with C code and system libraries benefit too, with evidence | **Project coverage**, **Zig with C sources**, **Zig with system libraries**, **Go 1.27**, **SIMD**, **Resource evidence**, **Worker cache care** | [Zig workers](../designs/zig-workers.md) · [Project coverage](../designs/project-coverage.md) | The generated project passes on both Zig versions with fixed coverage counts and published resource figures |
+| **0.8.0** Real Zig projects | Zig projects with C code and system libraries benefit too, with evidence | **Project coverage**, **Zig with C sources**, **Zig with system libraries**, **Go 1.27**, **SIMD**, **Resource evidence**, **Worker cache care**, **Reproducible releases** | [Zig workers](../designs/zig-workers.md) · [Project coverage](../designs/project-coverage.md) | The generated project passes on both Zig versions with fixed coverage counts and published resource figures |
 | **0.9.0** Faster links | Opt-in fast linking for native C, C++ and Rust | **Faster C and C++ linking** | [Linking](../designs/linking.md) | Linked programs pass the behavior and symbol checks for every supported linker |
 | **0.10.0** C and C++ workers | Enrolled machines compile C and C++ without distcc | **Direct C and C++ workers** | [C and C++ workers](../designs/cpp-workers.md) | Remote objects match local ones across the listed header, option and target cases |
 | **0.11.0** Rust workers | Enrolled machines compile Rust crates | **Direct Rust workers** | [Rust workers](../designs/rust-workers.md) | A multi-crate workspace matches plain Cargo through edits, failures and lost workers |
@@ -28,14 +28,14 @@ For 0.6.0, in this order:
 
 1. ~~Install public releases with `curl`, without a checkout or GitHub login.~~ Done.
 2. ~~Give `gust update` the same public route, with the GitHub CLI as the fallback.~~ Done.
-3. Add `gust schema`, JSON errors, suggestions, `--dry-run` and `version --json`.
-4. Compare two clean builds and add the component list.
-5. Follow the README in an empty home directory, from installation to a cached build.
-6. Repeat the worker steps on the four allocated VMs, including `gust workers disconnect`.
-7. Remove the README's note about unreleased commands. Rehearse, tag, publish and check the released files.
-8. Install 0.6.0 over an existing 0.5.0, and test `gust update` with the published files.
+3. ~~Add `gust schema`, JSON errors, suggestions, `--dry-run` and `version --json`.~~ Done.
+4. Repeat the worker steps on the four allocated VMs, including `gust workers disconnect`.
+5. Remove the README's note about unreleased commands. Rehearse, tag, publish and check the released files.
+6. Install 0.6.0 over an existing 0.5.0, and test `gust update` with the published files.
 
-For 0.7.0, in this order:
+**Release 0.6.0 as soon as these pass.** Open sessions and the faster scanner help users only once they are released.
+
+For 0.7.0, in this order. **The first step has the highest impact of all open work.**
 
 1. Add local slots, then overflow to workers. Sending every miss to a worker can currently make a small build slower.
 2. Record action times and compare routes. Confirm the result with paired builds on the VMs.
@@ -119,7 +119,7 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 - [x] **Cache care**. [`gust cache`](../contracts/cli.md#cache-maintenance) shows usage, verifies content and bounds disk use. [Tests](../../internal/store/maintain_test.go) cover corrupt records and contents, shared outputs, running builds, abandoned writes and unrelated files.
 - [ ] **Worker cache care**. Show and bound the cache on enrolled workers. Consider an automatic client limit only if it cannot delay a build.
 - [x] **Shell completion**. [Bash, Zsh and Fish scripts](../contracts/cli.md#shell-completion) come from one command table. [Tests](../../internal/app/commands_test.go) compare it with the help and dispatcher and run the Bash and Fish completions.
-- [ ] **Self-describing command line**. [Design](../designs/cli.md). Add `gust schema`, JSON errors with kinds and hints, suggestions, `--dry-run` for cache removal and `version --json`, all from one command table. Compare it with help, documentation and behavior in both directions. Leave build commands untouched.
+- [ ] **Self-describing command line**. [Design](../designs/cli.md). `gust schema`, JSON errors with kinds and hints, suggestions, `--dry-run` and `version --json` come from one command table, with [tests](../../internal/app/commands_test.go). **Remaining:** shorten the agent skill and try the public checker for the CLI Spec.
 - [ ] **Reproducible releases**. [Design](../designs/cli.md#implementation-steps). Build twice from separate clean directories and compare the bytes. Publish a list of the components in each release.
 - [ ] **Human and agent experience**. The README, [troubleshooting](../cookbook/troubleshooting.md) and [agent skill](../../skills/gust/SKILL.md) are in place. **Remaining:** a fresh installation test that follows the README and skill exactly as written. Put quick start first in a polished README. Provide a command reference, useful aligned help and examples. Document local and gateway Sortie flows, prerequisites, privacy, direct and delegated routes, cache limits and how to verify actual execution.
 - [ ] **Release checks**. Test from a clean tagged checkout. Check native behavior and inspect foreign artifacts, checksums and provenance for all four Linux and macOS targets. Reproduce local, staging and live checks. Publish and verify the exact downloaded assets, then check the installation and update path. Record any hosted checks blocked by infrastructure.

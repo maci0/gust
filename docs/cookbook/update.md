@@ -81,13 +81,14 @@ gust update --check --json
 | `current`, `revision` | Version and revision of the process reporting this result |
 | `target`, `asset` | Selected release tag and native asset filename, once resolved |
 | `source` | `github` or `local` |
-| `status` | `available`, `current`, `ahead`, `development`, `updated` or `error` |
+| `status` | `available`, `current`, `ahead`, `development` or `updated` |
 | `changed` | True only after a successful replacement |
-| `error` | Failure description, when present |
 
 Exit status 0 means the check or update completed, including when the
-installed version was kept. Status 1 signals a failed update or check.
-Status 2 signals invalid arguments.
+installed version was kept. A failure prints an
+[error object](../contracts/cli.md#for-scripts-and-agents) on standard error
+instead. Status 2 signals wrong arguments, or a development build that needs
+an explicit tag. Status 1 signals any other failure.
 
 ## Verification and recovery
 

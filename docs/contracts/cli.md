@@ -24,7 +24,8 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `gust doctor` | [Check the installation](#installation-check) without contacting a worker |
 | `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |
 | `gust update` | [Check for, install or roll back a release](../cookbook/update.md) |
-| `gust version` | Show the Gust version and source revision |
+| `gust schema` | [Describe every command as JSON](#for-scripts-and-agents) |
+| `gust version` | Show the Gust version and source revision. `--json` adds the platform, Go version and kind of build |
 | `gust help`, `--help`, `-h` | Show the command summary. `gust help cache` shows the page for one of Gust's own commands |
 
 The [configuration reference](configuration.md) lists precedence, defaults and file locations.
@@ -70,6 +71,34 @@ Pure Zig files, declared modules, generated Zig sources inside the project, fetc
 
 Gust keeps compiled output in the user's cache. Assume debug binaries can contain paths and data embedded by your build. The cache has no automatic size limit. Use [`gust cache prune`](#cache-maintenance) to set one yourself.
 
+## For scripts and agents
+
+`gust schema` lists every command with its options, effect, output fields and errors. It needs no configuration or network. Add a name to see one command or group.
+
+```sh
+gust schema cache prune
+```
+
+Gust's own commands accept `--json` and then print one object on stdout. If a command fails, the last line of stderr is an error object, even when the arguments were wrong.
+
+```json
+{"error":{"exit_code":2,"hint":"Did you mean \"check\"?","kind":"usage","message":"unknown workers command \"chekc\"","retryable":false}}
+```
+
+| Kind | Exit status | Trying again can help | Meaning |
+| --- | --- | --- | --- |
+| `usage` | 2 | No | Wrong command, option or value |
+| `config` | 2 | No | A setting or the worker file is invalid |
+| `not_found` | 1 | No | A required program, file or release does not exist |
+| `network` | 1 | Yes | A worker or GitHub could not be reached |
+| `verification` | 1 | No | A checksum, version or toolchain did not match |
+| `busy` | 1 | Yes | Another process holds a lock |
+| `internal` | 1 | No | Any other failure |
+
+Exit status 1 **without** an error object means that the command worked and found a problem, such as a failed worker or a damaged cache entry. The result on stdout has the details.
+
+**Build commands are different.** Their arguments, output and exit status belong to the build tool. Use `--trace=json` to follow a Zig build.
+
 ## Worker status
 
 `gust workers list` shows the enrolled sessions without contacting them.
@@ -105,7 +134,7 @@ gust cache prune --max-size 10G
 | `gust cache prune --max-size SIZE` | Remove the least recently used results above the size | 0 |
 | `gust cache clear` | Remove every result | 0 |
 
-Sizes are bytes, or a number followed by `K`, `M`, `G` or `T`. Add `--json` for `path`, `actions`, `blobs` and `bytes`. Verification adds `damaged`. Pruning and clearing add `removed_bytes`.
+Sizes are bytes, or a number followed by `K`, `M`, `G` or `T`. Add `--json` for `path`, `actions`, `blobs` and `bytes`. Verification adds `damaged`. Pruning and clearing add `removed_bytes`. Both accept `--dry-run`, which reports what they would remove and changes nothing.
 
 These commands are safe while builds run. A build that loses an entry compiles it again. Pruning leaves files written during the last hour, because a running build may still need them, so the size can stay above the limit for that long. Gust records the last use of a result once a day. The caches on workers, and those of ccache, sccache and Zig, are separate.
 

@@ -51,28 +51,15 @@ func (d *diagnosis) add(name, status, detail, fix string) {
 	}
 }
 
-func doctor(ctx context.Context, opts options, args []string, version, revision string, out, diag io.Writer) int {
-	asJSON := false
-	for _, arg := range args {
-		switch arg {
-		case "--json":
-			asJSON = true
-		case "-h", "--help":
-			fmt.Fprint(out, doctorHelp)
-			return 0
-		default:
-			fmt.Fprintf(diag, "gust: unexpected argument %q (see gust doctor --help)\n", arg)
-			return 2
-		}
-	}
+func doctor(ctx context.Context, opts options, p parsed, version, revision string, out io.Writer) (int, error) {
 	d := diagnosis{Version: version, Revision: revision, Platform: runtime.GOOS + "/" + runtime.GOARCH, Healthy: true}
 	d.zig(ctx)
 	d.cache()
 	d.workers(opts)
 	d.tools()
-	if asJSON {
+	if p.json {
 		if err := json.NewEncoder(out).Encode(d); err != nil {
-			return 1
+			return 0, err
 		}
 	} else {
 		fmt.Fprintf(out, "Gust %s (%s) on %s\n\n", d.Version, d.Revision, d.Platform)
@@ -89,9 +76,9 @@ func doctor(ctx context.Context, opts options, args []string, version, revision 
 		}
 	}
 	if !d.Healthy {
-		return 1
+		return 1, nil
 	}
-	return 0
+	return 0, nil
 }
 
 func (d *diagnosis) zig(ctx context.Context) {

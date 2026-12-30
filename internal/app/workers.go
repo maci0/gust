@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"time"
 
 	"gust/internal/fleet"
+	"gust/internal/report"
 	"gust/internal/store"
 	"gust/internal/worker"
 	"gust/internal/zig"
@@ -75,65 +75,42 @@ EXAMPLES
   gust workers check                         Verify before building
 `
 
-func workers(ctx context.Context, opts options, args []string) int {
-	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
-		fmt.Print(workersHelp)
-		return 0
-	}
-	action := "list"
-	if len(args) > 0 {
-		action = args[0]
-		args = args[1:]
-	}
-	asJSON := slices.Contains(args, "--json")
-	args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--json" })
-	if action == "--json" {
-		action, asJSON = "list", true
-	}
-	if action != "set" && len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "gust: unexpected worker arguments")
-		return 2
-	}
-	if action == "set" {
-		if len(args) == 0 {
-			fmt.Fprintln(os.Stderr, "gust: workers set needs at least one gust- session")
-			return 2
-		}
-		opts.names = strings.Join(args, ",")
-	}
-	if action == "disconnect" {
-		return disconnect(true)
-	}
-	config, err := fleet.Load(opts.names, opts.via)
-	if action == "clear" {
-		config = fleet.Config{}
-		err = nil
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "gust:", err)
-		return 2
-	}
-	switch action {
-	case "list":
-	case "set", "clear":
+func workers(ctx context.Context, opts options, p parsed) (int, error) {
+	const enroll = "Enroll sessions with gust workers set NAME..."
+	var config fleet.Config
+	var err error
+	switch p.name {
+	case "workers disconnect":
+		return disconnect(p.json)
+	case "workers clear":
 		if err := config.Save(); err != nil {
-			fmt.Fprintln(os.Stderr, "gust:", err)
-			return 1
+			return 0, err
 		}
-		if action == "clear" {
-			disconnect(false)
-		}
-	case "check":
-		if len(config.Workers) == 0 {
-			fmt.Fprintln(os.Stderr, "gust: no workers configured")
-			return 1
-		}
-		return check(ctx, config, asJSON)
-	default:
-		fmt.Fprintln(os.Stderr, "gust: expected workers list, set, check, disconnect or clear")
-		return 2
+		// A keeper that does not answer ends by itself when idle.
+		_, _ = fleet.Disconnect()
+		return show(config, p.json)
+	case "workers set":
+		opts.names = strings.Join(p.args, ",")
 	}
-	return show(config, asJSON)
+	if config, err = fleet.Load(opts.names, opts.via); err != nil {
+		return 0, report.As("config", enroll, err)
+	}
+	switch p.name {
+	case "workers set":
+		if err := config.Save(); err != nil {
+			return 0, err
+		}
+	case "workers check":
+		if len(config.Workers) == 0 {
+			return 0, report.New("config", enroll, "no workers configured")
+		}
+		return check(ctx, config, p.json)
+	}
+	return show(config, p.json)
+}
+
+type closedReport struct {
+	Closed int `json:"closed"`
 }
 
 type workerStatus struct {
@@ -149,7 +126,7 @@ type workerReport struct {
 	Workers []workerStatus `json:"workers"`
 }
 
-func (r workerReport) print(asJSON bool, last string) int {
+func (r workerReport) print(asJSON bool, last string) (int, error) {
 	code := 0
 	for _, w := range r.Workers {
 		if w.Status == "failed" {
@@ -158,22 +135,22 @@ func (r workerReport) print(asJSON bool, last string) int {
 	}
 	if asJSON {
 		if err := json.NewEncoder(os.Stdout).Encode(r); err != nil {
-			return 1
+			return 0, err
 		}
-		return code
+		return code, nil
 	}
 	fmt.Printf("%-24s  %-8s  %s\n", "WORKER", "STATUS", last)
 	for _, w := range r.Workers {
 		fmt.Printf("%-24s  %-8s  %s\n", w.Name, w.Status, w.Detail)
 	}
-	return code
+	return code, nil
 }
 
 // show never opens a session. It only asks the local keeper about its own.
-func show(c fleet.Config, asJSON bool) int {
+func show(c fleet.Config, asJSON bool) (int, error) {
 	if len(c.Workers) == 0 && !asJSON {
 		fmt.Println("No workers configured. Compiling locally.")
-		return 0
+		return 0, nil
 	}
 	links := fleet.Links()
 	r := workerReport{Via: c.Via, Workers: []workerStatus{}}
@@ -195,43 +172,42 @@ func show(c fleet.Config, asJSON bool) int {
 	return r.print(asJSON, "SORTIE HOST")
 }
 
-func disconnect(verbose bool) int {
+func disconnect(asJSON bool) (int, error) {
 	n, err := fleet.Disconnect()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "gust:", err)
-		return 1
+		return 0, report.As("network", "The sessions close by themselves when idle", err)
 	}
-	if verbose {
-		noun := "sessions"
-		if n == 1 {
-			noun = "session"
-		}
-		fmt.Printf("Closed %d kept %s.\n", n, noun)
+	if asJSON {
+		return 0, json.NewEncoder(os.Stdout).Encode(closedReport{n})
 	}
-	return 0
+	noun := "sessions"
+	if n == 1 {
+		noun = "session"
+	}
+	fmt.Printf("Closed %d kept %s.\n", n, noun)
+	return 0, nil
 }
 
-func check(ctx context.Context, c fleet.Config, asJSON bool) int {
-	fail := func(err error) int { fmt.Fprintln(os.Stderr, "gust:", err); return 1 }
+func check(ctx context.Context, c fleet.Config, asJSON bool) (int, error) {
 	path, err := store.UserDir()
 	if err != nil {
-		return fail(err)
+		return 0, err
 	}
 	s, err := store.Open(path)
 	if err != nil {
-		return fail(err)
+		return 0, err
 	}
 	exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
 	if err != nil {
-		return fail(err)
+		return 0, report.As("not_found", "Install Zig 0.17.1, or select one with GUST_ZIG", err)
 	}
 	t, err := zig.Discover(ctx, exe, s.Dir)
 	if err != nil {
-		return fail(err)
+		return 0, err
 	}
 	id, err := t.Fingerprint(s.Dir)
 	if err != nil {
-		return fail(err)
+		return 0, err
 	}
 	pool := fleet.New(ctx, c, s, t, id)
 	defer pool.Close()

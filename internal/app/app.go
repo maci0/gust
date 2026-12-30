@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"gust/internal/fleet"
+	"gust/internal/report"
 	"gust/internal/store"
 	"gust/internal/traditional"
 	"gust/internal/upgrade"
@@ -35,11 +36,13 @@ USAGE
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
-  gust cache [stats | verify | prune --max-size SIZE | clear]
+  gust cache [stats | verify | prune --max-size SIZE | clear] [--json]
   gust doctor [--json]
   gust update [--check] [--version TAG] [--from DIR] [--json]
   gust completion bash | zsh | fish
-  gust version
+  gust schema [COMMAND...]
+  gust version [--json]
+  gust help [COMMAND]
 
 TOOLS
   zig            Cache Zig artifacts and distribute to enrolled workers
@@ -86,6 +89,7 @@ EXAMPLES
   gust ninja -C build                Run Ninja in a build directory
   gust cargo build --release         Build a release with Cargo
   gust doctor                        Check this installation
+  gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
   gust update --check                Look for a newer release
 `
@@ -133,8 +137,7 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		if key, val, ok := strings.Cut(args[0], "="); ok && (key == "--workers" || key == "--via") {
 			if val == "" {
-				fmt.Fprintln(os.Stderr, "gust: missing option value")
-				return 2
+				return report.Fail(os.Stderr, wantsJSON(args), report.New("usage", "See gust --help", "%s needs a value", key))
 			}
 			if key == "--workers" {
 				opts.names = val
@@ -160,8 +163,12 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		case "--no-cache":
 			opts.bypass = true
 		default:
-			fmt.Fprintln(os.Stderr, "gust: unknown option", args[0])
-			return 2
+			flag, _, _ := strings.Cut(args[0], "=")
+			var known []string
+			for _, o := range globals {
+				known = append(known, o.Name)
+			}
+			return report.Fail(os.Stderr, wantsJSON(args), report.New("usage", suggest(flag, known, "See gust --help"), "unknown option %q", args[0]))
 		}
 		args = args[1:]
 	}
@@ -174,19 +181,6 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		args = []string{args[1], "--help"}
 	}
 	switch args[0] {
-	case "version":
-		fmt.Printf("gust %s (%s)\n", version, revision)
-		return 0
-	case "cache":
-		return cacheCommand(args[1:], os.Stdout, os.Stderr)
-	case "doctor":
-		return doctor(ctx, opts, args[1:], version, revision, os.Stdout, os.Stderr)
-	case "completion":
-		return completion(args[1:], os.Stdout, os.Stderr)
-	case "update":
-		return upgrade.Run(ctx, args[1:], version, revision)
-	case "workers":
-		return workers(ctx, opts, args[1:])
 	case "make", "cmake", "ninja", "cargo", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":
 		if opts.names != "" || opts.via != "" {
 			fmt.Fprintln(os.Stderr, "gust: --workers and --via select Zig workers. Configure DISTCC_HOSTS or sccache for other compilers.")
@@ -200,10 +194,55 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 			return 127
 		}
 		return runZig(ctx, opts, exe, args[1:])
-	default:
-		fmt.Fprintf(os.Stderr, "gust: unknown tool %q (see gust --help)\n", args[0])
-		return 2
 	}
+	code, err := own(ctx, opts, args, version, revision)
+	if err != nil {
+		return report.Fail(os.Stderr, wantsJSON(args), err)
+	}
+	return code
+}
+
+// pages holds the longer help of commands that have one.
+var pages = map[string]string{"workers": workersHelp, "cache": cacheHelp, "doctor": doctorHelp, "completion": completionHelp}
+
+// own runs one of Gust's commands. Every failure returns through here, so
+// it always has a kind, a hint and the right exit code.
+func own(ctx context.Context, opts options, args []string, version, revision string) (int, error) {
+	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
+		page, ok := pages[args[0]]
+		if args[0] == "update" {
+			page, ok = upgrade.Help, true
+		}
+		if !ok && slices.Contains(top(all), args[0]) {
+			page = help
+		} else if !ok {
+			_, err := parse(args[:1])
+			return 0, err
+		}
+		fmt.Print(page)
+		return 0, nil
+	}
+	p, err := parse(args)
+	if err != nil {
+		return 0, err
+	}
+	switch p.first() {
+	case "cache":
+		return cacheCommand(p, os.Stdout)
+	case "doctor":
+		return doctor(ctx, opts, p, version, revision, os.Stdout)
+	case "completion":
+		completion(strings.TrimPrefix(p.name, "completion "), os.Stdout)
+	case "update":
+		return 0, upgrade.Run(ctx, args[1:], version, revision)
+	case "workers":
+		return workers(ctx, opts, p)
+	case "schema":
+		return 0, schema(p, version, os.Stdout)
+	case "version":
+		return 0, showVersion(p, version, revision, os.Stdout)
+	}
+	return 0, nil
 }
 
 func run(cmd *exec.Cmd) int {

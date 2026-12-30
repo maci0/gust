@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"gust/internal/report"
 	"gust/internal/store"
 )
 
@@ -36,23 +37,40 @@ func TestVersionOrder(t *testing.T) {
 func TestGuardedArguments(t *testing.T) {
 	dir := fakeGitHub(t, testTag, []byte("payload"), testCommit)
 	for _, args := range [][]string{{"--from", "dir"}, {"--from=", "--version", testTag}, {"--version", "../other"}, {"--version="}, {"--version", testTag, "--version", testTag}, {"extra"}, {"--bogus"}} {
-		if code := command(t.Context(), args, "0.1.0", "", false, nil, &bytes.Buffer{}, &bytes.Buffer{}); code != 2 {
+		if code := invoke(t, args, "0.1.0", nil, &bytes.Buffer{}, &bytes.Buffer{}); code != 2 {
 			t.Errorf("accepted %q", args)
 		}
 	}
-	var helpOut bytes.Buffer
-	if code := command(t.Context(), []string{"--help"}, "dev", "", false, nil, &helpOut, &bytes.Buffer{}); code != 0 || !strings.Contains(helpOut.String(), "--from") {
-		t.Fatal("missing help")
+	for _, name := range []string{"--check", "--version", "--from", "--json"} {
+		if !strings.Contains(Help, name) {
+			t.Fatal("missing help for", name)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "calls")); !os.IsNotExist(err) {
 		t.Fatal("unexpected GitHub request")
 	}
-	var msg result
 	var out, diag bytes.Buffer
-	if command(t.Context(), []string{"--version", "bad", "--json"}, "dev", "", false, nil, &out, &diag) != 2 ||
-		diag.Len() != 0 || json.Unmarshal(out.Bytes(), &msg) != nil || msg.Status != "error" || msg.Error == "" {
-		t.Fatal("expected a structured usage error")
+	if code := invoke(t, []string{"--json", "--version", "bad"}, "dev", nil, &out, &diag); code != 2 || out.Len() != 0 || kind(t, diag.Bytes()) != "usage" {
+		t.Fatal("expected a structured usage error", diag.String())
 	}
+}
+
+// invoke reports an error the way the command line does.
+func invoke(t *testing.T, args []string, current string, locate func() (target, error), out, diag *bytes.Buffer) int {
+	t.Helper()
+	if err := command(t.Context(), args, current, "revision", false, locate, out); err != nil {
+		return report.Fail(diag, slices.Contains(args, "--json"), err)
+	}
+	return 0
+}
+
+func kind(t *testing.T, line []byte) string {
+	t.Helper()
+	var envelope struct{ Error report.Kind }
+	if err := json.Unmarshal(line, &envelope); err != nil {
+		t.Fatalf("%q: %v", line, err)
+	}
+	return envelope.Error.Name
 }
 
 func TestUpdateSelection(t *testing.T) {
@@ -71,7 +89,7 @@ func TestUpdateSelection(t *testing.T) {
 		t.Run(tc.current+"-"+tc.pin, func(t *testing.T) {
 			fakeGitHub(t, testTag, []byte("unused"), testCommit)
 			started := errors.New("reached installer")
-			r := result{Current: tc.current}
+			r := Result{Current: tc.current}
 			err := r.update(t.Context(), options{tag: tc.pin}, tc.modified, func() (target, error) { return target{}, started })
 			if errors.Is(err, started) != tc.install || r.Changed {
 				t.Fatalf("unexpected installation choice for %+v: %v", tc, err)
@@ -90,15 +108,19 @@ func TestCheckAndNoOp(t *testing.T) {
 		{"0.10.1", "current", nil, 0},
 		{"1.0.0", "ahead", nil, 0},
 		{"dev", "development", []string{"--check"}, 0},
-		{"dev", "error", nil, 1},
+		{"dev", "error", nil, 2},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			dir := fakeGitHub(t, testTag, []byte("unused payload"), testCommit)
 			var out, diag bytes.Buffer
 			forbidden := func() (target, error) { t.Fatal("no-op tried to replace executable"); return target{}, nil }
-			got := command(t.Context(), append(tc.args, "--json"), tc.current, "revision", false, forbidden, &out, &diag)
-			var r result
-			if got != tc.code || diag.Len() != 0 || json.Unmarshal(out.Bytes(), &r) != nil || r.Status != tc.status || r.Changed || r.Target != testTag || r.Current != tc.current {
+			got := invoke(t, append(tc.args, "--json"), tc.current, forbidden, &out, &diag)
+			var r Result
+			if tc.status == "error" {
+				if got != tc.code || out.Len() != 0 || kind(t, diag.Bytes()) != "usage" || !strings.Contains(diag.String(), testTag) {
+					t.Fatalf("unexpected error %d %s %s", got, out.String(), diag.String())
+				}
+			} else if got != tc.code || diag.Len() != 0 || json.Unmarshal(out.Bytes(), &r) != nil || r.Status != tc.status || r.Changed || r.Target != testTag || r.Current != tc.current {
 				t.Fatalf("unexpected result %d %s %s", got, out.String(), diag.String())
 			}
 			if calls, err := os.ReadFile(filepath.Join(dir, "calls")); err != nil || string(calls) != "/repositories/1518197283/releases/latest\n" {
@@ -146,7 +168,7 @@ func TestRejectedLocalPackage(t *testing.T) {
 			}
 			args := []string{"--from", dir, "--version", testTag}
 			var out, diag bytes.Buffer
-			if code := command(t.Context(), args, "dev", "revision", false, locate, &out, &diag); code != 1 || out.Len() != 0 || diag.Len() == 0 {
+			if code := invoke(t, args, "dev", locate, &out, &diag); code != 1 || out.Len() != 0 || diag.Len() == 0 {
 				t.Fatalf("%d %s %s", code, out.String(), diag.String())
 			}
 			if strings.HasPrefix(problem, "linked") && !strings.Contains(diag.String(), "regular file") {
@@ -172,7 +194,10 @@ func TestPackagedUpdate(t *testing.T) {
 		if index < 0 {
 			t.Fatal("missing update arguments")
 		}
-		os.Exit(Run(t.Context(), os.Args[index+1:], "dev", "test"))
+		if err := Run(t.Context(), os.Args[index+1:], "dev", "test"); err != nil {
+			os.Exit(report.Fail(os.Stderr, true, err))
+		}
+		os.Exit(0)
 	}
 	stage, tag := os.Getenv("GUST_TEST_UPDATE_FROM"), os.Getenv("GUST_TEST_UPDATE_TAG")
 	if stage == "" && tag == "" {
@@ -224,7 +249,7 @@ func TestPackagedUpdate(t *testing.T) {
 			args := []string{"-test.run=^TestPackagedUpdate$", "--", "--json", "--version", tag}
 			cmd := exec.CommandContext(t.Context(), copyPath, append(args, tc.flags...)...)
 			cmd.Env = append(os.Environ(), "UPGRADE_TEST_COPY="+copyPath, "GORACE=atexit_sleep_ms=0")
-			var r result
+			var r Result
 			out, err := cmd.CombinedOutput()
 			if err != nil || json.Unmarshal(out, &r) != nil || r.Changed != tc.changed || r.Asset != name {
 				t.Fatalf("result %q: %v", out, err)

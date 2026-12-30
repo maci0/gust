@@ -41,10 +41,10 @@ func TestPruneKeepsRecentActionsAndSharedOutputs(t *testing.T) {
 	old := save(t, s, "old", 72*time.Hour, "shared", big+"old")
 	middle := save(t, s, "middle", 48*time.Hour, "shared", big+"middle")
 	recent := save(t, s, "recent", 24*time.Hour, "shared", big+"recent")
-	if err := s.Prune(1<<40, time.Now()); err != nil || !has(s, old) || !has(s, middle) || !has(s, recent) {
+	if _, err := s.Prune(1<<40, time.Now(), false); err != nil || !has(s, old) || !has(s, middle) || !has(s, recent) {
 		t.Fatal("removed entries below the limit", err)
 	}
-	if err := s.Prune(22_000, time.Now()); err != nil {
+	if _, err := s.Prune(22_000, time.Now(), false); err != nil {
 		t.Fatal(err)
 	}
 	if has(s, old) || !has(s, middle) || !has(s, recent) {
@@ -76,7 +76,7 @@ func TestPruneLeavesRunningBuildsAlone(t *testing.T) {
 	if err := os.Chtimes(abandoned, past, past); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Prune(0, time.Now()); err != nil {
+	if _, err := s.Prune(0, time.Now(), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(fresh); err != nil || !s.Has(f) {
@@ -85,7 +85,7 @@ func TestPruneLeavesRunningBuildsAlone(t *testing.T) {
 	if _, err := os.Stat(abandoned); !os.IsNotExist(err) {
 		t.Fatal("kept an abandoned write")
 	}
-	if err := s.Prune(0, time.Now().Add(2*Grace)); err != nil || s.Has(f) {
+	if _, err := s.Prune(0, time.Now().Add(2*Grace), false); err != nil || s.Has(f) {
 		t.Fatal("kept an abandoned blob", err)
 	}
 }
@@ -131,7 +131,7 @@ func TestVerifyAndClear(t *testing.T) {
 	if err := os.Symlink(outside, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Clear(); err != nil {
+	if _, err := s.Clear(false); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := s.Usage(); err != nil || u != (Usage{}) {
@@ -149,7 +149,37 @@ func TestTouchProtectsUsedActions(t *testing.T) {
 	used := save(t, s, "used", 72*time.Hour, strings.Repeat("u", 5000))
 	idle := save(t, s, "idle", 48*time.Hour, strings.Repeat("i", 5000))
 	s.Touch(used)
-	if err := s.Prune(6000, time.Now()); err != nil || !has(s, used) || has(s, idle) {
+	if _, err := s.Prune(6000, time.Now(), false); err != nil || !has(s, used) || has(s, idle) {
 		t.Fatal("pruning ignored recent use", err)
+	}
+}
+
+func TestDryRunMatchesTheRealThing(t *testing.T) {
+	s := newStore(t)
+	for i := range 5 {
+		save(t, s, string(rune('a'+i)), time.Duration(i+2)*24*time.Hour, "shared", strings.Repeat(string(rune('a'+i)), 4000))
+	}
+	before, err := s.Usage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for _, run := range []func(bool) (int64, error){
+		func(dry bool) (int64, error) { return s.Prune(9000, now, dry) },
+		s.Clear,
+	} {
+		planned, err := run(true)
+		if err != nil || planned == 0 {
+			t.Fatal(planned, err)
+		}
+		if u, err := s.Usage(); err != nil || u != before {
+			t.Fatalf("a dry run changed the cache: %+v %v", u, err)
+		}
+		freed, err := run(false)
+		after, usageErr := s.Usage()
+		if err != nil || usageErr != nil || freed != planned || before.Bytes-after.Bytes != freed {
+			t.Fatalf("planned %d, freed %d, %+v %v %v", planned, freed, after, err, usageErr)
+		}
+		before = after
 	}
 }

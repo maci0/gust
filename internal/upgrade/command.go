@@ -15,9 +15,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gust/internal/report"
 )
 
-const help = `USAGE
+// Help is the page for gust update.
+const Help = `USAGE
   gust update [--check] [--version TAG] [--json]
   gust update --from DIR --version TAG [--check] [--json]
 
@@ -45,7 +48,8 @@ type options struct {
 	check, json bool
 }
 
-type result struct {
+// Result is the outcome of a completed check or update.
+type Result struct {
 	Status   string `json:"status"`
 	Current  string `json:"current"`
 	Revision string `json:"revision"`
@@ -53,7 +57,6 @@ type result struct {
 	Source   string `json:"source"`
 	Asset    string `json:"asset,omitempty"`
 	Changed  bool   `json:"changed"`
-	Error    string `json:"error,omitempty"`
 }
 
 // A version tag doubles as a path component. Reject noncanonical spellings,
@@ -96,13 +99,10 @@ func parse(args []string) (options, error) {
 		return nil
 	})
 	if err := flags.Parse(args); err != nil {
-		// A script can put --json after a malformed argument. Keep failures
-		// machine-readable even when parsing stopped before that flag.
-		o.json = o.json || slices.Contains(args, "--json")
 		return o, err
 	}
 	if flags.NArg() != 0 {
-		return o, errors.New("unexpected arguments. See gust update --help")
+		return o, errors.New("unexpected arguments")
 	}
 	if o.dir != "" && o.tag == "" {
 		return o, errors.New("--from requires --version vMAJOR.MINOR.PATCH")
@@ -130,9 +130,8 @@ func decision(current, target string, modified bool) string {
 	}
 }
 
-// Run returns 0 for a completed check, no-op or install, 1 for an update
-// failure, and 2 for incorrect arguments. No updater runs during a build.
-func Run(ctx context.Context, args []string, current, revision string) int {
+// Run checks for or installs a release. No updater runs during a build.
+func Run(ctx context.Context, args []string, current, revision string) error {
 	modified := false
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, setting := range info.Settings {
@@ -141,45 +140,31 @@ func Run(ctx context.Context, args []string, current, revision string) int {
 			}
 		}
 	}
-	return command(ctx, args, current, revision, modified, executable, os.Stdout, os.Stderr)
+	return command(ctx, args, current, revision, modified, executable, os.Stdout)
 }
 
-func command(ctx context.Context, args []string, current, revision string, modified bool, locate func() (target, error), out, diag io.Writer) int {
+func command(ctx context.Context, args []string, current, revision string, modified bool, locate func() (target, error), out io.Writer) error {
 	o, err := parse(args)
-	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprint(out, help)
-		return 0
+	if err != nil {
+		return report.As("usage", "See gust help update", err)
 	}
-	r := result{Current: current, Revision: revision, Source: "github"}
+	r := Result{Current: current, Revision: revision, Source: "github"}
 	if o.dir != "" {
 		r.Source = "local"
 	}
-	code := 2
-	if err == nil {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
-		err = r.update(ctx, o, modified, locate)
-		code = 1
-	}
-	if err != nil {
-		r.Status = "error"
-		r.Error = err.Error()
-	} else {
-		code = 0
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if err := r.update(ctx, o, modified, locate); err != nil {
+		return err
 	}
 	if o.json {
-		if err := json.NewEncoder(out).Encode(r); err != nil {
-			return 1
-		}
-	} else if err != nil {
-		fmt.Fprintln(diag, "gust update:", err)
-	} else {
-		fmt.Fprintln(out, r.message())
+		return json.NewEncoder(out).Encode(r)
 	}
-	return code
+	_, err = fmt.Fprintln(out, r.message())
+	return err
 }
 
-func (r result) message() string {
+func (r Result) message() string {
 	installed := r.Current
 	if _, stable := version("v" + installed); stable {
 		installed = "v" + installed
@@ -198,7 +183,7 @@ func (r result) message() string {
 	}
 }
 
-func (r *result) update(ctx context.Context, o options, modified bool, locate func() (target, error)) error {
+func (r *Result) update(ctx context.Context, o options, modified bool, locate func() (target, error)) error {
 	rel, err := resolve(ctx, o)
 	if err != nil {
 		return err
@@ -209,7 +194,7 @@ func (r *result) update(ctx context.Context, o options, modified bool, locate fu
 	// check inspects release metadata alone and never executes an asset.
 	var data []byte
 	if o.dir != "" {
-		data, err = rel.verified(ctx)
+		data, err = rel.checked(ctx)
 		if err != nil {
 			return err
 		}
@@ -218,14 +203,14 @@ func (r *result) update(ctx context.Context, o options, modified bool, locate fu
 		return nil
 	}
 	if r.Status == "development" && o.tag == "" {
-		return fmt.Errorf("keeping the development build. To replace it, run gust update --version %s", r.Target)
+		return report.New("usage", "To replace it, run gust update --version "+r.Target, "keeping the development build")
 	}
 	dst, err := locate()
 	if err != nil {
 		return err
 	}
 	if data == nil {
-		data, err = rel.verified(ctx)
+		data, err = rel.checked(ctx)
 		if err != nil {
 			return err
 		}

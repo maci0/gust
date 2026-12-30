@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"gust/internal/report"
 	"gust/internal/store"
 )
 
@@ -134,6 +135,15 @@ func (r release) verified(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	return data, nil
+}
+
+// checked labels every failure to obtain or verify the files.
+func (r release) checked(ctx context.Context) ([]byte, error) {
+	data, err := r.verified(ctx)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, report.As("not_found", "Put the binary and its checksums.txt in one directory", err)
+	}
+	return data, report.As("verification", "The installed version was not changed. Download the release again", err)
 }
 
 func checkBuild(info *debug.BuildInfo, tag, commit string) error {

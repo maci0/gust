@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"gust/internal/report"
 	"gust/internal/store"
 )
 
@@ -64,10 +65,10 @@ func api(ctx context.Context, path, accept string, limit int64) ([]byte, error) 
 		failure = err
 	}
 	if failure == nil {
-		return nil, errors.New("install curl to update Gust")
+		return nil, report.New("not_found", "Install curl, or use --from with downloaded files", "curl is not installed")
 	}
 	// Responses and diagnostics can contain account or proxy details.
-	return nil, errors.New("cannot read the Gust release. Check the tag and the network")
+	return nil, report.New("network", "Check the tag and the network, then try again", "cannot read the Gust release")
 }
 
 func request(ctx context.Context, tool, exe, path, accept string, limit int64) ([]byte, error) {

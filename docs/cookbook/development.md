@@ -28,6 +28,7 @@ You need Go 1.27.5, Git, Make and Bash. Zig 0.17.1 is needed for the embedded sh
 | `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |
 | `internal/upgrade` | Verified self-update |
+| `internal/report` | Error kinds, hints and exit codes of Gust's own commands |
 | `scripts` | Release tooling, benchmarks and end-to-end checks |
 | `skills/gust` | Instructions for agents that use Gust |
 

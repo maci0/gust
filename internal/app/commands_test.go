@@ -3,15 +3,19 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"gust/internal/report"
 	"gust/internal/store"
+	"gust/internal/upgrade"
 )
 
 func TestCacheCommand(t *testing.T) {
@@ -20,7 +24,15 @@ func TestCacheCommand(t *testing.T) {
 	run := func(want int, args ...string) cacheReport {
 		t.Helper()
 		var out, diag bytes.Buffer
-		if got := cacheCommand(append(args, "--json"), &out, &diag); got != want {
+		p, err := parse(append(append([]string{"cache"}, args...), "--json"))
+		got := 0
+		if err == nil {
+			got, err = cacheCommand(p, &out)
+		}
+		if err != nil {
+			got = report.Fail(&diag, true, err)
+		}
+		if got != want {
 			t.Fatalf("%q returned %d: %s", args, got, diag.String())
 		}
 		var r cacheReport
@@ -99,7 +111,8 @@ func TestDoctor(t *testing.T) {
 	run := func(want int) map[string]finding {
 		t.Helper()
 		var out, diag bytes.Buffer
-		if got := doctor(t.Context(), options{}, []string{"--json"}, "1.2.3", "abc", &out, &diag); got != want {
+		got, err := doctor(t.Context(), options{}, parsed{json: true}, "1.2.3", "abc", &out)
+		if err != nil || got != want {
 			t.Fatalf("status %d: %s%s", got, out.String(), diag.String())
 		}
 		var d diagnosis
@@ -158,50 +171,190 @@ func TestDoctor(t *testing.T) {
 	}
 }
 
-// Help, dispatch and completion must describe the same commands.
+// The table drives parsing, completion and the schema. Compare it with the
+// parts that are written by hand.
 func TestCommandTable(t *testing.T) {
-	names := commandNames(all)
-	for _, m := range regexp.MustCompile(`(?m)^  gust (?:\[options\] )?([a-z]+)`).FindAllStringSubmatch(strings.SplitN(help, "TOOLS", 2)[0], -1) {
-		if m[1] != "compiler" && !slices.Contains(names, m[1]) {
-			t.Errorf("%s is missing from completion", m[1])
+	listed := strings.SplitN(help, "TOOLS", 2)[0]
+	for _, m := range regexp.MustCompile(`(?m)^  gust (?:\[options\] )?([a-z]+)`).FindAllStringSubmatch(listed, -1) {
+		if m[1] != "compiler" && !slices.Contains(top(all), m[1]) {
+			t.Errorf("help lists %s, which is not a command", m[1])
 		}
 	}
 	source, err := os.ReadFile("app.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dispatch := strings.SplitN(string(source), "switch args[0] {\n	case \"version\"", 2)[1]
-	dispatch = "\"version\"" + strings.SplitN(dispatch, "default:", 2)[0]
+	seen := map[string]bool{}
 	for _, c := range commands {
-		if c.name != "help" && !strings.Contains(dispatch, `"`+c.name+`"`) {
+		if seen[c.name] || strings.ContainsAny(c.about, `'":\`) || c.about == "" {
+			t.Errorf("%s needs a unique name and a plain description", c.name)
+		}
+		seen[c.name] = true
+		if c.name != "help" && !strings.Contains(string(source), `"`+c.first()+`"`) {
 			t.Errorf("%s has no handler", c.name)
 		}
-		if !strings.Contains(help, c.name) || strings.ContainsAny(c.about, `'":\`) {
-			t.Errorf("%s needs help text and a plain description", c.name)
+		if !strings.Contains(help, c.first()) {
+			t.Errorf("%s is missing from the help", c.name)
+		}
+		page := pages[c.first()]
+		if c.first() == "update" {
+			page = upgrade.Help
+		}
+		for _, o := range c.options {
+			if page != "" && strings.HasPrefix(o.Name, "--") && !strings.Contains(page, o.Name) {
+				t.Errorf("gust help %s does not mention %s", c.first(), o.Name)
+			}
+		}
+		for _, name := range c.errors {
+			if !slices.ContainsFunc(report.Kinds, func(k report.Kind) bool { return k.Name == name }) {
+				t.Errorf("%s lists unknown error kind %s", c.name, name)
+			}
+		}
+		if !c.tool && c.effects == "" {
+			t.Errorf("%s does not say what it changes", c.name)
 		}
 	}
-	for _, option := range globalOptions {
-		if !strings.Contains(string(source), `"`+strings.TrimSuffix(option, "=")+`"`) {
-			t.Errorf("%s is not an option", option)
+	for _, o := range globals {
+		if !strings.Contains(string(source), `"`+o.Name) {
+			t.Errorf("%s is not an option", o.Name)
 		}
+	}
+}
+
+func TestParse(t *testing.T) {
+	for _, tc := range []struct {
+		line, name, args string
+		json             bool
+	}{
+		{"workers", "workers list", "", false},
+		{"workers --json", "workers list", "", true},
+		{"workers set gust-1 gust-2 --json", "workers set", "gust-1 gust-2", true},
+		{"cache", "cache stats", "", false},
+		{"cache prune --max-size=1G --dry-run", "cache prune", "", false},
+		{"cache prune --max-size 1G", "cache prune", "", false},
+		{"schema cache prune", "schema", "cache prune", false},
+		{"update --version v1.2.3 --from dir", "update", "", false},
+	} {
+		p, err := parse(strings.Fields(tc.line))
+		if err != nil || p.name != tc.name || strings.Join(p.args, " ") != tc.args || p.json != tc.json {
+			t.Errorf("%q = %q %q %t: %v", tc.line, p.name, p.args, p.json, err)
+		}
+	}
+	for line, hint := range map[string]string{
+		"wrokers":                   `Did you mean "workers"?`,
+		"cahce":                     `Did you mean "cache"?`,
+		"workers chekc":             `Did you mean "check"?`,
+		"cache prune --max-sise 1G": `Did you mean "--max-size"?`,
+		"docter":                    `Did you mean "doctor"?`,
+		"deploy":                    "See gust --help",
+		"xy":                        "See gust --help",
+		"cache launch":              "Choose stats, verify, prune, clear",
+		"completion":                "Choose bash, zsh, fish",
+		"cache prune":               "See gust help cache",
+		"cache prune --max-size":    "See gust help cache",
+		"cache stats extra":         "See gust help cache",
+		"doctor --json --json":      "See gust help doctor",
+		"doctor --json=yes":         "See gust help doctor",
+		"workers set":               "See gust help workers",
+		"workers clear gust-1":      "See gust help workers",
+		"version --jsn":             `Did you mean "--json"?`,
+	} {
+		_, err := parse(strings.Fields(line))
+		var known *report.Error
+		if !errors.As(err, &known) || known.Kind != "usage" || known.Hint != hint {
+			t.Errorf("%q gave %v, expected hint %q", line, err, hint)
+		}
+	}
+}
+
+func TestErrorsAreOneLineOfJSON(t *testing.T) {
+	for _, k := range report.Kinds {
+		var out bytes.Buffer
+		if code := report.Fail(&out, true, report.New(k.Name, "try again", "first\nsecond\x1b[31m")); code != k.ExitCode {
+			t.Errorf("%s exits with %d", k.Name, code)
+		}
+		var got struct {
+			Error struct {
+				Kind, Message, Hint string
+				Retryable           bool
+				ExitCode            int `json:"exit_code"`
+			}
+		}
+		line := out.String()
+		if strings.Count(line, "\n") != 1 || strings.Contains(line, "\x1b") || json.Unmarshal(out.Bytes(), &got) != nil ||
+			got.Error.Kind != k.Name || got.Error.Retryable != k.Retryable || got.Error.ExitCode != k.ExitCode || got.Error.Hint != "try again" {
+			t.Errorf("%q", line)
+		}
+	}
+	var out bytes.Buffer
+	if report.Fail(&out, false, os.ErrPermission) != 1 || out.String() != "gust: permission denied\n" {
+		t.Errorf("%q", out.String())
+	}
+	if !wantsJSON([]string{"cahce", "--json"}) || wantsJSON([]string{"cache", "--", "--json"}) {
+		t.Error("misread the request for JSON")
+	}
+}
+
+func TestSchema(t *testing.T) {
+	show := func(args ...string) (schemaDocument, error) {
+		t.Helper()
+		var out bytes.Buffer
+		var d schemaDocument
+		if err := schema(parsed{args: args}, "1.2.3", &out); err != nil {
+			return d, err
+		}
+		return d, json.Unmarshal(out.Bytes(), &d)
+	}
+	d, err := show()
+	if err != nil || len(d.Commands) != len(commands) || d.Version != "1.2.3" {
+		t.Fatal(len(d.Commands), err)
+	}
+	for _, c := range d.Commands {
+		if c.OutputKind == "data" && c.Name != "schema" && len(c.Fields) == 0 {
+			t.Errorf("%s does not describe its result", c.Name)
+		}
+	}
+	if d, err := show("cache"); err != nil || len(d.Commands) != 4 {
+		t.Fatal(d.Commands, err)
+	}
+	if d, err := show("cache", "prune"); err != nil || len(d.Commands) != 1 || len(d.Commands[0].Args) != 3 {
+		t.Fatal(d.Commands, err)
+	}
+	if _, err := show("cache", "prnue"); err == nil {
+		t.Fatal("accepted an unknown command")
+	}
+
+	// Compare the described fields with a real result.
+	var out bytes.Buffer
+	p, err := parse([]string{"version", "--json"})
+	if err != nil || showVersion(p, "1.2.3", "abc", &out) != nil {
+		t.Fatal(err)
+	}
+	var real map[string]any
+	if err := json.Unmarshal(out.Bytes(), &real); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range describe(reflect.TypeFor[versionReport]()) {
+		if _, ok := real[f.Name]; !ok && !f.Optional {
+			t.Errorf("version does not print %s", f.Name)
+		}
+		delete(real, f.Name)
+	}
+	if len(real) != 0 {
+		t.Errorf("undescribed fields %v", real)
 	}
 }
 
 func TestCompletion(t *testing.T) {
 	script := func(shell string) string {
 		t.Helper()
-		var out, diag bytes.Buffer
-		if completion([]string{shell}, &out, &diag) != 0 {
-			t.Fatal(diag.String())
-		}
+		var out bytes.Buffer
+		completion(shell, &out)
 		path := filepath.Join(t.TempDir(), "gust."+shell)
 		if err := os.WriteFile(path, out.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
 		return path
-	}
-	if completion([]string{"tcsh"}, &bytes.Buffer{}, &bytes.Buffer{}) != 2 {
-		t.Fatal("accepted an unknown shell")
 	}
 	for _, shell := range []string{"bash", "zsh", "fish"} {
 		path := script(shell)
@@ -224,6 +377,8 @@ func TestCompletion(t *testing.T) {
 		{"gust --trace zi", "zig"},
 		{"gust cache pr", "prune"},
 		{"gust --local workers ch", "check"},
+		{"gust cache --dr", "--dry-run"},
+		{"gust sch", "schema"},
 		{"gust completion f", "fish"},
 	} {
 		words := strings.Fields(tc.line)

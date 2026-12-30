@@ -128,21 +128,23 @@ func (s *Store) Verify() (damaged int, err error) {
 }
 
 // Prune keeps the most recently used actions whose distinct contents fit in
-// limit bytes. A concurrent build that loses an entry compiles it again.
-func (s *Store) Prune(limit int64, now time.Time) error {
+// limit bytes. A concurrent build that loses an entry compiles it again. It
+// returns the bytes removed, or only what would be removed in a dry run.
+func (s *Store) Prune(limit int64, now time.Time, dry bool) (freed int64, err error) {
+	remove := remover(dry, &freed)
 	var actions []entry
 	stale := func(e entry) bool { return now.Sub(e.used) > Grace }
 	if err := s.entries("actions", func(e entry) error {
 		if e.temporary() {
 			if stale(e) {
-				return remove(e.path)
+				return remove(e)
 			}
 			return nil
 		}
 		actions = append(actions, e)
 		return nil
 	}); err != nil {
-		return err
+		return freed, err
 	}
 	slices.SortFunc(actions, func(a, b entry) int {
 		return cmp.Or(b.used.Compare(a.used), strings.Compare(a.name, b.name))
@@ -164,8 +166,8 @@ func (s *Store) Prune(limit int64, now time.Time) error {
 		// keep old small results in preference to a newer large one.
 		full = full || size > limit-total
 		if !ok || full {
-			if err := remove(a.path); err != nil {
-				return err
+			if err := remove(a); err != nil {
+				return freed, err
 			}
 			continue
 		}
@@ -174,20 +176,33 @@ func (s *Store) Prune(limit int64, now time.Time) error {
 			keep[hash] = true
 		}
 	}
-	return s.entries("blobs", func(e entry) error {
+	err = s.entries("blobs", func(e entry) error {
 		if keep[e.name] || !stale(e) {
 			return nil
 		}
-		return remove(e.path)
+		return remove(e)
 	})
+	return freed, err
+}
+
+func remover(dry bool, freed *int64) func(entry) error {
+	return func(e entry) error {
+		if !dry {
+			if err := remove(e.path); err != nil {
+				return err
+			}
+		}
+		*freed += e.size
+		return nil
+	}
 }
 
 // Clear removes every action, blob and interrupted write.
-func (s *Store) Clear() error {
+func (s *Store) Clear(dry bool) (freed int64, err error) {
 	for _, kind := range []string{"actions", "blobs"} {
-		if err := s.entries(kind, func(e entry) error { return remove(e.path) }); err != nil {
-			return err
+		if err := s.entries(kind, remover(dry, &freed)); err != nil {
+			return freed, err
 		}
 	}
-	return nil
+	return freed, nil
 }

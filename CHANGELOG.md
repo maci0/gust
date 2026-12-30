@@ -4,6 +4,8 @@
 
 ### Added
 
+- Describe every command as JSON with `gust schema`. With `--json`, failures print one error object with a kind, a hint and whether trying again can help.
+- Suggest the right command after a typing mistake. Preview `gust cache prune` and `gust cache clear` with `--dry-run`. Read build details with `gust version --json`.
 - Install with one command, without a checkout or a GitHub login. `gust update` reads the same public releases.
 - Update an installed release with `gust update`. Check first with `--check`, select a version with `--version`, install verified local files with `--from`, and read the result with `--json`.
 - Reuse verified Sortie sessions between builds. A repeated check of four live workers fell from about 4.4 to 0.26 seconds. Choose the idle time with `GUST_KEEPALIVE`, see open sessions with `gust workers list` and close them with `gust workers disconnect`.

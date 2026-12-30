@@ -23,6 +23,8 @@ The exit status, compiler errors and test results are those of the original tool
 | Ninja | `gust ninja` |
 | Cargo | `gust cargo build` |
 
+For Gust's own commands, `gust schema` lists every option, result field and error as JSON. With `--json`, a failure prints an error object with a `hint` as the last line of stderr.
+
 ## See what happened
 
 For Zig, request JSON events on stderr.
