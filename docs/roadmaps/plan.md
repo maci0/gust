@@ -14,8 +14,8 @@ Work through these in order. Each one ends in a verified release. The version nu
 
 | Release | What users get | Tasks | Design | Done when |
 | --- | --- | --- | --- | --- |
-| **0.6.0** Everyday use | Update, doctor, cache care, completion and fast repeat connections | **Self-describing command line**, **Operational path**, **Install and update**, **Human and agent experience**, **Release checks** | [Command line](../designs/cli.md) · [Sessions](../designs/sessions.md) · [Install](../designs/install.md) | A new user can install, build, connect workers and update by following the README alone |
-| **0.7.0** Never slower | Work runs wherever it finishes first, with less overhead per build | **Local and remote scheduling**, **Efficient transfers and routing**, **Zig startup**, **Hot cache**, **Coordinator overhead** | [Zig workers](../designs/zig-workers.md) · [Scheduling](../designs/scheduling.md) · [Hot path](../designs/hot-path.md) | Automatic routing matches the better fixed route in paired live builds, and warm builds use less time and CPU than 0.6.0 |
+| **0.6.0** Everyday use | Update, doctor, cache care, completion, fast repeat connections and automatic routing | **Self-describing command line**, **Operational path**, **Install and update**, **Human and agent experience**, **Release checks**, **Local and remote scheduling** | [Command line](../designs/cli.md) · [Scheduling](../designs/scheduling.md) · [Sessions](../designs/sessions.md) · [Install](../designs/install.md) | A new user can install, build, connect workers and update by following the README alone |
+| **0.7.0** Less overhead | Warm builds start faster and transfers shrink | **Efficient transfers and routing**, **Zig startup**, **Hot cache**, **Coordinator overhead** | [Zig workers](../designs/zig-workers.md) · [Hot path](../designs/hot-path.md) | Warm builds use less time and CPU than 0.6.0 |
 | **0.8.0** Real Zig projects | Zig projects with C code and system libraries benefit too, with evidence | **Project coverage**, **Zig with C sources**, **Zig with system libraries**, **Go 1.27**, **SIMD**, **Resource evidence**, **Worker cache care**, **Reproducible releases** | [Zig workers](../designs/zig-workers.md) · [Project coverage](../designs/project-coverage.md) | The generated project passes on both Zig versions with fixed coverage counts and published resource figures |
 | **0.9.0** Faster links | Opt-in fast linking for native C, C++ and Rust | **Faster C and C++ linking** | [Linking](../designs/linking.md) | Linked programs pass the behavior and symbol checks for every supported linker |
 | **0.10.0** C and C++ workers | Enrolled machines compile C and C++ without distcc | **Direct C and C++ workers** | [C and C++ workers](../designs/cpp-workers.md) | Remote objects match local ones across the listed header, option and target cases |
@@ -29,20 +29,18 @@ For 0.6.0, in this order:
 1. ~~Install public releases with `curl`, without a checkout or GitHub login.~~ Done.
 2. ~~Give `gust update` the same public route, with the GitHub CLI as the fallback.~~ Done.
 3. ~~Add `gust schema`, JSON errors, suggestions, `--dry-run` and `version --json`.~~ Done.
-4. Repeat the worker steps on the four allocated VMs, including `gust workers disconnect`.
-5. Remove the README's note about unreleased commands. Rehearse, tag, publish and check the released files.
-6. Install 0.6.0 over an existing 0.5.0, and test `gust update` with the published files.
+4. ~~Repeat the worker steps on the four allocated VMs, including `gust workers disconnect`.~~ Done.
+5. ~~Add local slots, overflow to workers, and let an idle client overtake busy workers.~~ Done as `GUST_ROUTE=auto`.
+6. ~~Compare the routes with paired builds on the VMs, then make `auto` the default.~~ Done. See the [measurements](../reports/routing.md).
+7. ~~Hash each shared source once per build.~~ Done.
+8. Tag, publish and check the released files.
+9. Install 0.6.0 over an existing 0.5.0, and test `gust update` with the published files.
 
-**Release 0.6.0 as soon as these pass.** Open sessions and the faster scanner help users only once they are released.
+For 0.7.0, in this order:
 
-For 0.7.0, in this order. **The first step has the highest impact of all open work.**
-
-1. ~~Add local slots, overflow to workers, and let an idle client overtake busy workers.~~ Done as `GUST_ROUTE=auto`.
-2. ~~Compare the routes with paired builds on the VMs, then make `auto` the default.~~ Done. See the [measurements](../reports/routing.md).
-3. ~~Hash each shared source once per build.~~ Done.
-4. Remember `zig env`, the CPU query and the build runner under complete keys.
-5. Skip restoring outputs that are already correct, then measure copy-on-write clones.
-6. Record time, CPU, memory and I/O against 0.6.0 and publish the report.
+1. Remember `zig env`, the CPU query and the build runner under complete keys.
+2. Skip restoring outputs that are already correct, then measure copy-on-write clones.
+3. Record time, CPU, memory and I/O against 0.6.0 and publish the report.
 
 For 0.8.0, in this order:
 
