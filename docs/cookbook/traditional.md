@@ -79,6 +79,8 @@ Use `--trace` to see the worker for each remote job and the reason a job runs lo
 
 Supported executables, build scripts and proc-macro libraries link on a worker using the client's GNU driver, startup files, libraries and selected linker. When the Rust toolchain selects its bundled LLD, Gust includes `rust-lld` and its `gcc-ld` wrapper by content hash. Other self-contained link components and links with unverified inputs run locally.
 
+Rust jobs can transfer files over as many as four simultaneous Sortie connections to the same worker. Gust reuses idle connections, and all connections share the same cache and compiler slots. A failed Sortie connection affects its own jobs. See [the worker settings](../contracts/configuration.md#environment-variables).
+
 Direct Rust events identify the command as `rustc`. JSON events record planning and probe time, the client scheduling delay, worker queue, staging and compiler time, and send and receive time. `sent_bytes` and `received_bytes` count uncompressed action files. `wire_sent_bytes` and `wire_received_bytes` count stream bytes including control messages and compressed files, before SSH overhead. `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` and `tool_wire_sent_bytes` describe the separate connection and runtime setup. A verified runtime already on a worker yields zero `tool_sent_bytes`.
 
 A Rust compiler or linker that encounters an unsupported CPU instruction on a worker triggers a `warning` once per build. The failed action runs locally. See [CPU compatibility troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction).

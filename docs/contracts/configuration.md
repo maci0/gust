@@ -50,6 +50,8 @@ Variables beginning with `GUST_INTERNAL_` pass state between Gust's own processe
 
 Cargo's default leaves local compile slots available for unsupported jobs and retries while eligible jobs fill enrolled workers. An explicit `GUST_ROUTE` selects the route after the client cache check. Cargo's `auto` can start a job in a free local slot and sends overflow to workers. It runs one compiler per action.
 
+Rust builds open up to four Sortie connections per worker on demand and reuse idle connections. `GUST_WORKER_SLOTS` still limits concurrent job streams on the worker. All connections share the worker's cache and compile capacity, and close when Cargo finishes.
+
 `gust workers set --rustc=/absolute/path/to/rustc NAME...` records a Rust compiler with the enrollment. `GUST_RUSTC` overrides the saved path for one invocation. Gust passes the selected path as `RUSTC`, including with `--local`, `--no-cache`, or `GUST_ROUTE=local`. The path must name an executable file on the client.
 
 Explicit Cargo choices take precedence. Gust leaves `RUSTC`, `CARGO_BUILD_RUSTC`, `RUSTUP_TOOLCHAIN`, and a leading `+toolchain` argument to Cargo. It also defers to compiler declarations in Cargo config, explicit `--config` or `-C` arguments, and config files with includes, escapes, or unreadable contents. Implicit Rustup overrides and `rust-toolchain.toml` are outside this check. Use `+toolchain` to make such a choice explicit.

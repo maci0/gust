@@ -117,6 +117,7 @@ type rustBuild struct {
 	store         *store.Store
 	opts          options
 	tools         sync.Map
+	workerLinks   fleet.RustLinks
 	localSlots    *fleet.LocalSlots
 	scanSlots     chan struct{}
 	localPackages []string
@@ -227,6 +228,7 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 		}
 		return true
 	})
+	b.workerLinks.Close()
 	return code
 }
 
@@ -326,7 +328,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 		if err != nil {
 			return nil, err
 		}
-		return &rustPool{tool: tool, pool: fleet.NewRust(b.Context, b.cfg, b.store, tool, b.localSlots)}, nil
+		return &rustPool{tool: tool, pool: fleet.NewRust(b.Context, b.cfg, b.store, tool, b.localSlots, &b.workerLinks)}, nil
 	}))
 	tools, err := value.(func() (*rustPool, error))()
 	if err != nil {

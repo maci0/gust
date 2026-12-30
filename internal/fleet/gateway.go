@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gust/internal/relay"
@@ -35,6 +36,9 @@ var errLogin = errors.New("cannot log in to the gateway")
 // gets its own connection. A lost connection is opened again once.
 func (p *Pool) relay() (*relay.Client, error) {
 	g := &p.gateway
+	if p.rustLinks != nil {
+		g = &p.rustLinks.gateway
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.client != nil && g.client.Err() == nil {
@@ -97,18 +101,78 @@ func (c Config) openRelay(ctx context.Context, bin binary) (*transport, *relay.C
 // machine is the connection to one worker process, which carries all jobs of
 // a build on that machine.
 type machine struct {
-	mu     sync.Mutex
-	t      *transport
-	client *relay.Client
+	mu          sync.Mutex
+	t           *transport
+	client      *relay.Client
+	openError   error
+	active      atomic.Int32
+	unavailable atomic.Bool
+}
+
+const rustSortieConnections = 4
+
+// RustLinks shares physical Sortie sessions across a Cargo build's toolchain
+// pools. Each pool still schedules its own logical conversations.
+type RustLinks struct {
+	mu      sync.Mutex
+	workers map[string][]*machine
+	gateway gateway
+}
+
+func (r *RustLinks) take(name string) *machine {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	machines := r.workers[name]
+	var best *machine
+	var load int32
+	for _, m := range machines {
+		if m.unavailable.Load() {
+			continue
+		}
+		if n := m.active.Load(); best == nil || n < load {
+			best, load = m, n
+		}
+	}
+	if (best == nil || load > 0) && len(machines) < rustSortieConnections {
+		best = &machine{}
+		if r.workers == nil {
+			r.workers = make(map[string][]*machine)
+		}
+		r.workers[name] = append(machines, best)
+	}
+	if best != nil {
+		best.active.Add(1)
+	}
+	return best
+}
+
+// Close follows Close on every pool using these links.
+func (r *RustLinks) Close() {
+	var closing sync.WaitGroup
+	for name, machines := range r.workers {
+		for _, m := range machines {
+			closing.Go(func() { m.close(Config{}, name) })
+		}
+	}
+	closing.Wait()
+	r.gateway.close(Config{})
+}
+
+func (m *machine) disconnected() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.client != nil && m.client.Err() != nil
 }
 
 // open connects a machine on first use, through the relay if there is one.
-func (p *Pool) open(ctx context.Context, h *host) (*relay.Client, error) {
-	m := &h.machine
+func (p *Pool) open(ctx context.Context, name string, m *machine) (*relay.Client, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.client != nil {
 		return m.client, m.client.Err()
+	}
+	if m.openError != nil {
+		return nil, m.openError
 	}
 	bin, err := p.binary()
 	if err != nil {
@@ -118,11 +182,14 @@ func (p *Pool) open(ctx context.Context, h *host) (*relay.Client, error) {
 	switch {
 	case err != nil:
 	case r != nil:
-		m.t, m.client, err = p.config.through(ctx, r, h.name, bin)
+		m.t, m.client, err = p.config.through(ctx, r, name, bin)
 	default:
 		m.t, m.client, err = p.config.dial(ctx, bin, func(ctx context.Context) (*exec.Cmd, error) {
-			return p.config.Exec(ctx, h.name, bootstrap(bin, len(relay.Hello()), "__worker"))
+			return p.config.Exec(ctx, name, bootstrap(bin, len(relay.Hello()), "__worker"))
 		})
+	}
+	if p.rustLinks != nil {
+		m.openError = err
 	}
 	return m.client, err
 }
