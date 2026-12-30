@@ -11,7 +11,7 @@ Gust means **Give Us Spare Threads**. Zig is the first priority. The user should
 
 **Do not stop while authorized tasks remain open.** A release, a passing check or a context change is a checkpoint. Mark a task complete only with linked evidence.
 
-**Write new instructions down before acting on them.** Put requirements in the brief, working rules in this file, tasks in the plan and feature designs in [docs/designs](docs/INDEX.md#designs). Write the design before a feature that changes behavior or spans several packages. Push that change first. When the owner asks for documentation, do it before any other work and reply with the commit link.
+**Write new instructions down before acting on them.** Put requirements in the brief, working rules in this file, tasks in the plan and feature designs in [docs/designs](docs/INDEX.md#designs). Write the design before a feature that changes behavior or spans several packages. Push that change first. When the owner asks for documentation, do it before any other work and reply with the commit link. Edit documents with a visible edit tool, never through a script, and confirm the push before calling them done.
 
 Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [language decision](docs/decisions/0002-implementation.md) before the first change. The [development guide](docs/cookbook/development.md) has the code map, every Make target and the checks required for each kind of change. Check the working tree, recent commits and [changelog](CHANGELOG.md) before choosing the next task. Preserve unrelated work. Use the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md) to find the relevant contract and verification instructions.
 

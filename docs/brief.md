@@ -53,6 +53,8 @@ Build with the newest stable Go 1.27 release. Read its release notes and patch h
 8. **Never overload the owner's machine.** Run every check inside the wrapper's [resource limits](cookbook/headless.md#resource-limits). A runaway test once exhausted its memory and killed the owner's applications.
 9. **Weigh options honestly.** Compare alternatives from a clean start. Never favor one because it is already written.
 10. **Answer directly.** Lead with the result. Keep progress reports short, and link the commit when reporting finished work.
+11. **Make documentation work visible.** Change documents with an edit tool so the owner can see each change, not through a script. Say "done" only after the change is on GitHub, and name the files.
+12. **Plan first, then work without check-ins.** Requirements, plan, designs and instructions have to be complete enough to continue alone. Ask only when a decision is the owner's to make, and keep working on other tasks meanwhile.
 
 ## Machines and helpers
 

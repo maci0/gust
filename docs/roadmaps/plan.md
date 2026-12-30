@@ -24,9 +24,22 @@ Work through these in order. Each one ends in a verified release. The version nu
 
 ### Next steps
 
-1. Finish the public update and one-command installation, then release 0.6.0.
-2. Build local and remote scheduling. Sending every miss to a worker can currently make a small build slower.
-3. Remove repeated work from each warm build, one measured change at a time.
+For 0.6.0, in this order:
+
+1. Let `scripts/release-install.sh` download public releases with `curl`, without a checkout or GitHub login. Test it against a local stand-in.
+2. Give `gust update` the same public route. Keep the GitHub CLI as the fallback.
+3. Follow the README in an empty home directory, from installation to a cached build.
+4. Repeat the worker steps on the four allocated VMs, including `gust workers disconnect`.
+5. Rehearse, tag, publish and check the released files. Then update from 0.5.0's installed location to 0.6.0.
+
+For 0.7.0, in this order:
+
+1. Add local slots, then overflow to workers. Sending every miss to a worker can currently make a small build slower.
+2. Record action times and compare routes. Confirm the result with paired builds on the VMs.
+3. Hash each shared source once per build.
+4. Remember `zig env`, the CPU query and the build runner under complete keys.
+5. Skip restoring outputs that are already correct, then measure copy-on-write clones.
+6. Record time, CPU, memory and I/O against 0.6.0 and publish the report.
 
 ### Risks
 
