@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Install from a local release directory with the same checksum checks as a download. Supply the directory and the exact tag with `scripts/release-install.sh --from`.
+
 ### Changed
 
 - Queue the compiler identity while Sortie starts the worker. A cached Gust executable can validate it immediately, saving one round trip before the first job.

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -244,6 +245,164 @@ esac
 			}
 			if contents, err := os.ReadFile(path); err != nil || string(contents) != expected {
 				t.Fatalf("installed %q: %v", contents, err)
+			}
+		})
+	}
+}
+
+func TestInstallFromLocalRelease(t *testing.T) {
+	installer, err := filepath.Abs("../release-install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GH_PROBE", filepath.Join(root, "unexpected-gh"))
+	write(t, filepath.Join(root, "gh"), "#!/bin/sh\necho unexpected > \"$GH_PROBE\"\nexit 99\n")
+	c := candidate{version: "1.23.4"}
+	name := c.binary(runtime.GOOS + "_" + runtime.GOARCH)
+	const payload = "binary\x00bytes\n"
+	for _, scenario := range []string{
+		"success", "shasum", "missing tag", "empty tag", "invalid tag", "missing directory",
+		"missing binary", "missing checksums", "wrong name", "invalid digest",
+		"extra field", "corrupt binary", "duplicate entry", "linked source",
+		"linked checksums", "symlink", "dangling symlink", "directory",
+	} {
+		t.Run(scenario, func(t *testing.T) {
+			dir := t.TempDir()
+			stage := filepath.Join(dir, "release files")
+			dest := filepath.Join(dir, "native bin")
+			t.Setenv("BINDIR", dest)
+			for _, d := range []string{stage, dest} {
+				if err := os.Mkdir(d, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			asset := filepath.Join(stage, name)
+			manifest := filepath.Join(stage, "checksums.txt")
+			installed := filepath.Join(dest, "gust")
+			original := filepath.Join(dir, "original")
+			write(t, original, "previous")
+			write(t, asset, payload)
+			sums, err := checksums(stage, []string{name})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum := string(sums)
+			args := []string{"--from", stage, "v" + c.version}
+			switch scenario {
+			case "shasum":
+				// Force the portable checksum path even where GNU sha256sum is installed.
+				tools := t.TempDir()
+				for _, tool := range []string{"awk", "bash", "cat", "chmod", "gh", "mkdir", "mktemp", "mv", "rm", "uname"} {
+					path, err := exec.LookPath(tool)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(path, filepath.Join(tools, tool)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				t.Setenv("PATH", tools)
+				t.Setenv("EXPECTED_ENTRY", strings.TrimSpace(sum))
+				write(t, filepath.Join(tools, "shasum"), `#!/bin/sh
+set -eu
+test "$*" = "-a 256 -c selected.txt"
+test "$(cat selected.txt)" = "$EXPECTED_ENTRY"
+`)
+			case "missing tag":
+				args = args[:2]
+			case "empty tag":
+				args[2] = ""
+			case "invalid tag":
+				args[2] = "v01.23.4"
+			case "missing directory":
+				args[1] = filepath.Join(dir, "missing")
+			case "missing binary":
+				if err := os.Remove(asset); err != nil {
+					t.Fatal(err)
+				}
+			case "wrong name":
+				sum = strings.Replace(sum, name, "other-target", 1)
+			case "invalid digest":
+				sum = strings.Repeat("z", 64) + "  " + name + "\n"
+			case "extra field":
+				sum = strings.TrimSuffix(sum, "\n") + " trailing\n"
+			case "corrupt binary":
+				write(t, asset, "corrupt")
+			case "duplicate entry":
+				sum += sum
+			}
+			if scenario != "missing checksums" {
+				write(t, manifest, sum)
+			}
+			link := func(target, path string) {
+				t.Helper()
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "linked source" || scenario == "linked checksums" {
+				path := asset
+				if scenario == "linked checksums" {
+					path = manifest
+				}
+				if err := os.Rename(path, path+".real"); err != nil {
+					t.Fatal(err)
+				}
+				link(path+".real", path)
+			}
+			switch scenario {
+			case "symlink":
+				link(original, installed)
+			case "dangling symlink":
+				link(original+".missing", installed)
+			case "directory":
+				if err := os.Mkdir(installed, 0700); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				write(t, installed, "previous")
+			}
+			cmd := exec.CommandContext(t.Context(), "bash", append([]string{installer}, args...)...)
+			output, err := cmd.CombinedOutput()
+			if _, probe := os.Stat(os.Getenv("GH_PROBE")); !os.IsNotExist(probe) {
+				t.Fatal("local mode called the GitHub CLI")
+			}
+			success := scenario == "success" || scenario == "shasum"
+			if (err == nil) != success {
+				t.Fatalf("unexpected status %v: %s", err, output)
+			}
+			if files, err := os.ReadDir(dest); err != nil || len(files) != 1 {
+				t.Fatalf("staging files left behind: %v %v", files, err)
+			}
+			if data, err := os.ReadFile(original); err != nil || string(data) != "previous" {
+				t.Fatal("changed symlink target")
+			}
+			switch scenario {
+			case "symlink", "dangling symlink":
+				if _, err := os.Readlink(installed); err != nil {
+					t.Fatal("replaced symlink")
+				}
+			case "directory":
+				if files, err := os.ReadDir(installed); err != nil || len(files) != 0 {
+					t.Fatal("changed destination directory")
+				}
+			default:
+				expected := "previous"
+				if success {
+					expected = payload
+					if st, err := os.Stat(installed); err != nil || st.Mode().Perm() != 0755 {
+						t.Fatal("missing executable permissions")
+					}
+					if data, err := os.ReadFile(asset); err != nil || string(data) != payload {
+						t.Fatal("moved or changed staged binary")
+					}
+				}
+				if got, err := os.ReadFile(installed); err != nil || string(got) != expected {
+					t.Fatalf("installed %q, wanted %q: %v", got, expected, err)
+				}
 			}
 		})
 	}

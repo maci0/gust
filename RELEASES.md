@@ -33,6 +33,14 @@ The binary and checksum share the same GitHub release, so both depend on the
 publishing account and workflow. A [source build](README.md#quick-start)
 is also available.
 
+If the current version's release files are already in `dist`, install from
+that directory offline. The installer requires an explicit tag, checks
+the matching native file and never falls back to a download.
+
+```sh
+scripts/headless.sh scripts/release-install.sh --from dist "v$(cat VERSION)"
+```
+
 ## Release files
 
 Each release contains four executables, `checksums.txt` and `build-info.json`.
