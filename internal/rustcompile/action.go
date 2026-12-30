@@ -73,8 +73,6 @@ func Parse(args []string) (Invocation, error) {
 			return p, errors.New("compiler query")
 		}
 	}
-	// Build script and proc-macro paths can be relative. Classify these
-	// before interpreting any of their other arguments.
 	var artifacts bool
 	for i := 0; i < len(args); i++ {
 		key, value, inline := strings.Cut(args[i], "=")
@@ -84,19 +82,15 @@ func Parse(args []string) (Invocation, error) {
 		switch {
 		case key == "--crate-name":
 			p.Name = value
-		case key == "--crate-type" && value == "proc-macro":
-			return p, errors.New("procedural macro")
 		case key == "--json":
 			artifacts = slices.Contains(strings.Split(value, ","), "artifacts")
 		}
-	}
-	if p.Name == "build_script_build" {
-		return p, errors.New("build script")
 	}
 	if !artifacts {
 		return p, errors.New("compiler probe without Cargo artifact messages")
 	}
 	var jsonErrors bool
+	var preferDynamic bool
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -152,6 +146,11 @@ func Parse(args []string) (Invocation, error) {
 		case "--json":
 			artifacts = slices.Contains(strings.Split(value, ","), "artifacts")
 		case "--extern":
+			// Cargo asks rustc to resolve its own proc_macro crate from the
+			// sysroot. Binary dependency reporting records the selected file.
+			if value == "proc_macro" {
+				continue
+			}
 			name, path, ok := strings.Cut(value, "=")
 			if !ok || !identifier.MatchString(name) || !sandboxPath(path) {
 				return p, errors.New("unsupported external crate")
@@ -197,6 +196,8 @@ func Parse(args []string) (Invocation, error) {
 				p.lto = value != "off" && value != "no"
 			case "incremental":
 				p.incremental = true
+			case "prefer-dynamic":
+				preferDynamic = true
 			case "linker":
 				p.linker = value
 			default:
@@ -212,11 +213,14 @@ func Parse(args []string) (Invocation, error) {
 		}
 		seen[key] = true
 	}
-	if !slices.Contains([]string{"lib", "rlib", "bin"}, p.kind) {
+	if !slices.Contains([]string{"lib", "rlib", "bin", "proc-macro"}, p.kind) {
 		return p, errors.New("linking or unsupported crate type")
 	}
 	if p.linker != "" && !p.isNativeLink() {
 		return p, errors.New("unsupported code generation option")
+	}
+	if preferDynamic && p.kind != "proc-macro" {
+		return p, errors.New("dynamic Rust program linking")
 	}
 	if !identifier.MatchString(p.Name) || p.Source == "" || !absolute(p.OutDir) || p.emit < 0 ||
 		!jsonErrors || !artifacts || !slices.Contains(p.emissions, "dep-info") || len(p.emissions) < 2 ||
@@ -227,7 +231,7 @@ func Parse(args []string) (Invocation, error) {
 }
 
 func (p Invocation) isNativeLink() bool {
-	return p.kind == "bin" && slices.Contains(p.emissions, "link")
+	return (p.kind == "bin" || p.kind == "proc-macro") && slices.Contains(p.emissions, "link")
 }
 
 func (p Invocation) WorkerSlots() int {
@@ -462,9 +466,12 @@ func validVariable(v Variable) bool {
 func (p Invocation) outputNames() []string {
 	names := []string{p.Name + p.suffix + ".d"}
 	if slices.Contains(p.emissions, "link") {
-		if p.kind == "bin" {
+		switch p.kind {
+		case "bin":
 			names = append(names, p.Name+p.suffix)
-		} else {
+		case "proc-macro":
+			names = append(names, "lib"+p.Name+p.suffix+".so")
+		default:
 			names = append(names, "lib"+p.Name+p.suffix+".rlib")
 		}
 	}
@@ -472,6 +479,11 @@ func (p Invocation) outputNames() []string {
 		names = append(names, "lib"+p.Name+p.suffix+".rmeta")
 	}
 	return names
+}
+
+func (p Invocation) executableOutput(name string) bool {
+	return p.kind == "bin" && name == p.Name+p.suffix ||
+		p.kind == "proc-macro" && name == "lib"+p.Name+p.suffix+".so"
 }
 
 type Reply struct {
@@ -492,9 +504,8 @@ func (a Action) CheckResult(result store.Result) (Reply, error) {
 	}
 	names := p.outputNames()
 	for _, f := range result.Files {
-		executable := p.kind == "bin" && f.Path == p.Name+p.suffix
 		if !fs.ValidPath(f.Path) || !slices.Contains(names, f.Path) ||
-			f.Exec != executable || f.Size == 0 && !(p.kind == "bin" && strings.HasSuffix(f.Path, ".rmeta")) {
+			f.Exec != p.executableOutput(f.Path) || f.Size == 0 && !(p.kind == "bin" && strings.HasSuffix(f.Path, ".rmeta")) {
 			return reply, errors.New("unexpected Rust output")
 		}
 	}

@@ -28,7 +28,7 @@ func TestLeafCompilerBoundary(t *testing.T) {
 		{[]string{"--extern", "derive=unresolved"}, "unsupported external crate"},
 		{[]string{"-L", "all=/target/build"}, "unsupported library search path"},
 		{[]string{"-C", "linker=/usr/bin/cc"}, "unsupported code generation option"},
-		{[]string{"--crate-type", "proc-macro"}, "procedural macro"},
+		{[]string{"--crate-type", "proc-macro"}, "repeated compiler option"},
 		{[]string{"--print", "file-names", "--crate-type", "proc-macro"}, "compiler query"},
 	} {
 		_, err := Parse(append(leafArgs(), tc.option...))
@@ -42,6 +42,16 @@ func TestLeafCompilerBoundary(t *testing.T) {
 	p, err = Parse(clean)
 	if err != nil || !removed || p.incremental || len(p.externs) != 2 || len(p.deps) != 1 {
 		t.Fatalf("remote invocation = %+v, %v", p, err)
+	}
+}
+
+func TestProcMacroOutput(t *testing.T) {
+	args := append(leafArgs(), "-C", "prefer-dynamic", "--extern", "proc_macro")
+	args[slices.Index(args, "--crate-type")+1] = "proc-macro"
+	p, err := Parse(args)
+	if err != nil || !p.isNativeLink() || !p.executableOutput("libleaf-abc.so") ||
+		!slices.Contains(p.outputNames(), "libleaf-abc.so") {
+		t.Fatalf("proc macro invocation = %+v, %v", p, err)
 	}
 }
 

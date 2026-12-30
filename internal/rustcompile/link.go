@@ -240,6 +240,9 @@ func planNativeLink(ctx context.Context, t Tool, p Invocation, env []string, dep
 	names = append(names, cargoLinkLibraries(p, deps)...)
 	slices.Sort(names)
 	flags = append(flags, "-Wl,-t", "-Wl,--no-as-needed", "-o", filepath.Join(work, "output"), object)
+	if p.kind == "proc-macro" {
+		flags = append(flags, "-shared")
+	}
 	for _, name := range slices.Compact(names) {
 		// Linker traces omit empty compatibility archives because there
 		// are no members to report, even though the link opens the file.

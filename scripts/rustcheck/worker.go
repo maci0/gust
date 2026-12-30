@@ -76,9 +76,6 @@ const directCompiler = `#!/usr/bin/bash
 set -euo pipefail
 compiler=$1
 shift
-case " $* " in
-    *" --crate-type proc-macro "*|*" --crate-name build_script_build "*) exec "$compiler" "$@" ;;
-esac
 args=()
 while (($#)); do
     if [[ $1 == -C && ${2:-} == incremental=* ]]; then
@@ -265,7 +262,7 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, nativeLin
 		if err := c.checkNativeLink(); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "PASS  Thin-LTO executable matches the direct link and uses the already installed worker runtime")
+		fmt.Fprintln(out, "PASS  Thin-LTO executable, build script and proc macro match direct links with a warm worker runtime")
 	}
 	return nil
 }
@@ -348,8 +345,13 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 }
 
 func expectedActions(events []compilerEvent, dep, sample string) error {
-	want := map[string]string{"dep": dep, "sample": sample, "build_script_build": "local", "fixture_macro": "local"}
+	want := map[string]string{"dep": dep, "sample": sample}
+	producers := map[string]bool{"build_script_build": true, "fixture_macro": true}
 	for _, e := range events {
+		if producers[e.Name] && (e.Event == "local" || e.Event == "remote" || e.Event == "hit") {
+			delete(producers, e.Name)
+			continue
+		}
 		if want[e.Name] != e.Event {
 			return fmt.Errorf("unexpected %s event for %s, expected %s", e.Event, e.Name, want[e.Name])
 		}
@@ -358,8 +360,8 @@ func expectedActions(events []compilerEvent, dep, sample string) error {
 		}
 		delete(want, e.Name)
 	}
-	if len(want) > 0 {
-		return fmt.Errorf("missing Rust actions: %v", want)
+	if len(want) != 0 || len(producers) != 0 {
+		return fmt.Errorf("missing Rust actions: %v %v", want, producers)
 	}
 	return nil
 }

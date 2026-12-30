@@ -259,22 +259,22 @@ func (b *rustBuild) report(e event) {
 
 func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) (store.Result, error)) *rustcompile.Reply {
 	start := time.Now()
+	pkg := rustcompile.Environment(req.Env)["CARGO_PKG_NAME"]
 	args, removed := rustcompile.ForRemote(req.Args)
 	p, err := rustcompile.Parse(args)
 	if err != nil {
 		if err.Error() != "compiler query" {
-			b.report(event{Event: "local", Name: p.Name, Reason: err.Error()})
+			b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: err.Error()})
 		}
 		_, _ = b.localSlots.Run(b.Context, executeLocal)
 		return nil
 	}
 	var scan, scanWait, probe int64
 	local := func(err error) *rustcompile.Reply {
-		b.report(event{Event: "local", Name: p.Name, Reason: err.Error(), Scan: scan, ScanWait: scanWait, Probe: probe})
+		b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: err.Error(), Scan: scan, ScanWait: scanWait, Probe: probe})
 		_, _ = b.localSlots.Run(b.Context, executeLocal)
 		return nil
 	}
-	pkg := rustcompile.Environment(req.Env)["CARGO_PKG_NAME"]
 	if slices.Contains(b.localPackages, pkg) {
 		return local(fmt.Errorf("package selected by GUST_RUST_LOCAL_PACKAGES"))
 	}
@@ -321,7 +321,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	}
 	if result, ok := b.store.Lookup(key); ok {
 		if reply, err := restore(result); err == nil {
-			b.report(event{Event: "hit", Key: key, Name: p.Name, Cached: true, Duration: time.Since(start).Milliseconds(),
+			b.report(event{Event: "hit", Key: key, Name: p.Name, Package: pkg, Cached: true, Duration: time.Since(start).Milliseconds(),
 				Scan: scan, ScanWait: scanWait, Probe: probe, IncrementalDisabled: removed})
 			return &reply
 		}
@@ -334,7 +334,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 		reason = "automatic route selected the client"
 	}
 	done, err := tools.pool.DoRust(a, func(ctx context.Context) (store.Result, error) {
-		b.report(event{Event: "local", Name: p.Name, Reason: reason, Scan: scan, ScanWait: scanWait, Probe: probe})
+		b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: reason, Scan: scan, ScanWait: scanWait, Probe: probe})
 		return executeLocal(ctx)
 	}, func(host string, err error) {
 		reason = fmt.Sprintf("worker %s: %v", host, err)
@@ -353,7 +353,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	if err := b.store.Save(key, out.Result); err != nil {
 		b.report(event{Event: "cache", Reason: "could not record Rust result"})
 	}
-	b.report(event{Event: "remote", Name: p.Name, Key: key, Worker: host, Cached: out.Cached,
+	b.report(event{Event: "remote", Name: p.Name, Package: pkg, Key: key, Worker: host, Cached: out.Cached,
 		Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds(), Scan: scan, ScanWait: scanWait,
 		Probe: probe, IncrementalDisabled: removed, rustRemoteMetrics: &rustRemoteMetrics{
 			ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds(),

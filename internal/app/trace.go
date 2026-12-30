@@ -15,6 +15,7 @@ type event struct {
 	Key                 string `json:"key,omitempty"`
 	Command             string `json:"command,omitempty"`
 	Name                string `json:"name,omitempty"`
+	Package             string `json:"package,omitempty"`
 	Worker              string `json:"worker,omitempty"`
 	Cached              bool   `json:"cached"`
 	Sent                int64  `json:"sent_bytes"`

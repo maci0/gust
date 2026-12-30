@@ -13,13 +13,13 @@ Compile Cargo jobs on enrolled Sortie workers with the compiler selected on the 
 
 ## Current behavior
 
-The native route supports eligible Linux x86-64 library compilations, consumers of compatible proc macros linked on the client, and executables with supported native links. Cargo runs locally. Without workers, Gust uses its existing wrapper selection. Explicit compiler wrappers take precedence.
+The native route supports eligible Linux x86-64 library compilations, compatible proc macros and their consumers, and executables and build scripts with supported native links. Cargo runs locally. Without workers, Gust uses its existing wrapper selection. Explicit compiler wrappers take precedence.
 
 ## Design
 
-1. **Eligibility.** Accept native library jobs and executable links using a supported system GNU driver and linker. Remove Cargo's profile-provided incremental directory for worker actions. An explicit `CARGO_INCREMENTAL=1` keeps those jobs local.
+1. **Eligibility.** Accept native library jobs and links using a supported system GNU driver and linker. Remove Cargo's profile-provided incremental directory for worker actions. An explicit `CARGO_INCREMENTAL=1` keeps those jobs local.
 2. **Inputs.** Use a dep-info scan with binary dependency reporting. Hash the reachable externs, declared regular files inside the package or `OUT_DIR`, native archives and Cargo-provided compile-time values. For system native search directories, include named static archives and any that shadow a staged archive. Keep scans and local fallback compiles under independent limits. Exclude Cargo registry configuration, credentials and build-only process settings.
-3. **Proc macro consumers.** Stage locally linked macro libraries, package files, the workspace manifest and Cargo-provided values. Macro calls to `std::env::var` and reads outside the package can escape rustc's dependency report. Private inherited values and external files are absent in the worker sandbox. A macro that supplies a default for either can produce different output without a compiler error. Keep affected packages local with `GUST_RUST_LOCAL_PACKAGES`. Comparing expanded tokens under both environments is a possible additional check, with extra compiler work.
+3. **Proc macro consumers.** Stage compatible macro libraries, package files, the workspace manifest and Cargo-provided values. Macro calls to `std::env::var` and reads outside the package can escape rustc's dependency report. Private inherited values and external files are absent in the worker sandbox. A macro that supplies a default for either can produce different output without a compiler error. Keep affected packages local with `GUST_RUST_LOCAL_PACKAGES`. Comparing expanded tokens under both environments is a possible additional check, with extra compiler work.
 4. **Compiler identity.** Fingerprint the client's `rustc`, runtime and native sysroot. Workers reuse the verified runtime by digest and receive the sysroot files each action needs.
 5. **Outputs.** Restore verified `.rlib`, `.rmeta`, dep-info and executables before replaying rustc's JSON artifact messages. This route returns the complete action. Delivering verified metadata earlier could improve Cargo pipelining.
 
@@ -50,4 +50,4 @@ Record cache state, runtime setup, transfer bytes, connection and queue time, de
 
 ## Out of scope
 
-Compiling proc-macro producers is outside the initial library and binary implementation. Execution of build scripts and built programs stays local.
+Execution of build scripts and built programs stays local.
