@@ -1,0 +1,126 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+
+	"gust/internal/fleet"
+	"gust/internal/store"
+	"gust/internal/worker"
+	"gust/internal/zig"
+)
+
+func serve(ctx context.Context) int {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	s, err := store.Open(home + "/.cache/gust/worker")
+	if err == nil {
+		err = worker.Serve(ctx, s, os.Stdin, os.Stdout)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust worker:", err)
+		return 1
+	}
+	return 0
+}
+
+func workers(ctx context.Context, opts options, args []string) int {
+	action := "list"
+	if len(args) > 0 {
+		action = args[0]
+		args = args[1:]
+	}
+	if action != "set" && len(args) != 0 {
+		fmt.Fprintln(os.Stderr, "gust: unexpected worker arguments")
+		return 2
+	}
+	if action == "set" {
+		if len(args) == 0 {
+			fmt.Fprintln(os.Stderr, "gust: workers set needs at least one gust- session")
+			return 2
+		}
+		opts.names = strings.Join(args, ",")
+	}
+	config, err := fleet.Load(opts.names, opts.via)
+	if action == "clear" {
+		config = fleet.Config{}
+		err = nil
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 2
+	}
+	switch action {
+	case "list":
+	case "set", "clear":
+		if err := config.Save(); err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 1
+		}
+	case "check":
+		if len(config.Workers) == 0 {
+			fmt.Fprintln(os.Stderr, "gust: no workers configured")
+			return 1
+		}
+		return check(ctx, config)
+	default:
+		fmt.Fprintln(os.Stderr, "gust: expected workers list, set, check or clear")
+		return 2
+	}
+	if len(config.Workers) == 0 {
+		fmt.Println("No workers configured. Compiling locally.")
+		return 0
+	}
+	via := config.Via
+	if via == "" {
+		via = "local"
+	}
+	fmt.Printf("%-24s  %s\n", "WORKER", "SORTIE HOST")
+	for _, name := range config.Workers {
+		fmt.Printf("%-24s  %s\n", name, via)
+	}
+	return 0
+}
+
+func check(ctx context.Context, c fleet.Config) int {
+	fail := func(err error) int { fmt.Fprintln(os.Stderr, "gust:", err); return 1 }
+	path, err := cachePath()
+	if err != nil {
+		return fail(err)
+	}
+	s, err := store.Open(path)
+	if err != nil {
+		return fail(err)
+	}
+	exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
+	if err != nil {
+		return fail(err)
+	}
+	t, err := zig.Discover(ctx, exe, s.Dir)
+	if err != nil {
+		return fail(err)
+	}
+	id, err := t.Fingerprint(s.Dir)
+	if err != nil {
+		return fail(err)
+	}
+	pool := fleet.New(ctx, c, s, t, id)
+	defer pool.Close()
+	fmt.Printf("%-24s  %-8s  %s\n", "WORKER", "STATUS", "COMPILER")
+	code := 0
+	for i, err := range pool.Check() {
+		if err != nil {
+			fmt.Printf("%-24s  %-8s  %s\n", c.Workers[i], "failed", err)
+			code = 1
+			continue
+		}
+		fmt.Printf("%-24s  %-8s  Zig %s  %.12s\n", c.Workers[i], "ready", t.Version, id)
+	}
+	return code
+}

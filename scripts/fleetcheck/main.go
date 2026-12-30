@@ -1,0 +1,378 @@
+// Command fleetcheck proves that independent Zig work is distributed and
+// cached. Real Sortie sessions are strictly opt-in.
+package main
+
+import (
+	"bytes"
+	"context"
+	"debug/elf"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"gust/internal/fleet"
+)
+
+const usage = `USAGE
+  scripts/headless.sh go run ./scripts/fleetcheck [options]
+
+OPTIONS
+  --live             Use only already-enrolled Sortie workers
+  --workers NAMES    Select one to four comma-separated gust- names
+  --gust PATH        Check a packaged executable (default bin/gust)
+  --timeout TIME     Bound the entire run (default 15m)
+
+ENVIRONMENT
+  GUST_ZIG           Select the installed Zig 0.17 or 0.16 compiler
+
+EXAMPLES
+  scripts/headless.sh go run ./scripts/fleetcheck         Check offline
+  scripts/headless.sh go run ./scripts/fleetcheck --live  Check the fleet
+`
+
+type suite struct {
+	root, project, gust, zig, opt string
+	cfg                           fleet.Config
+	live                          bool
+	out                           io.Writer
+}
+
+func executable(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return "", err
+	}
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(path)
+}
+
+func (s *suite) invoke(ctx context.Context, label, cache string, args ...string) (trace, error) {
+	bad := label == "invalid"
+	offline := label == "outage" || bad
+	env, err := s.environment(cache, offline)
+	if err != nil {
+		return trace{}, err
+	}
+	cmd := s.command(ctx, env, s.gust, append([]string{"--trace=json", "zig"}, args...)...)
+	var out, diagnostics bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &diagnostics
+	start := time.Now()
+	runErr := cmd.Run()
+	elapsed := time.Since(start).Round(time.Millisecond)
+	if ctx.Err() != nil {
+		return trace{}, fmt.Errorf("%s: %w", label, ctx.Err())
+	}
+	if bad {
+		var exit *exec.ExitError
+		if !errors.As(runErr, &exit) || exit.ExitCode() <= 0 || !strings.Contains(diagnostics.String(), "north.zig:") || !strings.Contains(diagnostics.String(), "error:") {
+			return trace{}, fmt.Errorf("invalid source did not produce a compiler failure: %s", diagnostics.String())
+		}
+	} else if runErr != nil {
+		return trace{}, fmt.Errorf("%s: %w\n%s%s", label, runErr, out.String(), diagnostics.String())
+	}
+	if label == "tests" && !strings.Contains(diagnostics.String(), "4/4 tests passed") {
+		return trace{}, fmt.Errorf("Zig did not report four passing tests: %s", diagnostics.String())
+	}
+	tr, err := parse(diagnostics.Bytes())
+	if err != nil {
+		return tr, fmt.Errorf("%s: %w\n%s", label, err, diagnostics.String())
+	}
+	var remoteHits int
+	var sent, received int64
+	for _, a := range tr.actions {
+		if a.Event == "remote" && a.Cached {
+			remoteHits++
+		}
+		sent += a.Sent
+		received += a.Received
+	}
+	fmt.Fprintf(s.out, "%-10s %6d %6d %6d %6d %6d %10d %10d %10s\n", label, tr.summary.Remote, remoteHits, tr.summary.Hits, tr.summary.Local, len(tr.retries), sent, received, elapsed)
+	if len(tr.retries) > 0 && !offline {
+		return tr, fmt.Errorf("%s: unexpected retry\n%s", label, diagnostics.String())
+	}
+	return tr, nil
+}
+
+func checkELF(path string, machine elf.Machine, kind elf.Type) error {
+	f, err := elf.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if f.Machine != machine || f.Class != elf.ELFCLASS64 || (f.Type != kind && !(kind == elf.ET_EXEC && f.Type == elf.ET_DYN)) {
+		return fmt.Errorf("unexpected ELF output %s (%s %s)", filepath.Base(path), f.Machine, f.Type)
+	}
+	return nil
+}
+
+func (s *suite) checkNative(ctx context.Context, path, expected string) error {
+	if err := checkELF(path, elf.EM_X86_64, elf.ET_EXEC); err != nil {
+		return err
+	}
+	output, err := s.command(ctx, []string{"LC_ALL=C"}, path).CombinedOutput()
+	if err != nil || string(output) != expected+"\n" {
+		return fmt.Errorf("expected %s from %s, got %q (%v)", expected, filepath.Base(path), output, err)
+	}
+	return nil
+}
+
+func (s *suite) clean() error {
+	// The suite owns this entire temporary fixture. Preserve all client and
+	// worker stores and wipe only the project's generated outputs.
+	for _, path := range []string{".zig-cache", "zig-out"} {
+		if err := os.RemoveAll(filepath.Join(s.project, path)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *suite) graph(ctx context.Context) error {
+	var first trace
+	routes := map[string][]string{}
+	for _, phase := range []string{"initial", "warm", "edit", "tests", "cross"} {
+		if err := s.clean(); err != nil {
+			return err
+		}
+		args := []string{"build", "-j4", "-Doptimize=" + s.opt}
+		switch phase {
+		case "edit":
+			if err := os.WriteFile(filepath.Join(s.project, "src", "east.txt"), []byte("sunrise\n"), 0600); err != nil {
+				return err
+			}
+		case "tests":
+			args = append(args, "test", "--summary", "all")
+		case "cross":
+			args = append(args, "-Dtarget=aarch64-linux-musl")
+		}
+		log := filepath.Join(s.root, "contacts")
+		if !s.live {
+			if err := os.WriteFile(log, nil, 0600); err != nil {
+				return err
+			}
+		}
+		tr, err := s.invoke(ctx, phase, "client", args...)
+		if err != nil {
+			return err
+		}
+		if err := tr.checkGraph(phase, s.cfg.Workers, first); err != nil {
+			return fmt.Errorf("%s: %w", phase, err)
+		}
+		if !s.live {
+			contacts, err := os.ReadFile(log)
+			if err != nil {
+				return err
+			}
+			want := min(len(s.cfg.Workers), tr.summary.Remote)
+			if got := len(strings.Fields(string(contacts))); got != want {
+				return fmt.Errorf("%s: expected %d sessions, opened %d", phase, want, got)
+			}
+		}
+		if phase == "initial" {
+			first = tr
+		}
+		for _, dir := range directions {
+			path := filepath.Join(s.project, "zig-out", "bin", dir)
+			switch phase {
+			case "cross":
+				if err := checkELF(path, elf.EM_AARCH64, elf.ET_EXEC); err != nil {
+					return err
+				}
+			case "tests":
+			default:
+				want := dir
+				if phase == "edit" && dir == "east" {
+					want = "sunrise"
+				}
+				if err := s.checkNative(ctx, path, want); err != nil {
+					return err
+				}
+			}
+		}
+		for _, a := range tr.actions {
+			if a.Event == "remote" {
+				routes[a.Worker] = append(routes[a.Worker], phase+"/"+a.Name)
+			}
+		}
+	}
+	fmt.Fprintln(s.out, "\nREMOTE ACTIONS")
+	for _, name := range s.cfg.Workers {
+		slices.Sort(routes[name])
+		fmt.Fprintf(s.out, "  %s\n", name)
+		for _, route := range routes[name] {
+			fmt.Fprintln(s.out, "   ", route)
+		}
+	}
+	return nil
+}
+
+func (s *suite) objects(ctx context.Context) error {
+	var first event
+	var original []byte
+	for _, label := range []string{"object", "replay"} {
+		if err := s.clean(); err != nil {
+			return err
+		}
+		path := filepath.Join(s.project, "north.o")
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		tr, err := s.invoke(ctx, label, label, "build-obj", "src/north.zig", "-O"+s.opt, "-femit-bin=north.o")
+		if err != nil {
+			return err
+		}
+		a, err := tr.solo(s.cfg.Workers[0])
+		if err != nil {
+			return err
+		}
+		if err := checkELF(path, elf.EM_X86_64, elf.ET_REL); err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if label == "object" {
+			if !s.live && a.Cached {
+				return errors.New("unexpected worker hit in a new offline store")
+			}
+			first, original = a, data
+		} else if !a.Cached || a.Sent != 0 || a.Key != first.Key || !bytes.Equal(data, original) {
+			return errors.New("fresh client failed to retrieve identical object bytes from worker cache without resending inputs")
+		}
+	}
+	return nil
+}
+
+func (s *suite) failure(ctx context.Context) error {
+	tr, err := s.invoke(ctx, "outage", "outage-cache", "build-exe", "src/north.zig", "-O"+s.opt, "-femit-bin=fallback")
+	if err != nil {
+		return err
+	}
+	if err := tr.outage(false); err != nil {
+		return err
+	}
+	if err := s.checkNative(ctx, filepath.Join(s.project, "fallback"), "north"); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(s.project, "src", "north.zig"), []byte("invalid syntax\n"), 0600); err != nil {
+		return err
+	}
+	tr, err = s.invoke(ctx, "invalid", "outage-cache", "build-exe", "src/north.zig", "-O"+s.opt, "-femit-bin=fallback")
+	if err != nil {
+		return err
+	}
+	if err := tr.outage(true); err != nil {
+		return err
+	}
+	log, err := os.ReadFile(filepath.Join(s.root, "outage"))
+	if err != nil || string(log) != "gust-outage\ngust-outage\n" {
+		return errors.New("simulated provider was not used on both attempts")
+	}
+	return nil
+}
+
+func run(args []string, out io.Writer) error {
+	var s suite
+	var gust, names string
+	var limit time.Duration
+	fs := flag.NewFlagSet("fleetcheck", flag.ContinueOnError)
+	fs.Usage = func() { fmt.Fprint(out, usage) }
+	fs.BoolVar(&s.live, "live", false, "connect to enrolled workers")
+	fs.StringVar(&names, "workers", "", "worker names")
+	fs.StringVar(&gust, "gust", "bin/gust", "binary")
+	fs.DurationVar(&limit, "timeout", 15*time.Minute, "time limit")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || limit <= 0 {
+		return errors.New("unexpected arguments or invalid timeout. See --help")
+	}
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		return errors.New("run this ELF and native worker check on Linux x86-64")
+	}
+	if os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
+		return errors.New("use scripts/headless.sh to run fleetcheck")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	s.out = out
+	var err error
+	s.cfg, err = configuration(s.live, names)
+	if err != nil {
+		return err
+	}
+	s.gust, err = executable(gust)
+	if err != nil {
+		return fmt.Errorf("build Gust with make build or choose --gust: %w", err)
+	}
+	zigName := os.Getenv("GUST_ZIG")
+	if zigName == "" {
+		zigName = "zig"
+	}
+	s.zig, err = executable(zigName)
+	if err != nil {
+		return err
+	}
+	s.root, err = os.MkdirTemp("", "gust-fleet-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(s.root)
+	s.project = filepath.Join(s.root, "project")
+	if err := s.setup(); err != nil {
+		return err
+	}
+	version, err := s.command(ctx, []string{"LC_ALL=C"}, s.zig, "version").Output()
+	if err != nil {
+		return fmt.Errorf("zig version: %w", err)
+	}
+	switch {
+	case bytes.HasPrefix(version, []byte("0.17.")):
+		s.opt = "small"
+	case bytes.HasPrefix(version, []byte("0.16.")):
+		s.opt = "ReleaseSmall"
+	default:
+		return errors.New("use a Zig 0.17 or 0.16 toolchain")
+	}
+	mode := "offline"
+	if s.live {
+		mode = "live"
+	}
+	fmt.Fprintf(out, "Fleet check (%s), Zig %s, %s\n", mode, bytes.TrimSpace(version), strings.Join(s.cfg.Workers, ", "))
+	fmt.Fprintln(out, "W-HIT counts the worker cache hits included in REMOTE.")
+	fmt.Fprintln(out, "C-HIT counts client cache hits. Transfers show uncompressed file bytes.")
+	fmt.Fprintln(out)
+	header := "CHECK      REMOTE  W-HIT  C-HIT  LOCAL  RETRY       SENT   RECEIVED       TIME"
+	fmt.Fprintln(out, header)
+	if err := s.graph(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "\n"+header)
+	if err := s.objects(ctx); err != nil {
+		return err
+	}
+	if err := s.failure(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "\nPASS  Native execution, four tests, AArch64 ELF, both caches and local retry")
+	return nil
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil && !errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, "fleetcheck:", err)
+		os.Exit(1)
+	}
+}

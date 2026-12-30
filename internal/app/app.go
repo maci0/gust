@@ -17,7 +17,9 @@ import (
 	"syscall"
 	"time"
 
+	"gust/internal/fleet"
 	"gust/internal/store"
+	"gust/internal/worker"
 	"gust/internal/zig"
 )
 
@@ -25,37 +27,52 @@ const help = `gust — give us spare threads
 
 USAGE
   gust [options] zig [arguments...]
+  gust [options] workers [list | set NAME... | check | clear]
   gust version
 
 OPTIONS
-  -v, --trace       Show each compiler decision on stderr
-      --local       Use only the local compiler and cache
-      --no-cache    Run the tool directly
-  -h, --help        Show this page
+  -v, --trace          Show each compiler decision on stderr
+      --trace=json     Write JSON events to stderr
+      --workers=NAMES  Use comma-separated gust- sessions
+      --via=HOST       Run Sortie on an SSH host
+      --local          Use only the local compiler and cache
+      --no-cache       Run the tool directly
+  -h, --help           Show this page
 
 ENVIRONMENT
+  GUST_WORKERS      Session names, or off for local compilation
+  GUST_VIA          SSH alias of the Sortie host
+  GUST_SORTIE       Sortie executable path on that host
+  GUST_WORKER_BIN   Linux amd64 Gust executable to upload
+  GUST_CONFIG       Worker configuration file
   GUST_CACHE_DIR    Directory for verified compiler outputs
   GUST_ZIG          Zig executable to use
   GUST_TRACE        Set to 1 to trace compiler decisions
 
 EXAMPLES
+  gust workers set gust-1 gust-2     Remember two trusted workers
+  gust workers check                 Verify worker toolchains
   gust zig build                     Build the current project
   gust --trace zig build test        See which tests compiled or hit cache
   gust zig build-obj src/main.zig    Produce an object file
 `
 
-type options struct{ trace, local, bypass bool }
+type options struct {
+	trace, json, local, bypass bool
+	names, via                 string
+}
 
 type build struct {
-	ctx                    context.Context
-	cancel                 context.CancelFunc
-	handlers               sync.WaitGroup
-	opts                   options
-	dir                    string
-	tool                   zig.Tool
-	id                     string
-	store                  *store.Store
-	hits, local, fallbacks atomic.Int64
+	ctx                            context.Context
+	cancel                         context.CancelFunc
+	handlers                       sync.WaitGroup
+	opts                           options
+	dir                            string
+	tool                           zig.Tool
+	id                             string
+	store                          *store.Store
+	pool                           *fleet.Pool
+	hits, local, remote, fallbacks atomic.Int64
 }
 
 func getenv(key, def string) string {
@@ -66,9 +83,25 @@ func getenv(key, def string) string {
 }
 
 func Main(ctx context.Context, args []string, version, revision string) int {
+	if len(args) == 1 && args[0] == "__worker" {
+		return serve(ctx)
+	}
 	trace, _ := strconv.ParseBool(os.Getenv("GUST_TRACE"))
-	opts := options{trace: trace}
+	opts := options{trace: trace, json: os.Getenv("GUST_TRACE") == "json"}
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		if key, val, ok := strings.Cut(args[0], "="); ok && (key == "--workers" || key == "--via") {
+			if val == "" {
+				fmt.Fprintln(os.Stderr, "gust: missing option value")
+				return 2
+			}
+			if key == "--workers" {
+				opts.names = val
+			} else {
+				opts.via = val
+			}
+			args = args[1:]
+			continue
+		}
 		switch args[0] {
 		case "-h", "--help":
 			fmt.Print(help)
@@ -76,6 +109,8 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		case "--version":
 			fmt.Printf("gust %s (%s)\n", version, revision)
 			return 0
+		case "--trace=json":
+			opts.json = true
 		case "-v", "--trace":
 			opts.trace = true
 		case "--local":
@@ -96,6 +131,8 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	case "version":
 		fmt.Printf("gust %s (%s)\n", version, revision)
 		return 0
+	case "workers":
+		return workers(ctx, opts, args[1:])
 	case "zig":
 		exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
 		if err != nil {
@@ -147,7 +184,7 @@ func runZig(ctx context.Context, opts options, exe string, args []string) int {
 	defer b.cancel()
 	start := time.Now()
 	defer func() {
-		b.trace("summary   %d hits   %d local   %d pass-through   %s", b.hits.Load(), b.local.Load(), b.fallbacks.Load(), time.Since(start).Round(time.Millisecond))
+		b.report(event{Event: "summary", Hits: b.hits.Load(), Local: b.local.Load(), Remote: b.remote.Load(), Pass: b.fallbacks.Load(), Duration: time.Since(start).Milliseconds()})
 	}()
 	code, err := b.start(exe, args)
 	if err == nil {
@@ -185,6 +222,17 @@ func (b *build) start(exe string, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if !b.opts.local {
+		config, err := fleet.Load(b.opts.names, b.opts.via)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 2, nil
+		}
+		if len(config.Workers) > 0 {
+			b.pool = fleet.New(b.ctx, config, b.store, b.tool, b.id)
+			defer b.pool.Close()
+		}
+	}
 	if args[0] == "build" {
 		return b.runGraph(args[1:])
 	}
@@ -202,34 +250,43 @@ func (b *build) start(exe string, args []string) (int, error) {
 	return 0, nil
 }
 
-func (b *build) trace(format string, args ...any) {
-	if b.opts.trace {
-		fmt.Fprintf(os.Stderr, "gust: "+format+"\n", args...)
-	}
-}
-
-func (b *build) fallback(err error) {
-	b.fallbacks.Add(1)
-	b.trace("pass      %v", err)
-}
-
 func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	start := time.Now()
 	key := p.Key()
 	if hit, ok := b.store.Lookup(key); ok {
-		reply, path, err := b.restore(p, hit, true)
+		reply, path, err := b.restore(p, hit, true, true)
 		if err == nil {
 			b.hits.Add(1)
-			b.trace("hit       %.12s   %s %s   %s", key, p.Args[0], p.Name, time.Since(start).Round(time.Millisecond))
+			b.record(start, "hit", key, p, "", worker.Outcome{})
 			return reply, path, nil
 		}
 		b.trace("discard   %.12s   %v", key, err)
+	}
+	if b.pool != nil {
+		result, host, err := b.pool.Compile(p)
+		if err == nil {
+			var reply []byte
+			var path string
+			reply, path, err = b.restore(p, result.Result, true, result.Cached)
+			if err == nil {
+				if e := b.store.Save(key, result.Result); e != nil {
+					b.trace("cache write failed: %v", e)
+				}
+				b.remote.Add(1)
+				b.record(start, "remote", key, p, host, result)
+				return reply, path, nil
+			}
+		}
+		if b.ctx.Err() != nil {
+			return nil, "", b.ctx.Err()
+		}
+		b.report(event{Event: "retry", Key: key, Name: p.Name, Command: p.Args[0], Worker: host, Reason: err.Error()})
 	}
 	result, err := p.Compile(b.ctx, b.tool, b.dir, p.Cache, b.store)
 	if err != nil {
 		return nil, "", err
 	}
-	reply, path, err := b.restore(p, result, false)
+	reply, path, err := b.restore(p, result, false, false)
 	if err != nil {
 		return nil, "", err
 	}
@@ -237,11 +294,11 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		b.trace("cache write failed: %v", err)
 	}
 	b.local.Add(1)
-	b.trace("local     %.12s   %s %s   %s", key, p.Args[0], p.Name, time.Since(start).Round(time.Millisecond))
+	b.record(start, "local", key, p, "", worker.Outcome{})
 	return reply, path, nil
 }
 
-func (b *build) restore(p zig.Plan, result store.Result, cached bool) ([]byte, string, error) {
+func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]byte, string, error) {
 	report, err := zig.Parse(result.Reply, b.tool.Version)
 	if err != nil {
 		return nil, "", err
@@ -250,11 +307,13 @@ func (b *build) restore(p zig.Plan, result store.Result, cached bool) ([]byte, s
 		return nil, "", err
 	}
 	dir := filepath.Join(p.Cache, "o", report.Digest)
-	if cached {
+	if stage {
 		if err := b.store.Stage(result.Files, dir); err != nil {
 			return nil, "", err
 		}
-		result.Reply = report.Cached(result.Reply)
+		if cached {
+			result.Reply = report.Cached(result.Reply)
+		}
 	}
 	if p.Listen {
 		return result.Reply, "", nil

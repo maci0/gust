@@ -75,6 +75,9 @@ func Shim(args []string) int {
 }
 
 func shimPath(cache string) (string, error) {
+	if path := os.Getenv("GUST_ZIG_SHIM"); path != "" {
+		return filepath.Abs(path)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err

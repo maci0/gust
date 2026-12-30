@@ -154,3 +154,5 @@ func digestDir(name string) bool {
 func IsCompile(args []string) bool {
 	return len(args) > 0 && slices.Contains([]string{"build-exe", "build-lib", "build-obj", "test", "test-obj"}, args[0])
 }
+
+func SupportedVersion(version string) bool { return versionPattern.MatchString(version) }

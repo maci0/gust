@@ -20,6 +20,8 @@ gust zig build test
 
 Gust keeps your build graph on this machine. Each independent compiler invocation can reuse a cached result. Test binaries and programs run here, including on cache hits. No edits to `build.zig` or the installed compiler are required.
 
+For remote builds, [enroll your Sortie workers once](docs/cookbook/sortie.md). Subsequent builds use the same commands.
+
 | I want to… | Start here |
 | --- | --- |
 | Check what ran and why | [CLI and compatibility](docs/contracts/cli.md) |
