@@ -122,7 +122,7 @@ exec "$FLEET_TEST_BIN" -test.run='^TestWorkerPeer$' -- "$2"
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
-	p := New(ctx, Config{Workers: names, Sortie: "sortie"}, s, zig.Tool{Version: "0.17.1"}, store.Sum(nil))
+	p := New(ctx, Config{Workers: names, Sortie: "sortie", Route: "remote"}, s, zig.Tool{Version: "0.17.1"}, store.Sum(nil))
 	p.binary = sync.OnceValues(func() (binary, error) { return binary{id: store.Sum(nil)}, nil })
 	t.Cleanup(p.Close)
 	return p

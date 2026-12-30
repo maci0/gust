@@ -41,6 +41,14 @@ gust --trace zig build
 gust --trace zig build test
 ```
 
+Your own machine compiles first. Workers join once it has more compilations waiting than it has CPUs, so **a small build may never contact one**. When your machine runs out of new work, it also finishes whatever a slow worker still holds. To send every compilation away, for example on battery, set `GUST_ROUTE=remote`.
+
+```sh
+GUST_ROUTE=remote gust --trace zig build
+```
+
+`GUST_LOCAL_JOBS` lowers your machine's share. The [routing measurements](../reports/routing.md) show when workers pay off.
+
 A local cache hit never needs a network connection. If a worker disappears, Gust retries the job on the launcher. To prevent any remote submissions on one run, use `gust --local zig build`.
 
 ## Keep sessions open

@@ -46,7 +46,7 @@ Compiler messages also use stderr, so parse only lines that begin with `{`.
 | `cache` | A cache maintenance message in `reason` |
 | `summary` | Totals for the build |
 
-Never claim that a build was distributed because it succeeded. Check for `remote` events. For Make and Cargo, use `--trace` and read the selected route.
+Never claim that a build was distributed because it succeeded. Check for `remote` events. The client compiles first and only the overflow goes to workers, so a small build may have none. Set `GUST_ROUTE=remote` to test the workers. For Make and Cargo, use `--trace` and read the selected route.
 
 ## Use Sortie workers
 

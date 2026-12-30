@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -268,7 +269,7 @@ func TestRouteSettings(t *testing.T) {
 		}
 	}
 	t.Setenv("GUST_LOCAL_JOBS", "")
-	if c, err := Load("", ""); err != nil || c.Slots() < 1 {
+	if c, err := Load("", ""); err != nil || c.Slots() < 1 || c.Slots() > runtime.GOMAXPROCS(0) {
 		t.Fatalf("%+v %v", c, err)
 	}
 	t.Setenv("GUST_ROUTE", "fastest")

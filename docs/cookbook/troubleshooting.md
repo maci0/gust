@@ -73,12 +73,13 @@ gust workers check
 | The first remote build is slow | Opening sessions takes seconds. Later builds [reuse them](sortie.md#keep-sessions-open) |
 | An SSH error | Run `ssh` to the gateway by hand. Gust uses batch mode and never asks for a password |
 | `retrying … locally` | A worker failed during the build. The result is still correct. Check whether the session is running |
+| `continuing without …` | A worker could not be opened. The build goes on without it. `gust workers check` shows the reason |
 
-A hit in the client cache never contacts a worker. To see remote work, change a source file or use an empty `GUST_CACHE_DIR`.
+A hit in the client cache never contacts a worker. Neither does a build your machine can handle alone, because workers only receive the overflow. To see remote work, set `GUST_ROUTE=remote` and change a source file or use an empty `GUST_CACHE_DIR`.
 
 ## A small build got slower
 
-Gust adds a few milliseconds of startup work. A tiny project can finish faster with plain Zig, and a small object can compile faster locally than it travels. Compare `--local`, `--no-cache` and the normal route on your project. The [measurements](../reports/shim.md) show where Gust helps.
+Gust adds a few milliseconds of startup work, so a tiny project can finish faster with plain Zig. With `GUST_ROUTE=remote`, a small object can also take longer to travel than to compile. Compare `--local`, `--no-cache` and the normal route on your project. The [measurements](../reports/shim.md) show where Gust helps.
 
 ## ccache, distcc or sccache is not used
 

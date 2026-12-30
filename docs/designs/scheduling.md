@@ -2,7 +2,7 @@
 kind: design
 topic: choosing between local and remote compilation
 audience: contributors
-status: planned
+status: implemented
 ---
 
 # Compile where it finishes first
@@ -15,11 +15,11 @@ Spare machines should add capacity. They must never make a build slower than usi
 
 The [scheduler](../../internal/fleet/route.go) has local slots and worker slots. `GUST_ROUTE=auto` fills the local slots first, opens workers in the background once those are busy, and gives each waiting action the first free slot. When the client runs out of new work, it overtakes workers that are still busy.
 
-The default is still `remote`: every client cache miss goes to a worker. Each worker compiles one action at a time, and further misses wait for a free worker even while the client is idle. `auto` becomes the default after the live comparison.
+`auto` is the default. The [live comparison](../reports/routing.md) measured 2.3 seconds for 24 debug programs, against 32.6 seconds when every program went to a worker. `GUST_ROUTE=remote` keeps that older behavior: each worker compiles one action at a time, and further misses wait for a free worker.
 
 In a [live test](../reports/sessions.md), one debug object took about 5.3 to 6.0 seconds on a reused session, mostly spent downloading 9.9 MB of output. A comparable object takes about 1.5 seconds on the client.
 
-Zig also limits how many compilers it starts. Its `-j` option defaults to the number of CPUs. Without a higher limit, a client with many cores never produces enough parallel work to need its workers.
+Zig also limits how many compilers it starts. Its `-j` option defaults to the number of CPUs. Without a higher limit, the client would never produce enough parallel work to need its workers.
 
 ## Design
 
@@ -92,7 +92,7 @@ When the client overtakes a worker, the `local` trace event gives the reason, su
 3. ~~Add local-first routing with overflow, without estimates.~~ Done.
 4. ~~Raise the runner's job limit when the user did not set one.~~ Done.
 5. ~~Let an idle client overtake busy workers.~~ Done.
-6. Make `auto` the default after the live comparison.
+6. ~~Make `auto` the default after the live comparison.~~ Done.
 
 Each step is a separate commit with its tests and documentation.
 

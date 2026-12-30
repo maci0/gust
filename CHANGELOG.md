@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-### Added
+### Changed
 
-- Compile on the client first and send only the overflow to workers with `GUST_ROUTE=auto`. Workers connect in the background, so no compilation waits for a connection. `GUST_LOCAL_JOBS` sets the client's share. Sending every miss to a worker remains the default until live measurements are in.
+- With workers enrolled, Zig now compiles on the client first and sends only the overflow to workers. Workers connect in the background, and an idle client finishes what a slow worker still holds. A test build of 24 debug programs fell from 32.6 to 2.3 seconds. Set `GUST_ROUTE=remote` to send every compilation to a worker as before, and `GUST_LOCAL_JOBS` to change the client's share.
 
 ## 0.6.0 - 2026-12-31
 

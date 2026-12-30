@@ -41,6 +41,7 @@ audience: users, operators, contributors
 | Check the inputs and outputs a native Rust worker would need | [Rust dependency and artifact checks](reports/rust-inputs.md) |
 | See how the CPU query affects startup | [Native CPU detection](reports/native.md) |
 | See what session reuse saves | [Session measurements](reports/sessions.md) |
+| Decide whether workers will speed up a build | [Routing measurements](reports/routing.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
@@ -69,7 +70,7 @@ A design explains how a feature works before and after it is built. The list is 
 | Design | Status |
 | --- | --- |
 | [Compile Zig on Gust workers](designs/zig-workers.md) | In progress |
-| [Compile where it finishes first](designs/scheduling.md) | Planned |
+| [Compile where it finishes first](designs/scheduling.md) | Implemented |
 | [Prove Gust on real Zig projects](designs/project-coverage.md) | Planned |
 | [Make the hot path do less](designs/hot-path.md) | In progress |
 | [A command line that explains itself](designs/cli.md) | In progress |

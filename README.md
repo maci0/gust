@@ -48,12 +48,12 @@ gust workers set gust-1 gust-2
 gust workers check
 ```
 
-After that, `gust zig build` uses them automatically.
+After that, `gust zig build` uses them whenever your machine has more to compile than it has CPUs.
 
 ```text
  your machine                                  Sortie workers
 ┌──────────────────────────────┐              ┌──────────────┐
-│ zig build ─→ shim ─→ gust    │── misses ───→│ gust-1       │
+│ zig build ─→ shim ─→ gust    │── overflow ─→│ gust-1       │
 │                       │      │              ├──────────────┤
 │               local cache    │←─ outputs ───│ gust-2       │
 └──────────────────────────────┘              └──────────────┘
@@ -61,6 +61,7 @@ After that, `gust zig build` uses them automatically.
 ```
 
 - **The build stays in charge locally.** Only independent compilations travel.
+- **A slow worker holds nothing up.** Your machine compiles first, and finishes what a worker still holds once it has nothing else to do. [Measurements](docs/reports/routing.md).
 - **Connections stay warm.** Later builds reuse open sessions. On our test fleet a repeated check fell from [4.4 to 0.26 seconds](docs/reports/sessions.md).
 - **A cache hit contacts nobody.**
 - **Losing a worker is fine.** Its job is compiled locally.

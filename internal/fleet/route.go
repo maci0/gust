@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	defaultRoute = "remote"
+	defaultRoute = "auto"
 	maxLocalJobs = 1024
 	// A Zig compiler rarely needs more than this. The limit keeps a client
 	// with many CPUs and little free memory from swapping.
