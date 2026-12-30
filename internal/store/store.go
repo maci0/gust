@@ -1,0 +1,326 @@
+// Package store holds immutable file contents and the outputs of successful
+// compiler actions. Files are never hard-linked into a writable build tree.
+package store
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const (
+	MaxFiles  = 100_000
+	MaxBytes  = 8 << 30
+	MaxRecord = 32 << 20
+)
+
+var ErrContent = errors.New("content mismatch")
+
+type Store struct{ Dir string }
+
+type File struct {
+	Path string
+	Hash string
+	Size int64
+	Exec bool
+}
+
+func (f File) Mode() fs.FileMode {
+	if f.Exec {
+		return 0755
+	}
+	return 0644
+}
+
+type Result struct {
+	Reply []byte
+	Files []File
+}
+
+func Open(dir string) (*Store, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, part := range []string{"actions", "blobs", "tmp"} {
+		if err := os.MkdirAll(filepath.Join(abs, part), 0700); err != nil {
+			return nil, err
+		}
+	}
+	return &Store{Dir: abs}, nil
+}
+
+func Sum(data []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func ValidHash(s string) bool {
+	if len(s) != 64 || strings.ToLower(s) != s {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
+}
+
+func Validate(files []File) error {
+	if len(files) == 0 || len(files) > MaxFiles {
+		return errors.New("invalid file count")
+	}
+	var total int64
+	seen := make(map[string]bool, len(files))
+	for _, f := range files {
+		if !fs.ValidPath(f.Path) || f.Path == "." || strings.ContainsAny(f.Path, "\\\x00") || seen[f.Path] ||
+			!ValidHash(f.Hash) || f.Size < 0 || f.Size > MaxBytes-total {
+			return errors.New("invalid file manifest")
+		}
+		total += f.Size
+		seen[f.Path] = true
+	}
+	return nil
+}
+
+func Describe(filename, name string) (File, error) {
+	in, err := os.Open(filename)
+	if err != nil {
+		return File{}, err
+	}
+	defer in.Close()
+	st, err := in.Stat()
+	if err != nil {
+		return File{}, err
+	}
+	if !st.Mode().IsRegular() || st.Size() > MaxBytes {
+		return File{}, errors.New("unsupported file")
+	}
+	h := sha256.New()
+	n, err := io.Copy(h, in)
+	if err != nil {
+		return File{}, err
+	}
+	if n != st.Size() {
+		return File{}, errors.New("file size changed while hashing")
+	}
+	return File{Path: name, Hash: hex.EncodeToString(h.Sum(nil)), Size: n, Exec: st.Mode()&0111 != 0}, nil
+}
+
+func (s *Store) Blob(hash string) string {
+	if !ValidHash(hash) {
+		return ""
+	}
+	return filepath.Join(s.Dir, "blobs", hash[:2], hash)
+}
+
+func (s *Store) Has(f File) bool {
+	st, err := os.Lstat(s.Blob(f.Hash))
+	return err == nil && st.Mode().IsRegular() && st.Size() == f.Size
+}
+
+func verifiedCopy(out io.Writer, in io.Reader, f File) error {
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(in, f.Size+1))
+	if err != nil {
+		return err
+	}
+	if n != f.Size || hex.EncodeToString(h.Sum(nil)) != f.Hash {
+		return fmt.Errorf("%w for %q", ErrContent, f.Path)
+	}
+	return nil
+}
+
+// Atomic stages bytes beside their destination, so renames don't cross mounts.
+func Atomic(path string, mode fs.FileMode, write func(io.Writer) error) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	out, err := os.CreateTemp(dir, ".gust-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(out.Name())
+	err = write(out)
+	if err == nil {
+		err = out.Chmod(mode)
+	}
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(out.Name(), path)
+}
+
+func (s *Store) Put(f File, in io.Reader) error {
+	if err := Validate([]File{f}); err != nil {
+		return err
+	}
+	return Atomic(s.Blob(f.Hash), 0600, func(w io.Writer) error { return verifiedCopy(w, in, f) })
+}
+
+func (s *Store) Import(f File, path string) error {
+	in, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	return s.Put(f, in)
+}
+
+// Install verifies even an existing blob before exposing it to the build.
+// Forget a damaged blob so a subsequent fetch requests it again.
+func (s *Store) Install(f File, dest string) error {
+	if err := Validate([]File{f}); err != nil {
+		return err
+	}
+	path := s.Blob(f.Hash)
+	in, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	return Atomic(dest, f.Mode(), func(w io.Writer) error {
+		err := verifiedCopy(w, in, f)
+		if errors.Is(err, ErrContent) {
+			_ = os.Remove(path)
+		}
+		return err
+	})
+}
+
+// Stage materializes a validated manifest inside a newly created directory.
+// Published compiler outputs use their own digest directory, never a user path.
+func (s *Store) Stage(files []File, dest string) error {
+	if err := Validate(files); err != nil {
+		return err
+	}
+	parent := filepath.Dir(dest)
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(parent, ".gust-work-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	for _, f := range files {
+		if err := s.Install(f, filepath.Join(tmp, f.Path)); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(tmp, dest); err == nil {
+		return nil
+	}
+	// Another compiler may already own this digest. Keep unrelated files and
+	// refuse to follow a symlink in the path to an output.
+	root, err := os.OpenRoot(parent)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, f := range files {
+		path := filepath.Join(filepath.Base(dest), f.Path)
+		if err := root.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			return err
+		}
+		if err := root.Rename(filepath.Join(filepath.Base(tmp), f.Path), path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) Capture(dir string) ([]File, error) {
+	var files []File
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !d.Type().IsRegular() || len(files) >= MaxFiles {
+			return errors.New("unexpected compiler output")
+		}
+		name, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		f, err := Describe(path, filepath.ToSlash(name))
+		if err != nil {
+			return err
+		}
+		if err := s.Import(f, path); err != nil {
+			return err
+		}
+		files = append(files, f)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return files, Validate(files)
+}
+
+func (s *Store) Save(key string, result Result) error {
+	if !ValidHash(key) {
+		return errors.New("invalid action key")
+	}
+	if err := Validate(result.Files); err != nil {
+		return err
+	}
+	payload, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	if len(payload) > MaxRecord {
+		return errors.New("action record too large")
+	}
+	return Atomic(filepath.Join(s.Dir, "actions", key[:2], key), 0600, func(w io.Writer) error {
+		h := sha256.New()
+		h.Write([]byte(key))
+		h.Write(payload)
+		_, err := w.Write(h.Sum(nil))
+		if err == nil {
+			_, err = w.Write(payload)
+		}
+		return err
+	})
+}
+
+func (s *Store) Lookup(key string) (Result, bool) {
+	if !ValidHash(key) {
+		return Result{}, false
+	}
+	file, err := os.Open(filepath.Join(s.Dir, "actions", key[:2], key))
+	if err != nil {
+		return Result{}, false
+	}
+	defer file.Close()
+	b, err := io.ReadAll(io.LimitReader(file, MaxRecord+sha256.Size+1))
+	if err != nil || len(b) < sha256.Size || len(b) > MaxRecord+sha256.Size {
+		return Result{}, false
+	}
+	hash, payload := b[:sha256.Size], b[sha256.Size:]
+	h := sha256.New()
+	h.Write([]byte(key))
+	h.Write(payload)
+	var result Result
+	if !bytes.Equal(hash, h.Sum(nil)) || json.Unmarshal(payload, &result) != nil || Validate(result.Files) != nil {
+		return Result{}, false
+	}
+	for _, f := range result.Files {
+		if !s.Has(f) {
+			return Result{}, false
+		}
+	}
+	return result, true
+}
