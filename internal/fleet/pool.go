@@ -2,10 +2,10 @@ package fleet
 
 import (
 	"cmp"
+	"container/list"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"time"
 
@@ -25,11 +25,14 @@ type slot struct {
 
 type host struct {
 	name      string
+	order     int // position in the configuration
 	slots     []*slot
 	limit     int
 	active    int
 	blobs     map[string]struct{}
 	openError error
+	in        *index // where the scheduler finds this machine, and its place there
+	at        int
 }
 
 type Pool struct {
@@ -47,10 +50,14 @@ type Pool struct {
 	cancel     context.CancelFunc
 	background sync.WaitGroup
 
-	mu      sync.Mutex
-	hosts   []*host
-	changed chan struct{}
-	last    *slot
+	mu       sync.Mutex
+	hosts    []*host // machines used so far, in configured order
+	ready    index   // machines with a connected stream to spare
+	openable index   // machines that can open another stream
+	waiting  list.List
+	wanting  list.List
+	active   int
+	last     *slot
 }
 
 func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *Pool {
@@ -61,15 +68,10 @@ func newPool(ctx context.Context, c Config, s *store.Store, hello worker.Hello) 
 	spare, cancel := context.WithCancel(ctx)
 	p := &Pool{
 		ctx: ctx, config: c, s: s, hello: hello,
-		binary: sync.OnceValues(loadBinary), changed: make(chan struct{}),
+		binary:      sync.OnceValues(loadBinary),
 		Unavailable: func(string, error) {},
 		auto:        cmp.Or(c.Route, defaultRoute) == "auto",
 		local:       &limit{free: c.Slots()}, spare: spare, cancel: cancel,
-	}
-	for _, name := range c.Workers {
-		h := &host{name: name, limit: 1, blobs: make(map[string]struct{})}
-		h.slots = []*slot{{host: h}}
-		p.hosts = append(p.hosts, h)
 	}
 	return p
 }
@@ -98,11 +100,6 @@ func (p *Pool) Close() {
 	wg.Wait()
 }
 
-func (p *Pool) notify() {
-	close(p.changed)
-	p.changed = make(chan struct{})
-}
-
 func (p *Pool) connect(ctx context.Context, s *slot) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -124,6 +121,7 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 	defer p.mu.Unlock()
 	if err != nil && ctx.Err() == nil {
 		s.host.openError = err
+		p.file(s.host)
 	} else if err == nil && s == s.host.slots[0] {
 		limit := p.config.WorkerSlots
 		if limit == 0 {
@@ -132,163 +130,36 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 			limit = max(1, 2*min(maxSlots/2, max(0, cpus)))
 		}
 		s.host.limit = limit
-		p.notify()
+		p.file(s.host)
+		p.dispatch()
 	}
 	return err
-}
-
-func localBytes(h *host, inputs []store.File) int64 {
-	if len(h.blobs) == 0 {
-		return 0
-	}
-	var total int64
-	for _, f := range inputs {
-		if _, ok := h.blobs[f.Hash]; ok {
-			total += f.Size
-		}
-	}
-	return total
-}
-
-// reserve chooses a stream under the pool mutex. Automatic routing and
-// retries can take only streams that have finished connecting.
-func (p *Pool) reserve(inputs []store.File, skip *host, readyOnly bool) *slot {
-	var best *host
-	var reuse *slot
-	var bytes int64
-	for _, h := range p.hosts {
-		if h == skip || (best != nil && h.active > best.active) {
-			continue
-		}
-		var free *slot
-		for _, s := range h.slots {
-			if !s.busy && s.failed == nil && (!readyOnly || s.conn != nil) {
-				free = s
-				break
-			}
-		}
-		if free == nil && (readyOnly || h.openError != nil || len(h.slots) >= h.limit) {
-			continue
-		}
-		score := localBytes(h, inputs)
-		if best == nil || h.active < best.active || score > bytes ||
-			(score == bytes && free != nil && free.conn != nil && (reuse == nil || reuse.conn == nil)) {
-			best, reuse, bytes = h, free, score
-		}
-	}
-	if best == nil {
-		return nil
-	}
-	if reuse == nil {
-		reuse = &slot{host: best}
-		best.slots = append(best.slots, reuse)
-	}
-	reuse.busy = true
-	best.active++
-	return reuse
-}
-
-// take returns a reserved stream or ErrLocal with ownership of a local slot.
-func (p *Pool) take(inputs []store.File) (*slot, error) {
-	if err := p.ctx.Err(); err != nil {
-		return nil, err
-	}
-	if len(p.hosts) == 0 {
-		return nil, errors.New("no workers configured")
-	}
-	var local chan struct{}
-	if p.auto {
-		local = p.local.request(false)
-	}
-	withdraw := func() {
-		if local != nil {
-			p.local.withdraw(local)
-		}
-	}
-	var opening bool
-	for {
-		if err := p.ctx.Err(); err != nil {
-			withdraw()
-			return nil, err
-		}
-		select {
-		case <-local:
-			return nil, ErrLocal
-		default:
-		}
-		p.mu.Lock()
-		if s := p.reserve(inputs, nil, p.auto); s != nil {
-			p.mu.Unlock()
-			withdraw()
-			return s, nil
-		}
-		if p.auto {
-			if !opening {
-				if s := p.reserve(inputs, nil, false); s != nil {
-					opening = true
-					p.background.Go(func() {
-						err := p.connect(p.spare, s)
-						if err != nil && p.spare.Err() == nil {
-							p.Unavailable(s.host.name, err)
-						}
-						p.release(s, err, nil, nil)
-					})
-				}
-			}
-		} else if !slices.ContainsFunc(p.hosts, func(h *host) bool { return h.active != 0 }) {
-			last := p.last
-			p.mu.Unlock()
-			return last, last.failed
-		}
-		changed := p.changed
-		p.mu.Unlock()
-		select {
-		case <-p.ctx.Done():
-			withdraw()
-			return nil, p.ctx.Err()
-		case <-local:
-			return nil, ErrLocal
-		case <-changed:
-		}
-	}
-}
-
-func (p *Pool) release(s *slot, failed error, inputs, outputs []store.File) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	s.busy = false
-	s.host.active--
-	if failed != nil {
-		s.failed = failed
-		p.last = s
-	}
-	if len(s.host.blobs)+len(outputs) > store.MaxFiles {
-		clear(s.host.blobs)
-	}
-	for _, files := range [][]store.File{outputs, inputs} {
-		for _, f := range files {
-			if len(s.host.blobs) >= store.MaxFiles {
-				break
-			}
-			s.host.blobs[f.Hash] = struct{}{}
-		}
-	}
-	p.notify()
 }
 
 // Check probes one connection per worker before a build and reports results in
 // configuration order regardless of boot latency.
 func (p *Pool) Check() []error {
-	result := make([]error, len(p.hosts))
+	result := make([]error, len(p.config.Workers))
 	var wg sync.WaitGroup
-	for i, h := range p.hosts {
+	for i := range p.config.Workers {
+		p.mu.Lock()
+		if i == len(p.hosts) {
+			h := p.host()
+			h.slots = []*slot{{host: h}}
+		}
+		h := p.hosts[i]
 		s := h.slots[0]
 		if s.failed != nil {
 			result[i] = s.failed
+			p.mu.Unlock()
 			continue
 		}
+		h.remove()
 		s.busy = true
 		h.active++
+		p.active++
+		p.file(h)
+		p.mu.Unlock()
 		wg.Go(func() {
 			result[i] = p.connect(p.ctx, s)
 			p.release(s, result[i], nil, nil)

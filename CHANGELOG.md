@@ -5,6 +5,7 @@
 ### Added
 
 - Run concurrent Zig jobs on each enrolled worker. Limit compiles by worker CPU capacity, avoid duplicate shared uploads and tune the number of streams with `GUST_WORKER_SLOTS`.
+- Choose a worker in the same time for any size of fleet. Machines a build does not need cost nothing, and a job whose machine cannot be opened tries the next one. SSH logins that a busy gateway refuses are tried again.
 
 ### Changed
 

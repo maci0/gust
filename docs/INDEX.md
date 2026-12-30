@@ -72,7 +72,7 @@ A design explains how a feature works before and after it is built. The list is 
 | Design | Status |
 | --- | --- |
 | [Compile Zig on Gust workers](designs/zig-workers.md) | In progress |
-| [One connection for any number of machines](designs/large-fleets.md) | Planned |
+| [One connection for any number of machines](designs/large-fleets.md) | In progress |
 | [Run several jobs per worker](designs/worker-slots.md) | Implemented |
 | [Compile where it finishes first](designs/scheduling.md) | Implemented |
 | [Prove Gust on real Zig projects](designs/project-coverage.md) | Planned |

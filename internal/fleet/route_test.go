@@ -378,7 +378,7 @@ func TestCancelStopsWaiting(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		p := New(ctx, Config{Route: "auto", LocalJobs: 1, Workers: []string{"gust-1"}}, nil, zig.Tool{}, "")
-		p.hosts[0].openError = errors.New("test disables network") // Network I/O would leave the simulated clock.
+		p.host().openError = errors.New("test disables network") // Network I/O would leave the simulated clock.
 		if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
 			t.Fatal(err)
 		}

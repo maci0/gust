@@ -2,14 +2,14 @@
 kind: design
 topic: fleets of 100,000 machines and more
 audience: contributors, operators
-status: planned
+status: in progress
 ---
 
 # One connection for any number of machines
 
 ## Goal
 
-Four machines and 100,000 machines work the same way, with the same commands. Gust sets no limit on the size of a fleet. A machine costs nothing until a build has work for it.
+Four machines, 100,000 or a billion work the same way, with the same commands. Gust sets no limit on the size of a fleet. **A build pays only for the machines it uses, never for those that exist.** Every part of this design follows from that rule.
 
 ## Current behavior
 
@@ -19,7 +19,7 @@ Nothing in the code limits the number of machines. Several costs grow with it:
 | --- | --- | --- |
 | One SSH process and login per stream | 19 of 64 simultaneous logins were refused. [Refused logins are tried again](worker-slots.md) | 100,000 streams would need 100,000 processes on the client |
 | `sortie exec` | About 3.5 s for each stream, against 0.2 s for the SSH login | Each extra stream on the same machine pays it again |
-| Choosing a machine | 4 µs per job with 64 machines, 16 µs with 1,000, 60 µs with 10,000 | [Every job looks at every machine](../../internal/fleet/pool.go). At 100,000 this alone would take minutes |
+| Choosing a machine | About 6 µs per job with 100,000 and with 1,000,000 machines | [Solved](#choose-without-looking-at-everyone) |
 | Sending a shared source | Once per machine, from the client | The client's upload becomes the bottleneck |
 | Enrolling | Every name is listed | Unusable for thousands of machines |
 
@@ -50,15 +50,17 @@ Machines are opened one waiting job at a time, as today. A fleet of 100,000 with
 
 ### Choose without looking at everyone
 
-Free streams are kept in order of load, and waiting jobs in a queue of their own. Taking or returning a stream touches a few entries, not the whole fleet, and wakes only the job that receives it. Among equally loaded machines, Gust compares a small random sample for the one that already holds the most inputs.
+**Implemented** in [schedule.go](../../internal/fleet/schedule.go). An unused machine has no entry at all. Machines in use are grouped by their number of jobs, and waiting jobs stand in one queue. Taking or returning a stream touches a few entries and wakes only the job that receives it. Among equally loaded machines, Gust compares up to 16 for the one that already holds the most inputs. If a machine cannot be opened, the waiting job tries the next one.
+
+The [benchmark](../../internal/fleet/scale_test.go) placed 20,000 simulated jobs on an AMD Ryzen 9 7950X. With a million machines each job took 5.8 µs, no more than with 1,000. Before, it took 60 µs with only 10,000 machines.
 
 ### Several gateways
 
-One relay should serve about 1,000 machines, limited by processes, open files and bandwidth on its host. Larger fleets are divided into **groups**, each with its own gateway. The client keeps one connection per group and picks a group before a machine. When even that is too many, a relay can connect to further relays with the same protocol. A tree of 320 by 320 reaches 100,000 machines with no more than 320 connections on any host.
+One relay should serve about 1,000 machines, limited by processes, open files and bandwidth on its host. Larger fleets are divided into **groups**, each with its own gateway. The client keeps one connection per group and picks a group before a machine. When even that is too many, a relay can connect to further relays with the same protocol. With 1,000 connections per host, two levels reach a million machines and three levels a billion.
 
 ### Enroll by range
 
-`gust workers set gust-[1-100000]` names a whole range. The rule that [only named sessions are used](../architecture/trust.md) stays. Gust never discovers machines by itself.
+`gust workers set gust-[1-100000]` names a whole range. Gust stores the range itself and works out a name only when it uses that machine, so a billion names take no space. The rule that [only named sessions are used](../architecture/trust.md) stays. Gust never discovers machines by itself.
 
 ## What more machines cannot do
 
@@ -86,7 +88,7 @@ Outputs also have to return to the client. 100,000 debug programs of 12.6 MB are
 
 ## Implementation steps
 
-1. Replace the scan with ordered free streams and a queue of waiting jobs.
+1. ~~Replace the scan with ordered free streams and a queue of waiting jobs.~~ Done.
 2. Add the numbered streams as a package with its own tests, without changing any connection.
 3. Add the relay and use it when a gateway is set. Keep one connection between builds.
 4. Run several jobs in one worker process.
