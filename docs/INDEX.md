@@ -39,6 +39,7 @@ audience: users, operators, contributors
 | Compare warm Make and Cargo dispatch | [Shared compiler shim measurements](reports/delegation.md) |
 | Check whether preprocessed input is enough for C or C++ | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Check the inputs and outputs a native Rust worker would need | [Rust dependency and artifact checks](reports/rust-inputs.md) |
+| See what remembering startup answers saves | [Startup measurements](reports/startup.md) |
 | See how the CPU query affects startup | [Native CPU detection](reports/native.md) |
 | See what session reuse saves | [Session measurements](reports/sessions.md) |
 | Decide whether workers will speed up a build | [Routing measurements](reports/routing.md) |

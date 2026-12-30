@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Remember Zig's environment, native CPU and build runner between builds on Linux, until something they depend on changes. A warm build graph fell from [15.6 to 10.5 ms](docs/reports/startup.md), and a warm object from 8.0 to 5.0 ms.
+
 ## 0.6.0 - 2026-12-31
 
 ### Added

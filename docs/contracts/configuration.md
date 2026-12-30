@@ -64,7 +64,7 @@ Worker names must begin with `gust-`. Duplicate names, unsafe host names and she
 | `~/.cache/gust/actions` | Records of successful compilations |
 | `~/.cache/gust/blobs` | Verified compiler outputs, stored by SHA-256 |
 | `~/.cache/gust/shims` | The compiler shim, stored by its hash |
-| `~/.cache/gust/support` | Small Zig helper sources and remembered toolchain fingerprints |
+| `~/.cache/gust/support` | Small Zig helper sources and remembered answers about the toolchain |
 | `~/.cache/gust/tmp` | Reserved for temporary files |
 
 macOS uses the matching directories under `~/Library/Application Support` and `~/Library/Caches`. `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` apply on Linux.

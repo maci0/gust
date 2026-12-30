@@ -15,8 +15,13 @@ import (
 // Start independent probes together when the selected command is a native
 // compiler. A launcher script can select a different Zig, so wait for its
 // environment and use the compiler it reports instead.
-func discover(ctx context.Context, exe, cache string, ready func(Tool)) (Tool, error) {
-	path := directCompiler(exe)
+func discover(ctx context.Context, exe, path, key, cache string, ready func(Tool)) (Tool, error) {
+	if tool, ok := recallTool(cache, key, path); ok {
+		if ready != nil {
+			ready(tool)
+		}
+		return tool, nil
+	}
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var work sync.WaitGroup
@@ -36,7 +41,10 @@ func discover(ctx context.Context, exe, cache string, ready func(Tool)) (Tool, e
 		return Tool{}, err
 	}
 	if path == tool.Exe && probe.err == nil {
-		return probe.resolve(tool)
+		if tool, err = probe.resolve(tool); err == nil {
+			rememberTool(cache, key, tool)
+		}
+		return tool, err
 	}
 	return tool.nativeTarget(ctx, cache)
 }
@@ -88,7 +96,7 @@ func (t Tool) nativeTarget(ctx context.Context, cache string) (Tool, error) {
 	return runNative(ctx, t.Exe, cache, env).resolve(t)
 }
 
-// Ask the selected compiler for its actual CPU features every time. Zig
+// Ask the selected compiler for its actual CPU features. Zig
 // serializes both additions and subtractions relative to the model.
 func runNative(ctx context.Context, exe, cache string, env []string) nativeResult {
 	if err := ctx.Err(); err != nil {

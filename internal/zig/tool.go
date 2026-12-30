@@ -31,7 +31,8 @@ var versionPattern = regexp.MustCompile(`^0\.(16|17)\.[0-9]+$`)
 var seedPattern = regexp.MustCompile(`^0x[0-9a-f]+$`)
 
 func Discover(ctx context.Context, exe, cache string) (Tool, error) {
-	return discover(ctx, exe, cache, nil)
+	path := directCompiler(exe)
+	return discover(ctx, exe, path, startupKey(path), cache, nil)
 }
 
 // Preflight starts the toolchain check and optional runner lookup as soon
@@ -43,11 +44,34 @@ func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Too
 		runner                    *exec.Cmd
 		fingerprintErr, runnerErr error
 	)
-	resolved, targetErr := discover(ctx, exe, cache, func(tool Tool) {
-		work.Go(func() { id, fingerprintErr = tool.Fingerprint(cache) })
-		if shim != "" {
-			work.Go(func() { runner, runnerErr = tool.Runner(ctx, shim, cache, args) })
+	path := directCompiler(exe)
+	key := startupKey(path)
+	resolved, targetErr := discover(ctx, exe, path, key, cache, func(tool Tool) {
+		known := make(chan struct{})
+		work.Go(func() {
+			defer close(known)
+			id, fingerprintErr = tool.Fingerprint(cache)
+		})
+		if shim == "" {
+			return
 		}
+		work.Go(func() {
+			if key == "" || strings.HasPrefix(tool.Version, "0.16.") {
+				runner, runnerErr = tool.Runner(ctx, shim, cache, args)
+				return
+			}
+			// A remembered runner is valid only for this exact library.
+			if <-known; fingerprintErr != nil {
+				return
+			}
+			if maker := recallRunner(cache, key, id); maker != "" {
+				runner = tool.runnerCommand(ctx, maker, newSeed(), shim, args)
+				return
+			}
+			if runner, runnerErr = tool.Runner(ctx, shim, cache, args); runnerErr == nil {
+				rememberRunner(cache, key, id, runner.Path)
+			}
+		})
 	})
 	work.Wait()
 	if err := errors.Join(targetErr, fingerprintErr, runnerErr); err != nil {
@@ -166,8 +190,12 @@ func (t Tool) Runner(ctx context.Context, shim, cache string, args []string) (*e
 	if err != nil {
 		return nil, err
 	}
+	return t.runnerCommand(ctx, maker, seed, shim, args), nil
+}
+
+func (t Tool) runnerCommand(ctx context.Context, maker, seed, shim string, args []string) *exec.Cmd {
 	argv := []string{"build", "--zig-lib=" + t.Lib, "--zig=" + shim, "--global-cache=" + t.Global, "--seed=" + seed}
-	return exec.CommandContext(ctx, maker, append(argv, args...)...), nil
+	return exec.CommandContext(ctx, maker, append(argv, args...)...)
 }
 
 func (t Tool) makerLine(out string) (string, string, error) {

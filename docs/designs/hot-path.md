@@ -17,9 +17,9 @@ This is the known cost of a warm build on the development workstation with Zig 0
 
 | Step | Runs | Cost |
 | --- | --- | --- |
-| Compiler discovery: `zig env` and the CPU query together | Once per build | 5.1 ms |
-| Toolchain fingerprint | Once per build | 2.9 ms |
-| Locating the build runner | Once per build | 5.7 ms |
+| Compiler discovery: `zig env` and the CPU query together | Once after a change on Linux | 5.2 ms |
+| Toolchain fingerprint | Once per build | 2.6 ms |
+| Locating the build runner | Once after a change on Linux | 4.9 ms |
 | Zig's own build runner | Once per build | Not under Gust's control |
 | Compiler shim | Once per action | 0.28 ms |
 | Reading, scanning and hashing 300 sources, 5 MB | Once per file and build | 7.3 ms |
@@ -27,7 +27,7 @@ This is the known cost of a warm build on the development workstation with Zig 0
 | Reading the action record | Once per action | Not measured separately |
 | Restoring outputs | Once per action | Not measured separately, grows with output size |
 
-The first three overlap in part. A warm build of one object takes about 8.6 ms in total, and four executables take about 16.3 ms.
+A warm build of one object takes [about 5.0 ms](../reports/startup.md) in total, and four executables take about 10.5 ms. Version 0.6.0 needed 8.0 and 15.6 ms.
 
 ## Design
 
@@ -41,17 +41,21 @@ A file whose change time is less than two seconds old is always read again, beca
 
 ### 2. Remember compiler discovery
 
-Store the parsed `zig env` result, the CPU query and the runner path in the client cache.
+**Implemented for Linux** in [startup.go](../../internal/zig/startup.go). Gust stores the answers of `zig env`, the CPU query and the runner lookup in the client cache.
 
 | Remembered value | Key |
 | --- | --- |
-| `zig env` | Compiler path and file identity, working directory if any Zig path is relative, `HOME`, every `ZIG_*` and `XDG_*` variable, `PATH` |
-| CPU and target | Compiler file identity, library fingerprint, kernel release, boot ID, the kernel's CPU model and feature list, Gust version |
-| Build runner | Compiler file identity, library fingerprint, `ZIG_DEBUG_CMD`, global cache path. Zig 0.17 builds the runner once per installation, independent of `build.zig` |
+| `zig env`, CPU and target | Compiler path and file identity. `HOME`, `XDG_CACHE_HOME` and every `ZIG_*` variable. Kernel release and version, boot ID, and the kernel's CPU model and feature list. Identity of `/usr/bin/env`, the dynamic linker, its cache and the C library |
+| Build runner | All of the above and the library fingerprint. Zig 0.17 builds the runner once per installation, independent of `build.zig` |
 
-On macOS the CPU key uses the `hw.optional` and `machdep.cpu` system values. A container or virtual machine can change CPUs without a reboot, which is why the feature list is part of the key.
+- **The C library matters** because the native target names its version, such as `gnu.2.44`. Zig finds it by following `/usr/bin/env`.
+- **A virtual machine can change processors without a reboot**, which is why the feature list is part of the key.
+- **A remembered library must still be the one Zig finds first**, directly next to the compiler.
+- **A remembered runner must still exist** with the same size and timestamps. Zig can delete it when its cache is cleaned.
 
-A remembered runner must still exist with the same size and timestamps. Zig can delete it when its cache is cleaned.
+Gust asks Zig as before if `ZIG_LIB_DIR` is set, a path setting is relative, any of these files changed within two seconds, or the compiler is a launcher script. Zig 0.16 has no separate runner lookup.
+
+macOS always asks. Its key would need the `hw.optional` and `machdep.cpu` system values.
 
 ### 3. Check the toolchain faster
 
@@ -104,7 +108,7 @@ A damaged, missing or unreadable remembered value counts as absent. A remembered
 1. Add per-step timing to the trace and a benchmark for each step in the table. This provides the missing figures.
 2. ~~Share source hashes within a build.~~ Done.
 3. Skip correct outputs, then add cloning.
-4. Remember discovery, one value at a time, each with its invalidation tests.
+4. ~~Remember discovery, with invalidation tests.~~ Done on Linux.
 5. Walk the toolchain in parallel.
 6. Improve transfers.
 7. Profile again and look for further vector candidates.
