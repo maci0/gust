@@ -39,7 +39,7 @@ For 0.7.0, in this order. **The first step has the highest impact of all open wo
 
 1. ~~Add local slots, overflow to workers, and let an idle client overtake busy workers.~~ Done as `GUST_ROUTE=auto`.
 2. ~~Compare the routes with paired builds on the VMs, then make `auto` the default.~~ Done. See the [measurements](../reports/routing.md).
-3. Hash each shared source once per build.
+3. ~~Hash each shared source once per build.~~ Done.
 4. Remember `zig env`, the CPU query and the build runner under complete keys.
 5. Skip restoring outputs that are already correct, then measure copy-on-write clones.
 6. Record time, CPU, memory and I/O against 0.6.0 and publish the report.
@@ -96,7 +96,7 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 - [ ] **Zig startup**. [Design](../designs/hot-path.md). Measure compiler discovery, native CPU probing, fingerprint scans, Maker, shim dispatch and parallelism separately. Check exact target and CPU feature parity on both supported lines. Preserve cold builds and cache invalidation after changing the compiler or its library. **Done:** the CPU query runs alongside `zig env`, which cut a warm object build from 11.4 to 8.6 ms. **Next:** avoid the remaining compiler launches where the result can be proven unchanged. See [the measurements](../reports/native.md).
 - [ ] **Hot cache**. [Design](../designs/hot-path.md). Profile hashing, source scanning, manifest handling, staging and restoration. Reduce repeated reads, allocations and writes. Verify digest corruption, concurrent edits, symlinks, hard links, mismatched modes, deleted files and output isolation. Never use a writable hard link into the cache.
 - [x] **SIMD**. The Zig source scanner uses Go 1.27's vector instructions and is about 42 times faster, with a table as the portable fallback. See the [decision](../decisions/0004-simd-scanner.md), the [report](../reports/scanner.md) and the [equivalence tests](../../internal/zig/scan_test.go). Go already accelerates hashing and byte search. Look for further candidates in profiles as part of **Hot cache**.
-- [ ] **Coordinator overhead**. [Design](../designs/hot-path.md). Count processes, file reads and system calls per warm action. Remove work repeated between actions of the same build, such as hashing a shared input more than once. Preserve the final input check.
+- [ ] **Coordinator overhead**. [Design](../designs/hot-path.md). Count processes, file reads and system calls per warm action. Remove work repeated between actions of the same build. Preserve the final input check. **Done:** a [shared table](../../internal/zig/shared.go) reads each source once per build, with [invalidation tests](../../internal/zig/shared_test.go). **Next:** count the remaining processes and system calls.
 - [ ] **Resource evidence**. Run alternating paired comparisons with a released baseline, ordinary compilers and candidate. Cover cold, warm, edited and distributed builds. Measure elapsed and CPU time, peak resident memory, disk I/O, allocation counts and transfers where available. Save sanitized results with hardware, versions, sample counts and limits.
 
 ### 4. Make, CMake, Ninja, C and C++

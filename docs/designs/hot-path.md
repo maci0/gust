@@ -22,7 +22,8 @@ This is the known cost of a warm build on the development workstation with Zig 0
 | Locating the build runner | Once per build | 5.7 ms |
 | Zig's own build runner | Once per build | Not under Gust's control |
 | Compiler shim | Once per action | 0.28 ms |
-| Reading, scanning and hashing sources | Once per action | Not measured separately |
+| Reading, scanning and hashing 300 sources, 5 MB | Once per file and build | 7.3 ms |
+| Checking the same 300 sources for a further action | Once per action | 1.4 ms |
 | Reading the action record | Once per action | Not measured separately |
 | Restoring outputs | Once per action | Not measured separately, grows with output size |
 
@@ -32,11 +33,11 @@ The first three overlap in part. A warm build of one object takes about 8.6 ms i
 
 ### 1. Hash each source once per build
 
-Several actions often share source files. Today each action reads, scans and hashes its own copy.
+**Implemented** in [shared.go](../../internal/zig/shared.go). Several actions often share source files, and each used to read, scan and hash its own copy.
 
-Keep a table in the coordinator for the length of the build. The key is the real path, device, inode, size, mode, modification time and change time. The value is the SHA-256 and the list of imports. Two actions that need the same file at the same time share one read.
+The coordinator keeps a table for the length of the build. The key is the real path, device, inode, size, mode, modification time and change time. The value is the SHA-256 and the list of imports. Actions that need the same file at the same time share one read. In a benchmark with 300 sources, planning a further action fell from 7.3 to 1.4 ms and from 5.9 to 0.65 MB of allocations. Most of the rest is checking each path for symbolic links.
 
-A file whose change time is less than two seconds old is always hashed again, because a second edit could leave the timestamp unchanged on a coarse file system. The [final input check](../architecture/build.md#delivering-a-compiler-reply) also compares metadata, and it hashes again when anything differs.
+A file whose change time is less than two seconds old is always read again, because a second edit could leave the timestamp unchanged on a coarse file system. The [final input check](../architecture/build.md#delivering-a-compiler-reply) after a compilation never uses the table. It hashes every input again.
 
 ### 2. Remember compiler discovery
 
@@ -101,7 +102,7 @@ A damaged, missing or unreadable remembered value counts as absent. A remembered
 ## Implementation steps
 
 1. Add per-step timing to the trace and a benchmark for each step in the table. This provides the missing figures.
-2. Share source hashes within a build.
+2. ~~Share source hashes within a build.~~ Done.
 3. Skip correct outputs, then add cloning.
 4. Remember discovery, one value at a time, each with its invalidation tests.
 5. Walk the toolchain in parallel.

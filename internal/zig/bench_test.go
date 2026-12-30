@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // BenchmarkPreflight measures separately the fixed costs incurred before
@@ -71,10 +72,23 @@ func BenchmarkSharedSources(b *testing.B) {
 		b.Fatal(err)
 	}
 	tool := Tool{Version: "0.17.1", Target: "x86_64-linux-musl", CPU: "x86_64"}
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := PlanCompile(tool, "id", dir, []string{"build-obj", "main.zig"}, false); err != nil {
-			b.Fatal(err)
+	args := []string{"build-obj", "main.zig"}
+	time.Sleep(settled + 100*time.Millisecond)
+	b.Run("Alone", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := PlanCompile(tool, "id", dir, args, false); err != nil {
+				b.Fatal(err)
+			}
 		}
-	}
+	})
+	b.Run("Shared", func(b *testing.B) {
+		var shared Sources
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := shared.Plan(tool, "id", dir, args, false); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

@@ -57,7 +57,13 @@ func LimitsJobs(args []string) bool {
 	return false
 }
 
+// PlanCompile plans a single action. A build with several uses Sources.Plan.
 func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, error) {
+	return new(Sources).Plan(t, id, dir, args, listen)
+}
+
+// Plan describes one compiler call completely, or explains why it cannot.
+func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) (Plan, error) {
 	p := Plan{Action: Action{ToolID: id, Version: t.Version}, Dir: dir, Listen: listen}
 	if len(args) == 0 || !(IsCompile(args) || args[0] == "run") {
 		return p, errors.New("not a compile")
@@ -90,7 +96,7 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 	if p.Cache == "" {
 		p.Cache = ".zig-cache"
 	}
-	src := newSources(dir)
+	src := newSources(dir, shared)
 	aliases := make(map[string]bool)
 	p.Args = []string{args[0]}
 	var hasTarget, nativeTarget, hasCPU, hasModule bool

@@ -116,7 +116,7 @@ func (b *build) handle(c net.Conn) {
 	if err != nil || dir != b.dir {
 		return
 	}
-	p, err := zig.PlanCompile(b.tool, b.id, b.dir, args, true)
+	p, err := b.sources.Plan(b.tool, b.id, b.dir, args, true)
 	var reply []byte
 	if err == nil {
 		reply, _, err = b.compile(p)

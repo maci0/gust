@@ -21,10 +21,11 @@ type sources struct {
 	dir    string
 	files  map[string]store.File
 	parsed map[string]bool
+	shared *Sources
 }
 
-func newSources(dir string) *sources {
-	return &sources{dir: dir, files: map[string]store.File{}, parsed: map[string]bool{}}
+func newSources(dir string, shared *Sources) *sources {
+	return &sources{dir: dir, shared: shared, files: map[string]store.File{}, parsed: map[string]bool{}}
 }
 
 func (s *sources) manifest() ([]store.File, error) {
@@ -110,17 +111,18 @@ func (s *sources) add(name string, parse bool, root string, aliases map[string]b
 	if info.Size() > 64<<20 {
 		return errors.New("source is too large to scan")
 	}
-	data, err := os.ReadFile(full)
-	if err != nil {
-		return err
+	file, deps, scanErr := s.shared.read(full, name, info)
+	if file.Hash == "" {
+		return scanErr
 	}
-	s.files[name] = store.File{Path: name, Hash: store.Sum(data), Size: int64(len(data))}
+	s.files[name] = file
 	s.parsed[name] = true
-	return imports(data, func(path string, source bool) error {
+	for _, d := range deps {
+		path := d.path
 		// @embedFile and @import first resolve module names, even names
 		// ending in .zig. Never upload a local file they shadow.
 		if aliases[path] || path == "root" || path == "std" || path == "builtin" {
-			return nil
+			continue
 		}
 		if filepath.IsAbs(path) {
 			return errors.New("absolute import")
@@ -130,8 +132,11 @@ func (s *sources) add(name string, parse bool, root string, aliases map[string]b
 		if err != nil || !filepath.IsLocal(rel) {
 			return errors.New("dependency outside Zig module root")
 		}
-		return s.add(child, source, root, aliases)
-	})
+		if err := s.add(child, d.source, root, aliases); err != nil {
+			return err
+		}
+	}
+	return scanErr
 }
 
 func skipLine(b []byte) []byte {

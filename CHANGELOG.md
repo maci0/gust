@@ -5,6 +5,7 @@
 ### Changed
 
 - With workers enrolled, Zig now compiles on the client first and sends only the overflow to workers. Workers connect in the background, and an idle client finishes what a slow worker still holds. A test build of 24 debug programs fell from 32.6 to 2.3 seconds. Set `GUST_ROUTE=remote` to send every compilation to a worker as before, and `GUST_LOCAL_JOBS` to change the client's share.
+- Read, hash and scan each Zig source once per build instead of once per compilation. With 300 shared sources, preparing each further compilation takes 1.4 instead of 7.3 ms.
 
 ## 0.6.0 - 2026-12-31
 

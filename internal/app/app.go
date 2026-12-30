@@ -111,6 +111,7 @@ type build struct {
 	id                             string
 	store                          *store.Store
 	pool                           *fleet.Pool
+	sources                        zig.Sources
 	hits, local, remote, fallbacks atomic.Int64
 }
 
