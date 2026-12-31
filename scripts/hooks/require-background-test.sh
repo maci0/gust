@@ -18,7 +18,9 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh go test -race ./internal/zig' 'go test ./...' 'timeout 90 make check 2>&1 | tail' \
     'scripts/headless.sh env A=b go test -run X -bench Y ./internal/zig' '( scripts/traditional-smoke.sh )' \
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
-    'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py'; do
+    'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \
+    'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
+    'scripts/rebrew-verify-pair.sh'; do
     foreground 2 "$command"
     foreground 0 "$command" ',"run_in_background":true'
 done

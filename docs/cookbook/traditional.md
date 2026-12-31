@@ -22,7 +22,7 @@ gust rebrew --version
 
 Rebrew retains control of its graph, CMake toolchain, warm sessions and selected Wine, Wibo or Zine runner. Gust delegates the whole invocation, including compiler driver calls. Gust cannot observe the complete compiler inputs inside Rebrew's sandbox, so this route cannot reuse or distribute them. Use `gust --trace rebrew …` to see the delegation reason.
 
-See the [compile-only comparison](../reports/rebrew.md) for the headless benchmark and its input requirements.
+See the [Guild full-verify preflight and pinned CLI checks](../reports/rebrew.md) for scope, runner requirements and ancillary object measurements.
 
 ## Make and Ninja
 

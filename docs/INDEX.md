@@ -113,7 +113,7 @@ Research notes record what outside sources say, when they were read and what fol
 
 ## Reports
 
-- [Rebrew compile-only measurements](reports/rebrew.md)
+- [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md)
 
 ## Templates
 

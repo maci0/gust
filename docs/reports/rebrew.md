@@ -1,15 +1,54 @@
 ---
 kind: report
-topic: Rebrew compile-only delegation
+topic: Guild full verification and Rebrew CLI delegation
 audience: users, contributors
 date: 2026-12-31
 ---
 
-# Rebrew compile-only delegation
+# Guild full verification and Rebrew CLI delegation
+
+## Guild full verify acceptance
+
+Acceptance requires paired runs of the pinned Rebrew 6.195.0 CLI, plain and through Gust, with `verify --all-targets --no-promote --dry-run --no-cache --json`. Use the configured `unshare` backend and the same authorized runner for both runs. Use the same isolated revision and metadata, equal initial compiler-object caches, the same job count and the same prepared toolchain images. No file, directory, module or library exclusions are part of this scope.
+
+### Preflight
+
+The local user namespace probe passed. All six configured reference binaries were present and the three legacy MSVC profiles passed Rebrew's namespace preflight against prepared image copies with Wine selected. The owner authorized the local headless Wine route with all inputs kept on the same host. No configured raw linked image was present, so `--whole-binary` had no input. Ordinary function verification uses the reference binaries directly.
+
+| Configured target | Tracked status inventory | Tracked status covered |
+| --- | ---: | ---: |
+| `server.dll` | 320 | 251 |
+| `Europa1400Gold_TL.exe` | 5166 | 5166 |
+| `Europa1400Gold.exe` | 4578 | 4578 |
+| `GildeGold.exe` | 4578 | 4578 |
+| `GildeGold_TL.exe` | 4509 | 4509 |
+| `server_de.dll` | 249 | 249 |
+
+The pinned CLI returned byte-identical JSON and exit 0 for the two `status --all-targets --json` calls on an isolated archive of the tracked revision. The two `verify --target` calls also returned the same six-target listing and exit 0. These counts describe stored project status and do not measure the candidate binding selection or fresh verdicts produced by full verify.
+
+On an authorized host, prepare a state directory with the isolated project under `project/` and the already prepared Rebrew image cache under `cache/`. Keep the raw reports local. The pair runner uses the same project path with an empty project cache for each invocation and checks metadata hashes before and after. Its [comparator](../../scripts/rebrew-verify-compare.py) requires every configured target, compares each binding verdict and summary, and rejects missing or wholly failed comparison results. The timer writes elapsed time separately from parity.
+
+```sh
+scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
+  "$state" bin/gust "$pinned_rebrew" wine 8
+```
+
+## Installed CLI parity
+
+The pinned schema enumerated 242 commands. The [CLI checker](../../scripts/rebrew-cli-check.py) compared that schema, the root help page, 41 root command pages and 236 nested command pages. Stdout, stderr and exit status matched for all 278 help pages, version output and two root/nested parse failures. Only help and schema were used for commands that can mutate files, start servers or contact services.
+
+```sh
+scripts/headless.sh timeout -k 10s 240s uv run --offline --no-project scripts/rebrew-cli-check.py \
+  --gust bin/gust --rebrew "$pinned_rebrew"
+```
+
+## Ancillary compile-only probe
+
+These synthetic COFF measurements exercise the driver process boundary. Full Guild verification is the acceptance workload.
 
 Plain Rebrew and `gust rebrew` produced byte-identical i386 COFF objects and identical compiler streams across five rounds per project. The installed Rebrew 6.169.0 driver issued one compiler command per object through a synthetic OCI frontend. The frontend validated the Docker command shape, then compiled on the host with MinGW-w64 GCC 16.2.0. It started no PE loader and used no container daemon.
 
-## Timings
+### Timings
 
 Elapsed milliseconds for all objects in each batch, on a Linux x86-64 workstation with 30 available logical CPUs. The synthetic frontend used Python 3.15.3. Gust was built with Go 1.27.5 and Zig 0.17.1. The first and repeat Gust columns are consecutive invocations with output removed each time. All batches compiled from source.
 
@@ -35,13 +74,13 @@ Odd rounds ran plain, first, repeat. Even rounds ran first, repeat, plain. Each 
 
 Correctness checks verified the i386 COFF header, full bytes, stdout and stderr, one `rebrew_delegate` trace for each Gust action, a fresh compiler marker on every action and no Gust cache directory. Timings describe this sample and are never a pass condition. Gust had zero cache hits and zero remote actions.
 
-## Coverage
+### Coverage
 
 The benchmark measured the locally selected committed revisions. Its local JSON records the exact revision, including the Guild commit ahead of its upstream. Source lists, private revision IDs, paths and raw diagnostics stay local.
 
 Guild's full game CMake configuration depends on original binaries and the legacy compiler images, with additional SDK inputs for some targets. Only the launcher C subset ran here. HolidayDecomp's second C unit uses segmented Win16 extensions the COFF cross compiler rejected. The Delphi and Watcom build paths require a native-toolchain check. The benchmark therefore exercises the installed Rebrew CLI through a synthetic Docker frontend. Real Wine, Wibo, Zine, CMake graphs and unshare execution with these projects remain outside these measurements.
 
-## Reproduce
+### Reproduce
 
 Start the check as a bounded background task. Supply an installed Rebrew, a built Gust and an i686 MinGW-w64 GCC. Set the shell variables to the checkout, the tracked directory containing only compile inputs and one or more project-relative C sources. Use the compiler switches above for the corresponding probe. The script extracts only the selected input directory and project configuration from HEAD, verifies each pair, and prints the checkout revision and timings to local JSON.
 
