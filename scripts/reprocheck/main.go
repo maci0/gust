@@ -399,7 +399,9 @@ func (c *config) checkZigGraph(ctx context.Context, version string, varA, varB v
 		if err := copyTree(src, dir); err != nil {
 			return nil, err
 		}
-		env := baseEnv(filepath.Join(c.root, "home-graph-"+tag), graphCache, filepath.Join(c.root, "zgc-graph-"+tag), v.tz, v.locale)
+		// Zig needs most of a minute to fill an empty global cache. It holds
+		// the build runner, not the project's results.
+		env := baseEnv(filepath.Join(c.root, "home-graph-"+tag), graphCache, filepath.Join(c.root, "zgc-graph"), v.tz, v.locale)
 		env = append(env, "GUST_ZIG="+c.zig, "SOURCE_DATE_EPOCH="+v.epoch)
 		var name string
 		var args []string

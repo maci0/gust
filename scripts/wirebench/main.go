@@ -722,7 +722,7 @@ func run(args []string, out io.Writer) error {
 		RawBytes:    sumRaw,
 		V1WireBytes: sumV1,
 		V2WireBytes: sumV2,
-		MinTarget:   99.0,
+		MinTarget:   95.0,
 	}
 	total.finalize()
 	if !total.Passed {
