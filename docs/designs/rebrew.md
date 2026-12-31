@@ -13,7 +13,11 @@ status: implemented
 
 ## Compiler eligibility
 
-Even `build driver cl` can select different images or runners, interpret response files and read mounts or generated inputs that are invisible to the outer invocation. A future integration needs a Rebrew-owned action descriptor with the effective runner, compiler, SDK, image, isolation and mount policy, complete source and generated input closure, environment and clocks, diagnostics and declared object outputs. Rebrew must validate that descriptor within its execution boundary and keep control of fallback and session lifetime. Until then, the entire command delegates.
+Even `build driver cl` can select different images or runners, interpret response files and read mounts or generated inputs that are invisible to the outer invocation. A worker route needs the effective runner, compiler, SDK, image, isolation and mount policy, complete source and generated input closure, environment and clocks, diagnostics and declared object outputs. Rebrew keeps control of verification and CMake keeps control of its configured graph.
+
+The target is stock Rebrew through both `gust cmake` and `gust rebrew verify`. The Gust prefix enables distribution when eligible workers already have the matching toolchain. Gust owns worker selection and any private runtime adapter. Rebrew's project requires no remote endpoint or Gust-specific compiler settings.
+
+The [stock OCI probe](../reports/rebrew.md#stock-runtime-boundary) covers both entry points and preserves Verify batching and the CMake compiler launcher. Stock Rebrew calls the OCI frontend only when it selects a container backend. Guild's configured `unshare` backend builds and launches an absolute native helper with a sandbox profile. Switching it to OCI requires demonstrated parity of the image, Wine, compiler paths, mounts and fallback isolation. A runtime adapter must also resolve the compiler's input closure from these mounts before any inputs can be sent to a worker. Delegation remains the supported behavior.
 
 ## Verification
 
