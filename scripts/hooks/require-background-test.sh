@@ -22,7 +22,8 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
     'scripts/rebrew-verify-pair.sh' \
     'scripts/rebrew-image-pack.sh' \
-    'scripts/rebrew-worker-setup.sh'; do
+    'scripts/rebrew-worker-setup.sh' \
+    'scripts/rebrew-worker-stage.sh'; do
     foreground 2 "$command"
     foreground 0 "$command" ',"run_in_background":true'
 done
