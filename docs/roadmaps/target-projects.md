@@ -6,7 +6,7 @@ audience: users, contributors
 
 # Target projects to support and accelerate
 
-This roadmap tracks **50 notoriously large and slow-to-compile projects** (6 flagship + 44 additional) that Gust must build correctly and notably speed up through verified caching and trusted distributed compilation.
+This roadmap tracks **50 notoriously large and slow-to-compile projects** (6 flagship + 44 additional) plus the [ultimate test: an unmodified Linux From Scratch (LFS) build](#ultimate-test-unmodified-linux-from-scratch) that Gust must build correctly and notably speed up through verified caching and trusted distributed compilation.
 
 Every entry below is chosen for extreme build size, translation-unit count, template/codegen pressure, or multi-stage bootstrap cost.
 
@@ -112,6 +112,16 @@ These six projects are required headline targets for Gust's compatibility and sp
 | 48 | Polars | Rust | Cargo | Extreme monomorphization across dtypes and features in a huge Cargo workspace |
 | 49 | Polkadot SDK (Substrate) | Rust, C++ | Cargo | Massive blockchain workspace with proc macros, Wasm builds, and native C++ deps |
 | 50 | RisingWave | Rust | Cargo | Huge streaming database workspace notorious for slow clean builds and high RAM usage |
+
+## Ultimate test: unmodified Linux From Scratch
+
+The capstone compatibility and acceleration goal is a complete **Linux From Scratch (LFS)** build driven **fully unmodified and transparently** through Gust:
+
+- **No project or recipe edits:** run the stock LFS book build sequence (cross-toolchain, temporary tools, chroot bootstrap, final system packages, and kernel) with no patched Makefiles, injected wrapper scripts, or compiler-flag rewrites in package sources.
+- **Transparent interception:** Gust intercepts compiler invocations across the changing `PATH`, sysroot, cross-target, and chroot boundaries while preserving exact arguments, environment isolation, stdout/stderr, exit codes, and build-step ordering.
+- **Toolchain and cache safety:** isolate cache keys across every bootstrap pass (host compiler, pass-1 cross compiler, pass-2 temporary compiler, and final native compiler) so outputs from an earlier toolchain or sysroot can never contaminate a later stage.
+- **Verification:** run headlessly against a pinned LFS book version and package tarball checksums; pass the LFS toolchain sanity checks and compare resulting outputs against an unwrapped baseline build while keeping package test suites and chroot execution local.
+- **Trace and timing proof:** confirm cache hits and remote worker placement across packages (detecting silent local fallback or stage-boundary pass-through regressions) and report paired cold, warm, and rebuild timings separately from correctness gates.
 
 ## Build driver and compiler gaps surfaced by this list
 
