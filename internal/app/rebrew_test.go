@@ -9,6 +9,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"gust/internal/fleet"
+	"gust/internal/rebrewcompile"
 )
 
 func TestRebrewDelegation(t *testing.T) {
@@ -58,6 +61,58 @@ func TestRebrewProcessReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.run(127, "rebrew", "--version")
+}
+
+func TestRebrewWorkerSocketOptIn(t *testing.T) {
+	f := newShellFixture(t)
+	f.tool("rebrew", `
+if [ -S "${GUST_REBREW_SOCKET:-}" ]; then
+  printf 'worker socket\n'
+else
+  printf 'plain\n'
+fi
+`)
+	f.env = append(f.env, "GUST_REBREW=sortie", "GUST_WORKERS=gust-fixture")
+	stdout, _ := f.run(0, "rebrew", "verify", "-j80")
+	if stdout != "worker socket\n" {
+		t.Fatalf("expected private socket, got %q", stdout)
+	}
+	for _, mode := range []string{"--local", "--no-cache"} {
+		stdout, _ := f.run(0, mode, "rebrew", "verify", "-j80")
+		if stdout != "plain\n" {
+			t.Errorf("%s opened a worker socket: %q", mode, stdout)
+		}
+	}
+}
+
+func TestRebrewWorkerCompilerFailureAndFallback(t *testing.T) {
+	image := "sha256:" + strings.Repeat("a", 64)
+	action := rebrewcompile.Action{
+		Version: 1, Image: image, Profile: "msvc-6.0-sp5", Runner: "wine", TimeoutMS: 3000,
+		Args: []string{"/c", "broken.c"}, Inputs: map[string][]byte{"broken.c": []byte("#error broken")}, Outputs: []string{"broken.obj"},
+	}
+	peer := filepath.Join(t.TempDir(), "sortie")
+	workers := rebrewWorkers{
+		config: fleet.Config{Sortie: peer, Workers: []string{"gust-fixture"}},
+		ready:  make(chan string, 1),
+	}
+	workers.ready <- "gust-fixture"
+	prepare := func(body string) {
+		t.Helper()
+		script := "#!/bin/sh\nset -eu\ntest \"$*\" = 'exec gust-fixture -- " + rebrewWorkerCommand + "'\ncat >/dev/null\n" + body + "\n"
+		if err := os.WriteFile(peer, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prepare(`printf '%s\n' '{"decision":"compiled","image":"` + image + `","exit_code":2,"stderr":"broken"}'`)
+	result := workers.compile(t.Context(), action)
+	if result.Decision != "compiled" || result.ExitCode != 2 || result.Stderr != "broken" {
+		t.Fatalf("compiler failure was lost: %+v", result)
+	}
+	prepare("exit 23")
+	if result := workers.compile(t.Context(), action); result.Decision != "local" {
+		t.Fatalf("lost worker did not fall back: %+v", result)
+	}
 }
 
 func TestRebrewReadsCurrentInputsOnEveryInvocation(t *testing.T) {

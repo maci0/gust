@@ -78,7 +78,7 @@ Each JSON line has an `event` field.
 
 The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes`, `wire_sent_bytes`, `wire_received_bytes` and `duration_ms`. Fields without a value may be missing. Compiler messages share stderr, so parse only lines that begin with `{`. `sent_bytes` and `received_bytes` cover uncompressed content, while `wire_sent_bytes` and `wire_received_bytes` record actual bytes transferred over the worker stream. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
 
-For Rebrew, `--trace=json` writes one `rebrew_delegate` event with a `reason` before replacing Gust with Rebrew. `--trace` writes the same decision as text. Rebrew writes its own diagnostics to the same stderr stream.
+For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when the command delegates in place. The experimental `GUST_REBREW=sortie` route reports `rebrew_remote` for an admitted worker result or `rebrew_fallback` when its worker fails. Both events include `worker`. `--trace` writes decisions as text. Rebrew writes its own diagnostics to the same stderr stream.
 
 ## Eligibility
 

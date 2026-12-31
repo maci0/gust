@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Offer an experimental private compiler socket to compatible Rebrew builds using `GUST_REBREW=sortie`. Use matching Wine and MSVC installations on enrolled workers. Rebrew retains local compilation when an action or its result cannot be verified.
+
 - Run installed Rebrew with [`gust rebrew`](docs/cookbook/traditional.md#rebrew), preserving its arguments, runner and sandbox.
 
 ## 0.9.0 - 2026-12-31

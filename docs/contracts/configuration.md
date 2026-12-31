@@ -43,6 +43,8 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
 | `GUST_RUSTC` | `rustc` in the worker enrollment, if set | Absolute path to the compiler Gust supplies to Cargo on local and distributed routes |
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
+| `GUST_REBREW` | off | `sortie` offers a private compiler socket to a compatible Rebrew build. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
+| `GUST_REBREW_SOCKET` | unset | Private compiler socket set by Gust for the Rebrew subprocess |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
 
 Gust also respects the usual settings of the tools it wraps, such as `DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRAPPER` and `ZIG_GLOBAL_CACHE_DIR`. The [wrapper guide](../cookbook/traditional.md) explains how each one affects the selected route.
