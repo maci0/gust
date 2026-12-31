@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -26,6 +27,7 @@ type rebrewWorkers struct {
 	config fleet.Config
 	ready  chan string
 	opts   options
+	active atomic.Int64
 }
 
 func runRebrewWorkers(ctx context.Context, opts options, executable string, args []string) (int, bool) {
@@ -105,7 +107,7 @@ func runRebrewWorkers(ctx context.Context, opts options, executable string, args
 	return code, true
 }
 
-func (w rebrewWorkers) serve(ctx context.Context, conn net.Conn) {
+func (w *rebrewWorkers) serve(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
@@ -119,7 +121,7 @@ func (w rebrewWorkers) serve(ctx context.Context, conn net.Conn) {
 	_ = json.NewEncoder(conn).Encode(result)
 }
 
-func (w rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action) rebrewcompile.Result {
+func (w *rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action) rebrewcompile.Result {
 	local := rebrewcompile.Result{Decision: "local"}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(action.TimeoutMS)*time.Millisecond)
 	defer cancel()
@@ -146,6 +148,11 @@ func (w rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action)
 		w.trace("rebrew_fallback", name)
 		return local
 	}
+	active := w.active.Add(1)
+	defer w.active.Add(-1)
+	if w.opts.json {
+		_ = json.NewEncoder(os.Stderr).Encode(map[string]any{"event": "rebrew_start", "worker": name, "inflight": active})
+	}
 	var result rebrewcompile.Result
 	readErr := rebrewcompile.ReadMessage(stdout, &result)
 	if readErr != nil {
@@ -159,7 +166,7 @@ func (w rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action)
 	return result
 }
 
-func (w rebrewWorkers) trace(event, name string) {
+func (w *rebrewWorkers) trace(event, name string) {
 	if w.opts.json {
 		_ = json.NewEncoder(os.Stderr).Encode(map[string]string{"event": event, "worker": name})
 	} else if w.opts.trace {

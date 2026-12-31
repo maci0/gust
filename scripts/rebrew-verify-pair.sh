@@ -79,6 +79,7 @@ if [[ -n $remote_jobs ]]; then
     jq -Rr 'fromjson? | objects | select(.event == "rebrew_remote") | .worker' "$state/gust.stderr" | LC_ALL=C sort >"$state/remote-actions"
     diff -u <(printf '%s\n' "$GUST_WORKERS" | tr ',' '\n' | LC_ALL=C sort) <(uniq "$state/remote-actions")
     uniq -c "$state/remote-actions"
+    jq -Rn '[inputs | fromjson? | objects | select(.event == "rebrew_start") | .inflight] | max | {peak_worker_requests: .}' "$state/gust.stderr"
 else
     run_one gust "$jobs" env GUST_WORKERS=off "$gust" --trace=json rebrew
     grep -q '^{"event":"rebrew_delegate",' "$state/gust.stderr"
