@@ -91,15 +91,16 @@ func (s *suite) invoke(ctx context.Context, label, cache string, args ...string)
 		return tr, fmt.Errorf("%s: %w\n%s", label, err, diagnostics.String())
 	}
 	var remoteHits int
-	var sent, received int64
+	var sent, received, wireTotal int64
 	for _, a := range tr.actions {
 		if a.Event == "remote" && a.Cached {
 			remoteHits++
 		}
 		sent += a.Sent
 		received += a.Received
+		wireTotal += a.WireSent + a.WireReceived
 	}
-	fmt.Fprintf(s.out, "%-10s %6d %6d %6d %6d %6d %5d %10d %10d %10s\n", label, tr.summary.Remote, remoteHits, tr.summary.Hits, tr.summary.Local, len(tr.retries), tr.summary.Pass, sent, received, elapsed)
+	fmt.Fprintf(s.out, "%-10s %6d %6d %6d %6d %6d %5d %10d %10d %10d %10s\n", label, tr.summary.Remote, remoteHits, tr.summary.Hits, tr.summary.Local, len(tr.retries), tr.summary.Pass, sent, received, wireTotal, elapsed)
 	if len(tr.retries) > 0 && !offline {
 		return tr, fmt.Errorf("%s: unexpected retry\n%s", label, diagnostics.String())
 	}
@@ -423,9 +424,9 @@ func run(args []string, out io.Writer) error {
 	fmt.Fprintf(out, "Fleet check (%s), Zig %s, %s\n", mode, bytes.TrimSpace(version), strings.Join(s.cfg.Workers, ", "))
 	fmt.Fprintln(out, "W-HIT counts the worker cache hits included in REMOTE.")
 	fmt.Fprintln(out, "C-HIT counts client cache hits. PASS counts compiler pass-throughs.")
-	fmt.Fprintln(out, "Transfers show uncompressed file bytes for accepted actions.")
+	fmt.Fprintln(out, "Transfers show uncompressed file bytes and total wire bytes for accepted actions.")
 	fmt.Fprintln(out)
-	header := "CHECK      REMOTE  W-HIT  C-HIT  LOCAL  RETRY  PASS       SENT   RECEIVED       TIME"
+	header := "CHECK      REMOTE  W-HIT  C-HIT  LOCAL  RETRY  PASS       SENT   RECEIVED       WIRE       TIME"
 	fmt.Fprintln(out, header)
 	if err := s.graph(ctx); err != nil {
 		return err

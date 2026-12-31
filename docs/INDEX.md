@@ -18,6 +18,7 @@ audience: users, operators, contributors
 | Set up trusted Sortie workers | [Sortie setup](cookbook/sortie.md) |
 | Route C and C++ cache misses to the same machines | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
+| Verify reproducible builds (`SOURCE_DATE_EPOCH`, `BUILD_PATH_PREFIX_MAP`, `diffoscope`) | [Reproducible builds](cookbook/reproducible-builds.md) |
 | Test a change and reproduce a cache hit | [Verification](cookbook/verification.md) |
 | Compare a Zig shim with the Go executable | [Compiler shim measurements](reports/shim.md) |
 | Compare all eight Go and Zig combinations | [Component and network measurements](reports/engines.md) |
@@ -26,6 +27,7 @@ audience: users, operators, contributors
 | Check the inputs and outputs a native Rust worker would need | [Rust dependency and artifact checks](reports/rust-inputs.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
+| Measure Protocol v2 wire byte reduction (99%+) | [Wire transfer measurements](reports/wire.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Target projects](roadmaps/target-projects.md) · [Changelog](../CHANGELOG.md) |
 | Rehearse a tagged build or install an asset | [Release guide](../RELEASES.md) |
 | Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |

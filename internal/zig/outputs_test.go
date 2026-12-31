@@ -130,6 +130,42 @@ func TestRejectUnsafeOutputs(t *testing.T) {
 	}
 }
 
+func TestCaptureOutputsOmitsIntermediateZCU(t *testing.T) {
+	s, err := store.Open(scratch(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		files []string
+		want  []string
+	}{
+		{"exe", []string{"north", "north_zcu.o"}, []string{"north"}},
+		{"windows-exe", []string{"app.exe", "app.pdb", "app_zcu.obj"}, []string{"app.exe", "app.pdb"}},
+		{"static-lib", []string{"libfoo.a", "foo_zcu.o"}, []string{"libfoo.a"}},
+		{"solo-zcu", []string{"solo_zcu.o"}, []string{"solo_zcu.o"}},
+		{"unrelated-zcu", []string{"other", "north_zcu.o"}, []string{"north_zcu.o", "other"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := scratch(t)
+			for _, name := range tc.files {
+				put(t, dir, name, "body-"+name)
+			}
+			got, err := captureOutputs(s, dir)
+			if err != nil {
+				t.Fatalf("captureOutputs: %v", err)
+			}
+			var paths []string
+			for _, f := range got {
+				paths = append(paths, f.Path)
+			}
+			if !slices.Equal(paths, tc.want) {
+				t.Fatalf("captured %v, want %v", paths, tc.want)
+			}
+		})
+	}
+}
+
 // TestWindowsOutputs compares cross-compiled artifacts with ordinary Zig.
 // It only reads the files, never executes a foreign binary.
 func TestWindowsOutputs(t *testing.T) {

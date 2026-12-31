@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C TZ=UTC
 if [[ $# != 1 ]]; then
     echo 'Usage: scripts/build.sh OUTPUT' >&2
     exit 2

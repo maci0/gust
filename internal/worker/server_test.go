@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func TestBadHandshake(t *testing.T) {
 
 func clearToolEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"ZIG_LIBC", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK", "NIX_LDFLAGS", "ZIG_LOCAL_CACHE_DIR"} {
+	for _, name := range []string{"ZIG_LIBC", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK", "NIX_LDFLAGS", "ZIG_LOCAL_CACHE_DIR", "SOURCE_DATE_EPOCH"} {
 		t.Setenv(name, "") // Restore the caller's value after the test.
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -295,5 +296,269 @@ func TestWorkerRealCompiler(t *testing.T) {
 	defer obj.Close()
 	if obj.Type != elf.ET_REL || obj.Machine != elf.EM_AARCH64 {
 		t.Fatalf("wrong object: %v %v", obj.Type, obj.Machine)
+	}
+}
+
+func TestWorkerSourceDateEpoch(t *testing.T) {
+	client, server := testStore(t), testStore(t)
+	h, _ := fakeTool(t, server)
+	// Replace the fake compiler with one that records SOURCE_DATE_EPOCH and TZ
+	// inside the produced object file so we prove exact env isolation.
+	const compiler = `#!/bin/sh
+set -eu
+if test "$1" = version; then echo 0.17.1; exit 0; fi
+test "$1" = build-obj
+while test "$1" != --cache-dir; do shift; done
+out="$2/o/00000000000000000000000000000000"
+mkdir -p "$out"
+cat >/dev/null
+printf 'sde=%s;tz=%s' "${SOURCE_DATE_EPOCH-<unset>}" "${TZ-<unset>}" > "$out/unit.o"
+cat "${0%/*}/reply"
+`
+	base := filepath.Join(server.Dir, "tools", h.Version)
+	exe := filepath.Join(base, "zig")
+	if err := os.WriteFile(exe, []byte(compiler), 0700); err != nil {
+		t.Fatal(err)
+	}
+	tool := zig.Tool{Exe: exe, Lib: filepath.Join(base, "lib"), Version: h.Version}
+	id, err := tool.Fingerprint(server.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ToolID = id
+	// Set a decoy environment on the worker host.
+	t.Setenv("SOURCE_DATE_EPOCH", "9999")
+	t.Setenv("TZ", "Pacific/Auckland")
+	conn := pair(t, server, h)
+
+	submit := func(epoch string, wantHit bool, wantBody string) {
+		t.Helper()
+		p := plan(t)
+		p.ToolID = h.ToolID
+		p.SourceDateEpoch = epoch
+		out, err := conn.Submit(client, p)
+		if err != nil {
+			t.Fatalf("epoch=%q: %v", epoch, err)
+		}
+		if out.Cached != wantHit {
+			t.Fatalf("epoch=%q: cached=%v, want %v", epoch, out.Cached, wantHit)
+		}
+		got, err := os.ReadFile(client.Blob(out.Result.Files[0].Hash))
+		if err != nil || string(got) != wantBody {
+			t.Fatalf("epoch=%q: object=%q, want %q (%v)", epoch, got, wantBody, err)
+		}
+	}
+
+	submit("", false, "sde=<unset>;tz=UTC")
+	submit("1000", false, "sde=1000;tz=UTC")
+	submit("2000", false, "sde=2000;tz=UTC")
+	submit("1000", true, "sde=1000;tz=UTC")
+
+	bad := plan(t)
+	bad.ToolID = h.ToolID
+	bad.SourceDateEpoch = "not-a-number"
+	if _, err := conn.Submit(client, bad); !errors.Is(err, ErrAction) {
+		t.Fatalf("expected ErrAction for malformed SOURCE_DATE_EPOCH, got %v", err)
+	}
+	// Connection must remain healthy after rejecting a bad request.
+	submit("2000", true, "sde=2000;tz=UTC")
+}
+
+func TestWorkerDeltaAndExactDedupWireReduction(t *testing.T) {
+	client, server := testStore(t), testStore(t)
+	h, _ := fakeTool(t, server)
+
+	// Generate a 2 MiB incompressible-ish binary artifact, then emit a slightly
+	// edited version on the second compile so we prove >99% wire byte reduction
+	// end-to-end across Serve <-> Submit.
+	baseDir := t.TempDir()
+	art1 := make([]byte, 2<<20)
+	var state uint64 = 0x123456789abcdef0
+	for i := range art1 {
+		state ^= state << 13
+		state ^= state >> 7
+		state ^= state << 17
+		art1[i] = byte(state)
+	}
+	art2 := bytes.Clone(art1)
+	copy(art2[100_000:], []byte("edited-symbol-payload"))
+	art1Path := filepath.Join(baseDir, "art1.o")
+	art2Path := filepath.Join(baseDir, "art2.o")
+	if err := os.WriteFile(art1Path, art1, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(art2Path, art2, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	compiler := `#!/bin/sh
+set -eu
+if test "$1" = version; then echo 0.17.1; exit 0; fi
+test "$1" = build-obj
+while test "$1" != --cache-dir; do shift; done
+out="$2/o/00000000000000000000000000000000"
+mkdir -p "$out"
+cat >/dev/null
+if grep -q v2 main.zig; then
+  cp "` + art2Path + `" "$out/unit.o"
+else
+  cp "` + art1Path + `" "$out/unit.o"
+fi
+cat "${0%/*}/reply"
+`
+	base := filepath.Join(server.Dir, "tools", h.Version)
+	exe := filepath.Join(base, "zig")
+	if err := os.WriteFile(exe, []byte(compiler), 0700); err != nil {
+		t.Fatal(err)
+	}
+	tool := zig.Tool{Exe: exe, Lib: filepath.Join(base, "lib"), Version: h.Version}
+	id, err := tool.Fingerprint(server.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ToolID = id
+	conn := pair(t, server, h)
+
+	// Compile v1: cold transfer of 2 MiB artifact.
+	p1 := plan(t)
+	p1.ToolID = h.ToolID
+	out1, err := conn.Submit(client, p1)
+	if err != nil {
+		t.Fatalf("v1 submit: %v", err)
+	}
+	got1, err := os.ReadFile(client.Blob(out1.Result.Files[0].Hash))
+	if err != nil || !bytes.Equal(got1, art1) {
+		t.Fatalf("v1 output mismatch: %v", err)
+	}
+
+	// Re-submit v1 (different flag that produces the exact same output blob):
+	// client ALREADY has the exact output blob -> 0 blob bytes over wire!
+	p1Dup := p1
+	p1Dup.Args = append(slices.Clone(p1.Args), "-Odebug")
+	outDup, err := conn.Submit(client, p1Dup)
+	if err != nil {
+		t.Fatalf("dup submit: %v", err)
+	}
+	if outDup.WireReceived == 0 || outDup.WireReceived >= 2048 {
+		t.Fatalf("exact output blob dedup failed: WireReceived=%d for %d-byte blob", outDup.WireReceived, len(art1))
+	}
+
+	// Compile v2: 1-line edit -> worker uses v1 as delta base -> >99% reduction!
+	p2 := plan(t)
+	p2.ToolID = h.ToolID
+	if err := os.WriteFile(filepath.Join(p2.Dir, "main.zig"), []byte("source v2"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p2.Files = []store.File{artifact("main.zig", "source v2")}
+	out2, err := conn.Submit(client, p2)
+	if err != nil {
+		t.Fatalf("v2 submit: %v", err)
+	}
+	got2, err := os.ReadFile(client.Blob(out2.Result.Files[0].Hash))
+	if err != nil || !bytes.Equal(got2, art2) {
+		t.Fatalf("v2 output mismatch: %v", err)
+	}
+	if out2.WireSent == 0 || out2.WireReceived == 0 || out2.WireReceived > int64(len(art2))/100 {
+		t.Fatalf("expected >99%% wire reduction on delta edit: WireSent=%d WireReceived=%d, raw=%d (v1 WireReceived=%d)", out2.WireSent, out2.WireReceived, len(art2), out1.WireReceived)
+	}
+}
+
+func TestLargeReplyDeltaAndInvalidRejection(t *testing.T) {
+	client, server := testStore(t), testStore(t)
+	h, _ := fakeTool(t, server)
+
+	// Build two large (>10 KiB) Zig replies simulating hundreds of stdlib paths
+	// where only the output digest differs.
+	var inputs []string
+	inputs = append(inputs, "\x05main.zig")
+	for i := range 400 {
+		inputs = append(inputs, "\x02std/module_"+strings.Repeat("x", 16)+string(rune('a'+(i%26)))+string(rune('0'+(i/26)))+".zig")
+	}
+	reply1 := zigReply(h.Version, inputs...)
+	reply2 := bytes.Clone(reply1)
+	// Flip one byte in the 16-byte digest inside tag 2 so the reply hash changes.
+	reply2[len(reply2)-18] ^= 0x55
+	badReply := zigReply(h.Version, append(slices.Clone(inputs), "\x05undeclared.zig")...)
+
+	base := filepath.Join(server.Dir, "tools", h.Version)
+	if err := os.WriteFile(filepath.Join(base, "reply1"), reply1, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "reply2"), reply2, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const compiler = `#!/bin/sh
+set -eu
+if test "$1" = version; then echo 0.17.1; exit 0; fi
+test "$1" = build-obj
+while test "$1" != --cache-dir; do shift; done
+cat >/dev/null
+if grep -q v2 main.zig; then
+  out="$2/o/00000000000000000000000000005500"
+  mkdir -p "$out"
+  printf 'object' > "$out/unit.o"
+  cat "${0%/*}/reply2"
+else
+  out="$2/o/00000000000000000000000000000000"
+  mkdir -p "$out"
+  printf 'object' > "$out/unit.o"
+  cat "${0%/*}/reply1"
+fi
+`
+	exe := filepath.Join(base, "zig")
+	if err := os.WriteFile(exe, []byte(compiler), 0700); err != nil {
+		t.Fatal(err)
+	}
+	tool := zig.Tool{Exe: exe, Lib: filepath.Join(base, "lib"), Version: h.Version}
+	id, err := tool.Fingerprint(server.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ToolID = id
+	conn := pair(t, server, h)
+
+	p1 := plan(t)
+	p1.ToolID = h.ToolID
+	out1, err := conn.Submit(client, p1)
+	if err != nil || !bytes.Equal(out1.Result.Reply, reply1) {
+		t.Fatalf("large reply 1 failed: %v", err)
+	}
+
+	p2 := plan(t)
+	p2.ToolID = h.ToolID
+	if err := os.WriteFile(filepath.Join(p2.Dir, "main.zig"), []byte("source v2"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p2.Files = []store.File{artifact("main.zig", "source v2")}
+	out2, err := conn.Submit(client, p2)
+	if err != nil || !bytes.Equal(out2.Result.Reply, reply2) {
+		t.Fatalf("large reply 2 failed: %v", err)
+	}
+	// Reply 2 (~12 KiB) must delta-compress against reply 1 to a few hundred bytes.
+	if out2.WireReceived >= int64(len(reply2))/10 {
+		t.Fatalf("expected large reply delta compression: WireReceived=%d for %d-byte reply", out2.WireReceived, len(reply2))
+	}
+
+	// An invalid large reply sent over the wire must be rejected BEFORE any
+	// output file blob is read or persisted in the client store.
+	badClient := testStore(t)
+	outFile := artifact("unit.o", "never-store-me")
+	wf, err := toWireFiles([]store.File{outFile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans := wireAnswer{
+		Hit:       true,
+		ReplyHash: rawHash(t, store.Sum(badReply)),
+		ReplySize: int64(len(badReply)),
+		Files:     wf,
+	}
+	wire := bytes.Join([][]byte{
+		packet(t, ans),
+		wireBlobFlate(t, string(badReply)),
+		wireBlobFlate(t, "never-store-me"),
+	}, nil)
+	if _, err := NewConn(bytes.NewReader(wire), io.Discard).Submit(badClient, p1); err == nil || badClient.Has(outFile) {
+		t.Fatalf("invalid large reply accepted or leaked output blob: err=%v has=%v", err, badClient.Has(outFile))
 	}
 }

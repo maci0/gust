@@ -68,7 +68,13 @@ enginecheck: engines
 enginebench: engines
 	scripts/headless.sh bin/enginebench --jobs 32 --slots 4 --samples 24
 
-.PHONY: input-check
+.PHONY: input-check reprocheck wirecheck
 input-check:
 	scripts/headless.sh $(GO) run ./scripts/cppcheck
 	scripts/headless.sh $(GO) run ./scripts/rustcheck
+
+reprocheck: build
+	scripts/headless.sh $(GO) run ./scripts/reprocheck
+
+wirecheck: build
+	scripts/headless.sh $(GO) run ./scripts/wirebench

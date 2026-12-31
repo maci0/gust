@@ -30,7 +30,11 @@ func TestWorkerPeer(t *testing.T) {
 		var n uint32
 		if err := wire.Read(os.Stdin, wire.BigEndian, &n); err == io.EOF {
 			os.Exit(0)
-		} else if err != nil || n > 1<<20 {
+		} else if err != nil {
+			os.Exit(2)
+		}
+		n &^= 1 << 31
+		if n > 1<<20 {
 			os.Exit(2)
 		}
 		buf := make([]byte, n)
@@ -69,7 +73,7 @@ func TestWorkerPeer(t *testing.T) {
 		if name == "gust-drop" {
 			os.Exit(8)
 		}
-		send(map[string]string{"Error": "fixture rejected this job"})
+		send(map[string]string{"e": "fixture rejected this job"})
 	}
 }
 
@@ -243,4 +247,32 @@ func TestExitedTransportWithInheritedStdout(t *testing.T) {
 		t.Error("gateway exit did not interrupt the blocked handshake")
 		<-done
 	}
+}
+
+func TestAffinitySelectsPreferredIdleWorker(t *testing.T) {
+	p := fakePool(t, "gust-1", "gust-2", "gust-3")
+	job := fixturePlan()
+	job.Name = "east"
+	p.recordAffinity(job, "gust-3")
+
+	w, _, err := p.acquire(job)
+	if err != nil || w.name != "gust-3" {
+		t.Fatalf("acquire preferred worker: got %v (%v), want gust-3", w, err)
+	}
+	// While gust-3 is busy, another job for the same target falls through to an
+	// idle worker immediately without blocking.
+	w2, _, err := p.acquire(job)
+	if err != nil || w2.name != "gust-1" {
+		t.Fatalf("acquire fallback worker: got %v (%v), want gust-1", w2, err)
+	}
+	p.release(w)
+	p.release(w2)
+
+	// Affinity persists across Pool instances sharing the same cache dir.
+	p2 := New(t.Context(), p.config, p.s, zig.Tool{Version: "0.17.1"}, store.Sum(nil))
+	w3, _, err := p2.acquire(job)
+	if err != nil || w3.name != "gust-3" {
+		t.Fatalf("persisted affinity: got %v (%v), want gust-3", w3, err)
+	}
+	p2.release(w3)
 }

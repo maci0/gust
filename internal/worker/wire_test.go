@@ -2,17 +2,20 @@ package worker
 
 import (
 	"bytes"
-	"compress/gzip"
+	"compress/flate"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"io"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"gust/internal/delta"
 	"gust/internal/store"
 	"gust/internal/zig"
 )
@@ -28,6 +31,15 @@ func testStore(t *testing.T) *store.Store {
 
 func artifact(name, content string) store.File {
 	return store.File{Path: name, Hash: store.Sum([]byte(content)), Size: int64(len(content))}
+}
+
+func rawHash(t *testing.T, hexHash string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(hexHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 // Build protocol messages independently of the compiler adapter.
@@ -56,17 +68,34 @@ func packet(t *testing.T, v any) []byte {
 	return buf.Bytes()
 }
 
-func compressed(t *testing.T, content string) []byte {
+func actionPacket(t *testing.T, p zig.Plan) []byte {
 	t.Helper()
-	var buf bytes.Buffer
-	w := gzip.NewWriter(&buf)
+	wf, err := toWireFiles(p.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return packet(t, wireAction{Args: p.Args, Files: wf, SourceDateEpoch: p.SourceDateEpoch})
+}
+
+func wireBlobFlate(t *testing.T, content string) []byte {
+	t.Helper()
+	var comp bytes.Buffer
+	w, err := flate.NewWriter(&comp, flate.DefaultCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := io.WriteString(w, content); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return buf.Bytes()
+	var out bytes.Buffer
+	out.WriteByte(blobFlate)
+	var v [binary.MaxVarintLen64]byte
+	out.Write(v[:binary.PutUvarint(v[:], uint64(comp.Len()))])
+	out.Write(comp.Bytes())
+	return out.Bytes()
 }
 
 func plan(t *testing.T) zig.Plan {
@@ -89,10 +118,10 @@ func TestRejectBrokenFrames(t *testing.T) {
 			t.Fatalf("accepted frame cut at %d/%d", i, len(valid))
 		}
 	}
-	for _, n := range []uint32{0, store.MaxRecord + 1, ^uint32(0)} {
+	for _, n := range []uint32{0, store.MaxRecord + 1, ^uint32(0), flagCompressed | 4} {
 		wire := binary.BigEndian.AppendUint32(nil, n)
 		if err := NewConn(bytes.NewReader(wire), nil).recv(&Ready{}); err == nil || errors.Is(err, io.ErrUnexpectedEOF) {
-			t.Fatalf("did not reject illegal length %d before reading body: %v", n, err)
+			t.Fatalf("did not reject illegal length %#x before reading body: %v", n, err)
 		}
 	}
 	valid[len(valid)-1] = '!'
@@ -139,26 +168,74 @@ func TestMembersAndFollowingControlMessage(t *testing.T) {
 func TestDamagedMembersNeverPublish(t *testing.T) {
 	s := testStore(t)
 	f := artifact("x", "hello")
-	data := compressed(t, "hello")
+	data := wireBlobFlate(t, "hello")
 	bad := slices.Clone(data)
-	bad[len(bad)-8] ^= 1
-	for _, member := range [][]byte{data[:3], data[:len(data)-1], bad, compressed(t, "hell"), compressed(t, "world"), compressed(t, strings.Repeat("a", 1<<20))} {
+	bad[len(bad)-1] ^= 1
+	for _, member := range [][]byte{
+		data[:1],
+		data[:len(data)-1],
+		bad,
+		wireBlobFlate(t, "hell"),
+		wireBlobFlate(t, "world"),
+		wireBlobFlate(t, strings.Repeat("a", 1<<20)),
+		{99, 0},
+	} {
 		if err := NewConn(bytes.NewReader(member), nil).readFile(s, f); err == nil || s.Has(f) {
 			t.Fatal("damaged blob was accepted")
 		}
 	}
 }
 
+func TestRejectUnadvertisedAndCorruptDelta(t *testing.T) {
+	s := testStore(t)
+	base := artifact("base", "hello world from base")
+	target := artifact("target", "hello world from target")
+	if err := s.Put(base, strings.NewReader("hello world from base")); err != nil {
+		t.Fatal(err)
+	}
+	patch, err := delta.Encode([]byte("hello world from base"), []byte("hello world from target"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	buildDeltaFrame := func(baseHash string, p []byte) []byte {
+		var buf bytes.Buffer
+		buf.WriteByte(blobDelta)
+		buf.Write(rawHash(t, baseHash))
+		var v [binary.MaxVarintLen64]byte
+		buf.Write(v[:binary.PutUvarint(v[:], uint64(len(p)))])
+		buf.Write(p)
+		return buf.Bytes()
+	}
+
+	// Unadvertised base must be rejected.
+	frame := buildDeltaFrame(base.Hash, patch)
+	if err := NewConn(bytes.NewReader(frame), nil).readBlob(s, target, map[string]store.File{}); err == nil || s.Has(target) {
+		t.Fatal("accepted unadvertised delta base")
+	}
+	// Corrupt patch must be rejected.
+	badPatch := slices.Clone(patch)
+	badPatch[len(badPatch)-1] ^= 0xff
+	allowed := map[string]store.File{base.Hash: base}
+	if err := NewConn(bytes.NewReader(buildDeltaFrame(base.Hash, badPatch)), nil).readBlob(s, target, allowed); err == nil || s.Has(target) {
+		t.Fatal("accepted corrupt delta patch")
+	}
+	// Valid delta must reconstruct and verify SHA-256.
+	if err := NewConn(bytes.NewReader(frame), nil).readBlob(s, target, allowed); err != nil || !s.Has(target) {
+		t.Fatalf("rejected valid delta: %v", err)
+	}
+}
+
 func TestRejectAmbiguousWorkerRequestBeforeUpload(t *testing.T) {
 	p := plan(t)
-	id := p.Files[0].Hash
+	id := rawHash(t, p.Files[0].Hash)
+	other := rawHash(t, store.Sum(nil))
 	s := testStore(t)
-	cases := map[string]answer{
-		"undeclared":             {Need: []string{store.Sum(nil)}},
-		"undeclared after valid": {Need: []string{id, store.Sum(nil)}},
-		"duplicate":              {Need: []string{id, id}},
-		"error with request":     {Error: "failed", Need: []string{id}},
-		"request on hit":         {Hit: true, Need: []string{id}},
+	cases := map[string]wireAnswer{
+		"undeclared":             {Need: [][]byte{other}},
+		"undeclared after valid": {Need: [][]byte{id, other}},
+		"duplicate":              {Need: [][]byte{id, id}},
+		"error with request":     {Error: "failed", Need: [][]byte{id}},
+		"request on hit":         {Hit: true, Need: [][]byte{id}},
 		"rejection with hit":     {Hit: true, Error: "failed"},
 	}
 	for _, name := range slices.Sorted(maps.Keys(cases)) {
@@ -167,7 +244,7 @@ func TestRejectAmbiguousWorkerRequestBeforeUpload(t *testing.T) {
 			var sent bytes.Buffer
 			c := NewConn(bytes.NewReader(packet(t, a)), &sent)
 			out, err := c.Submit(s, p)
-			if err == nil || errors.Is(err, ErrAction) || out.Sent != 0 || !bytes.Equal(sent.Bytes(), packet(t, p.Action)) || c.out.Buffered() != 0 {
+			if err == nil || errors.Is(err, ErrAction) || out.Sent != 0 || !bytes.Equal(sent.Bytes(), actionPacket(t, p)) || c.out.Buffered() != 0 {
 				t.Fatalf("malformed request accepted or source bytes sent: %+v, %v", out, err)
 			}
 		})
@@ -205,9 +282,9 @@ func TestStaleAndEscapingSourcesNeverUpload(t *testing.T) {
 				p.Files[0].Path = "../main.zig"
 			}
 			var sent bytes.Buffer
-			c := NewConn(bytes.NewReader(packet(t, answer{Need: []string{p.Files[0].Hash}})), &sent)
+			c := NewConn(bytes.NewReader(packet(t, wireAnswer{Need: [][]byte{rawHash(t, p.Files[0].Hash)}})), &sent)
 			out, err := c.Submit(s, p)
-			if err == nil || out.Sent != 0 || sent.Len() > len(packet(t, p.Action)) || c.out.Buffered() != 0 {
+			if err == nil || out.Sent != 0 || sent.Len() > len(actionPacket(t, p)) || c.out.Buffered() != 0 {
 				t.Fatalf("stale input uploaded: %+v %v", out, err)
 			}
 		})
@@ -216,8 +293,8 @@ func TestStaleAndEscapingSourcesNeverUpload(t *testing.T) {
 
 func TestRejectionPreservesBoundaries(t *testing.T) {
 	p, s := plan(t), testStore(t)
-	rejected := packet(t, answer{Error: "compile failed"})
-	request := packet(t, answer{Need: []string{p.Files[0].Hash}})
+	rejected := packet(t, wireAnswer{Error: "compile failed"})
+	request := packet(t, wireAnswer{Need: [][]byte{rawHash(t, p.Files[0].Hash)}})
 	data := bytes.Join([][]byte{rejected, request, rejected}, nil)
 	c := NewConn(bytes.NewReader(data), io.Discard)
 	for _, size := range []int64{0, p.Files[0].Size} {
@@ -233,8 +310,12 @@ func TestRejectionPreservesBoundaries(t *testing.T) {
 
 func TestNoSecondRequest(t *testing.T) {
 	p, s := plan(t), testStore(t)
-	need := packet(t, answer{Need: []string{p.Files[0].Hash}})
-	for _, next := range []answer{{Need: []string{p.Files[0].Hash}}, {Hit: true}, {Error: "failed", Need: []string{"extra"}}} {
+	need := packet(t, wireAnswer{Need: [][]byte{rawHash(t, p.Files[0].Hash)}})
+	for _, next := range []wireAnswer{
+		{Need: [][]byte{rawHash(t, p.Files[0].Hash)}},
+		{Hit: true},
+		{Error: "failed", Need: [][]byte{rawHash(t, store.Sum(nil))}},
+	} {
 		c := NewConn(bytes.NewReader(append(slices.Clone(need), packet(t, next)...)), io.Discard)
 		got, err := c.Submit(s, p)
 		if err == nil || errors.Is(err, ErrAction) || got.Sent != p.Files[0].Size {
@@ -245,6 +326,10 @@ func TestNoSecondRequest(t *testing.T) {
 
 func TestWorkerOutputChecks(t *testing.T) {
 	file := artifact("unit.o", "binary")
+	wf, err := toWireFiles([]store.File{file})
+	if err != nil {
+		t.Fatal(err)
+	}
 	p := plan(t)
 	cases := map[string]struct {
 		version string
@@ -268,8 +353,8 @@ func TestWorkerOutputChecks(t *testing.T) {
 			s := testStore(t)
 			p := p
 			p.Version = tt.version
-			response := answer{Hit: true, Result: store.Result{Reply: zigReply(tt.version, tt.inputs...), Files: []store.File{file}}}
-			wire := append(packet(t, response), compressed(t, "binary")...)
+			response := wireAnswer{Hit: true, Reply: zigReply(tt.version, tt.inputs...), Files: wf}
+			wire := append(packet(t, response), wireBlobFlate(t, "binary")...)
 			out, err := NewConn(bytes.NewReader(wire), io.Discard).Submit(s, p)
 			if (err == nil) != tt.ok || s.Has(file) != tt.ok || (tt.ok && (!out.Cached || out.Received != file.Size)) {
 				t.Fatalf("unexpected result: %+v %v", out, err)
@@ -278,30 +363,103 @@ func TestWorkerOutputChecks(t *testing.T) {
 	}
 }
 
-// BenchmarkWorkerTransfer sends a repeated mix of small source files and a
-// binary-sized payload on the same connection. It measures gzip member setup,
-// independently of disk speed, SSH and Zig compilation.
-func BenchmarkWorkerTransfer(b *testing.B) {
-	for _, tc := range []struct {
-		name string
-		data []byte
-	}{
-		{"source", bytes.Repeat([]byte("pub fn f() usize { return 42; }\n"), 32)},
-		{"artifact", bytes.Repeat([]byte("0123456789abcdef"), 1<<16)},
-	} {
-		b.Run(tc.name, func(b *testing.B) {
-			c := NewConn(nil, io.Discard)
-			f := artifact("file", string(tc.data))
-			b.SetBytes(int64(len(tc.data)))
-			b.ReportAllocs()
-			for b.Loop() {
-				if err := c.compress(bytes.NewReader(tc.data), f); err != nil {
-					b.Fatal(err)
-				}
-				if err := c.out.Flush(); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
+func TestControlFrameDictCompression(t *testing.T) {
+	// Two similar 200-file actions sent back-to-back over the same connection
+	// should compress the second control frame by >90%.
+	var files []wireFile
+	for i := range 200 {
+		name := "src/module/file_" + string(rune('a'+(i%26))) + "_" + string(rune('0'+(i/26))) + ".zig"
+		files = append(files, wireFile{Path: name, Hash: rawHash(t, store.Sum([]byte(name))), Size: int64(1000 + i)})
 	}
+	a1 := wireAction{Args: []string{"build-obj", "-target", "x86_64-linux-musl", "-mcpu", "baseline", "-Odebug"}, Files: files}
+	a2 := wireAction{Args: a1.Args, Files: slices.Clone(files)}
+	a2.Files[0].Hash = rawHash(t, store.Sum([]byte("edited")))
+
+	var wire bytes.Buffer
+	tx := NewConn(nil, &wire)
+	tx.enableDict = true
+	if err := tx.send(a1); err != nil {
+		t.Fatal(err)
+	}
+	firstLen := wire.Len()
+	if err := tx.send(a2); err != nil {
+		t.Fatal(err)
+	}
+	secondLen := wire.Len() - firstLen
+	if secondLen >= firstLen/5 {
+		t.Fatalf("expected strong dict compression on 2nd action: first=%d second=%d", firstLen, secondLen)
+	}
+	rx := NewConn(&wire, nil)
+	rx.enableDict = true
+	var got1, got2 wireAction
+	if err := rx.recv(&got1); err != nil || len(got1.Files) != 200 {
+		t.Fatalf("recv 1: %v", err)
+	}
+	if err := rx.recv(&got2); err != nil || !bytes.Equal(got2.Files[0].Hash, a2.Files[0].Hash) {
+		t.Fatalf("recv 2: %v", err)
+	}
+}
+
+func TestSolidInputBatchRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	client, server := testStore(t), testStore(t)
+	var files []store.File
+	for _, name := range []string{"a.zig", "b.zig", "c.zig"} {
+		body := strings.Repeat("const std = @import(\"std\"); pub fn "+name+"() void {}\n", 50)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, artifact(name, body))
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var wire bytes.Buffer
+	tx := NewConn(nil, &wire)
+	if err := tx.uploadBatch(client, root, files); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.out.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if wire.Bytes()[0] != blobSolid {
+		t.Fatalf("expected solid batch mode, got %d", wire.Bytes()[0])
+	}
+	rx := NewConn(&wire, nil)
+	if err := rx.readInputBatch(server, files); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if !validBlob(server, f) {
+			t.Fatalf("missing or invalid blob %s", f.Path)
+		}
+	}
+}
+
+// BenchmarkWorkerTransfer sends a repeated mix of small source files and a
+// binary-sized payload on the same connection.
+func BenchmarkWorkerTransfer(b *testing.B) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	raw := make([]byte, 1<<18)
+	for i := range raw {
+		raw[i] = byte(rng.Uint32())
+	}
+	edited := bytes.Clone(raw)
+	edited[1024] ^= 0xff
+
+	b.Run("delta", func(b *testing.B) {
+		b.SetBytes(int64(len(edited)))
+		b.ReportAllocs()
+		for b.Loop() {
+			p, err := delta.Encode(raw, edited)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if _, err := delta.Decode(raw, p, int64(len(edited))); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

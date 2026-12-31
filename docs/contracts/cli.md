@@ -37,10 +37,12 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `--no-cache` | Invoke the underlying tool directly. Its own cache still applies |
 | `GUST_CACHE_DIR` | Override the `gust` directory under the OS user cache directory |
 | `GUST_ZIG` | Select a Zig executable by path or command name |
+| `SOURCE_DATE_EPOCH` | Validated per [reproducible-builds.org](../cookbook/reproducible-builds.md), keyed into `gust-zig-v4` actions, forwarded to local and remote Zig compilers (malformed values pass through to the compiler), and preserved for traditional tools |
+| `BUILD_PATH_PREFIX_MAP` | Preserved verbatim for traditional build tools; never forwarded to remote Zig workers |
 
 `--workers` and `--via` select Sortie sessions for Zig. The optional distcc transport uses the saved enrollment or environment overrides. Other build drivers use their own cache configuration. Use `--trace` with those drivers to see the selected backend. A line ending in `[Zig shim]` comes from the embedded executable.
 
-JSON action events use `hit`, `local`, `remote`, `pass` or `retry`. The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes` and `duration_ms`. Byte counts cover uncompressed content. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
+JSON action events use `hit`, `local`, `remote`, `pass` or `retry`. The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes`, `wire_sent_bytes`, `wire_received_bytes` and `duration_ms`. `sent_bytes` and `received_bytes` cover uncompressed file content, while `wire_sent_bytes` and `wire_received_bytes` record actual bytes transferred over the worker stream (control frames, replies, deltas and payloads). Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
 
 ## Eligibility
 

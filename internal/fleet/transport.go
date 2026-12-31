@@ -19,12 +19,15 @@ import (
 	"sync"
 	"time"
 
+	"gust/internal/delta"
 	"gust/internal/store"
 	"gust/internal/worker"
 )
 
 type binary struct {
 	id      string
+	path    string
+	size    int64
 	payload func() ([]byte, error)
 }
 
@@ -54,9 +57,14 @@ func loadBinary() (binary, error) {
 	}
 	// Most sessions already have this binary. Hash once to identify it,
 	// then compress at most once, only if a remote cache actually misses.
-	return binary{id: file.Hash, payload: sync.OnceValues(func() ([]byte, error) {
-		return compressBinary(path, file)
-	})}, nil
+	return binary{
+		id:   file.Hash,
+		path: path,
+		size: file.Size,
+		payload: sync.OnceValues(func() ([]byte, error) {
+			return compressBinary(path, file)
+		}),
+	}, nil
 }
 
 func compressBinary(path string, file store.File) ([]byte, error) {
@@ -66,7 +74,7 @@ func compressBinary(path string, file store.File) ([]byte, error) {
 	}
 	defer f.Close()
 	var compressed bytes.Buffer
-	gz, _ := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
+	gz, _ := gzip.NewWriterLevel(&compressed, gzip.DefaultCompression)
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(gz, h), io.LimitReader(f, file.Size+1))
 	if err != nil {
@@ -81,11 +89,86 @@ func compressBinary(path string, file store.File) ([]byte, error) {
 	return compressed.Bytes(), nil
 }
 
+func deltaBinary(cacheDir, oldID string, bin binary) ([]byte, bool) {
+	if cacheDir == "" || !store.ValidHash(oldID) || bin.path == "" || bin.size <= 0 || bin.size > delta.MaxBytes {
+		return nil, false
+	}
+	oldPath := filepath.Join(cacheDir, "bootstrap", oldID)
+	oldBytes, err := os.ReadFile(oldPath)
+	if err != nil || store.Sum(oldBytes) != oldID || len(oldBytes) > delta.MaxBytes {
+		return nil, false
+	}
+	newBytes, err := os.ReadFile(bin.path)
+	if err != nil || int64(len(newBytes)) != bin.size || store.Sum(newBytes) != bin.id {
+		return nil, false
+	}
+	patch, err := delta.Encode(oldBytes, newBytes)
+	if err != nil {
+		return nil, false
+	}
+	return patch, true
+}
+
+func cacheBootstrapBinary(cacheDir string, bin binary) {
+	if cacheDir == "" || bin.path == "" || !store.ValidHash(bin.id) {
+		return
+	}
+	dir := filepath.Join(cacheDir, "bootstrap")
+	dest := filepath.Join(dir, bin.id)
+	if st, err := os.Lstat(dest); err == nil && st.Mode().IsRegular() && st.Size() == bin.size {
+		return
+	}
+	data, err := os.ReadFile(bin.path)
+	if err != nil || int64(len(data)) != bin.size || store.Sum(data) != bin.id {
+		return
+	}
+	if err := store.Atomic(dest, 0600, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	}); err != nil {
+		return
+	}
+	// Keep at most the two most recent bootstrap binaries on the client so
+	// future worker upgrades can send compact binary deltas without unbounded growth.
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) <= 2 {
+		return
+	}
+	type item struct {
+		name string
+		mod  time.Time
+	}
+	var items []item
+	for _, e := range entries {
+		if !store.ValidHash(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		items = append(items, item{name: e.Name(), mod: info.ModTime()})
+	}
+	slices.SortFunc(items, func(a, b item) int {
+		if a.name == bin.id {
+			return -1
+		}
+		if b.name == bin.id {
+			return 1
+		}
+		return b.mod.Compare(a.mod)
+	})
+	for i := 2; i < len(items); i++ {
+		_ = os.Remove(filepath.Join(dir, items[i].name))
+	}
+}
+
 // This script is constant except for a lowercase SHA-256 and decimal sizes.
 // It shares the same binary-safe stdin/stdout as the worker that replaces it.
 // The client queues the ordinary Hello while the command starts. A cached
-// executable reads it directly. On a miss discard exactly that frame and
-// accept a fresh one after the verified executable upload.
+// executable reads it directly. On a miss discard exactly that frame, advertise
+// a patch-capable predecessor if present, and accept either a delta patch or a
+// full gzipped upload before passing a fresh Hello to the verified executable.
 func bootstrap(bin binary, helloSize int) string {
 	return fmt.Sprintf(`set -eu
 umask 077
@@ -97,12 +180,36 @@ if test -x "$bin" && check "$bin"; then
   echo GUST-HAVE
 else
   head -c %[2]d >/dev/null
-  echo GUST-SEND
-  IFS= read -r size
+  prev=""
+  for cand in "$base/bin/"*; do
+    test -x "$cand" || continue
+    name="${cand##*/}"
+    case "$name" in %[1]s|.*) continue ;; esac
+    if test "${#name}" -eq 64 && "$cand" __patch --probe >/dev/null 2>&1; then
+      prev="$name"
+      break
+    fi
+  done
+  if test -n "$prev"; then
+    echo "GUST-SEND $prev"
+  else
+    echo GUST-SEND
+  fi
+  IFS= read -r header
+  mode=G
+  size="$header"
+  case "$header" in
+    "P "*) mode=P; size="${header#P }" ;;
+    "G "*) mode=G; size="${header#G }" ;;
+  esac
   case "$size" in *[!0-9]*|"") exit 1 ;; esac
   tmp=$(mktemp "$base/bin/.upload.XXXXXXXX")
   trap "rm -f \"$tmp\"" EXIT
-  head -c "$size" | gzip -d > "$tmp"
+  if test "$mode" = P && test -n "$prev"; then
+    head -c "$size" | "$base/bin/$prev" __patch "$base/bin/$prev" "$tmp"
+  else
+    head -c "$size" | gzip -d > "$tmp"
+  fi
   check "$tmp"
   chmod 700 "$tmp"
   mv -f "$tmp" "$bin"
@@ -179,7 +286,7 @@ func (t *transport) close() {
 	})
 }
 
-func (c Config) connect(ctx context.Context, name string, bin binary, h worker.Hello) (*transport, error) {
+func (c Config) connect(ctx context.Context, name string, bin binary, h worker.Hello, cacheDir string) (*transport, error) {
 	hello, err := h.Frame()
 	if err != nil {
 		return nil, err
@@ -225,15 +332,16 @@ func (c Config) connect(ctx context.Context, name string, bin binary, h worker.H
 	}()
 	timer := time.AfterFunc(4*time.Minute, cancel)
 	defer timer.Stop()
-	if err := t.handshake(bin, h, hello); err != nil {
+	if err := t.handshake(bin, h, hello, cacheDir); err != nil {
 		cancel()
 		t.close()
 		return nil, t.detail(err)
 	}
+	cacheBootstrapBinary(cacheDir, bin)
 	return t, nil
 }
 
-func (t *transport) handshake(bin binary, h worker.Hello, hello []byte) error {
+func (t *transport) handshake(bin binary, h worker.Hello, hello []byte, cacheDir string) error {
 	if _, err := t.in.Write(hello); err != nil {
 		return err
 	}
@@ -243,22 +351,37 @@ func (t *transport) handshake(bin binary, h worker.Hello, hello []byte) error {
 		return err
 	}
 	t.conn = worker.NewConn(reader, t.in)
-	switch string(line) {
-	case "GUST-HAVE\n":
+	trimmed := strings.TrimSuffix(string(line), "\n")
+	if trimmed == "GUST-HAVE" {
 		return t.conn.AwaitReady(h)
-	case "GUST-SEND\n":
+	}
+	if trimmed == "GUST-SEND" || strings.HasPrefix(trimmed, "GUST-SEND ") {
+		oldID := strings.TrimPrefix(trimmed, "GUST-SEND")
+		oldID = strings.TrimSpace(oldID)
+		if oldID != "" {
+			if patch, ok := deltaBinary(cacheDir, oldID, bin); ok {
+				if payload, err := bin.payload(); err != nil || len(patch) < len(payload) {
+					if _, err := fmt.Fprintf(t.in, "P %d\n", len(patch)); err != nil {
+						return err
+					}
+					if _, err := t.in.Write(patch); err != nil {
+						return err
+					}
+					return t.conn.Start(h)
+				}
+			}
+		}
 		payload, err := bin.payload()
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintln(t.in, len(payload)); err != nil {
+		if _, err := fmt.Fprintf(t.in, "G %d\n", len(payload)); err != nil {
 			return err
 		}
 		if _, err := t.in.Write(payload); err != nil {
 			return err
 		}
 		return t.conn.Start(h)
-	default:
-		return errors.New("unexpected response to worker bootstrap")
 	}
+	return errors.New("unexpected response to worker bootstrap")
 }

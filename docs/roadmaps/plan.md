@@ -18,6 +18,7 @@ Ship a single executable with a small universal **Zig shim** and a **Go coordina
 | --- | --- |
 | Zig 0.17.1 and 0.16.0 first | [Compiler checks](../cookbook/verification.md) for cold builds, warm builds, edits, execution and cross targets |
 | Native Zig distribution on Sortie | [Four-worker verification](../cookbook/fleet.md) for placement, client and worker hits, AArch64 ELF files, test execution, fallback and errors |
+| Reproducible builds ([reproducible-builds.org](https://reproducible-builds.org/)) | [Specification package](../../internal/repro/repro.go), `gust-zig-v4` `SOURCE_DATE_EPOCH` keying, worker env isolation, and [`reprocheck`](../cookbook/reproducible-builds.md) |
 | Make, Ninja, CMake and Cargo delegation | [Installed tools](../cookbook/traditional.md) for C, C++ and Rust cache hits and a localhost distcc check |
 | C and C++ on Sortie through distcc | [Opt-in transport](../cookbook/distcc.md) tested with a matching toolchain on four VMs, including cache replay and header invalidation |
 | Go and Zig choice | [All eight combinations](../reports/engines.md) measured on five hosts, with separate live transport comparisons |

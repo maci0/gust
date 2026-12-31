@@ -11,20 +11,22 @@ import (
 )
 
 type event struct {
-	Event    string `json:"event"`
-	Key      string `json:"key,omitempty"`
-	Command  string `json:"command,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Worker   string `json:"worker,omitempty"`
-	Cached   bool   `json:"cached"`
-	Sent     int64  `json:"sent_bytes"`
-	Received int64  `json:"received_bytes"`
-	Duration int64  `json:"duration_ms"`
-	Reason   string `json:"reason,omitempty"`
-	Hits     int64  `json:"hits,omitempty"`
-	Local    int64  `json:"local,omitempty"`
-	Remote   int64  `json:"remote,omitempty"`
-	Pass     int64  `json:"pass,omitempty"`
+	Event        string `json:"event"`
+	Key          string `json:"key,omitempty"`
+	Command      string `json:"command,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Worker       string `json:"worker,omitempty"`
+	Cached       bool   `json:"cached"`
+	Sent         int64  `json:"sent_bytes"`
+	Received     int64  `json:"received_bytes"`
+	WireSent     int64  `json:"wire_sent_bytes,omitempty"`
+	WireReceived int64  `json:"wire_received_bytes,omitempty"`
+	Duration     int64  `json:"duration_ms"`
+	Reason       string `json:"reason,omitempty"`
+	Hits         int64  `json:"hits,omitempty"`
+	Local        int64  `json:"local,omitempty"`
+	Remote       int64  `json:"remote,omitempty"`
+	Pass         int64  `json:"pass,omitempty"`
 }
 
 func (b *build) report(e event) {
@@ -43,7 +45,7 @@ func (b *build) report(e event) {
 	case "summary":
 		fmt.Fprintf(os.Stderr, "gust: summary   %d hits   %d local   %d remote   %d pass-through   %s\n", e.Hits, e.Local, e.Remote, e.Pass, d)
 	case "remote":
-		fmt.Fprintf(os.Stderr, "gust: remote    %.12s   %s %s   %s   cached=%t   sent=%d   received=%d   %s\n", e.Key, e.Command, e.Name, e.Worker, e.Cached, e.Sent, e.Received, d)
+		fmt.Fprintf(os.Stderr, "gust: remote    %.12s   %s %s   %s   cached=%t   sent=%d   received=%d   wire=%d/%d   %s\n", e.Key, e.Command, e.Name, e.Worker, e.Cached, e.Sent, e.Received, e.WireSent, e.WireReceived, d)
 	case "retry":
 		fmt.Fprintf(os.Stderr, "gust: retrying %s locally after %s (%s)\n", e.Name, e.Worker, e.Reason)
 	case "local", "hit":
@@ -58,7 +60,7 @@ func (b *build) trace(format string, args ...any) {
 }
 
 func (b *build) record(start time.Time, kind, key string, p zig.Plan, host string, out worker.Outcome) {
-	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: host, Cached: kind == "hit" || out.Cached, Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds()})
+	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: host, Cached: kind == "hit" || out.Cached, Sent: out.Sent, Received: out.Received, WireSent: out.WireSent, WireReceived: out.WireReceived, Duration: time.Since(start).Milliseconds()})
 }
 
 func (b *build) fallback(err error) {

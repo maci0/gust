@@ -10,22 +10,24 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"gust/internal/repro"
 	"gust/internal/store"
 )
 
 // Action is the portable part of a compile. Only this data travels to a worker.
 // Every argument containing a machine-local directory is handled separately.
 type Action struct {
-	ToolID  string
-	Version string
-	Args    []string
-	Files   []store.File
+	ToolID          string
+	Version         string
+	Args            []string
+	Files           []store.File
+	SourceDateEpoch string `json:"SourceDateEpoch,omitempty"`
 }
 
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
-	// v3 resolves the effective target before pinning a module's CPU.
-	return store.Sum(append([]byte("gust-zig-v3\x00"), data...))
+	// v4 includes validated SOURCE_DATE_EPOCH in the portable action contract.
+	return store.Sum(append([]byte("gust-zig-v4\x00"), data...))
 }
 
 type Plan struct {
@@ -45,7 +47,25 @@ func abs(dir, name string) string {
 }
 
 func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, error) {
-	p := Plan{Action: Action{ToolID: id, Version: t.Version}, Dir: dir, Listen: listen}
+	epoch, _, err := repro.LookupSourceDateEpoch()
+	if err != nil {
+		return Plan{}, err
+	}
+	return planCompile(t, id, dir, args, listen, epoch)
+}
+
+// PlanWorker revalidates a portable action received from a client without
+// reading SOURCE_DATE_EPOCH from the worker host's environment.
+func PlanWorker(t Tool, a Action, dir string) (Plan, error) {
+	if err := repro.ValidateSourceDateEpoch(a.SourceDateEpoch); err != nil {
+		return Plan{}, err
+	}
+	args := append(slices.Clone(a.Args), "--listen=-")
+	return planCompile(t, a.ToolID, dir, args, true, a.SourceDateEpoch)
+}
+
+func planCompile(t Tool, id, dir string, args []string, listen bool, epoch string) (Plan, error) {
+	p := Plan{Action: Action{ToolID: id, Version: t.Version, SourceDateEpoch: epoch}, Dir: dir, Listen: listen}
 	if len(args) == 0 || !(IsCompile(args) || args[0] == "run") {
 		return p, errors.New("not a compile")
 	}
