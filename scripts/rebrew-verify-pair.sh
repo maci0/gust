@@ -25,7 +25,7 @@ fi
 scripts=$(cd "$(dirname "$0")" && pwd -P)
 project=$state/project
 if [[ -n $remote_jobs ]]; then
-    project=/var/tmp/gust-rebrew-project
+    project=${GUST_REBREW_VERIFY_PROJECT:-/var/tmp/gust-rebrew-project}
     if [[ ! -O $project || $(stat -c '%a' "$project") != 700 ]]; then
         echo 'Expected an owner-only project snapshot at the reserved Rebrew guest path' >&2
         exit 2
@@ -57,7 +57,14 @@ export LC_ALL=C TZ=UTC0
 unset SOURCE_DATE_EPOCH GUST_REBREW_SOCKET GUST_REBREW
 
 sha256sum rebrew-*.toml >"$state/metadata-before"
-flags=(--no-input verify --all-targets --no-promote --dry-run --no-cache --json)
+flags=(--no-input verify --no-promote --dry-run --no-cache --json)
+scope=()
+if [[ -n ${GUST_REBREW_VERIFY_TARGET:-} ]]; then
+    scope=(--target "$GUST_REBREW_VERIFY_TARGET")
+    flags+=("${scope[@]}")
+else
+    flags+=(--all-targets)
+fi
 if [[ ${GUST_REBREW_VERIFY_DEBUG:-} == 1 ]]; then flags=(-vv "${flags[@]}"); fi
 run_one() {
     local route=$1 jobs=$2 status=0
@@ -86,5 +93,5 @@ else
 fi
 test ! -e "$GUST_CACHE_DIR"
 "$scripts/headless.sh" uv run --offline --no-project "$scripts/rebrew-verify-compare.py" \
-    --config rebrew-project.toml --plain-exit "$(cat "$state/plain.exit")" \
+    --config rebrew-project.toml "${scope[@]}" --plain-exit "$(cat "$state/plain.exit")" \
     --gust-exit "$(cat "$state/gust.exit")" "$state/plain.json" "$state/gust.json"

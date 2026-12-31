@@ -53,7 +53,7 @@ scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
 
 ### Sortie comparison procedure
 
-For the experimental worker route, use a private Guild snapshot at `/var/tmp/gust-rebrew-project` and a Rebrew build that implements the cooperative socket. The reserved guest path keeps MSVC include paths identical across the plain and worker sandboxes. Keep reference binaries in that local snapshot. Prepare matching compiler images on the enrolled workers and run the synthetic worker smoke before attempting a full comparison.
+For the experimental worker route, use a private Guild snapshot and a Rebrew build that implements the cooperative socket. Use `/var/tmp/gust-rebrew-project` with the first hook version, or set `compiler.gust_guest_root = true` and point `GUST_REBREW_VERIFY_PROJECT` at an ordinary snapshot with the newer hook. The common guest path keeps MSVC include paths identical across the plain and worker sandboxes. Keep reference binaries in the local snapshot. Prepare matching compiler images on the enrolled workers and run the synthetic worker smoke before a full comparison.
 
 For repeated worker setup, use `scripts/rebrew-image-pack.sh` to archive the prepared images as `wine-images.tar.zst`. Put it beside `uv`, the Rebrew compiler module overlay `rebrew-helper.tar`, and `SHA256SUMS` for those three files. `scripts/rebrew-worker-stage.sh` sends the bundle to a named Gust worker, resumes partial transfers and invokes `scripts/rebrew-worker-setup.sh` there. Setup checks the digests, installs the pinned Rebrew and Python versions, restores the images and exposes the worker entry point in `$HOME/.local/bin`. Only compiler tooling and the prepared images go in this bundle.
 
@@ -78,6 +78,8 @@ GUST_WORKERS=gust-rebrew-01 GUST_WORKER_SLOTS=4 \
 The full Wine verification matched all 19,840 binding verdicts on six targets, with exit 0 on both routes. The trial used the same pinned Rebrew 6.195.0 base, Wine 8.0 and three prepared legacy MSVC image profiles. Plain Rebrew used eight local jobs and took 91.85 seconds. Gust used four jobs and one four-core Sortie VM, taking 1,313.33 seconds. The trace recorded 646 verified worker actions and zero worker transport fallbacks. Rebrew diagnostics recorded 15 decisions to keep an action local. Both runs left the checked metadata unchanged.
 
 The pilot established parity. Its timings capture fresh worker-side Wine invocations and one worker's capacity. The twenty-worker check uses Rebrew's [batch job override](https://github.com/maci0/rebrew/pull/151) so `-j80` reaches batch compilation as well as final verification.
+
+A separate Guild snapshot at an ordinary checkout path used the `gust_guest_root` opt-in with `server.dll` as the selected target. Plain and Gust verification matched all 316 verdicts and exited 0. The trace recorded 62 remote compiler actions and four worker requests in flight at peak. The optional `GUST_REBREW_VERIFY_TARGET` input runs this narrower check with the same parity assertions as the all-target comparison.
 
 ## Installed CLI parity
 
