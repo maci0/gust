@@ -19,7 +19,7 @@ func runRebrew(ctx context.Context, opts options, args []string) int {
 	const reason = "Rebrew owns compiler inputs and sandbox"
 	path, err := traditional.Lookup("rebrew")
 	if err == nil {
-		if code, ok := withRebrewWorkers(ctx, opts, func(socket string) int {
+		if code, ok := withRebrewWorkers(ctx, opts, "", func(socket string) int {
 			cmd := exec.CommandContext(ctx, path, args...)
 			cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 			cmd.WaitDelay = 5 * time.Second

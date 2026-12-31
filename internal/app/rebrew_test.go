@@ -113,6 +113,7 @@ exec rebrew build driver cl
 `)
 	f.tool("rebrew", `
 test "$*" = 'build driver cl' || exit 5
+test "${REBREW_ACTION_SOCKET:-}" = "${GUST_REBREW_SOCKET:-}" || exit 6
 if [ -S "${GUST_REBREW_SOCKET:-}" ]; then
   printf '%s\n' "$GUST_REBREW_SOCKET"
 elif [ -n "${GUST_REBREW_SOCKET:-}" ]; then
@@ -138,6 +139,23 @@ exit 23
 		if stdout != "local\n" {
 			t.Errorf("%s forwarded an inherited Rebrew route: %q", flag, stdout)
 		}
+	}
+}
+
+func TestRebrewProjectDirFromCMakeBuildTree(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := filepath.Join(root, ".scratch", "build")
+	if err := os.MkdirAll(build, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "rebrew-project.toml"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := rebrewProjectDir(build); got != root {
+		t.Fatalf("selected %q, expected %q", got, root)
 	}
 }
 
@@ -205,7 +223,10 @@ printf 'ran driver\n' >&2
 }
 
 func TestRebrewUpstreamOffer(t *testing.T) {
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	stage := filepath.Join(root, "rebrew_batch_fixture")
 	if err := os.Mkdir(stage, 0700); err != nil {
 		t.Fatal(err)
@@ -324,8 +345,70 @@ func TestRebrewUpstreamOffer(t *testing.T) {
 	if exchange(offer).Decision != "local" {
 		t.Fatal("wrong worker image did not decline")
 	}
-	if err := os.Remove(requestLog); err != nil {
+	cmake := offer
+	cmake.ProjectRoot = &root
+	cmake.CWD = filepath.Join(root, "build")
+	cmake.Args = []string{"/usr/bin/wine", "/opt/msvc6.0-sp5/VC98/Bin/CL.EXE", "/c", "Z:" + strings.ReplaceAll(source, "/", `\`)}
+	cmake.Directories = []string{cmake.CWD}
+	cmake.Inputs = map[string]rebrewcompile.OfferInput{source: offer.Inputs["/work/sample.c"]}
+	cmake.Outputs = []string{filepath.Join(cmake.CWD, "sample.obj")}
+	cmakeReply := reply
+	cmakeReply.Image = image
+	cmakeReply.Outputs = map[string]rebrewcompile.Output{cmake.Outputs[0]: reply.Outputs["/work/sample.obj"]}
+	preparePeer(cmakeReply)
+	if got := exchange(cmake); got.Validate(cmake) != nil {
+		t.Fatalf("CMake offer lost its result: %+v", got)
+	}
+	raw, err = os.ReadFile(requestLog)
+	if err != nil {
 		t.Fatal(err)
+	}
+	var sentCMake rebrewcompile.Offer
+	if err := json.Unmarshal(raw, &sentCMake); err != nil {
+		t.Fatal(err)
+	}
+	if sentCMake.ProjectRoot == nil || *sentCMake.ProjectRoot != root || sentCMake.CWD != cmake.CWD ||
+		sentCMake.Args[3] != cmake.Args[3] || sentCMake.Inputs[source].Host != "" ||
+		sentCMake.Inputs[source].Data == nil || sentCMake.Outputs[0] != cmake.Outputs[0] {
+		t.Fatalf("worker request changed the CMake guest paths: %+v", sentCMake)
+	}
+	for _, bad := range []rebrewcompile.Offer{
+		func() rebrewcompile.Offer {
+			bad := cmake
+			bad.ProjectRoot = nil
+			return bad
+		}(),
+		func() rebrewcompile.Offer {
+			bad := cmake
+			bad.Directories = []string{root}
+			return bad
+		}(),
+		func() rebrewcompile.Offer {
+			bad := cmake
+			other := root + "-other"
+			bad.ProjectRoot = &other
+			return bad
+		}(),
+		func() rebrewcompile.Offer {
+			bad := cmake
+			bad.Outputs = []string{root + "-other/sample.obj"}
+			return bad
+		}(),
+		func() rebrewcompile.Offer {
+			bad := cmake
+			bad.Inputs = map[string]rebrewcompile.OfferInput{filepath.Join(root, "alias.c"): cmake.Inputs[source]}
+			return bad
+		}(),
+	} {
+		if err := os.Remove(requestLog); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		if exchange(bad).Decision != "local" {
+			t.Fatal("invalid CMake request did not decline")
+		}
+		if _, err := os.Stat(requestLog); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("invalid CMake request reached the worker: %v", err)
+		}
 	}
 	script := "#!/bin/sh\nset -eu\ncat > '" + requestLog + "'\nexec sleep 30\n"
 	if err := os.WriteFile(peer, []byte(script), 0700); err != nil {

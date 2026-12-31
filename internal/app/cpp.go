@@ -65,7 +65,11 @@ type cppTool struct {
 func runCPP(ctx context.Context, opts options, name string, args []string) int {
 	var socket, actionSocket string
 	if name == "cmake" && !rebrewWorkersDisabled(opts) {
-		if code, ok := withRebrewWorkers(ctx, opts, func(socket string) int {
+		var buildDir string
+		if len(args) > 1 && args[0] == "--build" {
+			buildDir = args[1]
+		}
+		if code, ok := withRebrewWorkers(ctx, opts, buildDir, func(socket string) int {
 			return runCPPBuild(ctx, opts, name, args, socket, socket)
 		}); ok {
 			return code

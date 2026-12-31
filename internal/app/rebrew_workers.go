@@ -34,7 +34,7 @@ func rebrewWorkersDisabled(opts options) bool {
 	return opts.local || opts.bypass || os.Getenv("GUST_ROUTE") == "local" || os.Getenv("GUST_REBREW") == "off"
 }
 
-func withRebrewWorkers(ctx context.Context, opts options, runBuild func(string) int) (int, bool) {
+func withRebrewWorkers(ctx context.Context, opts options, buildDir string, runBuild func(string) int) (int, bool) {
 	if rebrewWorkersDisabled(opts) {
 		return 0, false
 	}
@@ -82,9 +82,7 @@ func withRebrewWorkers(ctx context.Context, opts options, runBuild func(string) 
 	}
 	slots := max(1, config.WorkerSlots)
 	workers := rebrewWorkers{config: config, ready: make(chan string, len(config.Workers)*slots), opts: opts}
-	if cwd, err := os.Getwd(); err == nil {
-		workers.project, _ = filepath.EvalSymlinks(cwd)
-	}
+	workers.project = rebrewProjectDir(buildDir)
 	for _, root := range rebrewTempRoots() {
 		if real, err := filepath.EvalSymlinks(root); err == nil {
 			workers.tempRoots = append(workers.tempRoots, real)
@@ -116,6 +114,28 @@ func withRebrewWorkers(ctx context.Context, opts options, runBuild func(string) 
 	listener.Close()
 	<-done
 	return code, true
+}
+
+func rebrewProjectDir(buildDir string) string {
+	if buildDir == "" {
+		buildDir = "."
+	}
+	start, err := filepath.Abs(buildDir)
+	if err != nil {
+		return ""
+	}
+	start, err = filepath.EvalSymlinks(start)
+	if err != nil {
+		return ""
+	}
+	for dir := start; ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(filepath.Join(dir, "rebrew-project.toml")); err == nil && info.Mode().IsRegular() {
+			return dir
+		}
+		if filepath.Dir(dir) == dir {
+			return start
+		}
+	}
 }
 
 func rebrewTempRoots() []string {
