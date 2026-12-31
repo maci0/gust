@@ -19,6 +19,7 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cargo`, `gust rustc` | [Use sccache when eligible](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
+| `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
 | `gust workers set`, `list`, `check`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md) |
 | `gust version` | Show the Gust version and source revision |
 

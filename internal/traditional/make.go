@@ -81,6 +81,44 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	return dir, nil
 }
 
+// PrepareCompilerShims configures cmd with Gust's temporary compiler aliases
+// when an eligible C/C++ wrapper is available. Callers must remove the
+// returned directory (when non-empty) after cmd completes.
+func PrepareCompilerShims(cmd *exec.Cmd, opts Options) (string, error) {
+	cmd.Env = buildEnv()
+	if opts.NoCache {
+		return "", nil
+	}
+	c := selectCompiler(opts, opts.sortieDistcc(cmd))
+	if c.program == "" {
+		return "", nil
+	}
+	dir, err := c.shims(cmd, opts)
+	if err != nil || dir == "" {
+		return "", err
+	}
+	cmd.Env = append(cmd.Env, "PATH="+dir+":"+cleanPath())
+	return dir, nil
+}
+
+// LookupTool resolves name outside any enclosing Gust temporary shim directory.
+func LookupTool(name string) (string, error) { return lookup(name) }
+
+// HasTool reports whether name resolves to an absolute executable on PATH.
+func HasTool(name string) bool { return optional(name) != "" }
+
+// CleanPath returns PATH without any enclosing Gust temporary shim directory.
+func CleanPath() string { return cleanPath() }
+
+// WritePathWrapper installs a POSIX wrapper in dir that removes dir from PATH
+// before executing body.
+func WritePathWrapper(dir, name, body string) error {
+	return os.WriteFile(filepath.Join(dir, name), []byte(shimHeader+body), 0700)
+}
+
+// ShellQuote quotes value for safe single-quoted POSIX shell interpolation.
+func ShellQuote(value string) string { return quote(value) }
+
 const shimHeader = `#!/bin/sh
 dir=${0%/*}
 case ":$PATH:" in

@@ -7,6 +7,7 @@
 - Support [reproducible-builds.org](https://reproducible-builds.org/) specifications with `internal/repro` (`SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` parsing, encoding and right-to-left prefix mapping).
 - Forward validated `SOURCE_DATE_EPOCH` and `TZ=UTC` to Zig local and worker compilations, key Zig actions on `SOURCE_DATE_EPOCH` (`gust-zig-v4`), isolate workers from host `SOURCE_DATE_EPOCH`, and defer malformed values to the native compiler.
 - Add `make reprocheck` and `scripts/reprocheck` (with `--self` and `--all-targets` plus `diffoscope` diagnostics) and document the verified matrix in `docs/cookbook/reproducible-builds.md`.
+- Support `gust reprotest ...` so local (`null` server) `reprotest` builds transparently wrap Zig, C, C++ and Rust while preserving all variations and passing non-`null` virtual servers through unmodified.
 - Add pure-Go binary delta compression (`internal/delta`), Protocol v2 wire framing with sliding-dictionary control frames, content-addressed reply and output delta transfer, exact client blob deduplication, solid small-input batches, worker-affinity scheduling, and delta worker-binary bootstrap (`gust __patch`), cutting wire bytes by >99% on incremental, sibling, cross-target, replay and upgrade transfers.
 - Report `wire_sent_bytes` and `wire_received_bytes` in `--trace=json` and human remote traces, and add `make wirecheck` (`scripts/wirebench`) plus `docs/reports/wire.md`.
 

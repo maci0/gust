@@ -58,12 +58,21 @@ Measured empirically with `diffoscope` across two differently-named build direct
 
 ## Running with `reprotest` and `diffoscope`
 
-For external projects, pass Gust as the build command under `reprotest` and inspect any difference with `diffoscope`:
+Works in either order. Pass Gust as the build command under `reprotest`:
 
 ```sh
 reprotest 'gust --local zig build -Doptimize=small' 'zig-out/bin/*'
 reprotest 'gust make -j4' 'build/*'
 ```
+
+Or prefix `reprotest` with `gust` directly:
+
+```sh
+gust --local reprotest 'zig build -Doptimize=small' 'zig-out/bin/*'
+gust reprotest 'make -j4' 'build/*'
+```
+
+For local (`null` server) runs, `gust reprotest` puts private wrappers on `PATH` for C/C++ compilers (reusing Gust's native shim), `zig` (forwarding `--local`, `--trace`, `--trace=json`, `--workers` and `--via`, and resolving `GUST_CACHE_DIR` before `reprotest` varies `HOME`), and `cargo`/`rustc` (when `sccache` is installed and local mode is off). Every variation `reprotest` applies — build path, `SOURCE_DATE_EPOCH`, `TZ`, `LC_ALL`, `HOME`, `umask`, etc. — reaches the underlying compilers unchanged, and explicit `gust zig` or `gust make` inside the build command works without recursion. Non-`null` virtual servers (`chroot`, `qemu`, `lxc`, `ssh`, ...), `--help`, `--version` and `--no-cache` pass through unmodified.
 
 Use a fresh cache directory or `--local` when testing worker-versus-local reproducibility on unstripped Zig debug targets (see the matrix above).
 

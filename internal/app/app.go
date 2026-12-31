@@ -32,6 +32,7 @@ USAGE
   gust [options] cmake [arguments...]
   gust [options] ninja [arguments...]
   gust [options] cargo [arguments...]
+  gust [options] reprotest [arguments...]
   gust [options] compiler [arguments...]
   gust [options] workers [list | set NAME... | check | clear]
   gust version
@@ -42,6 +43,7 @@ TOOLS
   cmake          Configure compiler launchers or build an existing tree
   ninja          Wrap C and C++ drivers found on PATH
   cargo          Select sccache when Cargo has no explicit wrapper
+  reprotest      Wrap local reprotest builds without altering variations
   compiler       cc, c++, gcc, g++, clang, clang++ or rustc
 
 OPTIONS
@@ -79,6 +81,7 @@ EXAMPLES
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
   gust cargo build --release         Build a release with Cargo
+  gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
 `
 
 type options struct {
@@ -169,8 +172,16 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 			return 2
 		}
 		return traditional.Run(ctx, args[0], args[1:], traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass})
+	case "reprotest":
+		return runReprotest(ctx, opts, args[1:])
 	case "zig":
-		exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
+		exeName := getenv("GUST_ZIG", "zig")
+		if os.Getenv(reproDirEnv) != "" && os.Getenv("GUST_ZIG") == "" {
+			if orig := os.Getenv(reproZigEnv); orig != "" {
+				exeName = orig
+			}
+		}
+		exe, err := exec.LookPath(exeName)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 127
