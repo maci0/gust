@@ -29,7 +29,8 @@ type NativeLink struct {
 var linkerScriptPath = regexp.MustCompile(`/[^[:space:](),]+\.(?:a|so(?:\.[A-Za-z0-9_.-]+)?)(?:[[:space:](),]|$)`)
 
 func linkerPath(path string) bool {
-	return sandboxPath(path) && (below(path, "/usr/bin") || systemPath(path))
+	// Debian and Ubuntu keep GCC's own programs in libexec.
+	return sandboxPath(path) && (below(path, "/usr/bin") || below(path, "/usr/libexec/gcc") || systemPath(path))
 }
 
 func (n NativeLink) validate(manifest []store.File, b Bundle) error {
@@ -212,6 +213,7 @@ func planNativeLink(ctx context.Context, t Tool, p Invocation, env []string, dep
 	}
 	collect, err := get("collect2")
 	if err != nil {
+		// Clang has none. Its own libraries would be a large upload for a link.
 		return nil, errors.New("unsupported native linker driver")
 	}
 	programs := []string{driver, collect}
@@ -238,13 +240,15 @@ func planNativeLink(ctx context.Context, t Tool, p Invocation, env []string, dep
 		}
 	}
 	for _, name := range []string{"liblto_plugin.so", "libgcc.a", "libgcc_s.so", "lto-wrapper"} {
-		out, err := tool("-print-file-name=" + name).Output()
-		if err != nil {
-			return nil, err
-		}
-		if path := strings.TrimSpace(string(out)); filepath.IsAbs(path) {
-			if _, err := m.add(path); err != nil {
+		for _, ask := range []string{"-print-file-name=", "-print-prog-name="} {
+			out, err := tool(ask + name).Output()
+			if err != nil {
 				return nil, err
+			}
+			if path := strings.TrimSpace(string(out)); filepath.IsAbs(path) {
+				if _, err := m.add(path); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

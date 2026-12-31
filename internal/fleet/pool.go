@@ -70,14 +70,15 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 }
 
 func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {
-	// The Rust toolchain exchange is scoped to this build.
-	c.Idle = 0
 	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: rustcompile.Version, ToolID: t.ID, Compiler: "rustc"})
 	p.local = &slots.limit
 	// ponytail: fixed, use this build's own compile times if it proves too long or short.
 	p.patience = time.Minute
 	p.prepare = func(c *worker.Conn) error { return c.PrepareRust(s, t.ID, &t.Bundle) }
 	if c.provider() == sortieProvider {
+		links.mu.Lock()
+		links.config = c
+		links.mu.Unlock()
 		p.rustLinks = links
 	}
 	return p

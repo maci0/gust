@@ -88,11 +88,25 @@ func TestForeignKey(t *testing.T) {
 	if key(dir, "-cflags", "-DA", "--", "a.c") == key(dir, "-cflags", "-DB", "--", "a.c") {
 		t.Error("missed a C option")
 	}
+	target := []string{"-target", "x86_64-linux-musl"}
+	if p, err := foreignPlan(t, dir, append([]string{"build-exe", "main.zig", "-lc"}, target...)...); err != nil || p.Foreign.Host != "znver4" {
+		t.Errorf("an explicit target must keep the processor in its key: %+v %v", p.Foreign, err)
+	}
 	t.Setenv("CC", "cc -m32")
 	if key(dir) == first {
 		t.Error("missed CC")
 	}
 	t.Setenv("CC", "")
+	if err := os.Remove(filepath.Join(cc, "cc")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, cc, "cc", "")
+	if err := os.Chmod(filepath.Join(cc, "cc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if key(dir) != first {
+		t.Error("the same compiler on a new machine must have the same key")
+	}
 	put(t, cc, "cc", "newer")
 	if key(dir) == first {
 		t.Error("missed a new C compiler")

@@ -200,11 +200,12 @@ func (t Tool) host() (string, error) {
 			host += "\x00" + word + " is missing"
 			continue
 		}
-		info, err := os.Stat(path)
+		// The content, because the metadata differs on every new CI machine.
+		program, err := look(path, nil)
 		if err != nil {
 			return "", err
 		}
-		host += fmt.Sprintf("\x00%s\x00%v", path, store.StampOf(info))
+		host += "\x00" + path + "\x00" + program.Hash
 	}
 	return host, nil
 }
@@ -228,6 +229,8 @@ func (p *Plan) finishForeign(t Tool, shared *Sources) error {
 		}
 	}
 	if !f.native {
+		// An option such as -march=native still depends on this processor.
+		f.Host = t.CPU
 		return nil
 	}
 	if f.Host, err = t.host(); err != nil {

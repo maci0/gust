@@ -69,7 +69,7 @@ pub fn text(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
 	}
 	run := exec.CommandContext(c.ctx, c.gust, append([]string{"--trace=json", "cargo"}, args...)...)
 	run.Dir = dir
-	run.Env = append(env, "GUST_ROUTE=remote",
+	run.Env = append(env, "GUST_ROUTE=remote", "GUST_KEEPALIVE=off",
 		"GUST_CACHE_DIR="+filepath.Join(c.root, "native-cache"))
 	out, err := run.CombinedOutput()
 	if err != nil {

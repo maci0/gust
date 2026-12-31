@@ -69,7 +69,7 @@ fn main() {
 		"PATH=" + filepath.Dir(c.cargo) + ":" + filepath.Dir(c.rustc) + ":/usr/bin:/bin",
 		"GUST_CONFIG=" + filepath.Join(c.root, "workers.json"), "GUST_CACHE_DIR=" + filepath.Join(c.root, "cache"),
 		"GUST_WORKERS=gust-rust-fixture", "GUST_SORTIE=" + filepath.Join(c.root, "sortie"),
-		"FIXTURE_ROOT=" + c.root, "GUST_ROUTE=remote", "GUST_RUST_LOCAL_JOBS=1", "GUST_RUST_SCAN_JOBS=1", "GUST_RUST_LOCAL_PACKAGES=blocked"}
+		"FIXTURE_ROOT=" + c.root, "GUST_KEEPALIVE=off", "GUST_ROUTE=remote", "GUST_RUST_LOCAL_JOBS=1", "GUST_RUST_SCAN_JOBS=1", "GUST_RUST_LOCAL_PACKAGES=blocked"}
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("Rust dispatch while a local slot is held: %w\n%s", err, output)

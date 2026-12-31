@@ -106,8 +106,7 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 			return result, err
 		}
 	}
-	names := p.outputNames()
-	for _, name := range names {
+	for _, name := range p.outputNames() {
 		if _, err := os.Lstat(filepath.Join(out, name)); !os.IsNotExist(err) {
 			return result, errors.New("Rust input overlaps an output")
 		}
@@ -200,11 +199,36 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 		}
 		return result, fmt.Errorf("worker Rust compile or isolation: %w", err)
 	}
+	return a.collect(s, p, out, Reply{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()})
+}
+
+// Local reports whether a compilation outside the sandbox can be stored. A
+// procedural macro can read anything, and a linker can pick other libraries,
+// without either showing up among the dependencies.
+func (a Action) Local() bool {
+	return a.Link == nil && !slices.ContainsFunc(a.Files, func(f store.File) bool { return strings.HasSuffix(f.Path, ".so") })
+}
+
+// Collect stores the outputs of a compilation that ran on this machine.
+func (a Action) Collect(s *store.Store, reply Reply) (store.Result, error) {
+	p, err := a.Validate()
+	if err != nil {
+		return store.Result{}, err
+	}
+	if !a.Local() {
+		return store.Result{}, errors.New("the compilation could read unknown files")
+	}
+	return a.collect(s, p, p.OutDir, reply)
+}
+
+func (a Action) collect(s *store.Store, p Invocation, out string, reply Reply) (store.Result, error) {
+	var result store.Result
+	names := p.outputNames()
 	if err := a.checkDependencies(filepath.Join(out, names[0])); err != nil {
 		return result, err
 	}
-	result.Reply, err = json.Marshal(Reply{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()})
-	if err != nil {
+	var err error
+	if result.Reply, err = json.Marshal(reply); err != nil {
 		return result, err
 	}
 	slices.Sort(names)

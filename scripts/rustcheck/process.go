@@ -19,7 +19,7 @@ func (c workerCheck) processEnv(target string) []string {
 		"PATH=" + filepath.Dir(c.cargo) + ":" + filepath.Dir(c.rustc) + ":/usr/bin:/bin",
 		"CARGO_TARGET_DIR=" + filepath.Join(c.root, target), "GUST_WORKERS=gust-rust-fixture",
 		"GUST_SORTIE=" + filepath.Join(c.root, "sortie"), "GUST_CONFIG=" + filepath.Join(c.root, "workers.json"),
-		"GUST_CACHE_DIR=" + filepath.Join(c.root, "cache"), "FIXTURE_ROOT=" + c.root, "GUST_ROUTE=local"}
+		"GUST_CACHE_DIR=" + filepath.Join(c.root, "cache"), "FIXTURE_ROOT=" + c.root, "GUST_KEEPALIVE=off", "GUST_ROUTE=local"}
 }
 
 func (c workerCheck) checkTerminal() error {

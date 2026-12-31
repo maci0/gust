@@ -224,3 +224,45 @@ func TestRustSortieLosingAllConnectionsClosesWorker(t *testing.T) {
 	}
 	contacts(t, "gust-multi", "gust-multi")
 }
+
+func TestRustBuildsReuseSessions(t *testing.T) {
+	for _, via := range []bool{false, true} {
+		fixture := keepPool(t, "gust-multi")
+		fixture.config.WorkerSlots = 4
+		want := []string{"gust-multi", "gust-multi", "gust-multi", "gust-multi"}
+		if via {
+			behindGateway(t, fixture)
+		}
+		build := func(streams int) {
+			t.Helper()
+			links := &RustLinks{}
+			p := fixtureRustPool(t, fixture, links, store.Sum(nil))
+			var held []*slot
+			for range streams {
+				held = append(held, holdRustStream(t, p))
+			}
+			for _, s := range held {
+				p.release(s, nil, nil, nil)
+			}
+			p.Close()
+			links.Close()
+		}
+		build(4)
+		contacts(t, want...)
+		// The next build finds one session again, or all of them on a gateway.
+		build(1)
+		contacts(t, want...)
+		if via {
+			build(4)
+			contacts(t, want...)
+		}
+		// A Zig build uses the same session.
+		p := next(t, fixture)
+		compiles(t, p)
+		p.Close()
+		contacts(t, want...)
+		if _, err := Disconnect(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

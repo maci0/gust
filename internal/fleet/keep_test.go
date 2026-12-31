@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,15 +24,15 @@ func keeping(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", dir)
 	original := startKeeper
 	done := make(chan struct{}, 16)
-	started := 0
+	var started atomic.Int32 // Sessions of one build close at the same time.
 	startKeeper = func(dir string) error {
-		started++
+		started.Add(1)
 		go func() { _ = Keep(dir); done <- struct{}{} }()
 		return nil
 	}
 	t.Cleanup(func() {
 		_, _ = Disconnect()
-		for range started {
+		for range started.Load() {
 			<-done
 		}
 		startKeeper = original

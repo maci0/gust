@@ -118,6 +118,7 @@ type RustLinks struct {
 	mu      sync.Mutex
 	workers map[string]*rustWorker
 	gateway gateway
+	config  Config
 }
 
 type rustWorker struct {
@@ -257,15 +258,17 @@ func (w *rustWorker) closedError() error {
 }
 
 // Close follows Close on every pool using these links.
+// Close leaves healthy sessions open for the next build, whether it uses Cargo
+// or Zig. The keeper holds one per machine, and a relay holds all of them.
 func (r *RustLinks) Close() {
 	var closing sync.WaitGroup
 	for name, w := range r.workers {
 		for _, m := range w.machines {
-			closing.Go(func() { m.close(Config{}, name) })
+			closing.Go(func() { m.close(r.config, name) })
 		}
 	}
 	closing.Wait()
-	r.gateway.close(Config{})
+	r.gateway.close(r.config)
 }
 
 func (m *machine) connectionError() error {

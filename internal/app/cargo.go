@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -35,6 +37,8 @@ type rustRequest struct {
 type rustResponse struct {
 	Reply *rustcompile.Reply
 	Local bool
+	// Record asks for the messages of a successful local compilation.
+	Record bool
 }
 
 func IsRustShim() bool {
@@ -58,7 +62,7 @@ func RustShim(args []string) int {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return 126
 	}
-	reply, lease, err := requestRust(os.Getenv(rustSocket), rustRequest{Dir: dir, Compiler: exe, Args: args[1:], Env: env})
+	reply, record, lease, err := requestRust(os.Getenv(rustSocket), rustRequest{Dir: dir, Compiler: exe, Args: args[1:], Env: env})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust: Rust coordinator:", err)
 		return 126
@@ -72,44 +76,75 @@ func RustShim(args []string) int {
 		return 0
 	}
 	defer lease.Close()
+	if record {
+		return recordRust(lease, exe, args, env)
+	}
 	if err := syscall.Exec(exe, args, env); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	return 126
 }
 
-func requestRust(addr string, req rustRequest) (*rustcompile.Reply, *os.File, error) {
+// recordRust runs the compiler and tells the coordinator what it printed. The
+// lease ends with this process, as it does after an exec.
+func recordRust(lease *os.File, exe string, args, env []string) int {
+	runtime.LockOSThread() // The compiler ends with this thread.
+	var reply rustcompile.Reply
+	var stdout, stderr bytes.Buffer
+	cmd := &exec.Cmd{Path: exe, Args: args, Env: env, Stdin: os.Stdin, SysProcAttr: dieWithParent(),
+		Stdout: io.MultiWriter(os.Stdout, &stdout), Stderr: io.MultiWriter(os.Stderr, &stderr)}
+	err := cmd.Run()
+	var failed *exec.ExitError
+	if errors.As(err, &failed) {
+		if status, ok := failed.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			// Cargo reports the signal that ended its compiler.
+			signal.Reset(status.Signal())
+			_ = syscall.Kill(os.Getpid(), status.Signal())
+			time.Sleep(time.Second)
+		}
+		return failed.ExitCode()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 126
+	}
+	reply.Stdout, reply.Stderr = stdout.Bytes(), stderr.Bytes()
+	_ = json.NewEncoder(lease).Encode(reply) // Without it, the result is only not stored.
+	return 0
+}
+
+func requestRust(addr string, req rustRequest) (*rustcompile.Reply, bool, *os.File, error) {
 	conn, err := net.DialTimeout("unix", addr, 2*time.Second)
 	if err != nil {
-		return nil, nil, err
+		return nil, false, nil, err
 	}
 	defer conn.Close()
 	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if err := json.NewEncoder(conn).Encode(req); err != nil {
-		return nil, nil, err
+		return nil, false, nil, err
 	}
 	var reply rustResponse
 	if err := json.NewDecoder(io.LimitReader(conn, store.MaxRecord)).Decode(&reply); err != nil {
-		return nil, nil, err
+		return nil, false, nil, err
 	}
 	if !reply.Local {
 		if reply.Reply == nil {
-			return nil, nil, io.ErrUnexpectedEOF
+			return nil, false, nil, io.ErrUnexpectedEOF
 		}
-		return reply.Reply, nil, nil
+		return reply.Reply, false, nil, nil
 	}
 	// Keep the local slot occupied across exec without changing Cargo's
 	// inherited jobserver descriptors or replacing compiler exit handling.
 	lease, err := conn.(*net.UnixConn).File()
 	if err != nil {
-		return nil, nil, err
+		return nil, false, nil, err
 	}
 	_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, lease.Fd(), syscall.F_SETFD, 0)
 	if errno != 0 {
 		lease.Close()
-		return nil, nil, errno
+		return nil, false, nil, errno
 	}
-	return nil, lease, nil
+	return nil, reply.Record, lease, nil
 }
 
 type rustBuild struct {
@@ -283,7 +318,18 @@ func (b *rustBuild) handle(conn net.Conn) {
 		_, err := io.Copy(io.Discard, conn)
 		return store.Result{}, err
 	}
-	reply := b.compile(req, local)
+	record := func(context.Context) (*rustcompile.Reply, error) {
+		if err := encoder.Encode(rustResponse{Local: true, Record: true}); err != nil {
+			return nil, err
+		}
+		var reply rustcompile.Reply
+		if err := json.NewDecoder(io.LimitReader(conn, store.MaxRecord)).Decode(&reply); err != nil {
+			return nil, nil // It failed, and Cargo already has its messages.
+		}
+		_, err := io.Copy(io.Discard, conn)
+		return &reply, err
+	}
+	reply := b.compile(req, local, record)
 	if reply != nil {
 		_ = encoder.Encode(rustResponse{Reply: reply})
 	}
@@ -303,7 +349,21 @@ func (b *rustBuild) report(e event) {
 	(&build{opts: b.opts}).report(e)
 }
 
-func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) (store.Result, error)) *rustcompile.Reply {
+// remember stores what the client compiled, for the next clean build.
+func (b *rustBuild) remember(a rustcompile.Action, tool rustcompile.Tool, reply rustcompile.Reply) {
+	result, err := a.Collect(b.store, reply)
+	if err == nil {
+		err = errors.Join(a.VerifyInputs(tool), tool.VerifyRuntime())
+	}
+	if err == nil {
+		err = b.store.Save(a.Key(), result)
+	}
+	if err != nil {
+		b.report(event{Event: "cache", Reason: "could not record Rust result: " + err.Error()})
+	}
+}
+
+func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) (store.Result, error), record func(context.Context) (*rustcompile.Reply, error)) *rustcompile.Reply {
 	start := time.Now()
 	pkg := rustcompile.Environment(req.Env)["CARGO_PKG_NAME"]
 	args, removed := rustcompile.ForRemote(req.Args)
@@ -383,9 +443,16 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	case "auto", "":
 		reason = "automatic route selected the client"
 	}
+	var recorded *rustcompile.Reply
 	done, err := tools.pool.DoRust(a, func(ctx context.Context) (store.Result, error) {
 		b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: reason, Scan: scan, ScanWait: scanWait, Probe: probe})
-		return executeLocal(ctx)
+		// An incremental compilation has other arguments than the action.
+		if removed || !a.Local() {
+			return executeLocal(ctx)
+		}
+		var err error
+		recorded, err = record(ctx)
+		return store.Result{}, err
 	}, func(host string, err error) {
 		if errors.Is(err, rustcompile.ErrCPU) {
 			b.cpuWarning.Do(func() {
@@ -397,6 +464,9 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 		reason = fmt.Sprintf("worker %s: %v", host, err)
 	})
 	if done.Worker == "" {
+		if err == nil && recorded != nil {
+			b.remember(a, tools.tool, *recorded)
+		}
 		return nil
 	}
 	if err != nil {

@@ -270,9 +270,38 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, pathRustc, tmp string
 		if err != nil {
 			return err
 		}
-		if err := expectedActions(events, "hit", "local"); err != nil {
+		err = expectedActions(events, "hit", "local")
+		if err != nil && route == "auto" {
+			// With the only local slot taken, the crate overflows.
+			err = expectedActions(events, "hit", "remote")
+		}
+		if err != nil {
 			return fmt.Errorf("GUST_ROUTE=%s: %w", route, err)
 		}
+	}
+	// A library compiled on the client is stored too. The other crate runs a
+	// procedural macro, which could read files that nobody reports.
+	if err := c.write("dep/src/lib.rs", editedDependency+"pub fn recorded() {}\n"); err != nil {
+		return err
+	}
+	c.settings = []string{"GUST_ROUTE=local", "CARGO_PROFILE_RELEASE_INCREMENTAL=false"}
+	var recorded [2]map[string]string
+	for i, want := range []string{"local", "hit"} {
+		recorded[i], events, err = c.build(true, true)
+		if err != nil {
+			return err
+		}
+		for _, e := range events {
+			if e.Name == "dep" && e.Event != want || e.Name == "sample" && e.Event != "local" {
+				return fmt.Errorf("recording a local compilation: unexpected %s event for %s\n%s", e.Event, e.Name, places(events))
+			}
+		}
+	}
+	if !maps.Equal(recorded[0], recorded[1]) {
+		return errors.New("a recorded library differs from the compiled one")
+	}
+	if err := c.write("dep/src/lib.rs", editedDependency); err != nil {
+		return err
 	}
 	c.settings = nil
 	if err := c.write("src/lib.rs", consumer+"compile_error!(\"fixture compile failure\");\n"); err != nil {
@@ -346,7 +375,7 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 		}
 		env = append(env, "GUST_SORTIE="+filepath.Join(c.root, "sortie"),
 			"GUST_CONFIG="+filepath.Join(c.root, "workers.json"), "GUST_CACHE_DIR="+filepath.Join(c.root, "cache"),
-			"FIXTURE_ROOT="+c.root, "GUST_ROUTE=remote")
+			"FIXTURE_ROOT="+c.root, "GUST_ROUTE=remote", "GUST_KEEPALIVE=off")
 	} else {
 		env = append(env, "RUSTC_WRAPPER="+filepath.Join(c.root, "direct-rustc"))
 	}

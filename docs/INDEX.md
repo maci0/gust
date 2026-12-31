@@ -47,7 +47,7 @@ audience: users, operators, contributors
 | Compare one shared connection with many | [Relay measurements](reports/relay.md) |
 | Compare cached builds with Zig alone | [Warm build measurements](reports/warm-builds.md) |
 | See what caching C code in Zig projects saves | [C code measurements](reports/zig-c-code.md) |
-| Decide whether workers will speed up a build | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) |
+| Decide whether workers will speed up a build | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) · [repeated Cargo builds](reports/rust-rebuilds.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |

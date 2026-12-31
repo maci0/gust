@@ -23,6 +23,16 @@ The native route supports eligible Linux x86-64 library compilations, compatible
 4. **Compiler identity.** Fingerprint the client's `rustc`, runtime, native sysroot and bundled linker tools. Workers reuse the verified runtime by digest and receive the sysroot and linker files each action needs.
 5. **Outputs.** Restore verified `.rlib`, `.rmeta`, dep-info and executables before replaying rustc's JSON artifact messages. This route returns the complete action. Delivering verified metadata earlier could improve Cargo pipelining.
 
+### Results from the client
+
+A library that the client compiled is stored as well, under the same key as a worker's result. The wrapper keeps rustc's messages, and the coordinator checks the dependency file, the inputs and the outputs with the code that checks a worker's result.
+
+This leaves out compilations that could read files nobody reports:
+
+- crates that run a procedural macro
+- links, where the linker chooses the libraries
+- incremental compilations, which Cargo uses for the workspace's own crates in debug builds
+
 ## Settings
 
 Direct Cargo builds check the client cache first and then use the same [scheduler](scheduling.md) as Zig, with `auto` as the default. Free local slots get the first jobs, and the overflow goes to workers. This keeps a build from becoming slower than plain Cargo. See the [measurements](../reports/rust-routing.md).
@@ -31,7 +41,7 @@ An idle client takes over a job once a worker has held it for a minute. Unlike Z
 
 Cargo's default job count equals the CPU count, so nothing overflows without a higher `-j`. In that case Gust skips this route and uses installed sccache as it does without workers. Raising the job count automatically would also change `NUM_JOBS` for build scripts and the number of compiler threads. Gust leaves that choice to the user.
 
-The scheduler treats a worker as one machine. For Sortie, a Cargo build can open up to four sessions to a machine when every existing session is busy. Each session carries logical job streams. The build shares these sessions across compiler toolchains and closes them when Cargo finishes. With a gateway, the sessions still share one SSH relay. Each worker process uses the same store, including its upload and weighted compile locks.
+The scheduler treats a worker as one machine. For Sortie, a Cargo build can open up to four sessions to a machine when every existing session is busy. Each session carries logical job streams. The build shares these sessions across compiler toolchains and leaves healthy ones [open for the next build](sessions.md), which can be a Zig build. The keeper holds one session per machine, and a relay holds all of them. With a gateway, the sessions still share one SSH relay. Each worker process uses the same store, including its upload and weighted compile locks.
 
 [Configuration](../contracts/configuration.md) describes the separate scan and local compiler limits and package overrides.
 
