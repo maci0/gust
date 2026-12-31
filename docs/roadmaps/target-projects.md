@@ -6,7 +6,7 @@ audience: users, contributors
 
 # Target projects to support and accelerate
 
-This roadmap tracks **50 notoriously large and slow-to-compile projects** (10 flagship + 40 additional) plus the [ultimate test: an unmodified Linux From Scratch (LFS) build](#ultimate-test-unmodified-linux-from-scratch) that Gust must build correctly and notably speed up through verified caching and trusted distributed compilation.
+This roadmap tracks **50 notoriously large and slow-to-compile projects** (10 flagship + 40 additional). The [final challenge](#final-challenge-a-bootable-blfs-workstation) starts with an unmodified Linux From Scratch build and continues to a complete workstation built from source. Gust must preserve correct outputs and demonstrate acceleration through verified caching and trusted distributed compilation.
 
 Every entry below is chosen for extreme build size, translation-unit count, template/codegen pressure, or multi-stage bootstrap cost.
 
@@ -113,15 +113,23 @@ These ten projects are required headline targets for Gust's compatibility and sp
 | 49 | Polkadot SDK (Substrate) | Rust, C++ | Cargo | Massive blockchain workspace with proc macros, Wasm builds, and native C++ deps |
 | 50 | RisingWave | Rust | Cargo | Huge streaming database workspace notorious for slow clean builds and high RAM usage |
 
-## Ultimate test: unmodified Linux From Scratch
+## Prerequisite: unmodified Linux From Scratch
 
-The capstone compatibility and acceleration goal is a complete **Linux From Scratch (LFS)** build driven **fully unmodified and transparently** through Gust:
+Run a complete **Linux From Scratch (LFS)** build through Gust:
 
 - **No project or recipe edits:** run the stock LFS book build sequence (cross-toolchain, temporary tools, chroot bootstrap, final system packages, and kernel) with no patched Makefiles, injected wrapper scripts, or compiler-flag rewrites in package sources.
 - **Transparent interception:** Gust intercepts compiler invocations across the changing `PATH`, sysroot, cross-target, and chroot boundaries while preserving exact arguments, environment isolation, stdout/stderr, exit codes, and build-step ordering.
 - **Toolchain and cache safety:** isolate cache keys across every bootstrap pass (host compiler, pass-1 cross compiler, pass-2 temporary compiler, and final native compiler) so outputs from an earlier toolchain or sysroot can never contaminate a later stage.
 - **Verification:** run headlessly against a pinned LFS book version and package tarball checksums; pass the LFS toolchain sanity checks and compare resulting outputs against an unwrapped baseline build while keeping package test suites and chroot execution local.
 - **Trace and timing proof:** confirm cache hits and remote worker placement across packages (detecting silent local fallback or stage-boundary pass-through regressions) and report paired cold, warm, and rebuild timings separately from correctness gates.
+
+## Final challenge: a bootable BLFS workstation
+
+Extend the verified LFS system with [Beyond Linux From Scratch (BLFS)](https://www.linuxfromscratch.org/blfs/read.html). Build the graphics stack, KDE Plasma, Firefox, LibreOffice and their dependencies from source, then use the booted workstation to rebuild a package with its own toolchain.
+
+1. Pin matching systemd editions of the LFS and BLFS books, package checksums, the dependency set and build options. Use the same upstream recipes in the plain and Gust runs, including patches prescribed by the books.
+2. Boot both resulting images in a headless native-architecture VM. Check KDE Plasma with the headless compositor, load a local fixture in Firefox, and compare LibreOffice's headless conversion of a fixed document. Rebuild a representative package inside each guest and compare its outputs.
+3. Compare installed files and rebuilt artifacts against the plain baseline. Require byte parity for reproducible outputs and record upstream sources of nondeterminism. Use traces to prove worker placement and cache reuse across the graphics stack and applications, and verify that a changed generated input invalidates affected actions. Report end-to-end cold and warm timings separately.
 
 ## Build driver and compiler gaps surfaced by this list
 
