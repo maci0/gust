@@ -1,12 +1,58 @@
 package traditional
 
 import (
+	"bufio"
+	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 )
+
+// CMakeWorkerJobs widens supported build graphs only when CMake and its
+// native tool have no explicit parallelism or inherited jobserver.
+func CMakeWorkerJobs(args []string, capacity, cpus int) int {
+	if len(args) < 2 || args[0] != "--build" || strings.HasPrefix(args[1], "-") {
+		return 0
+	}
+	if _, set := os.LookupEnv("CMAKE_BUILD_PARALLEL_LEVEL"); set ||
+		os.Getenv("MAKEFLAGS") != "" || os.Getenv("GNUMAKEFLAGS") != "" || os.Getenv("MFLAGS") != "" {
+		return 0
+	}
+	for _, arg := range args[2:] {
+		if arg == "--" || strings.HasPrefix(arg, "-j") || arg == "--parallel" ||
+			strings.HasPrefix(arg, "--parallel=") || arg == "--preset" || strings.HasPrefix(arg, "--preset=") {
+			return 0
+		}
+	}
+	cachePath := filepath.Join(args[1], "CMakeCache.txt")
+	if info, err := os.Stat(cachePath); err != nil || !info.Mode().IsRegular() {
+		return 0
+	}
+	cache, err := os.Open(cachePath)
+	if err != nil {
+		return 0
+	}
+	defer cache.Close()
+	for lines := bufio.NewScanner(io.LimitReader(cache, 256<<10)); lines.Scan(); {
+		if generator, ok := strings.CutPrefix(lines.Text(), "CMAKE_GENERATOR:INTERNAL="); ok {
+			switch generator {
+			case "Unix Makefiles":
+				if capacity > 1 {
+					return capacity
+				}
+			case "Ninja", "Ninja Multi-Config":
+				if capacity > cpus+2 {
+					return capacity
+				}
+			}
+			break
+		}
+	}
+	return 0
+}
 
 // BuildJobs is the number of compilers a tool can start at once. The second
 // result is false for a command that only configures a build.

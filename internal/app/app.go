@@ -327,13 +327,7 @@ func zigBuildArgs(args []string, config fleet.Config, cpus int) []string {
 	if workers == 0 || config.Route == "local" || zig.LimitsJobs(args[1:]) {
 		return args
 	}
-	const maxJobs = uint64(math.MaxUint32) // Zig parses -j as u32.
-	local := min(maxJobs, uint64(config.Slots()))
-	perWorker := uint64(max(1, config.WorkerSlots))
-	jobs := maxJobs
-	if perWorker <= (maxJobs-local)/workers {
-		jobs = local + workers*perWorker
-	}
+	jobs := config.BuildCapacity(math.MaxUint32) // Zig parses -j as u32.
 	if jobs <= uint64(cpus) {
 		return args
 	}

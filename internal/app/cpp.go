@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -104,7 +105,12 @@ func runCPP(ctx context.Context, opts options, name string, args []string) int {
 	if len(cfg.Workers) == 0 {
 		return run()
 	}
-	if jobs, build := traditional.BuildJobs(name, args, runtime.GOMAXPROCS(0)); build && cfg.Route != "remote" && jobs <= cfg.Slots() {
+	cpus := runtime.GOMAXPROCS(0)
+	var cmakeJobs int
+	if name == "cmake" && cfg.Route != "local" {
+		cmakeJobs = traditional.CMakeWorkerJobs(args, int(cfg.BuildCapacity(math.MaxInt32)), cpus)
+	}
+	if jobs, build := traditional.BuildJobs(name, args, cpus); cmakeJobs == 0 && build && cfg.Route != "remote" && jobs <= cfg.Slots() {
 		// The client can run everything this build starts. Workers would get
 		// nothing, so keep the usual route with its ccache.
 		return run()
@@ -140,6 +146,7 @@ func runCPP(ctx context.Context, opts options, name string, args []string) int {
 		return run()
 	}
 	o.CPPLauncher, o.CPPSocket = launcher, sock
+	o.CMakeJobs = cmakeJobs
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	b := cppBuild{ctx: ctx, config: cfg, opts: opts, cache: cache,

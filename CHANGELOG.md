@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Use explicitly configured worker slots in Zig's automatic build job budget. Explicit `-j` settings still take precedence.
+- Let eligible CMake builds schedule work for the configured worker pool when the build leaves parallelism at its default.
 
 ## 0.9.0 - 2026-12-31
 
