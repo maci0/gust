@@ -18,6 +18,7 @@ import (
 type slot struct {
 	host   *host
 	conn   *transport
+	link   *machine // physical Sortie connection shared by Rust streams
 	busy   bool
 	failed error
 }
@@ -50,6 +51,7 @@ type Pool struct {
 	cancel     context.CancelFunc
 	background sync.WaitGroup
 	gateway    gateway
+	rustLinks  *RustLinks
 
 	mu       sync.Mutex
 	hosts    []*host // machines used so far, in configured order
@@ -65,7 +67,7 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 	return newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id})
 }
 
-func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots) *Pool {
+func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {
 	if c.Route == "" {
 		c.Route = "remote"
 	}
@@ -73,6 +75,9 @@ func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, 
 	c.Idle = 0
 	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: rustcompile.Version, ToolID: t.ID, Compiler: "rustc"})
 	p.local = &slots.limit
+	if c.provider() == sortieProvider {
+		p.rustLinks = links
+	}
 	return p
 }
 
@@ -122,17 +127,42 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 		return openError
 	}
 	start := time.Now()
-	client, err := p.open(ctx, s.host)
+	m := &s.host.machine
+	var w *rustWorker
+	if p.rustLinks != nil {
+		w = p.rustLinks.worker(s.host.name)
+		var err error
+		m, err = w.take(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				p.mu.Lock()
+				s.host.openError = err
+				p.file(s.host)
+				p.mu.Unlock()
+			}
+			return err
+		}
+		s.link = m
+	}
+	client, err := p.open(ctx, s.host.name, m)
 	if err == nil {
 		s.conn, err = converse(ctx, client, s.host.name, p.hello)
-		if err == nil {
-			s.conn.conn.ConnectTime = time.Since(start)
-		}
+	}
+	if w != nil {
+		err = w.opened(m, err)
+	}
+	if err == nil {
+		s.conn.conn.ConnectTime = time.Since(start)
+	} else if s.conn != nil {
+		s.conn.close()
+		s.conn = nil
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err != nil && ctx.Err() == nil {
-		s.host.openError = err
+		if w == nil || w.closedError() != nil {
+			s.host.openError = err
+		}
 		p.file(s.host)
 	} else if err == nil && s == s.host.slots[0] {
 		limit := p.config.WorkerSlots
@@ -166,11 +196,7 @@ func (p *Pool) Check() []error {
 			p.mu.Unlock()
 			continue
 		}
-		h.remove()
-		s.busy = true
-		h.active++
-		p.active++
-		p.file(h)
+		p.reserveSlot(h, s)
 		p.mu.Unlock()
 		wg.Go(func() {
 			result[i] = p.connect(p.ctx, s)
@@ -193,13 +219,18 @@ func uniqueInputs(inputs []store.File) []store.File {
 	return unique
 }
 
-// runRemote may retry on an already-open idle stream on a different
-// worker. It never queues or opens a new stream for the retry.
+// runRemote may retry on an already-open idle stream. It never queues or
+// opens a new stream for the retry.
 func (p *Pool) runRemote(ctx context.Context, s *slot, inputs []store.File, submit func(*worker.Conn) (worker.Outcome, error)) (Done, error) {
 	out, err := p.submit(ctx, s, inputs, submit)
 	if err != nil && !errors.Is(err, worker.ErrAction) && ctx.Err() == nil {
 		p.mu.Lock()
 		next := p.reserve(inputs, s.host, true)
+		if next == nil && p.rustLinks != nil {
+			if idle := s.host.idle(); idle != nil && idle.conn != nil {
+				next = p.reserveSlot(s.host, idle)
+			}
+		}
 		p.mu.Unlock()
 		if next != nil {
 			s = next
@@ -245,6 +276,9 @@ func (p *Pool) submit(ctx context.Context, s *slot, inputs []store.File, submit 
 		s.conn.cancel()
 		s.conn.close()
 		failed = fmt.Errorf("connection retired: %w", s.conn.detail(err))
+		if s.link != nil && s.link.connectionError() != nil {
+			failed = p.rustLinks.worker(s.host.name).lost(failed)
+		}
 		return zero, failed
 	}
 	if !out.Cached {

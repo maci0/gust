@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"errors"
 	"math/rand/v2"
+	"slices"
 
 	"gust/internal/store"
 )
@@ -129,13 +130,19 @@ func (p *Pool) reserve(inputs []store.File, skip *host, readyOnly bool) *slot {
 	if h == nil {
 		return nil
 	}
-	s := h.idle()
+	return p.reserveSlot(h, h.idle())
+}
+
+func (p *Pool) reserveSlot(h *host, s *slot) *slot {
 	if s == nil {
 		s = &slot{host: h}
 		h.slots = append(h.slots, s)
 	}
 	h.remove()
 	s.busy = true
+	if s.link != nil {
+		s.link.active.Add(1)
+	}
 	h.active++
 	p.active++
 	p.file(h)
@@ -269,6 +276,12 @@ func (p *Pool) take(inputs []store.File) (*slot, error) {
 // release returns a stream, or retires it if it failed, and remembers which
 // files its machine now holds.
 func (p *Pool) release(s *slot, failed error, inputs, outputs []store.File) {
+	link := s.link
+	lost := failed != nil && link != nil && link.connectionError() != nil
+	var closed error
+	if lost {
+		closed = p.rustLinks.worker(s.host.name).closedError()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	h := s.host
@@ -276,9 +289,23 @@ func (p *Pool) release(s *slot, failed error, inputs, outputs []store.File) {
 	s.busy = false
 	h.active--
 	p.active--
+	if link != nil {
+		link.active.Add(-1)
+		if s.conn == nil {
+			s.link = nil
+		}
+	}
 	if failed != nil {
 		s.failed = failed
 		p.last = s
+		if closed != nil {
+			h.openError = closed
+		}
+		if p.rustLinks != nil {
+			h.slots = slices.DeleteFunc(h.slots, func(other *slot) bool {
+				return other == s || lost && !other.busy && other.link == link
+			})
+		}
 	}
 	if len(h.blobs)+len(outputs) > store.MaxFiles {
 		clear(h.blobs)

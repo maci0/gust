@@ -27,6 +27,8 @@ The native route supports eligible Linux x86-64 library compilations, compatible
 
 Direct Cargo builds with enrolled workers check the client cache first, then offer eligible misses to a worker. This leaves local compiler slots available for unsupported work and retries. An explicit `GUST_ROUTE` takes precedence. With `auto`, free local slots get initial work and overflowing jobs go to workers. Rust does not start a second compiler for the same action.
 
+The scheduler treats a worker as one machine. For Sortie, a Cargo build can open up to four sessions to a machine when every existing session is busy. Each session carries logical job streams. The build shares these sessions across compiler toolchains and closes them when Cargo finishes. With a gateway, the sessions still share one SSH relay. Each worker process uses the same store, including its upload and weighted compile locks.
+
 [Configuration](../contracts/configuration.md) describes the separate scan and local compiler limits and package overrides.
 
 ## Failure handling

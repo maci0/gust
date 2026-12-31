@@ -17,6 +17,7 @@
 - Use the selected Rust toolchain’s bundled LLD for supported GNU links when rustc selects it.
 - Allow Rust sources and data reported by rustc under the Cargo workspace root.
 - Save an optional Rust compiler with `gust workers set --rustc` and use it across Cargo routes. `GUST_RUSTC` overrides the saved path and Cargo compiler choices take precedence.
+- Open up to four Sortie connections per Rust worker for concurrent transfers. Reuse idle connections and share blob uploads and compiler slots across them.
 
 ### Changed
 
