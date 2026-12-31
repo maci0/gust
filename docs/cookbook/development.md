@@ -22,6 +22,8 @@ You need Go 1.27.5, Git, Make and Bash. Zig 0.17.1 is needed for the embedded sh
 | `cmd/gust` | Entry point, signals and version |
 | `internal/app` | Command line, build coordination, traces and the shim's Go counterpart |
 | `internal/zig` | Zig discovery, fingerprints, input scanning, action keys and compiler protocol |
+| `internal/compiler` | ELF, library and sandbox helpers shared by the native compilers |
+| `internal/cppcompile` | GCC options, input discovery, action keys and isolated worker execution |
 | `internal/rustcompile` | Rust compiler identity, dependency scans, action keys and isolated worker execution |
 | `internal/store` | Verified blobs, action records and safe output staging |
 | `internal/fleet` | Worker enrollment, scheduling and Sortie transport |
@@ -71,9 +73,17 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | Worker, transport or protocol | `make fleetcheck`, then the [live check](fleet.md#check-enrolled-sortie-workers) |
 | Shim | `GUST_BUILD_SHIM=on make build`, then `make shimcheck` and `make enginecheck` |
 | Make, CMake, Ninja, Cargo or compiler wrappers | `make traditional-smoke` |
+| C and C++ workers | The offline check below |
 | distcc | `make distcccheck` |
 | Performance | A [paired comparison](verification.md#compare-two-gust-revisions) |
 | Release tooling | The [release rehearsal](../../RELEASES.md) |
+
+Run the offline C and C++ worker check on Linux x86-64 with Bubblewrap, GCC, CMake, Ninja and Make. It builds one CMake project plainly and through a local stand-in worker, for both generators, and compares objects, libraries, the program and messages. It then repeats the build without the worker, edits and adds headers, and breaks a source.
+
+```sh
+make build
+scripts/headless.sh go run ./scripts/cppcheck --gust bin/gust
+```
 
 Run the offline Rust worker checks on Linux x86-64 with Bubblewrap, a native Rust toolchain, the usual C compiler and archive tools, and util-linux `script`. Build Gust first. The fixtures check output bytes, clean replay, input edits, compiler errors, worker loss, dispatch with a full local queue, terminal input and interruption. Supply the installed compiler directly when your search path uses a toolchain dispatcher. Use `-rustc-on-path` with a different installed compiler to check that Cargo uses the enrolled compiler.
 

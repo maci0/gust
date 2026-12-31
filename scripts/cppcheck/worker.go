@@ -1,0 +1,281 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+const workerStandIn = `#!/bin/sh
+set -eu
+test "$#" = 4 && test "$1" = exec && test "$2" = gust-gcc-fixture && test "$3" = --
+if test -f "$FIXTURE_ROOT/down"; then exit 75; fi
+mkdir -p "$FIXTURE_ROOT/worker"
+cd "$FIXTURE_ROOT/worker"
+exec env -i HOME="$PWD" PATH=/usr/bin:/bin LC_ALL=C sh -c "$4"
+`
+
+const fixtureProject = `cmake_minimum_required(VERSION 3.20)
+project(fixture C CXX ASM)
+set(CMAKE_CXX_STANDARD 17)
+add_compile_options(-Wall)
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/gen/generated.h"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/generated.in" "${CMAKE_BINARY_DIR}/gen/generated.h")
+add_library(parts STATIC plain.c object.cpp split.c native.c noisy.c assembly.S "${CMAKE_BINARY_DIR}/gen/generated.h")
+target_include_directories(parts PRIVATE linked "${CMAKE_BINARY_DIR}/gen")
+set_source_files_properties(split.c PROPERTIES COMPILE_OPTIONS "-g;-gsplit-dwarf")
+set_source_files_properties(native.c PROPERTIES COMPILE_OPTIONS "-O3;-g;-march=native")
+add_library(shared_header STATIC precompiled.cpp)
+target_precompile_headers(shared_header PRIVATE <vector>)
+add_executable(program main.c)
+target_link_libraries(program parts)
+`
+
+var fixtureFiles = map[string]string{
+	"CMakeLists.txt": fixtureProject,
+	"generated.in":   "#define GENERATED 7\n",
+	"headers/used.h": "#define USED 3\n",
+	"plain.c": `#include <stdio.h>
+#include "used.h"
+#include "generated.h"
+#if __has_include("later.h")
+#include "later.h"
+#else
+#define LATER 0
+#endif
+int plain(void) { return printf("%s", __FILE__) + USED + GENERATED + LATER; }
+`,
+	"object.cpp":      "#include <map>\n#include <string>\nstd::map<int, std::string> object() { return {{1, \"one\"}}; }\n",
+	"split.c":         "struct point { int x, y; };\nint split(struct point *p) { return p->x + p->y; }\n",
+	"native.c":        "void native(float *a, const float *b) { for (int i = 0; i < 64; i++) a[i] += b[i] * 3; }\n",
+	"noisy.c":         "int noisy(int x) { int unused; return x; }\n",
+	"assembly.S":      "#include \"used.h\"\n.globl assembly\nassembly: mov $USED, %eax\n ret\n.section .note.GNU-stack,\"\",@progbits\n",
+	"precompiled.cpp": "std::vector<int> precompiled() { return {1, 2}; }\n",
+	"main.c":          "int plain(void);\nint main(void) { return plain() == 0; }\n",
+}
+
+type workerCheck struct {
+	ctx        context.Context
+	root, gust string
+	generator  string
+	settings   []string
+}
+
+type compilerEvent struct{ Event, Command, Name, Reason string }
+
+func checkWorkers(ctx context.Context, gust string, out io.Writer) error {
+	gust, err := filepath.Abs(gust)
+	if err != nil {
+		return err
+	}
+	for _, generator := range []string{"Ninja", "Unix Makefiles"} {
+		if err := checkGenerator(ctx, gust, generator); err != nil {
+			return fmt.Errorf("%s: %w", generator, err)
+		}
+		fmt.Fprintf(out, "PASS  %s: parity, replay, edits, new headers, messages, errors, routes and an outage\n", generator)
+	}
+	return nil
+}
+
+func checkGenerator(ctx context.Context, gust, generator string) error {
+	root, err := os.MkdirTemp("", "gust-cpp-workers-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(root)
+	if root, err = filepath.EvalSymlinks(root); err != nil {
+		return err
+	}
+	c := workerCheck{ctx: ctx, root: root, gust: gust, generator: generator}
+	for name, text := range fixtureFiles {
+		if err := c.write(name, text); err != nil {
+			return err
+		}
+	}
+	if err := os.Symlink("headers", filepath.Join(c.root, "a project", "linked")); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(c.root, "sortie"), []byte(workerStandIn), 0700); err != nil {
+		return err
+	}
+	// Gust leaves a header that changed during its scan to the next build.
+	time.Sleep(50 * time.Millisecond)
+
+	remote := []string{"main.c", "native.c", "noisy.c", "object.cpp", "plain.c", "precompiled.cpp", "split.c"}
+	expect := func(step string, want map[string]string, fail string) error {
+		plain, messages, _, err := c.build(false, fail)
+		if err != nil {
+			return fmt.Errorf("%s: plain build: %w", step, err)
+		}
+		got, gustMessages, events, err := c.build(true, fail)
+		if err != nil {
+			return fmt.Errorf("%s: %w", step, err)
+		}
+		if fail == "" && (!maps.EqualFunc(plain, got, bytes.Equal) || len(got) < 9) {
+			for name, data := range plain {
+				if !bytes.Equal(data, got[name]) {
+					return fmt.Errorf("%s: %s differs from a plain build", step, name)
+				}
+			}
+			return fmt.Errorf("%s: other files than a plain build", step)
+		}
+		if messages != gustMessages {
+			return fmt.Errorf("%s: messages differ\nplain:\n%s\ngust:\n%s", step, messages, gustMessages)
+		}
+		seen := make(map[string]string)
+		for _, e := range events {
+			if e.Name == "cmake_pch.hxx.cxx" || e.Name == "assembly.S" || e.Name == "" || e.Event == "unavailable" {
+				continue // Precompiled headers and links are local.
+			}
+			seen[e.Name] = e.Event
+		}
+		if want != nil && !maps.Equal(seen, want) {
+			return fmt.Errorf("%s: actions %v, want %v\n%v", step, seen, want, events)
+		}
+		return nil
+	}
+	all := func(event string, other ...string) map[string]string {
+		m := make(map[string]string)
+		for _, name := range remote {
+			m[name] = event
+		}
+		for i := 0; i < len(other); i += 2 {
+			m[other[i]] = other[i+1]
+		}
+		return m
+	}
+	down := filepath.Join(c.root, "down")
+	if err := expect("first build", all("remote"), ""); err != nil {
+		return err
+	}
+	if err := os.WriteFile(down, nil, 0600); err != nil {
+		return err
+	}
+	if err := expect("replay without workers", all("hit"), ""); err != nil {
+		return err
+	}
+	if err := os.Remove(down); err != nil {
+		return err
+	}
+	for _, edit := range []struct{ step, name, text string }{
+		{"edited header", "headers/used.h", "#define USED 4\n"},
+		{"new tested header", "headers/later.h", "#define LATER 9\n"},
+		{"edited generated header", "generated.in", "#define GENERATED 8\n"},
+	} {
+		if err := c.write(edit.name, edit.text); err != nil {
+			return err
+		}
+		time.Sleep(50 * time.Millisecond)
+		if err := expect(edit.step, all("hit", "plain.c", "remote"), ""); err != nil {
+			return err
+		}
+	}
+	if err := c.write("noisy.c", "int noisy(int x) { return y; }\n"); err != nil {
+		return err
+	}
+	if err := expect("compile error", nil, "undeclared"); err != nil {
+		return err
+	}
+	if err := c.write("noisy.c", "int noisy(int x) { return x + 1; }\n"); err != nil {
+		return err
+	}
+	if err := os.WriteFile(down, nil, 0600); err != nil {
+		return err
+	}
+	if err := expect("outage", all("hit", "noisy.c", "local"), ""); err != nil {
+		return err
+	}
+	if err := expect("replay of a local result", all("hit"), ""); err != nil {
+		return err
+	}
+	if err := os.Remove(down); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c workerCheck) write(name, text string) error {
+	path := filepath.Join(c.root, "a project", name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(text), 0600)
+}
+
+func (c workerCheck) build(distributed bool, fail string) (map[string][]byte, string, []compilerEvent, error) {
+	tree := filepath.Join(c.root, "tree")
+	if err := os.RemoveAll(tree); err != nil {
+		return nil, "", nil, err
+	}
+	env := append([]string{"HOME=" + c.root, "PATH=/usr/bin:/bin", "LC_ALL=C.UTF-8", "CCACHE_DISABLE=1",
+		"GUST_WORKERS=gust-gcc-fixture", "GUST_SORTIE=" + filepath.Join(c.root, "sortie"), "GUST_ROUTE=remote", "GUST_KEEPALIVE=off",
+		"GUST_CONFIG=" + filepath.Join(c.root, "workers.json"), "GUST_CACHE_DIR=" + filepath.Join(c.root, "cache"),
+		"FIXTURE_ROOT=" + c.root}, c.settings...)
+	run := func(args ...string) (string, error) {
+		if distributed {
+			args = append([]string{c.gust, "--trace=json"}, args...)
+		}
+		cmd := exec.CommandContext(c.ctx, args[0], args[1:]...)
+		cmd.Env, cmd.Dir, cmd.WaitDelay = env, c.root, 5*time.Second
+		log, err := cmd.CombinedOutput()
+		return string(log), err
+	}
+	if log, err := run("cmake", "-S", "a project", "-B", tree, "-G", c.generator, "-DCMAKE_BUILD_TYPE=Release",
+		"-DCMAKE_C_COMPILER=/usr/bin/gcc", "-DCMAKE_CXX_COMPILER=/usr/bin/g++"); err != nil {
+		return nil, "", nil, fmt.Errorf("configure: %w\n%s", err, log)
+	}
+	log, err := run("cmake", "--build", tree, "--parallel", "2")
+	if fail != "" {
+		if err == nil || !strings.Contains(log, fail) {
+			return nil, "", nil, fmt.Errorf("expected a failed build with %q, got %v\n%s", fail, err, log)
+		}
+	} else if err != nil {
+		return nil, "", nil, fmt.Errorf("build: %w\n%s", err, log)
+	}
+	var events []compilerEvent
+	var messages []string
+	for line := range strings.SplitSeq(log, "\n") {
+		var e compilerEvent
+		if json.Unmarshal([]byte(line), &e) == nil && e.Command == "gcc" {
+			events = append(events, e)
+		} else if strings.Contains(line, "noisy.c:") {
+			messages = append(messages, line)
+		}
+	}
+	slices.Sort(messages)
+	files := make(map[string][]byte)
+	err = filepath.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), "CompilerId") || d.Name() == "CMakeScratch" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if ext := filepath.Ext(path); ext != ".o" && ext != ".dwo" && ext != ".a" && d.Name() != "program" {
+			return nil
+		}
+		name, err := filepath.Rel(tree, path)
+		if err == nil {
+			files[name], err = os.ReadFile(path)
+		}
+		return err
+	})
+	if err == nil && len(files) == 0 {
+		err = errors.New("no build outputs")
+	}
+	return files, strings.Join(messages, "\n"), events, err
+}

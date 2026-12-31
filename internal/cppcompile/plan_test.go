@@ -128,7 +128,8 @@ int v;
 func TestPlanLocal(t *testing.T) {
 	tool := gcc(t)
 	dir := fixture(t, map[string]string{
-		"date.c": "const char *d = __DATE__;\n", "stamp.c": "const char *d = __TIMESTAMP__;\n",
+		"date.c": "const char *d = __DATE__;\n", "unused.c": "#define D __DATE__ __TIMESTAMP__\nint x;\n",
+		"sys/date.h": "#define D __TIME__\n", "system.c": "#include <date.h>\nconst char *d = D;\n", "stamp.c": "const char *d = __TIMESTAMP__;\n",
 		"query.c": "#define Q(x) __has_include(x)\n#ifdef NEVER\n#if Q(UNKNOWN)\n#endif\n#endif\n", "bad.c": "#include \"none.h\"\n",
 		"a/once.h": "#pragma once\n", "b/once.h": "#pragma once\n", "once.c": "#include \"a/once.h\"\n#include \"b/once.h\"\n",
 	})
@@ -139,10 +140,10 @@ func TestPlanLocal(t *testing.T) {
 	for _, c := range []struct {
 		source, env, want string
 	}{
-		{"date.c", "LC_ALL=C", "clock"}, {"date.c", "SOURCE_DATE_EPOCH=1", ""}, {"stamp.c", "SOURCE_DATE_EPOCH=1", "clock"},
+		{"date.c", "LC_ALL=C", "clock"}, {"unused.c", "LC_ALL=C", ""}, {"system.c", "LC_ALL=C", "clock"}, {"date.c", "SOURCE_DATE_EPOCH=1", ""}, {"stamp.c", "SOURCE_DATE_EPOCH=1", "clock"},
 		{"query.c", "LC_ALL=C", "computed name"}, {"bad.c", "LC_ALL=C", "scan failed"}, {"once.c", "LC_ALL=C", "pragma once"},
 	} {
-		args := []string{"-c", c.source}
+		args := []string{"-isystem", "sys", "-c", c.source}
 		p, err := Parse(dir, args)
 		if err != nil {
 			t.Fatal(err)

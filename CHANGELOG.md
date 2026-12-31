@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- Compile C and C++ with GCC on enrolled workers for `gust make`, `gust ninja` and `gust cmake`, on Linux x86-64. Workers need no compiler of their own. [gRPC, OpenCV and LLVM](docs/reports/cpp-workers.md) compile there, and all 596 sampled objects matched local builds.
+- Build Arch Linux packages with [`gust makepkg`](docs/cookbook/traditional.md#arch-linux-packages).
+- Limit C and C++ dependency scans with `GUST_CPP_SCAN_JOBS`.
+
+### Changed
+
+- Configure CMake projects that can use ccache optionally. Any mention of a compiler launcher used to switch Gust off.
+
 ## 0.8.0 - 2026-12-31
 
 ### Added

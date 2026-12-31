@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -338,13 +339,17 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		a.Native = &n
 	}
 	started := time.Now()
-	cmd := compilerCommand(ctx, t.Exe, append(slices.Clone(p.scan), "-M", "-MT", "gust-inputs", "-MF", "-", "-v")...)
-	cmd.Dir = dir
-	for _, kv := range a.Env {
-		if !strings.HasPrefix(kv, "LC_ALL=") {
-			cmd.Env = append(cmd.Env, kv)
+	preprocess := func(options ...string) *exec.Cmd {
+		cmd := compilerCommand(ctx, t.Exe, append(slices.Clone(p.scan), options...)...)
+		cmd.Dir = dir
+		for _, kv := range a.Env {
+			if !strings.HasPrefix(kv, "LC_ALL=") {
+				cmd.Env = append(cmd.Env, kv)
+			}
 		}
+		return cmd
 	}
+	cmd := preprocess("-M", "-MT", "gust-inputs", "-MF", "-", "-v")
 	var output, log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &log
 	if err := cmd.Run(); err != nil {
@@ -412,10 +417,9 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		read = append(read, origin{filepath.Dir(at(path)), f})
 	}
 	dated := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SOURCE_DATE_EPOCH=") })
-	for _, o := range read {
-		if o.mtime || o.clock && !dated {
-			return a, nil, errors.New("source uses the clock")
-		}
+	if slices.ContainsFunc(read, func(o origin) bool { return o.mtime || o.clock && !dated }) &&
+		readsClock(preprocess, p.scan, dated) {
+		return a, nil, errors.New("source uses the clock")
 	}
 	if err := pl.queries(args, dirs, read, add); err != nil {
 		return a, nil, err
@@ -469,6 +473,22 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		return t.Verify()
 	}
 	return a, check, nil
+}
+
+// readsClock asks GCC whether a macro for the date or time is really
+// expanded. Many headers only mention one.
+func readsClock(preprocess func(...string) *exec.Cmd, scan []string, dated bool) bool {
+	if slices.Contains(scan, "-w") {
+		return true // It hides the answer.
+	}
+	cmd := preprocess("-E", "-o", os.DevNull, "-Wdate-time", "-Wsystem-headers", "-Wno-error")
+	var log strings.Builder
+	cmd.Stderr = &log
+	if cmd.Run() != nil {
+		return true
+	}
+	return strings.Contains(log.String(), "macro '__TIMESTAMP__'") ||
+		!dated && strings.Contains(log.String(), "[-Wdate-time]")
 }
 
 type origin struct {

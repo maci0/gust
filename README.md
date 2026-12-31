@@ -141,6 +141,7 @@ For these, Gust finds the cache programs you have installed and connects them, w
 | **Make** | `gust make -j8` | ccache, distcc or sccache |
 | **CMake** | `gust cmake -S . -B build`, then `gust cmake --build build` | The same |
 | **Ninja** | `gust ninja` | The same |
+| **Arch Linux packages** | `gust makepkg` | The same |
 
 Cargo projects can also compile on your other machines. Cargo starts only one compiler per CPU, so ask it for more.
 
@@ -148,7 +149,7 @@ Cargo projects can also compile on your other machines. Cargo starts only one co
 gust cargo build -j 32
 ```
 
-Gust then has its own cache for Rust: 32 crates built again after a clean in [0.8 instead of 32 seconds](docs/reports/rust-rebuilds.md). This needs Linux x86-64 on both sides and [Bubblewrap](https://github.com/containers/bubblewrap) on the workers. See the [guide](docs/cookbook/traditional.md#cargo-and-rustc). C and C++ projects can [use Sortie workers through distcc](docs/cookbook/distcc.md).
+Gust then has its own cache for Rust: 32 crates built again after a clean in [0.8 instead of 32 seconds](docs/reports/rust-rebuilds.md). This needs Linux x86-64 on both sides and [Bubblewrap](https://github.com/containers/bubblewrap) on the workers. See the [guide](docs/cookbook/traditional.md#cargo-and-rustc). C and C++ projects built with GCC [use the same workers](docs/cookbook/traditional.md) from `gust cmake`, `gust make`, `gust ninja` and `gust makepkg`. [All sampled objects matched local builds](docs/reports/cpp-workers.md). Other compilers can [use them through distcc](docs/cookbook/distcc.md).
 
 ## Everyday commands
 

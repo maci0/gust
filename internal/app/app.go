@@ -33,6 +33,7 @@ USAGE
   gust [options] make [arguments...]
   gust [options] cmake [arguments...]
   gust [options] ninja [arguments...]
+  gust [options] makepkg [arguments...]
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
@@ -46,9 +47,10 @@ USAGE
 
 TOOLS
   zig            Cache Zig artifacts and distribute to enrolled workers
-  make           Wrap C and C++ compilers during the build
+  make           Compile C and C++ on workers or with installed wrappers
   cmake          Configure compiler launchers or build an existing tree
   ninja          Wrap C and C++ drivers found on PATH
+  makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
   compiler       cc, c++, gcc, g++, clang, clang++ or rustc
 
@@ -76,6 +78,7 @@ ENVIRONMENT
   GUST_ZIG          Zig executable to use
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 for traces or json for compiler events
+  GUST_CPP_SCAN_JOBS    Maximum simultaneous C and C++ dependency scans
   GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
   GUST_RUSTC        Absolute Rust compiler path for Cargo
   GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
@@ -95,6 +98,7 @@ EXAMPLES
   gust cmake -S . -B build           Configure a CMake build tree
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
+  gust makepkg -s                    Build an Arch Linux package
   gust cargo build --release         Build a release with Cargo
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
@@ -199,7 +203,7 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	switch args[0] {
 	case "cargo":
 		return runCargo(ctx, opts, args[1:])
-	case "make", "cmake", "ninja", "cc", "c++", "gcc", "g++", "clang", "clang++":
+	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++":
 		return runCPP(ctx, opts, args[0], args[1:])
 	case "rustc":
 		return traditional.Run(ctx, args[0], args[1:], traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass})

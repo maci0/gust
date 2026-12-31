@@ -8,7 +8,7 @@ audience: users, operators, contributors
 
 Gust runs Make, Ninja, CMake and Cargo locally. Go selects the backend when the build starts. One embedded Zig executable handles the frequent compiler calls, restores the original search path and replaces itself with the chosen tool. C, C++ and Rust builds need their own compilers. Using a Gust release for them requires no Zig installation.
 
-The installed tools keep their own caches and worker settings. Gust handles [distributed Zig builds](fleet.md) directly. For C and C++, [opt in to distcc over Sortie](distcc.md) to reuse enrolled sessions. Setting up Zig workers alone does not create a distcc pool or an sccache server.
+The installed tools keep their own caches and worker settings. Gust handles [distributed Zig builds](fleet.md) directly. C and C++ can use [the same workers](#workers-for-c-and-c) or [distcc over Sortie](distcc.md).
 
 The [Make and Cargo measurements](../reports/delegation.md) compare these routes with using a cache directly.
 
@@ -47,9 +47,50 @@ During configuration, Gust supplies C and C++ compiler launcher defaults through
 
 CMake persists a launcher in its build tree. The launcher lives alongside Gust's verified shim in the user's cache. Outside Gust, it runs the original compiler directly. Keep that path while using the generated tree. If the cache is removed, regenerate the tree with Gust in a fresh build directory. The source tree and presets are unchanged.
 
-Explicit launcher environment values and command-line definitions take precedence, including empty values. Gust also checks the top-level project and literal local `.cmake` includes for launcher settings. The scan stops at 64 files or 1 MiB. Dynamic expressions, external includes and module lookup can define additional defaults beyond this check. Use the project's own launcher settings or `--no-cache` when configuring such projects.
+Explicit launcher environment values and command-line definitions take precedence, including empty values. A plain `set(CMAKE_C_COMPILER_LAUNCHER ...)` in the project also wins, without help from Gust. Gust looks for cached launcher settings in the top-level project and literal local `.cmake` includes, and leaves those alone. The scan stops at 64 files or 1 MiB. Beyond that limit, Gust sets its launcher only if workers are enrolled.
+
+## Workers for C and C++
+
+With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake` and `gust makepkg` compile C and C++ with GCC on them. The client and workers need Linux x86-64, and the workers need [Bubblewrap](https://github.com/containers/bubblewrap). They need no compiler. Gust sends the client's GCC once.
+
+```sh
+gust cmake -S . -B build -G Ninja
+gust cmake --build build --parallel 48
+```
+
+Your machine compiles first and workers take the overflow, so ask for more jobs than you have CPUs. `GUST_ROUTE=remote` offers every job to the workers first.
+
+For each compilation, Gust asks the local GCC which files it reads, adds the headers that a source only tests for, and sends the missing ones by hash. The worker compiles the original source at its original path in a private root without network access. Objects, debug information, dependency files and messages match a local compilation, including colors in a terminal. `-march=native` means the client's CPU. Results are cached, also those compiled on the client.
+
+These steps stay local, with a reason in the trace:
+
+- links, archives and generated code
+- precompiled headers. Sources that use one are compiled from its text on a worker
+- configure probes
+- profiles, coverage, compiler plugins, saved temporary files and other options with extra files
+- sources that use `__DATE__` or `__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
+- Clang, cross compilers, translated compiler messages and assembler files in CMake projects
+
+If a worker fails or reports an error, the original command runs locally and shows its own messages. A project that calls ccache itself keeps its cache, and Gust compiles the misses. Configured distcc hosts or `CCACHE_PREFIX` switch this route off.
+
+A worker's CPU must support the instructions that the client's GCC itself was built with. Otherwise Gust warns once and compiles locally.
+
+## Arch Linux packages
+
+Run `gust makepkg` in place of `makepkg`, with the same arguments.
+
+```sh
+gust makepkg -s
+```
+
+The output, questions, exit status and settings are those of `makepkg`. Compilers found by name go through Gust, and so do CMake projects. An enabled `ccache` or `distcc` in `BUILDENV` stays in charge. Work under fakeroot, such as the `package()` step, stays local. Rust crates compile locally for now.
+
+A package that records the absolute path of its compiler would record a temporary one. None of the [tested packages](../reports/cpp-workers.md) does.
 
 ## C and C++ backend selection
+
+Without enrolled workers, or if the build starts no more jobs than your machine can run, Gust selects an installed tool.
+
 
 | Installed tools and settings | Automatic selection |
 | --- | --- |

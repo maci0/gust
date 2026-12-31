@@ -152,11 +152,17 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
         if (env.get(prefix ++ "SET_" ++ fallback)) |v| try result.set(a, env, fallback, v);
     }
     if (dir.len != 0) try cleanPath(a, env, dir);
+    // A package build configures CMake with Gust's launcher, so its build
+    // step still needs the route.
+    const nested = alias.role == .direct and std.mem.eql(u8, alias.name, "cmake") and env.contains(prefix ++ "CMAKE");
     var i: usize = env.keys().len;
     while (i != 0) {
         i -= 1;
         const key = env.keys()[i];
-        if (std.mem.startsWith(u8, key, prefix)) _ = env.swapRemove(key);
+        if (!std.mem.startsWith(u8, key, prefix)) continue;
+        const name = key[prefix.len..];
+        if (nested and (std.mem.eql(u8, name, "C") or std.mem.eql(u8, name, "C_TRACE") or std.mem.startsWith(u8, name, "SET_"))) continue;
+        _ = env.swapRemove(key);
     }
     return result;
 }
@@ -430,6 +436,22 @@ test "cmake called from a build sees only real compiler directories" {
     try testing.expectEqualStrings("/custom", env.get("CMAKE_C_COMPILER_LAUNCHER").?);
     try testing.expect(cmd.label == null);
     try testing.expectError(error.FileNotFound, cmd.fallback(&env, error.FileNotFound));
+}
+
+test "cmake in a package build keeps the compiler route" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var env = Env.init(testing.allocator);
+    defer env.deinit();
+    try seed(&env);
+    try env.put(prefix ++ "TOOL_CMAKE", "/real/cmake");
+    try env.put(prefix ++ "CMAKE", "1");
+    _ = (try prepare(arena.allocator(), &env, &.{ "cmake", "--build", "." })).?;
+    try testing.expectEqualStrings(":/real::/shim-suffix:", env.get("PATH").?);
+    try testing.expect(!env.contains(prefix ++ "DIR") and !env.contains(prefix ++ "TOOL_CMAKE"));
+    const cc = (try prepare(arena.allocator(), &env, &.{ "gust-cc", "/usr/bin/cc", "-c" })).?;
+    try expectArgs(&.{ "/helpers/c wrapper", "/usr/bin/cc", "-c" }, cc.argv);
+    try expectClean(&env);
 }
 
 test "a missing automatic wrapper restores the caller environment and exact argv" {

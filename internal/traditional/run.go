@@ -37,7 +37,7 @@ func (o Options) trace(tool, decision string) {
 // Run forwards every tool argument as received, including make's -j flags and
 // Cargo's -- separator. Only the child sees the adjusted environment.
 func Run(ctx context.Context, tool string, args []string, opts Options) int {
-	if tool != "make" && tool != "ninja" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
+	if tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
 	}
@@ -98,13 +98,16 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			opts.trace(tool, "no eligible compiler wrapper")
 		case tool == "cmake":
 			c.cmake(cmd, args, opts)
-		case tool == "make" || tool == "ninja":
+		case tool == "make" || tool == "ninja" || tool == "makepkg":
 			dir, err := c.shims(cmd, opts)
 			if err != nil {
 				opts.trace(tool, "pass through: "+err.Error())
 			} else if dir != "" {
 				defer os.RemoveAll(dir)
 				cmd.Env = append(cmd.Env, "PATH="+dir+":"+cleanPath())
+				if tool == "makepkg" {
+					c.packageEnv(cmd, opts)
+				}
 				opts.trace(tool, "compiler shims ready")
 			} else {
 				opts.trace(tool, "compilers absent or already wrapped")
@@ -113,6 +116,16 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			opts.trace(tool, "existing compiler wrapper")
 		default:
 			c.direct(cmd, exe, tool, args, opts)
+		}
+	}
+	if tool == "makepkg" {
+		// makepkg removes its lock and partial files when it is interrupted.
+		// A terminal has already sent it the signal.
+		cmd.Cancel = func() error {
+			if terminalInput() && strings.Contains(fmt.Sprint(context.Cause(ctx)), "interrupt") {
+				return nil
+			}
+			return cmd.Process.Signal(syscall.SIGTERM)
 		}
 	}
 	if err := cmd.Run(); err != nil {

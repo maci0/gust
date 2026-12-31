@@ -66,3 +66,18 @@ exec cc -c "two words.c"`)
 		t.Fatal(out)
 	}
 }
+
+func TestPackageBuild(t *testing.T) {
+	f := setup(t)
+	f.toolchain("cc", "ccache")
+	f.script("makepkg", `cc -c a.c
+cmake -S . -B build
+cmake --build build
+exit 4`)
+	f.script("cmake", `if [ "$1" = --build ]; then exec "$(/bin/cat tree)" "$(command -v cc)" -c built.c; fi
+printf "%s" "$CMAKE_C_COMPILER_LAUNCHER" > tree`)
+	want := "ccache[unset] cc <-c> <a.c>\nccache[unset] cc <-c> <built.c>\n"
+	if out, diag := f.run(4, "makepkg"); out != want || diag != "" {
+		t.Fatalf("got %q, want %q, stderr %q", out, want, diag)
+	}
+}

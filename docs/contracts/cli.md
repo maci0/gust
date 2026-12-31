@@ -15,7 +15,8 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `gust zig build-exe`, `build-lib`, `build-obj` | Build a standalone artifact, honoring explicit output paths |
 | `gust zig test`, `gust zig run` | Cache compilation and run the result locally |
 | `gust zig version`, `env`, `fmt` and other commands | Pass directly to Zig |
-| `gust make`, `gust ninja` | Intercept C and C++ compiler names resolved on the build's search path |
+| `gust make`, `gust ninja` | Intercept C and C++ compiler names resolved on the build's search path and [use enrolled workers](../cookbook/traditional.md#workers-for-c-and-c) |
+| `gust makepkg` | [Build an Arch Linux package](../cookbook/traditional.md#arch-linux-packages) with the same compilers |
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
@@ -33,13 +34,13 @@ The [configuration reference](configuration.md) lists precedence, defaults and f
 | Setting | Meaning |
 | --- | --- |
 | `--trace`, `-v`, `GUST_TRACE=1` | Report action keys, destinations, durations and totals |
-| `--trace=json` | Emit Zig and direct Rust action events on stderr. Zig also emits a summary. Use `--trace` for wrapper selection |
+| `--trace=json` | Emit Zig and direct C, C++ and Rust action events on stderr. Zig also emits a summary. Use `--trace` for wrapper selection |
 | `GUST_ZIG_SHIM` | Use the embedded shim by default. Set `go` for the Go fallback or an absolute path to a trusted test executable |
 | `--workers=NAMES`, `GUST_WORKERS` | Replace saved workers with a comma-separated list or `off`. Supply gateway and executable overrides again if needed |
 | `GUST_PROVIDER` | Reach workers with `sortie`, `ssh` or [your own command](../cookbook/providers.md) |
 | `--via=HOST`, `GUST_VIA` | SSH host that reaches the workers |
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
-| `GUST_ROUTE` | Where Zig and Cargo jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
+| `GUST_ROUTE` | Where Zig, C, C++ and Cargo jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
 | `GUST_RUSTC` | Override the saved Rust compiler with an absolute executable path for this Cargo invocation |
 | `GUST_LOCAL_JOBS` | Limit for Zig compilers on the client while workers are enrolled |
 | `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |

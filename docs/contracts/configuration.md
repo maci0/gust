@@ -29,7 +29,7 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_SORTIE` | `sortie` | Path of the Sortie executable, on the gateway if there is one |
 | `GUST_WORKER_BIN` | this executable | Linux x86-64 Gust binary to install on workers. Required when the client runs another platform |
 | `GUST_ROUTE` | `auto` | Where cache misses compile with workers enrolled. `auto` fills client slots first and sends overflow to workers. `remote` offers eligible misses to workers first. `local` uses the client |
-| `GUST_LOCAL_JOBS` | calculated | How many Zig or Rust compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
+| `GUST_LOCAL_JOBS` | calculated | How many Zig, C, C++ or Rust compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
 | `GUST_KEEPALIVE` | `10m` | How long an unused worker session stays open for the next build, from `1s` to `24h`. `off` closes sessions with each build |
 | `GUST_WORKER_SLOTS` | `0` | Jobs that one worker may hold at the same time. Zero uses twice the worker's effective CPU count |
 | `GUST_CONFIG` | see [files](#files) | Location of the worker file |
@@ -37,6 +37,7 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_ZIG` | `zig` | Zig executable, by path or name |
 | `GUST_ZIG_SHIM` | `auto` | `auto`, `zig`, `go` or an absolute path to a trusted shim |
 | `GUST_TRACE` | off | `1` for readable traces, `json` for Zig events as JSON |
+| `GUST_CPP_SCAN_JOBS` | CPU count | C and C++ dependency scans at once, from 1 to 1024 |
 | `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS`, or its default | Local Rust compilers at once in a Cargo build with workers, from 1 to 1024 |
 | `GUST_RUST_SCAN_JOBS` | same as `GUST_RUST_LOCAL_JOBS` | Rust dependency scans at once, from 1 to 1024 |
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
@@ -47,6 +48,8 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 Gust also respects the usual settings of the tools it wraps, such as `DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRAPPER` and `ZIG_GLOBAL_CACHE_DIR`. The [wrapper guide](../cookbook/traditional.md) explains how each one affects the selected route.
 
 Variables beginning with `GUST_INTERNAL_` pass state between Gust's own processes. Never set them. The [development guide](../cookbook/development.md#test-settings) covers variables used by builds and tests.
+
+Make, Ninja and CMake builds follow the same rule: ask for more jobs than you have CPUs, or set `GUST_ROUTE=remote`. Below that, Gust uses ccache or sccache if installed. `gust makepkg` always uses the workers' route, because the job count is set in the package configuration.
 
 Cargo starts one compiler per CPU, and the client can run that many itself. With `auto`, workers therefore join a Cargo build only if you ask Cargo for more jobs than you have CPUs, for example with `gust cargo build -j 32`. `CARGO_BUILD_JOBS` works too, but Gust does not read `build.jobs` from Cargo's config. Otherwise the build uses installed sccache, as it does without workers. Gust still limits how many jobs compile locally. If a worker holds a job for more than a minute while the client is idle, the client compiles it instead.
 

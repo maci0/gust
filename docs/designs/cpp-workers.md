@@ -2,7 +2,7 @@
 kind: design
 topic: native C and C++ workers
 audience: contributors
-status: planned
+status: in progress
 ---
 
 # Compile C and C++ on Gust workers
@@ -104,11 +104,17 @@ An explicitly configured ccache, sccache or distcc always wins.
 
 ## Implementation steps
 
-The first milestone targets GCC on Linux x86-64. CMake stores Gust's usual launcher, which forwards to the isolated compiler when a Gust build supplies that route. An enrolled build uses the native route for eligible invocations by default. Explicit launchers still take precedence. The worker runs the original dependency flags and returns GCC's depfile bytes alongside the object.
+The first milestone is GCC on Linux x86-64 and is [in use](../cookbook/traditional.md#workers-for-c-and-c). It differs from the plan above:
 
-The milestone scans dependencies for each invocation. It accepts a restricted set of options and literal includes while discovery persistence and conditional include checks are developed. Compiler errors and diagnostics from the sandbox trigger the original local compile. The first live check compares CMake/Ninja objects and depfiles at the same paths. Later checks exercise difficult projects, with links and other local steps measured separately.
+- The parser accepts options by family and refuses those with undeclared files. The private root catches the rest: a missing input or an extra output fails the job, and the original command runs on the client.
+- Each compilation is scanned with `-M`. File contents and their existence checks are remembered for one build. Names inside `__has_include`, also through macros, are resolved in every search directory. The missing places are not recorded across builds, because the scan runs again each time.
+- The worker writes the dependency file with GCC's own options.
+- `-march=native` is replaced on the worker through GCC's specs, so recorded options stay the same.
+- A source with a precompiled header is compiled from the header's text. The objects are the same. The dependency file then names every header.
+- Messages come from a pseudo-terminal if the client has a terminal. Silent compilations share one cache entry.
+- Enrolled workers select the route. There is no `GUST_CC` setting.
 
-The second milestone runs Arch's installed `makepkg` with its original arguments and terminal. A build-scoped coordinator serves the compiler aliases, CMake launchers and Cargo wrapper inherited by the package's plain build tools. Test what survives `makepkg` configuration. An enabled ccache or distcc backend takes precedence, and fakeroot compilation and configure probes stay local. Resolve tuning options against the client compiler and account for LTO code generation in the local link. Compare file contents from small package fixtures with plain `makepkg`.
+The second milestone is `gust makepkg`. The steps below remain for local caching without workers and for Clang.
 
 1. Write the option parser, with a table of options and tests. It changes nothing yet.
 2. Add input discovery and action keys. Log what would have been a hit and compare it with ccache.
