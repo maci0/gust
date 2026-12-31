@@ -23,8 +23,8 @@ Work through these in order. Each one ends in a verified release. The version nu
 | **0.12.0** More C and C++ | Clang, cross compilers and kernel builds on workers | **Direct C and C++ workers**, **Linux kernel builds**, **Cross-compiling C and C++** | [C and C++ workers](../designs/cpp-workers.md) | Remote objects match local ones across the listed header, option and target cases, and a kernel builds with GCC and LLVM |
 | **0.13.0** Rust workers | Enrolled machines compile Rust crates | **Direct Rust workers**, **Procedural macros and Rust links**, **Large Cargo workspaces**, **Parallel Rust transfers** | [Rust workers](../designs/rust-workers.md) | A multi-crate workspace matches plain Cargo through edits, failures and lost workers |
 | **0.14.0** More compilers | Go, C3, Fil-C and Hare projects use the same workers | **Go builds**, **C3 builds**, **Fil-C builds**, **Hare builds** | [C and C++ workers](../designs/cpp-workers.md) | A public project in each language matches its plain build and compiles on workers |
-| **0.15.0** Twenty build tools | `gust TOOL` works for the build tools most projects use | **Twenty build tools** | [Wrapper guide](../cookbook/traditional.md) | Each supported tool builds a public project with the same outputs and exit status as without Gust |
-| **1.0.0** Stable | A settled command line, cache and worker protocol | **Target projects**, **Linux From Scratch** and everything above | | No open task here, and a full release rehearsal passes on all platforms |
+| **0.15.0** Build tool coverage | `gust TOOL` works for the tools in the support list | **Build tool support** | [Wrapper guide](../cookbook/traditional.md) | Each supported tool builds a representative project with the same outputs and exit status as without Gust |
+| **1.0.0** Stable | A settled command line, cache and worker protocol | **Target projects**, **Linux From Scratch**, **BLFS workstation** and everything above | | No open task here, and a full release rehearsal passes on all platforms |
 
 ### Next steps
 
@@ -140,7 +140,7 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 - [ ] **C3 builds**. `c3c` compiles all modules of a program in one process, so there is no command per source file to send. First cache a whole program by its sources, libraries, project file and compiler. Then test whether `compile-only` with `--emit-only` can split large programs across workers without changing the objects.
 - [ ] **Fil-C builds**. Its compiler is based on Clang and brings its own C library and runtime. Support it after Clang workers, with the compiler, its headers and runtime sent by hash. Never mix its objects with those of another compiler.
 - [ ] **Hare builds**. `hare build` runs `harec`, `qbe`, the assembler and the linker as separate commands and has its own cache. Find out whether its tool variables can select a wrapper, then send the compile steps with the module's sources and type definitions.
-- [ ] **Twenty build tools**. Support these tools, or explain in the [wrapper guide](../cookbook/traditional.md) why one cannot gain from Gust. The selection covers the common tools for compiled languages and large repositories. No ranking of them is reliable. Each tool needs a public example, a comparison with its plain build and a traced reason for every step that stays local.
+- [ ] **Build tool support**. Support these tools, or explain in the [wrapper guide](../cookbook/traditional.md) why one cannot gain from Gust. Each tool needs a public example or redistributable fixture, a comparison with its plain build and a traced reason for every step that stays local.
 
   | Tools | Route to workers |
   | --- | --- |
@@ -148,7 +148,10 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
   | Autotools, Meson, SCons | Compiler names on `PATH` or in `CC` and `CXX`, as for Make. SCons starts with a clean environment and needs its own setting |
   | Go | A tool wrapper, see **Go builds** |
   | Bazel, Buck2 | Both have their own remote execution protocol. Offer Gust workers as a service for it instead of wrapping compilers |
-  | BitBake, Nix | Both build in isolated environments. Provide the compiler wrapper as a package they can use |
+  | BitBake | Provide the compiler wrapper as a package it can use in its isolated build environment |
+  | [Nix (`nix build`)](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build) | Provide the wrapper as a declared build input. Keep the sandbox enabled and preserve store paths, dependency references and substituter behavior. Verify a forced source build with substitutions disabled for the tested output |
+  | [Gentoo Portage (`emerge`)](https://devmanual.gentoo.org/eclass-reference/make.conf/index.html) | Wrap eligible source compilation within the ebuild environment. Preserve Portage's sandbox, USE flags, compiler flags and merge phases. Compare packages from the same pinned repository and profile with binary package reuse disabled for the tested build |
+  | Rebrew | Preserve CMake's build graph, concurrent `unshare` containers and the selected legacy MSVC command-line runner (Wine, Wibo or Zine). Include the runner, compiler, SDK and container inputs in the cache contract. Check argument and exit-status parity, prove invalidation when those inputs change, and compare COFF objects against plain Rebrew. Cover all three runner selections with a headless fixture. Keep generated Windows binaries compile-only |
   | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
@@ -179,7 +182,8 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 
 - [ ] **Reproducible builds**. Follow the [reproducible-builds.org](https://reproducible-builds.org/) specifications. **Done:** `SOURCE_DATE_EPOCH` is part of each Zig action, and [`make reprocheck`](../cookbook/reproducible-builds.md) compares outputs across directories, time zones and workers.
 - [ ] **Target projects**. Build and speed up the [large projects on this list](target-projects.md), with correct outputs, invalidation and traces. None is verified yet.
-- [ ] **Linux From Scratch**. Run the [unmodified build](target-projects.md#ultimate-test-unmodified-linux-from-scratch) through Gust and pass its own checks.
+- [ ] **Linux From Scratch**. Run the [unmodified build](target-projects.md#prerequisite-unmodified-linux-from-scratch) through Gust and pass its own checks.
+- [ ] **BLFS workstation**. Build and boot the [Beyond Linux From Scratch workstation](target-projects.md#final-challenge-a-bootable-blfs-workstation), verify its desktop and applications headlessly, and rebuild a package with the installed toolchain.
 
 ## Rules for every task
 
