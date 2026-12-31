@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Keep GCC worker builds eligible when a standalone documentation comment illustrates an assembler include. This changes the GCC action key to v3. Report input and output sizes for [kernel transfer checks](docs/reports/wire.md#kernel-build).
+
 - Reuse up to 32 MiB of spare memory across worker transfers for file reads and delta reconstruction. See [full sender and receiver measurements](docs/reports/wire.md#bounded-buffer-reuse).
 - Overlap independent verification work on large delta transfers while requiring both hashes to pass before publication. Use `wirebench --save-pairs` to reproduce [full transfer timings](docs/reports/wire.md#sender-and-receiver-together).
 - Reuse a verified base index for sibling outputs and send up to 16 MiB of verified worker cache hits per request without a second disk read.

@@ -52,6 +52,10 @@ fleetcheck: build
 wirecheck: build
 	scripts/headless.sh $(GO) run ./scripts/wirebench
 
+.PHONY: kernelwire
+kernelwire: build
+	scripts/headless.sh bash scripts/kernelwire/check.sh "$(KERNEL_ARCHIVE)"
+
 containercheck: build
 	scripts/headless.sh scripts/container-check.sh
 

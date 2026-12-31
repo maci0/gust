@@ -137,6 +137,26 @@ for mode in debug small; do
 done
 ```
 
+## Kernel build
+
+The Linux check uses stock x86-64 `defconfig`, a plain GCC reference and a cold build with one local worker process per stream. All streams share one worker cache. The reference transfer sends the exact source, header and output files for every remote GCC invocation, uncompressed and with no sharing across actions. It excludes the toolchain. The measured side also pays for worker bootstrap, compiler delivery, control messages, standard error and the remote shell command. There is no SSH framing or live fleet traffic in the local check.
+
+Linux 6.19 with GCC 16.2.1 and binutils 2.47 produced 2,974 cold remote GCC actions across four streams with no retries or hits. The trace recorded zero local actions named for C sources. Kbuild orchestration, unsupported commands and linking stayed local and contribute no savings to the calculation.
+
+| Byte count | Toward worker | From worker | Total |
+|---|---:|---:|---:|
+| Unshared files per action | 15,736,238,422 | 150,178,285 | 15,886,416,707 |
+| Measured streams including setup | 82,469,195 | 32,066,823 | 114,536,018 |
+
+This saves **99.279%** against sending each action's files in full. Existing Gust already shares files, so this percentage does not measure a change from an earlier release. All 3,034 object paths and SHA-256 hashes matched, as did `.config`, `System.map` and `vmlinux`. The linked kernel SHA-256 was `7cd8dd80a70f6533c95d0158803d866fc7420765495057f25523e6237353fca8`.
+
+On Linux x86-64 with the GCC kernel build prerequisites installed, supply a trusted source archive. The check creates a private directory under `.scratch`, runs two eight-job builds and checks the one-percent byte limit after comparing the linked kernel. It also compares the entire object inventory. To audit the saved run again, set `RUN` to the printed directory.
+
+```sh
+make kernelwire KERNEL_ARCHIVE=/path/to/linux-6.19.tar.xz
+scripts/headless.sh bash scripts/kernelwire/check.sh --verify "$RUN/tree" "$RUN/ref" "$RUN/cold"
+```
+
 ## What changed on the wire
 
 1. **Pure-Go binary delta codec ([`internal/delta`](../../internal/delta/delta.go)).** A deterministic, standard-library hash-anchored `COPY`/`DIFF`/`EXTRA`/`SEEK` encoder with per-stream raw `flate` handles shifted addresses, relocations and DWARF offsets in ELF objects and executables without third-party dependencies.
