@@ -57,6 +57,14 @@ For the experimental worker route, use a private Guild snapshot at `/var/tmp/gus
 
 For repeated worker setup, use `scripts/rebrew-image-pack.sh` to archive the prepared images as `wine-images.tar.zst`. Put it beside `uv`, the Rebrew compiler module overlay `rebrew-helper.tar`, and `SHA256SUMS` for those three files. `scripts/rebrew-worker-stage.sh` sends the bundle to a named Gust worker, resumes partial transfers and invokes `scripts/rebrew-worker-setup.sh` there. Setup checks the digests, installs the pinned Rebrew and Python versions, restores the images and exposes the worker entry point in `$HOME/.local/bin`. Only compiler tooling and the prepared images go in this bundle.
 
+The pilot Sortie VM passed the synthetic check using the admitted MSVC 6 SP5 image and Wine with a fixed build clock. Four worker actions returned five COFF objects byte-identical to the local Wine objects. The actions exercised one source, a batch and a declared project header. Changing the source or header changed its object. Each worker action had a `rebrew_remote` trace event.
+
+```sh
+GUST_WORKERS=gust-rebrew-01 scripts/headless.sh timeout 220 \
+  uv run --offline --no-project scripts/rebrew-worker-smoke.py \
+  --gust bin/gust --image "$image" --local-worker "$local_helper"
+```
+
 Pass a sixth argument for the Gust run's job count. The pair compares every binding and exit status, verifies unchanged metadata and requires each explicitly listed worker to return an admitted result. The worker counts and elapsed times are reported separately.
 
 ```sh
