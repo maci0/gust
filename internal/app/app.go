@@ -145,6 +145,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	if len(args) == 1 && args[0] == "__worker" {
 		return serve(ctx)
 	}
+	if len(args) >= 1 && args[0] == "__patch" {
+		return patchBinary(args[1:])
+	}
 	if len(args) > 0 && strings.HasPrefix(args[0], "gust-") && os.Getenv("GUST_DISTCC") == "sortie" {
 		return serveDistcc(ctx, args)
 	}

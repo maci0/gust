@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"bytes"
+	"compress/flate"
 	"context"
 	wire "encoding/binary"
 	"encoding/json"
@@ -58,11 +59,15 @@ func serveFixture(name string, in io.Reader) int {
 }
 
 func fixtureWorker(ctx context.Context, name string, in io.Reader, out io.Writer) error {
+	var recvDict []byte
+	var dictEnabled bool
 	read := func(value any) error {
-		var n uint32
-		if err := wire.Read(in, wire.BigEndian, &n); err != nil {
+		var rawHdr uint32
+		if err := wire.Read(in, wire.BigEndian, &rawHdr); err != nil {
 			return err
 		}
+		compressed := rawHdr&(1<<31) != 0
+		n := rawHdr &^ (1 << 31)
 		if n > 1<<20 {
 			return errors.New("oversized message")
 		}
@@ -70,7 +75,26 @@ func fixtureWorker(ctx context.Context, name string, in io.Reader, out io.Writer
 		if _, err := io.ReadFull(in, buf); err != nil {
 			return err
 		}
-		return json.Unmarshal(buf, value)
+		data := buf
+		if compressed {
+			fr := flate.NewReaderDict(bytes.NewReader(buf), recvDict)
+			var err error
+			data, err = io.ReadAll(fr)
+			_ = fr.Close()
+			if err != nil {
+				return err
+			}
+		}
+		if err := json.Unmarshal(data, value); err != nil {
+			return err
+		}
+		if dictEnabled {
+			if len(data) > 32<<10 {
+				data = data[len(data)-(32<<10):]
+			}
+			recvDict = bytes.Clone(data)
+		}
+		return nil
 	}
 	send := func(v any) error {
 		data, err := json.Marshal(v)
@@ -97,6 +121,7 @@ func fixtureWorker(ctx context.Context, name string, in io.Reader, out io.Writer
 	if err := send(ready); err != nil {
 		return err
 	}
+	dictEnabled = true
 	for {
 		var action zig.Action
 		if err := read(&action); err != nil {

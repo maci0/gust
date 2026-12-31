@@ -20,6 +20,8 @@ type event struct {
 	Cached              bool   `json:"cached"`
 	Sent                int64  `json:"sent_bytes"`
 	Received            int64  `json:"received_bytes"`
+	WireSent            int64  `json:"wire_sent_bytes,omitempty"`
+	WireReceived        int64  `json:"wire_received_bytes,omitempty"`
 	Duration            int64  `json:"duration_ms"`
 	Scan                int64  `json:"scan_ms,omitempty"`
 	ScanWait            int64  `json:"scan_wait_ms,omitempty"`
@@ -37,8 +39,6 @@ type rustRemoteMetrics struct {
 	ToolSetup    int64 `json:"tool_setup_ms"`
 	ToolSent     int64 `json:"tool_sent_bytes"`
 	ToolWireSent int64 `json:"tool_wire_sent_bytes"`
-	WireSent     int64 `json:"wire_sent_bytes"`
-	WireReceived int64 `json:"wire_received_bytes"`
 	Send         int64 `json:"send_ms"`
 	Receive      int64 `json:"receive_ms"`
 	Schedule     int64 `json:"schedule_ms"`
@@ -67,7 +67,7 @@ func (b *build) report(e event) {
 	case "summary":
 		fmt.Fprintf(os.Stderr, "gust: summary   %d hits   %d local   %d remote   %d pass-through   %s\n", e.Hits, e.Local, e.Remote, e.Pass, d)
 	case "remote":
-		fmt.Fprintf(os.Stderr, "gust: remote    %.12s   %s %s   %s   cached=%t   sent=%d   received=%d   %s\n", e.Key, e.Command, e.Name, e.Worker, e.Cached, e.Sent, e.Received, d)
+		fmt.Fprintf(os.Stderr, "gust: remote    %.12s   %s %s   %s   cached=%t   sent=%d   received=%d   wire=%d/%d   %s\n", e.Key, e.Command, e.Name, e.Worker, e.Cached, e.Sent, e.Received, e.WireSent, e.WireReceived, d)
 	case "retry":
 		fmt.Fprintf(os.Stderr, "gust: retrying %s locally after %s (%s)\n", e.Name, e.Worker, e.Reason)
 	case "unavailable":
@@ -104,7 +104,7 @@ func (b *build) record(start time.Time, kind, key string, p zig.Plan, done fleet
 	case "remote":
 		b.remote.Add(1)
 	}
-	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: done.Worker, Cached: kind == "hit" || done.Cached, Sent: done.Sent, Received: done.Received, Reason: reason, Duration: time.Since(start).Milliseconds()})
+	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: done.Worker, Cached: kind == "hit" || done.Cached, Sent: done.Sent, Received: done.Received, WireSent: done.WireSent, WireReceived: done.WireReceived, Reason: reason, Duration: time.Since(start).Milliseconds()})
 }
 
 func (b *build) fallback(err error) {

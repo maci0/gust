@@ -481,18 +481,38 @@ func (t *transport) prepare(bin binary, hello []byte) (in *bufio.Reader, sent bo
 	if err != nil {
 		return nil, false, err
 	}
-	switch string(line) {
-	case "GUST-HAVE\n":
+	trimmed := strings.TrimSuffix(string(line), "\n")
+	if trimmed == "GUST-HAVE" {
+		cacheBootstrapBinary(bin.cacheDir, bin)
 		return in, true, nil
-	case "GUST-SEND\n":
+	}
+	if trimmed == "GUST-SEND" || strings.HasPrefix(trimmed, "GUST-SEND ") {
+		oldID := strings.TrimSpace(strings.TrimPrefix(trimmed, "GUST-SEND"))
+		if oldID != "" {
+			if patch, ok := deltaBinary(bin.cacheDir, oldID, bin); ok {
+				if payload, err := bin.payload(); err != nil || len(patch) < len(payload) {
+					if _, err := fmt.Fprintf(t.in, "P %d\n", len(patch)); err != nil {
+						return nil, false, err
+					}
+					_, err = t.in.Write(patch)
+					if err == nil {
+						cacheBootstrapBinary(bin.cacheDir, bin)
+					}
+					return in, false, err
+				}
+			}
+		}
 		payload, err := bin.payload()
 		if err != nil {
 			return nil, false, err
 		}
-		if _, err := fmt.Fprintln(t.in, len(payload)); err != nil {
+		if _, err := fmt.Fprintf(t.in, "G %d\n", len(payload)); err != nil {
 			return nil, false, err
 		}
 		_, err = t.in.Write(payload)
+		if err == nil {
+			cacheBootstrapBinary(bin.cacheDir, bin)
+		}
 		return in, false, err
 	}
 	return nil, false, errors.New("unexpected response to worker bootstrap")

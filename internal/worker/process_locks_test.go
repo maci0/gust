@@ -2,7 +2,6 @@ package worker
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -141,7 +140,7 @@ func TestWorkerProcessesShareInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.waiting(t)
-	if err := a.compress(bytes.NewReader(content), f); err != nil {
+	if err := a.writeBytesBest(content); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.out.Flush(); err != nil {
