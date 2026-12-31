@@ -28,6 +28,10 @@ if [[ -e $state/plain.exit || -e $state/gust.exit || -e $state/bin ]]; then
     echo 'Choose an unused benchmark state directory' >&2
     exit 2
 fi
+if [[ -e $state/cache/rebrew/pe-layout ]]; then
+    echo 'Expected an empty PE-layout cache for the first run' >&2
+    exit 2
+fi
 umask 077
 mkdir "$state/bin"
 ln -s "$rebrew" "$state/bin/rebrew"
@@ -40,7 +44,7 @@ export GUST_TRACE=0 GUST_WORKERS=off GUST_CACHE_DIR="$state/gust-cache" PYTHONDO
 export LC_ALL=C TZ=UTC0
 unset SOURCE_DATE_EPOCH
 
-sha256sum rebrew-project.toml rebrew-*.toml >"$state/metadata-before"
+sha256sum rebrew-*.toml >"$state/metadata-before"
 flags=(--no-input verify --all-targets --no-promote --dry-run --no-cache --json --jobs "$jobs")
 run_one() {
     local route=$1 status=0
@@ -50,6 +54,9 @@ run_one() {
     printf '%s\n' "$status" >"$state/$route.exit"
     sha256sum -c "$state/metadata-before"
     if [[ -e .rebrew ]]; then mv .rebrew "$state/$route.project-state"; fi
+    if [[ -d $state/cache/rebrew/pe-layout ]]; then
+        mv "$state/cache/rebrew/pe-layout" "$state/$route.pe-layout"
+    fi
     [[ $status == 0 || $status == 1 ]]
 }
 
