@@ -2,26 +2,25 @@
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-31
+
 ### Added
 
-- Run `gust bash`, `gust zsh`, `gust sh`, `gust fish` and other shells (including `/etc/shells` entries) with automatic shims for installed Gust tools only. Non-compiler commands run directly from the original `PATH`, and temporary shims are cleaned up on exit.
-- Add pure-Go binary delta compression (`internal/delta`), Protocol v9 wire framing with sliding-dictionary control frames, content-addressed reply and output delta transfer, exact client blob deduplication, solid small-input batches, and delta worker-binary bootstrap (`gust __patch`), cutting wire bytes by [96 to 99.9%](docs/reports/wire.md) for small edits, similar programs and outputs that the client already has, and by about two thirds for worker upgrades.
-- Report `wire_sent_bytes` and `wire_received_bytes` on Zig remote traces (matching Rust traces) and add `make wirecheck` (`scripts/wirebench`) plus [wire transfer measurements](docs/reports/wire.md).
 - Compile C and C++ with GCC on enrolled workers for `gust make`, `gust ninja` and `gust cmake`, on Linux x86-64. Workers need no compiler of their own. [gRPC, OpenCV and LLVM](docs/reports/cpp-workers.md) compile there, and all 596 sampled objects matched local builds.
+- Send workers only what changed. After a small edit, transfers shrink by [96 to 99.9%](docs/reports/wire.md), and results you already have are not sent again. The first transfer of a new program gains little. Upgrading a worker's copy of Gust takes about a third of the data.
+- Cache [Cosmopolitan](https://github.com/jart/cosmopolitan) builds with `gust cosmocc`, `gust cosmoc++`, `gust make`, `gust ninja` and `gust cmake`. Both halves of each object, for x86-64 and Arm64, are stored and restored together. Try it with [examples/cosmopolitan](examples/cosmopolitan).
+- Start a shell with `gust bash`, `gust zsh` or `gust fish`, and every build tool in it goes through Gust. Other commands run as usual.
 - Build Arch Linux packages with [`gust makepkg`](docs/cookbook/traditional.md#arch-linux-packages).
-- Limit C and C++ dependency scans with `GUST_CPP_SCAN_JOBS`.
-- Support [Cosmopolitan](https://github.com/jart/cosmopolitan) (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-{cc,c++}`, `x86_64-unknown-cosmo-{cc,c++}` and `aarch64-unknown-cosmo-{cc,c++}`) directly and through `gust make`, `gust ninja` and `gust cmake`. Gust caches fat x86_64 + aarch64 objects, companion `.aarch64/` files and dependency outputs in its own verified local store with parallel two-leg header discovery, never routing `cosmocc` through `ccache`.
-- Add `examples/cosmopolitan` and the end-to-end verification checker `make cosmocheck`.
-- Support [reproducible-builds.org](https://reproducible-builds.org/) specifications with `internal/repro` (`SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` parsing, encoding and right-to-left prefix mapping).
-- Forward validated `SOURCE_DATE_EPOCH` and `TZ=UTC` to Zig local and worker compilations, key Zig actions on `SOURCE_DATE_EPOCH` (`gust-zig-v4`), isolate workers from host `SOURCE_DATE_EPOCH`, and defer malformed values to the native compiler.
-- Add `make reprocheck` and `scripts/reprocheck` (with `--self` and `--all-targets` plus `diffoscope` diagnostics) and document the verified matrix in `docs/cookbook/reproducible-builds.md`.
-- Support `gust reprotest ...` so local (`null` server) `reprotest` builds transparently wrap Zig, C, C++ and Rust while preserving all variations and passing non-`null` virtual servers through unmodified.
+- Get [reproducible builds](docs/cookbook/reproducible-builds.md) with Gust. Zig results depend on `SOURCE_DATE_EPOCH`, on workers too, and `gust reprotest` checks a project with the installed `reprotest`. Gust's own release files build to the same bytes in any folder and time zone.
+- See how many bytes each Zig job sent and received in the JSON trace, as `wire_sent_bytes` and `wire_received_bytes`.
+- Limit how many C and C++ dependency scans run at once with `GUST_CPP_SCAN_JOBS`.
+- Check these features with `make input-check`, `make cosmocheck`, `make wirecheck` and `make reprocheck`.
 
 ### Changed
 
-- Omit LLVM intermediate `*_zcu.o` / `*_zcu.obj` scratch files beside primary outputs during Zig artifact capture.
+- Compile each Zig program once more after this update. The new `SOURCE_DATE_EPOCH` support changes how results are found, so those from 0.8.0 are not reused.
+- Store less for each Zig program built with LLVM. Its intermediate `*_zcu.o` files are left out.
 - Configure CMake projects that can use ccache optionally. Any mention of a compiler launcher used to switch Gust off.
-- Set `LC_ALL=C` and `TZ=UTC` in `scripts/build.sh` for reproducible release builds.
 
 ### Fixed
 
