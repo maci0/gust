@@ -30,6 +30,8 @@ Gust means **Give Us Spare Threads**. distcc and ccache were the old way. A smal
 
 ## Performance
 
+Reduce network processing time by 99%. Measure elapsed time separately from wire bytes and submit the changes for review.
+
 The owner's targets are **10,000× faster** and **99% fewer resources**, with no loss of intended behavior. That includes SIMD and other hot-path work. Pursue them in every part of the build that Gust controls.
 
 Two limits apply, and reports must say so plainly.

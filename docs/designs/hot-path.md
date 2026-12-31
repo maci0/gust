@@ -90,6 +90,8 @@ Go's standard library already uses hardware SHA-256 and vector code for byte sea
 
 ## Transfers
 
+For incremental outputs, compare aligned spans before indexing the base. Try the verified base before whole-file compression. Skip that compression only for a very small patch, counting its SHA-256 header. Keep the same decoder, frame format and integrity checks. Measure sender framing and reconstruction separately.
+
 A debug object can be ten times larger than the source that produced it, so the download dominates remote builds.
 
 1. Avoid the transfer by [compiling where it finishes first](scheduling.md).
