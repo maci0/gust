@@ -14,15 +14,22 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"time"
 )
 
 // Version changes whenever a frame or its meaning does.
-const Version = 1
+const Version = 2
 
 const (
 	window   = 1 << 20 // bytes in flight per stream and direction
 	maxFrame = 1 << 20 // control frames carry a bootstrap script
 	maxData  = 32 << 10
+
+	// A client that was killed does not always close the connection at the
+	// far end. The relay ends after this long without a frame, so that nothing
+	// it runs keeps a lock forever.
+	beat    = 15 * time.Second
+	silence = time.Minute
 )
 
 type kind byte
@@ -37,6 +44,7 @@ const (
 	reset                  // client: end the command
 	keep                   // client: the command is idle, keep it for later
 	bye                    // both: no more frames until the next hello
+	ping                   // client: still here
 )
 
 type greeting struct{ Version int }
@@ -52,6 +60,9 @@ type Request struct {
 }
 
 type response struct{ Reused bool }
+
+// parting says how many seconds the connection may wait for the next hello.
+type parting struct{ Wait int64 }
 
 type farewell struct{ Idle []string }
 

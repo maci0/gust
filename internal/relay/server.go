@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,12 +15,31 @@ import (
 // grace is how long a command may take to end after its input closed.
 const grace = time.Second
 
-// Serve is the relay. It runs until the connection closes, then ends every
-// command it started. The command function starts what a request asks for.
-func Serve(in io.Reader, out io.Writer, command func(Request) (*Command, error)) error {
+// Serve is the relay. It runs until the connection closes, the context ends or
+// the client falls silent, then ends every command it started. The caller
+// should exit when it returns, because a silent connection can still block a
+// read or a write. The command function starts what a request asks for.
+func Serve(ctx context.Context, in io.Reader, out io.Writer, command func(Request) (*Command, error)) error {
 	s := &server{w: newWire(in, out), command: command, streams: map[uint32]*session{}, idle: map[string][]*process{}}
-	err := s.serve()
-	s.close()
+	expired := make(chan struct{})
+	s.watch = time.AfterFunc(silence, func() { close(expired) })
+	served := make(chan error, 1)
+	go func() { served <- s.serve() }()
+	var err error
+	select {
+	case err = <-served:
+	case <-expired:
+		err = errors.New("the client fell silent")
+	case <-ctx.Done():
+		err = context.Cause(ctx)
+	}
+	s.watch.Stop()
+	closed := make(chan struct{})
+	go func() { s.close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(10 * grace):
+	}
 	if errors.Is(err, io.EOF) {
 		return nil
 	}
@@ -29,6 +49,7 @@ func Serve(in io.Reader, out io.Writer, command func(Request) (*Command, error))
 type server struct {
 	w       *wire
 	command func(Request) (*Command, error)
+	watch   *time.Timer // runs out when the client falls silent
 
 	mu        sync.Mutex
 	streams   map[uint32]*session
@@ -62,6 +83,9 @@ func (s *server) serve() error {
 		if greeted != (k != hello) {
 			return errors.New("unexpected relay greeting")
 		}
+		if !s.watch.Reset(silence) {
+			return errors.New("the client fell silent")
+		}
 		switch k {
 		case hello:
 			var g greeting
@@ -70,7 +94,13 @@ func (s *server) serve() error {
 			}
 			greeted, err = true, s.w.sendJSON(hello, 0, greeting{Version}, nil)
 		case bye:
+			var p parting
+			if err := json.Unmarshal(body, &p); err != nil {
+				return err
+			}
 			greeted, err = false, s.farewell()
+			s.watch.Reset(silence + min(max(time.Duration(p.Wait)*time.Second, 0), 24*time.Hour))
+		case ping:
 		case open:
 			var r Request
 			if err := json.Unmarshal(body, &r); err != nil {

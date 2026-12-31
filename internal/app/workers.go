@@ -53,7 +53,7 @@ func serve(ctx context.Context) int {
 	s, err := store.Open(home + "/.cache/gust/worker")
 	if err == nil {
 		// One process serves every job the client sends to this machine.
-		err = relay.Serve(os.Stdin, os.Stdout, func(relay.Request) (*relay.Command, error) {
+		err = relay.Serve(ctx, os.Stdin, os.Stdout, func(relay.Request) (*relay.Command, error) {
 			return relay.Conversation(ctx, func(ctx context.Context, in io.Reader, out io.Writer) error {
 				return worker.Serve(ctx, s, in, out)
 			}), nil

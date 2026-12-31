@@ -46,7 +46,7 @@ func TestWorkerPeer(t *testing.T) {
 }
 
 func serveFixture(name string, in io.Reader) int {
-	err := relay.Serve(in, os.Stdout, func(relay.Request) (*relay.Command, error) {
+	err := relay.Serve(context.Background(), in, os.Stdout, func(relay.Request) (*relay.Command, error) {
 		return relay.Conversation(context.Background(), func(ctx context.Context, in io.Reader, out io.Writer) error {
 			return fixtureWorker(ctx, name, in, out)
 		}), nil

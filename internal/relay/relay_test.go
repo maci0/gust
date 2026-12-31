@@ -65,7 +65,7 @@ func start(t *testing.T) *link {
 	}
 	l := &link{in: in, out: out, started: make(chan string, 20_000), done: make(chan error, 1)}
 	go func() {
-		l.done <- Serve(fromClient, toClient, func(r Request) (*Command, error) {
+		l.done <- Serve(context.Background(), fromClient, toClient, func(r Request) (*Command, error) {
 			if r.Args[0] == "refused" {
 				return nil, errors.New("not an enrolled worker")
 			}
@@ -190,7 +190,7 @@ func TestIdleCommandsServeLaterClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 3 {
-		names, err := l.Detach(t.Context())
+		names, err := l.Detach(t.Context(), time.Minute)
 		if err != nil || !slices.Equal(names, []string{"gust-1"}) {
 			t.Fatal(names, err)
 		}
@@ -228,7 +228,7 @@ func TestIdleCommandExpires(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(1500 * time.Millisecond)
-	if names, err := l.Detach(t.Context()); err != nil || len(names) != 0 {
+	if names, err := l.Detach(t.Context(), time.Minute); err != nil || len(names) != 0 {
 		t.Fatal("kept a command past its time", names, err)
 	}
 	l.greet(t)
@@ -246,7 +246,7 @@ func TestHandoverIsClean(t *testing.T) {
 		for _, s := range streams {
 			s.Close()
 		}
-		if _, err := l.Detach(t.Context()); err != nil {
+		if _, err := l.Detach(t.Context(), time.Minute); err != nil {
 			t.Fatal(err)
 		}
 		l.greet(t)
@@ -302,7 +302,7 @@ func TestLostConnectionEndsEverything(t *testing.T) {
 
 func TestBadPeersAreRefused(t *testing.T) {
 	serve := func(frames ...[]byte) error {
-		return Serve(bytes.NewReader(slices.Concat(frames...)), io.Discard, func(Request) (*Command, error) {
+		return Serve(context.Background(), bytes.NewReader(slices.Concat(frames...)), io.Discard, func(Request) (*Command, error) {
 			return nil, errors.New("unused")
 		})
 	}
@@ -377,7 +377,7 @@ func TestThousandMachinesOnOneConnection(t *testing.T) {
 	fromRelay, out := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(in, out, func(Request) (*Command, error) { return Process(exec.Command("/bin/cat")) })
+		done <- Serve(context.Background(), in, out, func(Request) (*Command, error) { return Process(exec.Command("/bin/cat")) })
 		out.Close()
 	}()
 	go func() { _, _ = toRelay.Write(Hello()) }()

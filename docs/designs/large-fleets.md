@@ -33,6 +33,7 @@ Nothing in the code limits the number of machines. Several costs grow with it:
 - Each message carries a stream number and a length. Every stream has its own receive window, so a large download cannot block the others.
 - Workers do not change. A stream through the relay carries exactly the bytes that a direct one does.
 - The session keeper holds this one connection instead of one per machine. The relay keeps the idle workers. Both sides exchange a last frame before the handover, so the next build starts at a clean boundary.
+- A client in use sends a small frame every 15 seconds. A relay or worker that receives nothing for a minute ends and frees its locks, because a killed client does not always close the connection at the far end. A parked connection ends a minute after its idle time. [Tests](../../internal/relay/silence_test.go) cover both with simulated time.
 - If SSH itself refuses the login for good, Gust gives up on that gateway at once instead of trying every machine behind it.
 
 There are no simultaneous logins left to refuse, and the client runs one SSH process for any fleet.

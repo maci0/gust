@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"time"
 )
 
 // Hello is the first frame on a connection. The caller may have to send it
@@ -20,7 +21,8 @@ func Hello() []byte {
 
 // Client is the local end of a connection.
 type Client struct {
-	w *wire
+	w     *wire
+	alive *flow // carries pings and ends before the bye
 
 	mu      sync.Mutex
 	streams map[uint32]*Stream
@@ -33,7 +35,8 @@ type Client struct {
 
 // Connect waits for the answer to a Hello that was already sent.
 func Connect(in io.Reader, out io.Writer) (*Client, error) {
-	c := &Client{w: newWire(in, out), streams: map[uint32]*Stream{}, done: make(chan struct{})}
+	w := newWire(in, out)
+	c := &Client{w: w, alive: newFlow(w, 0), streams: map[uint32]*Stream{}, done: make(chan struct{})}
 	k, _, body, err := c.w.receive()
 	if err != nil {
 		return nil, err
@@ -43,7 +46,23 @@ func Connect(in io.Reader, out io.Writer) (*Client, error) {
 		return nil, errors.New("the gateway runs a different relay")
 	}
 	go c.read()
+	go c.ping()
 	return c, nil
+}
+
+func (c *Client) ping() {
+	tick := time.NewTicker(beat)
+	defer tick.Stop()
+	for {
+		select {
+		case <-tick.C:
+			if c.w.send(ping, 0, nil, c.alive) != nil {
+				return
+			}
+		case <-c.done:
+			return
+		}
+	}
 }
 
 // Stream is a connection to one command.
@@ -195,8 +214,9 @@ func (s *Stream) Keep() error {
 }
 
 // Detach ends the use of this connection without closing it, so that another
-// process can send a Hello on it. It returns the names of all idle commands.
-func (c *Client) Detach(ctx context.Context) ([]string, error) {
+// process can send a Hello on it within the given time. It returns the names of
+// all idle commands.
+func (c *Client) Detach(ctx context.Context, wait time.Duration) ([]string, error) {
 	c.mu.Lock()
 	busy, err := len(c.streams), c.err
 	c.mu.Unlock()
@@ -206,7 +226,8 @@ func (c *Client) Detach(ctx context.Context) ([]string, error) {
 	if busy > 0 {
 		return nil, errors.New("the relay connection is still in use")
 	}
-	if err := c.w.send(bye, 0, nil, nil); err != nil {
+	c.alive.fail(io.EOF)
+	if err := c.w.sendJSON(bye, 0, parting{int64(wait / time.Second)}, nil); err != nil {
 		return nil, err
 	}
 	select {

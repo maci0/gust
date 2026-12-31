@@ -36,7 +36,7 @@ A session is reused only for the same Sortie command, gateway, session name and 
 
 | Event | Result |
 | --- | --- |
-| A build is killed or interrupted | It never returns the stream, so the keeper closes it. A half-sent message cannot reach another build |
+| A build is killed or interrupted | It never returns the stream, so the keeper closes it. A half-sent message cannot reach another build. If the close does not reach the machine, the worker ends [after a minute of silence](large-fleets.md) |
 | The worker disappeared while idle | The check fails within five seconds and the build opens a new session |
 | The worker's Zig changed | The worker reports a different toolchain. The build continues without that machine |
 | Two builds want the same worker | The second opens its own session. Streams are never shared |

@@ -83,7 +83,7 @@ func (g *gateway) close(c Config) {
 	if c.Idle > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if names, err := g.client.Detach(ctx); err == nil && len(names) > 0 && g.t.hand(names, c.Via, c.Idle) {
+		if names, err := g.client.Detach(ctx, c.Idle); err == nil && len(names) > 0 && g.t.hand(names, c.Via, c.Idle) {
 			return
 		}
 	}
@@ -326,7 +326,7 @@ func (m *machine) close(c Config, name string) {
 	if c.Idle > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if _, err := m.client.Detach(ctx); err == nil {
+		if _, err := m.client.Detach(ctx, c.Idle); err == nil {
 			if m.t.stream != nil && m.t.stream.Keep() == nil {
 				return
 			}
@@ -458,7 +458,7 @@ func (t *transport) greet(ctx context.Context, bin binary, running bool) (client
 // Relay serves one client on a gateway. The client chose the command from the
 // user's configuration, and could run it there over SSH just as well.
 func Relay(ctx context.Context, in io.Reader, out io.Writer) error {
-	return relay.Serve(in, out, func(r relay.Request) (*relay.Command, error) {
+	return relay.Serve(ctx, in, out, func(r relay.Request) (*relay.Command, error) {
 		cmd, err := command(ctx, r.Args)
 		if err != nil {
 			return nil, err
