@@ -6,7 +6,7 @@ audience: users, contributors
 
 # Target projects to support and accelerate
 
-This roadmap tracks **50 notoriously large and slow-to-compile projects** (6 flagship + 44 additional) plus the [ultimate test: an unmodified Linux From Scratch (LFS) build](#ultimate-test-unmodified-linux-from-scratch) that Gust must build correctly and notably speed up through verified caching and trusted distributed compilation.
+This roadmap tracks **50 notoriously large and slow-to-compile projects** (10 flagship + 40 additional) plus the [ultimate test: an unmodified Linux From Scratch (LFS) build](#ultimate-test-unmodified-linux-from-scratch) that Gust must build correctly and notably speed up through verified caching and trusted distributed compilation.
 
 Every entry below is chosen for extreme build size, translation-unit count, template/codegen pressure, or multi-stage bootstrap cost.
 
@@ -24,9 +24,9 @@ Before marking a project verified, record a reproducible, [headless](../cookbook
 4. **Invalidation:** edit a representative header, source file, generated input, or compiler flag and prove affected actions rebuild while unrelated actions stay cached.
 5. **Measured speedup:** report paired cold, warm, and incremental edit timings against the baseline build separately from correctness gates, along with CPU, memory, and disk counters.
 
-## Flagship targets (6)
+## Flagship targets (10)
 
-These six projects are required headline targets for Gust's compatibility and speedup goals.
+These ten projects are required headline targets for Gust's compatibility and speedup goals.
 
 | # | Project | Languages | Build system | Compilation bottleneck / Gust stress test |
 | --- | --- | --- | --- | --- |
@@ -36,17 +36,17 @@ These six projects are required headline targets for Gust's compatibility and sp
 | 4 | WebRTC | C++, C | GN / Ninja | Huge header fan-in, generated protobuf/IDL sources, SIMD/architecture-specific units |
 | 5 | Chromium | C++, C, Rust, Assembly | GN / Ninja | Extreme TU fan-out, Clang plugins/flags, PCH, generated code, jumbo/unity interactions, ThinLTO links |
 | 6 | Firefox (Gecko / `mozilla-central`) | C++, C, Rust | `mach` / Mozbuild / Make / Ninja / Cargo | Mixed C++/Rust build graph, unified builds, XPIDL/`bindgen` codegen, PGO/LTO |
-
-## Additional targets (44)
-
-### Compilers, runtimes, and language toolchains (7)
-
-| # | Project | Languages | Build system | Compilation bottleneck / Gust stress test |
-| --- | --- | --- | --- | --- |
 | 7 | LLVM / Clang / LLD (with MLIR) | C++ | CMake / Ninja | Massive template instantiation, TableGen generated sources, extreme link memory and time |
 | 8 | GCC | C++, C | Autotools / GNU Make | Multi-stage bootstrap (`stage1`–`stage3`), generated `insn-*` files, self-hosting compiler flags |
 | 9 | `rustc` (`rust-lang/rust`) | Rust, C++ | `x.py` / Cargo / CMake | Multi-stage bootstrap, massive crates, LLVM backend, procedural macros |
 | 10 | Zig compiler (`ziglang/zig` with LLVM) | Zig, C++ | `zig build` / CMake | First-priority Zig target; full source build including LLVM and self-hosted stages |
+
+## Additional targets (40)
+
+### Compilers and runtimes (3)
+
+| # | Project | Languages | Build system | Compilation bottleneck / Gust stress test |
+| --- | --- | --- | --- | --- |
 | 11 | Swift compiler (`swiftlang/swift`) | C++, Swift | CMake / Ninja | Large C++ frontend combined with a custom LLVM/Clang fork |
 | 12 | V8 | C++, Assembly | GN / Ninja | Notoriously slow standalone JS engine, heavy templates, Torque and `mksnapshot` generation |
 | 13 | OpenJDK (HotSpot + full JDK) | C++, Assembly, Java | Autotools / GNU Make | Massive JVM runtime and JDK native build with precompiled headers and generated sources |
