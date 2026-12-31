@@ -11,14 +11,48 @@ import (
 	"strings"
 )
 
+// MakeWorkerJobs applies only at the top level to ordinary build arguments.
+// Decline other options rather than replacing a compact or inherited -j.
+func MakeWorkerJobs(args []string, capacity int) int {
+	if capacity <= 1 || hasMakeFlags() || os.Getenv("MAKELEVEL") != "" && os.Getenv("MAKELEVEL") != "0" {
+		return 0
+	}
+	for i := 0; i < len(args); i++ {
+		name, _, assignment := strings.Cut(args[i], "=")
+		switch name {
+		case "-C", "-f", "--directory", "--file", "--makefile":
+			if !assignment {
+				i++
+				if i >= len(args) {
+					return 0
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(name, "-") {
+			return 0
+		}
+		switch strings.TrimRight(name, " :?+!") {
+		case "MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS", "MAKELEVEL":
+			if assignment {
+				return 0
+			}
+		}
+	}
+	return capacity
+}
+
+func hasMakeFlags() bool {
+	return os.Getenv("MAKEFLAGS") != "" || os.Getenv("GNUMAKEFLAGS") != "" || os.Getenv("MFLAGS") != ""
+}
+
 // CMakeWorkerJobs widens supported build graphs only when CMake and its
 // native tool have no explicit parallelism or inherited jobserver.
 func CMakeWorkerJobs(args []string, capacity, cpus int) int {
 	if len(args) < 2 || args[0] != "--build" || strings.HasPrefix(args[1], "-") {
 		return 0
 	}
-	if _, set := os.LookupEnv("CMAKE_BUILD_PARALLEL_LEVEL"); set ||
-		os.Getenv("MAKEFLAGS") != "" || os.Getenv("GNUMAKEFLAGS") != "" || os.Getenv("MFLAGS") != "" {
+	if _, set := os.LookupEnv("CMAKE_BUILD_PARALLEL_LEVEL"); set || hasMakeFlags() {
 		return 0
 	}
 	for _, arg := range args[2:] {

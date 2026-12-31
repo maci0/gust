@@ -26,7 +26,7 @@ type Options struct {
 	CargoRustc                string
 	CPPLauncher, CPPSocket    string
 	CosmoWrapper              string
-	CMakeJobs                 int
+	BuildJobs                 int
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
@@ -56,8 +56,14 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = buildEnv()
-	if opts.CMakeJobs > 0 {
-		cmd.Env = append(cmd.Env, "CMAKE_BUILD_PARALLEL_LEVEL="+strconv.Itoa(opts.CMakeJobs))
+	if opts.BuildJobs > 0 {
+		jobs := strconv.Itoa(opts.BuildJobs)
+		switch tool {
+		case "cmake":
+			cmd.Env = append(cmd.Env, "CMAKE_BUILD_PARALLEL_LEVEL="+jobs)
+		case "make":
+			cmd.Args = slices.Insert(cmd.Args, 1, "-j"+jobs)
+		}
 	}
 	if tool == "cargo" && opts.CargoRustc != "" {
 		cmd.Env = append(cmd.Env, "RUSTC="+opts.CargoRustc)
