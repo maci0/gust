@@ -35,6 +35,8 @@ Stage two linked during the seven-minute probe. The first run and the five-minut
 
 A follow-up used two four-core Sortie VMs with the same launcher. A fresh-cache CMake replay sent both sample objects to an actual VM. The two objects still matched the direct GCC references byte for byte. The separate live Zig fleet check used both VMs, compiled all four initial programs remotely, replayed four client hits on the warm run, and rebuilt only the edited program on a worker. Native tests, AArch64 objects, session reuse and the isolated local-retry check passed. These results establish live routing and object parity for the sampled actions. Full flagship acceptance remains open.
 
+The live Zig fixture also compared one and four streams on a single four-core VM. Each run compiled four cold actions remotely and verified the executables. Elapsed times were 17.489 s and 12.097 s respectively. This is one fixture pair, with no timing threshold or flagship speedup claim.
+
 Configure and build a disposable checkout of that revision with the stock CMake bootstrap, an installed LLVM/Clang/LLD 23 toolchain and enrolled Gust workers. Use a fixed install prefix for the plain and Gust runs. For an initial object comparison, replay the final compile command printed by `ninja -t commands OBJECT` from the build directory with the original compiler and temporary object and dependency output paths, then compare SHA-256. A flagship pass still requires full artifact checks, edited-input verification and live worker traces.
 
 ## Arch Linux packages
