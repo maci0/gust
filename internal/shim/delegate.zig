@@ -102,6 +102,8 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
     var tail = args[1..];
     if (alias.original == null) {
         if (tail.len == 0 or tail[0].len == 0) return error.MissingCompiler;
+        // CC="gust cc" already routes its compiler.
+        if (std.mem.eql(u8, path.basename(tail[0]), "gust")) alias.role = .direct;
         // A project may already prepend its own cache. Preserve its argv,
         // resolving an explicit path to one of our aliases before cleanup.
         if (identify(tail[0])) |first| {
@@ -418,6 +420,20 @@ test "automatic ccache prefix respects recipe settings, local mode clears them" 
         const plan = (try prepare(arena.allocator(), &env, &.{ "gust-cc", "gcc", "-c" })).?;
         try testing.expectEqualStrings(case.expected, env.get("CCACHE_PREFIX").?);
         try testing.expect(plan.label == null);
+    }
+}
+
+test "a launcher leaves gust as a compiler to route itself" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ "gust", "/opt/gust" }) |gust| {
+        var env = Env.init(a);
+        try seed(&env);
+        const cmd = (try prepare(a, &env, &.{ "/cache/gust-cc", gust, "cc", "-c", "a.c" })).?;
+        try expectArgs(&.{ gust, "cc", "-c", "a.c" }, cmd.argv);
+        try testing.expect(!cmd.wrapped);
+        try expectClean(&env);
     }
 }
 

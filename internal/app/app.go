@@ -200,6 +200,12 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	if args[0] == "help" {
 		args = []string{args[1], "--help"}
 	}
+	if slices.Contains([]string{"cargo", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, args[0]) {
+		if err := traditional.Enter(args[0]); err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 126
+		}
+	}
 	switch args[0] {
 	case "cargo":
 		return runCargo(ctx, opts, args[1:])
@@ -208,7 +214,7 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	case "rustc":
 		return traditional.Run(ctx, args[0], args[1:], traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass})
 	case "zig":
-		exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
+		exe, err := traditional.Lookup(getenv("GUST_ZIG", "zig"))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 127

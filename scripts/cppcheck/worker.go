@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -74,18 +75,50 @@ type workerCheck struct {
 
 type compilerEvent struct{ Event, Command, Name, Reason string }
 
-func checkWorkers(ctx context.Context, gust string, out io.Writer) error {
+func checkWorkers(ctx context.Context, gust, part string, out io.Writer) error {
 	gust, err := filepath.Abs(gust)
 	if err != nil {
 		return err
 	}
-	for _, generator := range []string{"Ninja", "Unix Makefiles"} {
-		if err := checkGenerator(ctx, gust, generator); err != nil {
-			return fmt.Errorf("%s: %w", generator, err)
-		}
-		fmt.Fprintf(out, "PASS  %s: parity, replay, edits, new headers, messages, errors, routes and an outage\n", generator)
+	// The checks are independent. Four at once keep a small machine usable.
+	const parallel = 4
+	type check struct {
+		name string
+		run  func() error
 	}
-	return nil
+	var checks []check
+	if part != "nested" {
+		for _, generator := range []string{"Ninja", "Unix Makefiles"} {
+			checks = append(checks, check{generator + ": parity, replay, edits, new headers, messages, errors, routes and an outage",
+				func() error { return checkGenerator(ctx, gust, generator) }})
+		}
+	}
+	if part != "projects" {
+		for _, tc := range nestedCases {
+			checks = append(checks, check{"Nested: " + tc.name, func() error { return checkNestedCase(ctx, gust, tc) }})
+		}
+	}
+	failed := make([]error, len(checks))
+	slots := make(chan struct{}, parallel)
+	var running sync.WaitGroup
+	for i, c := range checks {
+		running.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			if err := c.run(); err != nil {
+				failed[i] = fmt.Errorf("%s: %w", c.name, err)
+			}
+		})
+	}
+	running.Wait()
+	for i, c := range checks {
+		result := "PASS"
+		if failed[i] != nil {
+			result = "FAIL"
+		}
+		fmt.Fprintf(out, "%s  %s\n", result, c.name)
+	}
+	return errors.Join(failed...)
 }
 
 func checkGenerator(ctx context.Context, gust, generator string) error {

@@ -297,3 +297,39 @@ func TestWorkerRealCompiler(t *testing.T) {
 		t.Fatalf("wrong object: %v %v", obj.Type, obj.Machine)
 	}
 }
+
+// /usr/bin/cc is a link on most systems. A checkout keeps the stricter rule.
+func TestUploadLinkedSystemTool(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "gcc"), []byte("compiler"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Debian's alternatives are absolute links.
+	if err := os.Symlink(filepath.Join(dir, "gcc"), filepath.Join(dir, "cc")); err != nil {
+		t.Fatal(err)
+	}
+	upload := func(from, name string) error {
+		root, err := os.OpenRoot(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer root.Close()
+		return NewConn(nil, io.Discard).upload(testStore(t), root, artifact(name, "compiler"))
+	}
+	system := strings.TrimPrefix(filepath.Join(dir, "cc"), "/")
+	if err := upload("/", system); err != nil {
+		t.Errorf("linked compiler: %v", err)
+	}
+	if err := upload(dir, "cc"); err == nil {
+		t.Error("followed a link in a checkout")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "gcc"), []byte("replaced"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := upload("/", system); err == nil {
+		t.Error("sent a compiler with other contents than its hash")
+	}
+}

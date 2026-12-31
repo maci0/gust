@@ -187,14 +187,24 @@ func (c *Conn) compress(in io.Reader, f store.File) error {
 // sending any bytes of the file. Large embeds use an anonymous temporary file
 // so that the client never keeps an extra source cache or buffers gigabytes.
 func (c *Conn) upload(s *store.Store, root *os.Root, f store.File) error {
-	info, err := root.Lstat(f.Path)
+	path := f.Path
+	if root.Name() == "/" {
+		// System compilers are often links, such as cc or, on Debian, gcc and
+		// as. The hash below still decides what is sent.
+		real, err := filepath.EvalSymlinks("/" + path)
+		if err != nil {
+			return err
+		}
+		path = strings.TrimPrefix(real, "/")
+	}
+	info, err := root.Lstat(path)
 	if err != nil {
 		return err
 	}
 	if !info.Mode().IsRegular() || info.Size() != f.Size {
 		return fmt.Errorf("source changed: %q", f.Path)
 	}
-	in, err := root.Open(f.Path)
+	in, err := root.Open(path)
 	if err != nil {
 		return err
 	}

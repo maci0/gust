@@ -49,6 +49,12 @@ CMake persists a launcher in its build tree. The launcher lives alongside Gust's
 
 Explicit launcher environment values and command-line definitions take precedence, including empty values. A plain `set(CMAKE_C_COMPILER_LAUNCHER ...)` in the project also wins, without help from Gust. Gust looks for cached launcher settings in the top-level project and literal local `.cmake` includes, and leaves those alone. The scan stops at 64 files or 1 MiB. Beyond that limit, Gust sets its launcher only if workers are enrolled.
 
+## Gust inside Gust
+
+You can call Gust again anywhere in a build, for example with `gust make CC='gust cc'`, with `MAKE='gust make'`, from a script in a recipe, or with `CC='gust cc'` when configuring CMake. An inner C or C++ command uses the workers, local slots and session of the outer build. `--local` and `--no-cache` on the inner command apply to that command only.
+
+A `cc` earlier on `PATH` may be a link to Gust or a script that runs `gust cc`. Gust then uses the next `cc` on `PATH`. The same goes for the other tools. If a wrapper leads back to itself in a way Gust cannot see, the build stops with an error after 40 levels.
+
 ## Workers for C and C++
 
 With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake` and `gust makepkg` compile C and C++ with GCC on them. The client and workers need Linux x86-64, and the workers need [Bubblewrap](https://github.com/containers/bubblewrap). They need no compiler. Gust sends the client's GCC once.

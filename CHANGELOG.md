@@ -12,6 +12,13 @@
 
 - Configure CMake projects that can use ccache optionally. Any mention of a compiler launcher used to switch Gust off.
 
+### Fixed
+
+- Use the outer build's workers when Gust runs inside Gust, as in `gust make CC='gust cc'`. The inner compiles stayed on the client.
+- Stop an endless loop when a `cc` on `PATH` is a script that runs `gust cc`.
+- Store every local result in Ninja builds. Ninja could delete the dependency file first.
+- Keep `gust cargo build` on the workers when a program started by `gust cargo run` calls it.
+
 ## 0.8.0 - 2026-12-31
 
 ### Added

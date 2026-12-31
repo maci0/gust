@@ -28,6 +28,22 @@ func IsCPPShim() bool { return filepath.Base(os.Args[0]) == cppLauncher }
 
 func CPPShim(args []string) int { return compilerShim(args, cppSocket) }
 
+// outerCPP removes the route of an enclosing Gust build from the environment
+// and returns it. Without a socket, that build has already decided to run the
+// current compiler on the client.
+func outerCPP() (launcher, sock string) {
+	launcher, sock = os.Getenv("CCACHE_PREFIX"), os.Getenv(cppSocket)
+	if filepath.Base(launcher) != cppLauncher {
+		return "", ""
+	}
+	os.Unsetenv("CCACHE_PREFIX")
+	os.Unsetenv(cppSocket)
+	if st, err := os.Stat(sock); err != nil || st.Mode().Type() != os.ModeSocket {
+		sock = ""
+	}
+	return launcher, sock
+}
+
 type cppBuild struct {
 	ctx     context.Context
 	config  fleet.Config
@@ -49,6 +65,17 @@ type cppTool struct {
 func runCPP(ctx context.Context, opts options, name string, args []string) int {
 	o := traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}
 	run := func() int { return traditional.Run(ctx, name, args, o) }
+	if launcher, sock := outerCPP(); launcher != "" {
+		// This Gust runs inside another one's build. Its settings are not the
+		// user's, and its workers, slots and session serve this command too.
+		if opts.local || opts.bypass || sock == "" {
+			return run()
+		}
+		if opts.names == "" && opts.via == "" {
+			o.CPPLauncher, o.CPPSocket = launcher, sock
+			return run()
+		}
+	}
 	if opts.local || opts.bypass || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		return run()
 	}

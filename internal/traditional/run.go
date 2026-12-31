@@ -41,7 +41,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
 	}
-	exe, err := lookup(tool)
+	exe, err := Lookup(tool)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		if errors.Is(err, exec.ErrNotFound) {
@@ -156,7 +156,7 @@ func terminalInput() bool {
 // Only use tools found by absolute PATH entries. A project-local ./ccache
 // must never silently acquire all of the project's compiler inputs.
 func optional(name string) string {
-	path, err := lookup(name)
+	path, err := Lookup(name)
 	if err != nil || !filepath.IsAbs(path) {
 		return ""
 	}

@@ -78,7 +78,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | Performance | A [paired comparison](verification.md#compare-two-gust-revisions) |
 | Release tooling | The [release rehearsal](../../RELEASES.md) |
 
-Run the offline C and C++ worker check on Linux x86-64 with Bubblewrap, GCC, CMake, Ninja and Make. It builds one CMake project plainly and through a local stand-in worker, for both generators, and compares objects, libraries, the program and messages. It then repeats the build without the worker, edits and adds headers, and breaks a source.
+Run the offline C and C++ worker check on Linux x86-64 with Bubblewrap, GCC, CMake, Ninja and Make. It builds one CMake project plainly and through a local stand-in worker, for both generators, and compares objects, libraries, the program and messages. It then repeats the build without the worker, edits and adds headers, and breaks a source. It also builds projects in which Gust starts Gust again. `--part projects` or `--part nested` runs one half.
 
 ```sh
 make build
