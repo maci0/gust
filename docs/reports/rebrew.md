@@ -73,6 +73,12 @@ GUST_WORKERS=gust-rebrew-01 GUST_WORKER_SLOTS=4 \
   "$state" bin/gust "$pinned_rebrew" wine 8 4
 ```
 
+### One-worker Guild result
+
+The full Wine verification matched all 19,840 binding verdicts on six targets, with exit 0 on both routes. The trial used the same pinned Rebrew 6.195.0 base, Wine 8.0 and three prepared legacy MSVC image profiles. Plain Rebrew used eight local jobs and took 91.85 seconds. Gust used four jobs and one four-core Sortie VM, taking 1,313.33 seconds. The trace recorded 646 verified worker actions and zero worker transport fallbacks. Rebrew diagnostics recorded 15 decisions to keep an action local. Both runs left the checked metadata unchanged.
+
+The pilot established parity. Its timings capture fresh worker-side Wine invocations and one worker's capacity. The twenty-worker check uses Rebrew's [batch job override](https://github.com/maci0/rebrew/pull/151) so `-j80` reaches batch compilation as well as final verification.
+
 ## Installed CLI parity
 
 The pinned schema enumerated 242 commands. The [CLI checker](../../scripts/rebrew-cli-check.py) compared that schema, the root help page, 41 root command pages and 236 nested command pages. Stdout, stderr and exit status matched for all 278 help pages, version output and two root/nested parse failures. Only help and schema were used for commands that can mutate files, start servers or contact services.
