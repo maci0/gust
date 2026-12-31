@@ -419,9 +419,42 @@ func TestWorkerOutputChecks(t *testing.T) {
 	}
 }
 
-// BenchmarkWorkerTransfer sends a repeated mix of small source files and a
-// binary-sized payload on the same connection. It measures gzip member setup,
-// independently of disk speed, SSH and Zig compilation.
+func TestVerifiedOutput(t *testing.T) {
+	base := bytes.Repeat([]byte("abcd"), 65536)
+	edited := bytes.Clone(base)
+	edited[4096]++
+	s := testStore(t)
+	f := artifact("base", string(base))
+	if err := s.Put(f, bytes.NewReader(base)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		data []byte
+		mode byte
+	}{
+		{edited, blobDelta},
+		{bytes.Repeat([]byte("z"), 8192), blobFlate},
+		{[]byte("abc"), blobRaw},
+	} {
+		var buf bytes.Buffer
+		c := NewConn(nil, &buf)
+		if err := c.writeVerifiedOutput(tc.data, base, f.Hash); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.out.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		if got := buf.Bytes()[0]; got != tc.mode {
+			t.Fatalf("mode %d, want %d", got, tc.mode)
+		}
+		out := artifact("out", string(tc.data))
+		if err := NewConn(&buf, nil).readBlob(s, out, map[string]store.File{f.Hash: f}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkWorkerTransfer measures an incremental binary edit without SSH or Zig.
 func BenchmarkWorkerTransfer(b *testing.B) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	raw := make([]byte, 1<<18)
@@ -430,6 +463,48 @@ func BenchmarkWorkerTransfer(b *testing.B) {
 	}
 	edited := bytes.Clone(raw)
 	edited[1024] ^= 0xff
+
+	b.Run("frame", func(b *testing.B) {
+		c := NewConn(nil, io.Discard)
+		hash := store.Sum(raw)
+		b.ReportAllocs()
+		for b.Loop() {
+			if err := c.writeVerifiedOutput(edited, raw, hash); err != nil {
+				b.Fatal(err)
+			}
+			if err := c.out.Flush(); err != nil {
+				b.Fatal(err)
+			}
+		}
+		b.ReportMetric(float64(c.outBytes())/float64(b.N), "wire-B/op")
+	})
+
+	b.Run("send", func(b *testing.B) {
+		s, err := store.Open(b.TempDir())
+		if err != nil {
+			b.Fatal(err)
+		}
+		put := func(data []byte) store.File {
+			f := store.File{Path: "out", Hash: store.Sum(data), Size: int64(len(data))}
+			if err := s.Put(f, bytes.NewReader(data)); err != nil {
+				b.Fatal(err)
+			}
+			return f
+		}
+		base, f := put(raw), put(edited)
+		path := s.Blob(f.Hash)
+		c := NewConn(nil, io.Discard)
+		b.ReportAllocs()
+		for b.Loop() {
+			if err := c.writeOutputBlob(s, path, f, []string{base.Hash}); err != nil {
+				b.Fatal(err)
+			}
+			if err := c.out.Flush(); err != nil {
+				b.Fatal(err)
+			}
+		}
+		b.ReportMetric(float64(c.outBytes())/float64(b.N), "wire-B/op")
+	})
 
 	b.Run("delta", func(b *testing.B) {
 		b.SetBytes(int64(len(edited)))

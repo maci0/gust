@@ -420,21 +420,6 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 		return c.writeUvarint(0)
 	}
 
-	bestMode := blobRaw
-	bestPayload := data
-	var bestBase []byte
-
-	if len(data) > 32 {
-		comp, err := flateCompress(data)
-		if err != nil {
-			return err
-		}
-		if len(comp) < len(bestPayload) {
-			bestMode = blobFlate
-			bestPayload = comp
-		}
-	}
-
 	if s != nil && len(baseCandidates) > 0 && f.Size >= 32 {
 		var paths []string
 		var hashes []string
@@ -456,17 +441,35 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 		if idx := delta.PickBestBase(data, paths); idx >= 0 {
 			baseBytes, err := os.ReadFile(paths[idx])
 			if err == nil && store.Sum(baseBytes) == hashes[idx] {
-				if patch, err := delta.Encode(baseBytes, data); err == nil {
-					if sha256.Size+len(patch) < len(bestPayload) {
-						rawBase, err := hex.DecodeString(hashes[idx])
-						if err == nil && len(rawBase) == sha256.Size {
-							bestMode = blobDelta
-							bestBase = rawBase
-							bestPayload = patch
-						}
-					}
-				}
+				return c.writeVerifiedOutput(data, baseBytes, hashes[idx])
 			}
+		}
+	}
+
+	return c.writeVerifiedOutput(data, nil, "")
+}
+
+// writeVerifiedOutput encodes and frames an output after the store checks.
+func (c *Conn) writeVerifiedOutput(data, base []byte, baseHash string) error {
+	bestMode := blobRaw
+	bestPayload := data
+	var bestBase []byte
+	if len(data) > 32 {
+		comp, err := flateCompress(data)
+		if err != nil {
+			return err
+		}
+		if len(comp) < len(bestPayload) {
+			bestMode = blobFlate
+			bestPayload = comp
+		}
+	}
+	if base != nil {
+		patch, err := delta.Encode(base, data)
+		if err == nil && sha256.Size+len(patch) < len(bestPayload) {
+			bestMode = blobDelta
+			bestBase, _ = hex.DecodeString(baseHash) // checked against store.Sum
+			bestPayload = patch
 		}
 	}
 
@@ -481,7 +484,7 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 	if err := c.writeUvarint(uint64(len(bestPayload))); err != nil {
 		return err
 	}
-	_, err = c.out.Write(bestPayload)
+	_, err := c.out.Write(bestPayload)
 	return err
 }
 
