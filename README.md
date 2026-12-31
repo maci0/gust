@@ -198,6 +198,7 @@ make install-skill
 
 | I want to… | Read |
 | --- | --- |
+| Check whether Gust supports my language or compiler | [Supported programming languages](docs/contracts/languages.md) |
 | Fix a problem | [Troubleshooting](docs/cookbook/troubleshooting.md) |
 | Look up a command or setting | [Command line](docs/contracts/cli.md) · [Configuration](docs/contracts/configuration.md) |
 | Update or go back to an older version | [Update guide](docs/cookbook/update.md) · [Releases](RELEASES.md) · [Changelog](CHANGELOG.md) |

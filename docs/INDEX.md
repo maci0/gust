@@ -9,6 +9,7 @@ audience: users, operators, contributors
 | Task | Page |
 | --- | --- |
 | Run a complete example | [Quick start](../README.md#quick-start) |
+| Check which languages and compilers Gust can cache or distribute | [Supported programming languages](contracts/languages.md) |
 | Find out what was asked for and how to work | [The brief](brief.md) |
 | Use Gust from an agent | [Agent skill](../skills/gust/SKILL.md) |
 | Fix a problem | [Troubleshooting](cookbook/troubleshooting.md) |
