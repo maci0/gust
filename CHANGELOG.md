@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Reuse up to 32 MiB of spare memory across worker transfers for file reads and delta reconstruction. See [full sender and receiver measurements](docs/reports/wire.md#bounded-buffer-reuse).
 - Overlap independent verification work on large delta transfers while requiring both hashes to pass before publication. Use `wirebench --save-pairs` to reproduce [full transfer timings](docs/reports/wire.md#sender-and-receiver-together).
 - Reuse a verified base index for sibling outputs and send up to 16 MiB of verified worker cache hits per request without a second disk read.
 - Skip the delta index for localized edits and avoid whole-file compression when it cannot beat the patch. See [incremental output timings](docs/reports/wire.md#incremental-output-processing).

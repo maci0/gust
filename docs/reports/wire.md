@@ -109,6 +109,21 @@ In a separate two-thread comparison against the previous implementation, debug f
 
 A second set of real worker outputs generated with the command below confirmed the shortfall. With two threads and five alternating pairs, debug fell from 86.702 to 15.931 ms (81.62%) and small from 6.655 to 0.346 ms (94.80%). Debug frames grew from 2,873 to 2,875 bytes. Small stayed at 122 bytes.
 
+#### Bounded buffer reuse
+
+Profiling the full debug transfer attributed 98% of allocated bytes to reading files and allocating the reconstructed output. At `157e074` the worker retains up to two spare buffers of at most 16 MiB each across connections. Every read checks the expected length and EOF. No file is accepted based on the old buffer contents.
+
+The same worker outputs, two Go execution threads and five alternating pairs against `ec4116f` gave these medians. Allocation counts in bytes are per operation, including amortized setup. They exclude memory retained between operations.
+
+| Mode | Baseline | Candidate | Time saved | Baseline bytes allocated | Candidate bytes allocated |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Debug | 95.832 ms | 13.598 ms | 85.81% | 60,379,576 | 968,770 |
+| Small | 6.577 ms | 0.292 ms | 95.57% | 4,531,450 | 80,881 |
+
+In a separate five-pair comparison against the previous implementation, buffer reuse reduced debug time from 20.608 to 14.635 ms and small from 0.361 to 0.297 ms. Compare within each series because system load varied.
+
+The 99% budgets for this baseline are 0.958 ms and 0.066 ms. A single SHA-256 pass over the new outputs took 4.014 ms and 0.052 ms respectively, as medians of five runs. The sender checks the target before emitting its frame. The receiver checks the reconstructed target before publishing it. Those two checks alone exceed both budgets on this machine, even with base verification overlapped.
+
 To create fresh pairs locally, run the headless worker check with a new directory. Debug binaries may contain temporary paths. Keep them out of version control. Use exactly the same files for both revisions and the same benchmark harness with each revision's production code.
 
 ```sh
