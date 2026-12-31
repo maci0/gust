@@ -32,6 +32,8 @@ gust workers check
 
 The check sends Gust's Linux x86-64 worker over SSH. On the first connection, the worker checks for a matching portable Zig. It can download a pinned official 0.16.0, 0.17.0 or 0.17.1 Linux x86-64 archive using curl, tar and xz. It checks the archive SHA-256 and compares the compiler and library fingerprint with the launcher before accepting source. The current matching requirement means distributed builds need the same Linux x86-64 Zig distribution on the launcher. Other launchers can compile locally.
 
+If a worker's archive download times out, provision the matching portable Zig distribution in `~/.cache/gust/worker/tools/<version>/` on that worker, with `zig` and `lib` side by side. Transfer only those toolchain files and confirm the fingerprint with `gust workers check` before submitting builds.
+
 ## Build normally
 
 In a Zig project, run the usual commands under Gust. Tracing shows the destination of each action.
