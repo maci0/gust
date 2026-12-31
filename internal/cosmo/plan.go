@@ -55,6 +55,9 @@ var envKeyNames = []string{
 	"LC_ALL",
 	"LC_CTYPE",
 	"LC_MESSAGES",
+	"LANGUAGE",
+	"GCC_COLORS",
+	"CCC_OVERRIDE_OPTIONS",
 }
 
 // Parse checks whether args represents a cacheable single-source compile-only
@@ -264,7 +267,10 @@ func Parse(driver Driver, dir string, args []string, env []string) (Invocation, 
 			strings.HasPrefix(arg, "-include") || strings.HasPrefix(arg, "-imacros"):
 			inv.PrepFlags = append(inv.PrepFlags, arg)
 		case isAllowedFlag(arg):
-			if affectsPreprocessor(arg) {
+			// Many code generation options also define macros, for example
+			// -fPIC and -fstack-protector. The scan needs all of them.
+			// Warnings define none and could only make it fail.
+			if !strings.HasPrefix(arg, "-W") && arg != "-w" {
 				inv.PrepFlags = append(inv.PrepFlags, arg)
 			}
 		default:
@@ -348,11 +354,19 @@ func isSourceFile(path string) bool {
 	}
 }
 
+// resolvePath returns the file that the compiler opens for p. After a symbolic
+// link, ".." leaves the link's target, so it cannot be removed from the text.
 func resolvePath(dir, p string) string {
-	if filepath.IsAbs(p) {
-		return filepath.Clean(p)
+	if !filepath.IsAbs(p) {
+		p = strings.TrimSuffix(dir, "/") + "/" + p
 	}
-	return filepath.Clean(filepath.Join(dir, p))
+	if slices.Contains(strings.Split(p, "/"), "..") {
+		i := strings.LastIndexByte(p, '/')
+		if real, err := filepath.EvalSymlinks(p[:i+1]); err == nil && p[i+1:] != ".." {
+			return filepath.Join(real, p[i+1:])
+		}
+	}
+	return filepath.Clean(p)
 }
 
 func checkClocklessMacro(def string) error {
@@ -394,7 +408,7 @@ func isAllowedFlag(arg string) bool {
 		"-fstrict-aliasing", "-fno-strict-aliasing", "-fstrict-overflow", "-fno-strict-overflow",
 		"-ffast-math", "-funsafe-math-optimizations", "-fno-common", "-fcommon",
 		"-fcolor-diagnostics", "-fno-color-diagnostics", "-fdiagnostics-color",
-		"-fsyntax-only", "-fstack-protector", "-fstack-protector-strong", "-fstack-protector-all",
+		"-fstack-protector", "-fstack-protector-strong", "-fstack-protector-all",
 		"-fno-stack-protector", "-fvisibility=hidden", "-fvisibility=default",
 		"-fvisibility-inlines-hidden", "-funroll-loops", "-fno-unroll-loops",
 		"-finline-functions", "-fno-inline", "-fmerge-all-constants",
@@ -416,8 +430,8 @@ func isAllowedFlag(arg string) bool {
 		return true
 	case strings.HasPrefix(arg, "-gdwarf"):
 		return true
-	case strings.HasPrefix(arg, "-fdiagnostics-"):
-		return true
+	case strings.HasPrefix(arg, "-fdiagnostics-color="):
+		return true // Other formats can write a file of their own.
 	case strings.HasPrefix(arg, "-fdebug-prefix-map=") ||
 		strings.HasPrefix(arg, "-ffile-prefix-map=") ||
 		strings.HasPrefix(arg, "-fmacro-prefix-map="):
@@ -441,38 +455,6 @@ func isAllowedFlag(arg string) bool {
 		return true
 	}
 	return false
-}
-
-func affectsPreprocessor(arg string) bool {
-	return strings.HasPrefix(arg, "-std=") ||
-		arg == "-ansi" ||
-		arg == "-nostdinc" ||
-		arg == "-nostdinc++" ||
-		arg == "-pthread" ||
-		arg == "-fsigned-char" ||
-		arg == "-funsigned-char" ||
-		arg == "-ffast-math" ||
-		arg == "-fno-exceptions" ||
-		arg == "-fexceptions" ||
-		arg == "-fno-rtti" ||
-		arg == "-frtti" ||
-		arg == "-fshort-wchar" ||
-		arg == "-fms-extensions" ||
-		arg == "-mlong-double-64" ||
-		strings.HasPrefix(arg, "-march=") ||
-		strings.HasPrefix(arg, "-mcpu=") ||
-		strings.HasPrefix(arg, "-msse") ||
-		strings.HasPrefix(arg, "-mavx") ||
-		strings.HasPrefix(arg, "-mfma") ||
-		strings.HasPrefix(arg, "-mf16c") ||
-		strings.HasPrefix(arg, "-mbmi") ||
-		strings.HasPrefix(arg, "-mpopcnt") ||
-		strings.HasPrefix(arg, "-maes") ||
-		strings.HasPrefix(arg, "-msha") ||
-		strings.HasPrefix(arg, "-mpclmul") ||
-		strings.HasPrefix(arg, "-mno-") ||
-		strings.HasPrefix(arg, "-fmacro-prefix-map=") ||
-		strings.HasPrefix(arg, "-ffile-prefix-map=")
 }
 
 // Fingerprint hashes the Cosmopolitan driver script, helper tools and active
@@ -576,13 +558,12 @@ func toolchainFiles(exe string, driver Driver, cxx, useClang bool) ([]string, er
 					continue
 				}
 				vdir := filepath.Join(gccDir, v.Name())
-				backend := "cc1"
-				if cxx {
-					backend = "cc1plus"
-				}
-				if _, err := os.Stat(filepath.Join(vdir, backend)); err == nil {
-					add(filepath.Join(vdir, backend))
-					foundBackend = true
+				// The source decides which one runs, not the name of the driver.
+				for _, backend := range []string{"cc1", "cc1plus"} {
+					if _, err := os.Stat(filepath.Join(vdir, backend)); err == nil {
+						add(filepath.Join(vdir, backend))
+						foundBackend = true
+					}
 				}
 				if _, err := os.Stat(filepath.Join(vdir, "as")); err == nil {
 					add(filepath.Join(vdir, "as"))

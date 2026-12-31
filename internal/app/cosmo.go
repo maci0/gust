@@ -143,6 +143,18 @@ func cleanCosmoEnv(env []string) []string {
 	})
 }
 
+// usesCosmo reports whether a build can call one of Cosmopolitan's compilers.
+// CMake stores its launcher, so other projects must not get one for nothing.
+func usesCosmo(args []string) bool {
+	named := slices.ContainsFunc(append([]string{os.Getenv("CC"), os.Getenv("CXX")}, args...), func(s string) bool {
+		return strings.Contains(s, "cosmo")
+	})
+	return named || slices.ContainsFunc(cosmo.Drivers, func(name string) bool {
+		_, err := traditional.LookupClean(name)
+		return err == nil
+	})
+}
+
 // prepareCosmoWrapper creates a temporary symlink named gust-cosmo pointing to
 // the running Gust executable for Make, Ninja and CMake builds.
 func prepareCosmoWrapper() (string, func(), error) {

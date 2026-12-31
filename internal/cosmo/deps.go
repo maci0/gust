@@ -227,11 +227,13 @@ func splitMakeTokens(s string) []string {
 	return tokens
 }
 
-// clockless rejects files that reference clock-dependent preprocessor macros.
-func clockless(data []byte) error {
-	for _, tok := range [][]byte{[]byte("__DATE__"), []byte("__TIME__"), []byte("__TIMESTAMP__")} {
-		if bytes.Contains(data, tok) {
-			return fmt.Errorf("input references %s", string(tok))
+// traceable rejects a file whose result depends on more than the files that
+// the scan lists. The clock is one case. The others name files that -M never
+// mentions: those only tested for, and those read by the assembler.
+func traceable(data []byte) error {
+	for _, tok := range []string{"__DATE__", "__TIME__", "__TIMESTAMP__", "__has_include", "__has_embed", "incbin", ".include"} {
+		if bytes.Contains(data, []byte(tok)) {
+			return fmt.Errorf("input uses %s", tok)
 		}
 	}
 	return nil

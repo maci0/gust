@@ -78,8 +78,9 @@ func Run(ctx context.Context, s *store.Store, dir, exe string, args, env []strin
 		code := passthrough(ctx, dir, exe, args, env, stdin, stdout, stderr)
 		return code, Outcome{Event: "pass", Name: name, Duration: time.Since(start), Reason: err.Error()}
 	}
-	toolchainRoot := filepath.Dir(filepath.Dir(exe)) + string(filepath.Separator)
-	inputs, err := hashInputs(deps, toolchainRoot)
+	// A project can live beside the toolchain, so exempt only its headers.
+	ownHeaders := filepath.Join(filepath.Dir(filepath.Dir(exe)), "include") + string(filepath.Separator)
+	inputs, err := hashInputs(deps, ownHeaders)
 	if err != nil {
 		code := passthrough(ctx, dir, exe, args, env, stdin, stdout, stderr)
 		return code, Outcome{Event: "pass", Name: name, Duration: time.Since(start), Reason: err.Error()}
@@ -108,7 +109,15 @@ func Run(ctx context.Context, s *store.Store, dir, exe string, args, env []strin
 	if code != 0 {
 		return code, Outcome{Event: "local", Key: key, Name: name, Duration: time.Since(start), Reason: fmt.Sprintf("compiler exited %d", code), CacheMsg: cacheMsg}
 	}
-	if err := verifyInputs(inputs); err != nil {
+	err = verifyInputs(inputs)
+	if err == nil {
+		// A header can appear in an earlier directory while the compiler runs.
+		var again []string
+		if again, err = Discover(ctx, exe, inv, env); err == nil && !slices.Equal(again, deps) {
+			err = errors.New("inputs changed during compilation")
+		}
+	}
+	if err != nil {
 		return 0, Outcome{Event: "local", Key: key, Name: name, Duration: time.Since(start), Reason: "not cached: " + err.Error(), CacheMsg: cacheMsg}
 	}
 	if err := saveOutputs(s, key, inv, Reply{Stdout: capOut.Bytes(), Stderr: capErr.Bytes()}); err != nil {
@@ -142,6 +151,18 @@ func passthrough(ctx context.Context, dir, exe string, args, env []string, stdin
 }
 
 func checkOutputDestinations(inv Invocation) error {
+	if inv.PrimaryDep != "" && !inv.DepRequired {
+		return errors.New("the driver may leave out the dependency file")
+	}
+	for _, dst := range []string{inv.PrimaryObj, inv.PrimaryDep} {
+		if dst == "" {
+			continue
+		}
+		// The compiler reports a missing directory. A hit must not hide that.
+		if st, err := os.Stat(filepath.Dir(dst)); err != nil || !st.IsDir() {
+			return fmt.Errorf("no directory for %s", filepath.Base(dst))
+		}
+	}
 	for _, dst := range []string{inv.PrimaryObj, inv.CompanionObj, inv.PrimaryDep, inv.CompanionDep} {
 		if dst == "" {
 			continue
@@ -160,7 +181,7 @@ func checkOutputDestinations(inv Invocation) error {
 	return nil
 }
 
-func hashInputs(paths []string, toolchainRoot string) ([]inputDigest, error) {
+func hashInputs(paths []string, ownHeaders string) ([]inputDigest, error) {
 	digests := make([]inputDigest, 0, len(paths))
 	for _, p := range paths {
 		st, err := os.Stat(p)
@@ -177,8 +198,8 @@ func hashInputs(paths []string, toolchainRoot string) ([]inputDigest, error) {
 		if int64(len(data)) != st.Size() {
 			return nil, errors.New("input changed while hashing")
 		}
-		if !strings.HasPrefix(p, toolchainRoot) {
-			if err := clockless(data); err != nil {
+		if !strings.HasPrefix(p, ownHeaders) {
+			if err := traceable(data); err != nil {
 				return nil, err
 			}
 		}

@@ -363,6 +363,9 @@ func TestCosmoCacheLifecycleAndInvalidation(t *testing.T) {
 	write("main.c", "int main(void){return 0;}\n")
 	write("x86_only.h", "X86_V1")
 	write("arm_only.h", "ARM_V1")
+	if err := os.Mkdir(filepath.Join(proj, "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	run := func(driver string, args, env []string) (int, Outcome, string, string) {
 		t.Helper()
@@ -387,6 +390,9 @@ func TestCosmoCacheLifecycleAndInvalidation(t *testing.T) {
 
 	// 2. Clean build directory and verify warm cache hit restores ALL 4 files + warning without invoking compiler!
 	if err := os.RemoveAll(filepath.Join(proj, "build")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(proj, "build"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	code, res2, _, errStr2 := run("cosmocc", args, nil)
