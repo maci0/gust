@@ -20,6 +20,7 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
+    'scripts/headless.sh uv run --offline --no-project scripts/rebrew-action-check.py' \
     'scripts/rebrew-verify-pair.sh' \
     'scripts/rebrew-image-pack.sh' \
     'scripts/rebrew-worker-setup.sh' \

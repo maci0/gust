@@ -89,6 +89,17 @@ The cooperative Rebrew prototype matched all 19,840 verdicts across the six targ
 
 The run used Rebrew 6.195.0 with the compiler hook and batch-job override at `76e6e1ce7`. The large job count split batches more aggressively and worker actions used fresh Wine namespaces. This experiment demonstrates worker placement and verdict parity. The local route completed about 7.5 times sooner. Rebrew's later batch-sizing change was outside this run. The benchmark script was edited during execution and its trailing comparison did not run. The standalone comparator then passed on the two complete reports with the original exit records.
 
+## Upstream action loopback
+
+The upstream draft producer and executor completed a headless, single-host Verify pair on a synthetic two-source project. Both bindings matched exactly. The sources read a header through the project's read-only guest mount. Gust recorded one dispatch and one accepted executor result, and Rebrew reported accepting both objects. The runs used isolated caches, the prepared MSVC 6.0 SP5 image, Wine and a fixed build clock. The executor ran through a local Sortie stand-in. Live Sortie placement, full Guild coverage and native CMake guest-path replay remain open.
+
+Run the check as a bounded background task. Supply matching Rebrew producer and executor code in one executable and the path to a prepared Rebrew `experimental-unshare` cache. The script copies the selected image into temporary caches and uses local transport.
+
+```sh
+scripts/headless.sh timeout -k 10s 180s uv run --offline --no-project scripts/rebrew-action-check.py \
+  --gust bin/gust --rebrew "$rebrew" --prepared "$prepared_cache"
+```
+
 ## Installed CLI parity
 
 The pinned schema enumerated 242 commands. The [CLI checker](../../scripts/rebrew-cli-check.py) compared that schema, the root help page, 41 root command pages and 236 nested command pages. Stdout, stderr and exit status matched for all 278 help pages, version output and two root/nested parse failures. Only help and schema were used for commands that can mutate files, start servers or contact services.
