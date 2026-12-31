@@ -65,7 +65,9 @@ GUST_WORKERS=gust-rebrew-01 scripts/headless.sh timeout 220 \
   --gust bin/gust --image "$image" --local-worker "$local_helper"
 ```
 
-Pass a sixth argument for the Gust run's job count. The pair compares every binding and exit status, verifies unchanged metadata and requires each explicitly listed worker to return an admitted result. The worker counts and elapsed times are reported separately.
+Pass a sixth argument for the Gust run's job count. The pair compares every binding and exit status, verifies unchanged metadata and requires each explicitly listed worker to return an admitted result. It records worker counts and client elapsed time, CPU time and peak RSS separately from parity.
+
+For a repeat on the same source snapshot and pinned toolchain, `GUST_REBREW_VERIFY_BASELINE` can reference the state directory of a completed plain run. The runner checks the tracked verification metadata before reusing that report. When testing the guest-root opt-in, verify the project configuration differs only by that setting and disclose the change with the timings.
 
 ```sh
 GUST_WORKERS=gust-rebrew-01 GUST_WORKER_SLOTS=4 \

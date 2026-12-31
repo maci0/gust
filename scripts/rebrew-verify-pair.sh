@@ -13,6 +13,7 @@ rebrew=$(realpath "$3")
 runner=$4
 jobs=$5
 remote_jobs=${6:-}
+baseline=${GUST_REBREW_VERIFY_BASELINE:-}
 case $runner in wine|wibo|zine) ;; *) exit 2 ;; esac
 if ! [[ $jobs =~ ^[1-9][0-9]*$ ]]; then
     echo 'JOBS must be a positive integer' >&2
@@ -69,8 +70,10 @@ if [[ ${GUST_REBREW_VERIFY_DEBUG:-} == 1 ]]; then flags=(-vv "${flags[@]}"); fi
 run_one() {
     local route=$1 jobs=$2 status=0
     shift 2
-    "$scripts/headless.sh" /usr/bin/time -f '%e' -o "$state/$route.seconds" -- "$@" "${flags[@]}" --jobs "$jobs" \
+    "$scripts/headless.sh" /usr/bin/time -f 'elapsed_seconds %e\nuser_seconds %U\nsystem_seconds %S\npeak_rss_kib %M' \
+        -o "$state/$route.resources" -- "$@" "${flags[@]}" --jobs "$jobs" \
         >"$state/$route.json" 2>"$state/$route.stderr" || status=$?
+    awk '$1 == "elapsed_seconds" { print $2 }' "$state/$route.resources" >"$state/$route.seconds"
     printf '%s\n' "$status" >"$state/$route.exit"
     sha256sum -c "$state/metadata-before"
     if [[ -e .rebrew ]]; then mv .rebrew "$state/$route.project-state"; fi
@@ -80,7 +83,19 @@ run_one() {
     [[ $status == 0 || $status == 1 ]]
 }
 
-run_one plain "$jobs" env GUST_WORKERS=off rebrew
+if [[ -n $baseline ]]; then
+    if [[ -z $remote_jobs || ! -s $baseline/plain.exit || ! -s $baseline/plain.json || ! -s $baseline/plain.seconds ]]; then
+        echo 'A saved baseline requires Sortie jobs and complete plain reports' >&2
+        exit 2
+    fi
+    # The project TOML may have the guest-root opt-in. Source selection and
+    # the remaining tracked metadata must be the same as the saved run.
+    cmp <(awk '$2 != "rebrew-project.toml"' "$baseline/metadata-before") \
+        <(awk '$2 != "rebrew-project.toml"' "$state/metadata-before")
+    cp --reflink=auto "$baseline"/plain.{json,exit,seconds} "$state/"
+else
+    run_one plain "$jobs" env GUST_WORKERS=off rebrew
+fi
 if [[ -n $remote_jobs ]]; then
     run_one gust "$remote_jobs" env GUST_REBREW=sortie GUST_ROUTE=remote "$gust" --trace=json rebrew
     jq -Rr 'fromjson? | objects | select(.event == "rebrew_remote") | .worker' "$state/gust.stderr" | LC_ALL=C sort >"$state/remote-actions"
