@@ -21,6 +21,7 @@ def action(image: str, sources: dict[str, str]) -> dict:
         "runner": "wine",
         "argv": ["/nologo", "/c", "/O2", *sources],
         "timeout_ms": 60_000,
+        "source_date_epoch": "1735689600",
         "inputs": {name: base64.b64encode(text.encode()).decode() for name, text in sources.items()},
         "outputs": [Path(name).with_suffix(".obj").name for name in sources],
     }

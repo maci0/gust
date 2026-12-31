@@ -51,6 +51,18 @@ scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
   "$state" bin/gust "$pinned_rebrew" wine 8
 ```
 
+### Sortie comparison procedure
+
+For the experimental worker route, use a private Guild snapshot at `/tmp/gust-rebrew-project` and a Rebrew build that implements the cooperative socket. The reserved guest path keeps MSVC include paths identical across the plain and worker sandboxes. Keep reference binaries in that local snapshot. Prepare matching compiler images on the enrolled workers and run the synthetic worker smoke before attempting a full comparison.
+
+Pass a sixth argument for the Gust run's job count. The pair compares every binding and exit status, verifies unchanged metadata and requires each explicitly listed worker to return an admitted result. The worker counts and elapsed times are reported separately.
+
+```sh
+GUST_WORKERS=gust-rebrew-01 GUST_WORKER_SLOTS=4 \
+  scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
+  "$state" bin/gust "$pinned_rebrew" wine 8 4
+```
+
 ## Installed CLI parity
 
 The pinned schema enumerated 242 commands. The [CLI checker](../../scripts/rebrew-cli-check.py) compared that schema, the root help page, 41 root command pages and 236 nested command pages. Stdout, stderr and exit status matched for all 278 help pages, version output and two root/nested parse failures. Only help and schema were used for commands that can mutate files, start servers or contact services.

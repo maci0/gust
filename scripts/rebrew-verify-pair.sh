@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Run in a bounded headless background job on an authorized host.
 # STATE is a private directory with project/, cache/ and local output space.
-if (( $# != 5 )); then
-    echo 'Usage: rebrew-verify-pair.sh STATE GUST PINNED_REBREW RUNNER JOBS' >&2
+if (( $# != 5 && $# != 6 )); then
+    echo 'Usage: rebrew-verify-pair.sh STATE GUST PINNED_REBREW RUNNER LOCAL_JOBS [SORTIE_JOBS]' >&2
     exit 2
 fi
 state=$(realpath "$1")
@@ -12,13 +12,25 @@ gust=$(realpath "$2")
 rebrew=$(realpath "$3")
 runner=$4
 jobs=$5
+remote_jobs=${6:-}
 case $runner in wine|wibo|zine) ;; *) exit 2 ;; esac
 if ! [[ $jobs =~ ^[1-9][0-9]*$ ]]; then
     echo 'JOBS must be a positive integer' >&2
     exit 2
 fi
+if [[ -n $remote_jobs ]] && { ! [[ $remote_jobs =~ ^[1-9][0-9]*$ ]] || ! [[ ${GUST_WORKERS:-} =~ ^gust-[a-zA-Z0-9_.-]+(,gust-[a-zA-Z0-9_.-]+)*$ ]]; }; then
+    echo 'Sortie comparison requires a positive job count and explicit GUST_WORKERS' >&2
+    exit 2
+fi
 scripts=$(cd "$(dirname "$0")" && pwd -P)
 project=$state/project
+if [[ -n $remote_jobs ]]; then
+    project=/tmp/gust-rebrew-project
+    if [[ ! -O $project || $(stat -c '%a' "$project") != 700 ]]; then
+        echo 'Expected an owner-only project snapshot at the reserved Rebrew guest path' >&2
+        exit 2
+    fi
+fi
 if [[ -e $project/.git || -L $project || -e $project/.rebrew || -L $project/.rebrew ]] ||
     [[ ! -f $project/rebrew-project.toml || ! -d $state/cache/rebrew/experimental-unshare/images-v2 ]]; then
     echo 'Expected an isolated project copy with empty project caches and prepared unshare images' >&2
@@ -40,16 +52,16 @@ cd "$project"
 for setting in ${!REBREW_@}; do unset "$setting"; done
 export PATH="$state/bin:$PATH" XDG_CACHE_HOME="$state/cache"
 export REBREW_RUNNER="$runner" REBREW_CONTAINER_RUNTIME=/bin/false REBREW_RECOMPILE_URL=
-export GUST_TRACE=0 GUST_WORKERS=off GUST_CACHE_DIR="$state/gust-cache" PYTHONDONTWRITEBYTECODE=1
+export GUST_TRACE=0 GUST_CACHE_DIR="$state/gust-cache" PYTHONDONTWRITEBYTECODE=1
 export LC_ALL=C TZ=UTC0
-unset SOURCE_DATE_EPOCH
+unset SOURCE_DATE_EPOCH GUST_REBREW_SOCKET GUST_REBREW
 
 sha256sum rebrew-*.toml >"$state/metadata-before"
-flags=(--no-input verify --all-targets --no-promote --dry-run --no-cache --json --jobs "$jobs")
+flags=(--no-input verify --all-targets --no-promote --dry-run --no-cache --json)
 run_one() {
-    local route=$1 status=0
-    shift
-    "$scripts/headless.sh" /usr/bin/time -f '%e' -o "$state/$route.seconds" -- "$@" "${flags[@]}" \
+    local route=$1 jobs=$2 status=0
+    shift 2
+    "$scripts/headless.sh" /usr/bin/time -f '%e' -o "$state/$route.seconds" -- "$@" "${flags[@]}" --jobs "$jobs" \
         >"$state/$route.json" 2>"$state/$route.stderr" || status=$?
     printf '%s\n' "$status" >"$state/$route.exit"
     sha256sum -c "$state/metadata-before"
@@ -60,10 +72,17 @@ run_one() {
     [[ $status == 0 || $status == 1 ]]
 }
 
-run_one plain rebrew
-run_one gust "$gust" --trace=json rebrew
+run_one plain "$jobs" env GUST_WORKERS=off rebrew
+if [[ -n $remote_jobs ]]; then
+    run_one gust "$remote_jobs" env GUST_REBREW=sortie GUST_ROUTE=remote "$gust" --trace=json rebrew
+    jq -Rr 'fromjson? | select(.event == "rebrew_remote") | .worker' "$state/gust.stderr" | LC_ALL=C sort >"$state/remote-actions"
+    diff -u <(printf '%s\n' "$GUST_WORKERS" | tr ',' '\n' | LC_ALL=C sort) <(uniq "$state/remote-actions")
+    uniq -c "$state/remote-actions"
+else
+    run_one gust "$jobs" env GUST_WORKERS=off "$gust" --trace=json rebrew
+    grep -q '^{"event":"rebrew_delegate",' "$state/gust.stderr"
+fi
 test ! -e "$GUST_CACHE_DIR"
-grep -q '^{"event":"rebrew_delegate",' "$state/gust.stderr"
 "$scripts/headless.sh" uv run --offline --no-project "$scripts/rebrew-verify-compare.py" \
     --config rebrew-project.toml --plain-exit "$(cat "$state/plain.exit")" \
     --gust-exit "$(cat "$state/gust.exit")" "$state/plain.json" "$state/gust.json"
