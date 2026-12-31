@@ -24,6 +24,7 @@ type Config struct {
 	Via         string   `json:"via,omitempty"`
 	Sortie      string   `json:"sortie,omitempty"`
 	Rustc       string   `json:"rustc,omitempty"`
+	Rebrew      bool     `json:"rebrew,omitempty"`
 	Provider    string   `json:"provider,omitempty"`
 	WorkerSlots int      `json:"slots,omitempty"`
 	// Idle is how long an unused session stays open for the next build.
@@ -149,6 +150,7 @@ func Load(names, via string) (Config, error) {
 		// saved compiler remains the default for the build.
 		if err == nil {
 			c.Rustc = saved.Rustc
+			c.Rebrew = saved.Rebrew
 		}
 		if names != "off" {
 			c.Workers = strings.Fields(strings.ReplaceAll(names, ",", " "))

@@ -33,12 +33,19 @@ func runRebrewWorkers(ctx context.Context, opts options, executable string, args
 		// A nested call already has an owning coordinator.
 		return 0, false
 	}
+	mode := os.Getenv("GUST_REBREW")
+	if mode != "" && mode != "sortie" {
+		return 0, false
+	}
 	config, err := fleet.Load(opts.names, opts.via)
 	if err != nil {
+		if mode == "" {
+			return 0, false
+		}
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return 2, true
 	}
-	if len(config.Workers) == 0 || config.Route == "local" {
+	if (mode == "" && !config.Rebrew) || len(config.Workers) == 0 || config.Route == "local" {
 		return 0, false
 	}
 	if config.WorkerSlots > 1024 {

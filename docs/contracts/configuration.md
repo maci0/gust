@@ -43,7 +43,7 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
 | `GUST_RUSTC` | `rustc` in the worker enrollment, if set | Absolute path to the compiler Gust supplies to Cargo on local and distributed routes |
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
-| `GUST_REBREW` | off | `sortie` offers a private compiler socket to a compatible Rebrew build. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
+| `GUST_REBREW` | worker configuration | `sortie` offers a private compiler socket to a compatible Rebrew build. `off` disables it for the invocation. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
 | `GUST_REBREW_SOCKET` | unset | Private compiler socket set by Gust for the Rebrew subprocess |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
 
@@ -77,6 +77,7 @@ Explicit Cargo choices take precedence. Gust leaves `RUSTC`, `CARGO_BUILD_RUSTC`
 
 An optional `provider` field uses the same values as `GUST_PROVIDER`. Without it, the workers are Sortie sessions, and their names must begin with `gust-`. Other providers accept host and pod names. Duplicate names, unsafe names and shell syntax are rejected.
 The optional `slots` field uses the same values as `GUST_WORKER_SLOTS`, which overrides it.
+Set `"rebrew": true` in the trusted worker configuration to enable the experimental compiler route for ordinary `gust rebrew` calls. This setting defaults to false and project files cannot add worker destinations.
 
 ## Files
 

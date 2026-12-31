@@ -25,7 +25,7 @@ fi
 scripts=$(cd "$(dirname "$0")" && pwd -P)
 project=$state/project
 if [[ -n $remote_jobs ]]; then
-    project=/tmp/gust-rebrew-project
+    project=/var/tmp/gust-rebrew-project
     if [[ ! -O $project || $(stat -c '%a' "$project") != 700 ]]; then
         echo 'Expected an owner-only project snapshot at the reserved Rebrew guest path' >&2
         exit 2

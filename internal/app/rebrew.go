@@ -18,7 +18,7 @@ func runRebrew(ctx context.Context, opts options, args []string) int {
 	const reason = "Rebrew owns compiler inputs and sandbox"
 	path, err := traditional.Lookup("rebrew")
 	if err == nil {
-		if !opts.local && !opts.bypass && os.Getenv("GUST_REBREW") == "sortie" {
+		if !opts.local && !opts.bypass {
 			if code, ok := runRebrewWorkers(ctx, opts, path, args); ok {
 				return code
 			}

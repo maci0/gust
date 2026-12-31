@@ -83,6 +83,20 @@ fi
 			t.Errorf("%s opened a worker socket: %q", mode, stdout)
 		}
 	}
+	config := filepath.Join(f.root, "workers.json")
+	if err := os.WriteFile(config, []byte(`{"workers":["gust-fixture"],"rebrew":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.env = append(f.env[:len(f.env)-2], "GUST_CONFIG="+config)
+	stdout, _ = f.run(0, "rebrew", "verify", "-j80")
+	if stdout != "worker socket\n" {
+		t.Fatalf("saved opt-in did not open a socket: %q", stdout)
+	}
+	f.env = append(f.env, "GUST_REBREW=off")
+	stdout, _ = f.run(0, "rebrew", "verify", "-j80")
+	if stdout != "plain\n" {
+		t.Fatalf("environment opt-out opened a socket: %q", stdout)
+	}
 }
 
 func TestRebrewWorkerCompilerFailureAndFallback(t *testing.T) {
