@@ -71,6 +71,6 @@ Outside Gust, a CMake launcher recorded in a generated tree executes the origina
 
 ## Direct Rust actions
 
-Cargo starts the wrapper with the original rustc command. The wrapper asks the local coordinator over a private socket. The coordinator accepts a limited library invocation, uses rustc to discover source and environment dependencies, and checks the resulting paths before hashing files. The action key also covers the compiler, standard library, arguments and compiler runtime libraries. The Rust worker uses the same verified blob transport as Zig.
+Cargo starts the wrapper with the original rustc command. The wrapper asks the local coordinator over a private socket. The coordinator accepts libraries and supported links, uses rustc to discover source and environment dependencies, and checks the resulting paths before hashing files. The action key also covers the compiler, standard library, arguments and compiler runtime libraries. The Rust worker uses the same verified blob transport as Zig.
 
 The worker mounts its verified Rust toolchain and the staged inputs at the original paths inside a private namespace. A successful result must report the same Rust dependencies and the expected library, metadata and dep-info. The coordinator rechecks its inputs and restores the files before the wrapper writes rustc's artifact messages. An unsupported invocation or unusable result leaves the original local rustc invocation in charge of diagnostics and exit status.

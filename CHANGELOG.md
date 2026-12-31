@@ -8,16 +8,10 @@
 - Build on SSH hosts, containers, pods and anything else that can run a command. Set `GUST_PROVIDER` to `ssh` or to [your own command](docs/cookbook/providers.md). Sortie stays the default.
 - Choose a worker in the same time for any size of fleet. Machines a build does not need cost nothing, and a job whose machine cannot be opened tries the next one. SSH logins that a busy gateway refuses are tried again.
 - Reach every worker behind a gateway over one SSH connection. Gust starts a [relay](docs/decisions/0005-relay.md) on the gateway, which carries all streams and keeps idle workers for the next build. If it cannot run there, each stream gets its own connection as before.
-- Use enrolled Sortie workers to compile eligible Rust libraries on Linux x86-64 with the client's compiler. Keep Cargo's graph and build scripts local, send reachable crate inputs by hash and restore verified outputs and Cargo artifact messages from the client cache.
-- Distribute Rust libraries that consume compatible proc macros linked on the client. Include package files and the workspace manifest as worker inputs.
-- Distribute Rust libraries with compiler-reported package data and common native library search paths. Identify compiler probes in the trace.
-- Link supported Rust executables on workers using the client's native linker files. Trace compressed transfer sizes, connection and runtime setup, scheduling, and compilation separately.
-- Compile supported Cargo build scripts and proc macros on workers using the same verified linker inputs. Cargo still runs build scripts on the client.
-- Explain Rust compiler or linker CPU mismatches once per Cargo build and compile the affected jobs locally.
-- Use the selected Rust toolchain’s bundled LLD for supported GNU links when rustc selects it.
-- Allow Rust sources and data reported by rustc under the Cargo workspace root.
-- Save an optional Rust compiler with `gust workers set --rustc` and use it across Cargo routes. `GUST_RUSTC` overrides the saved path and Cargo compiler choices take precedence.
-- Open up to four Sortie connections per Rust worker for concurrent transfers. Reuse idle connections and share blob uploads and compiler slots across them.
+- Compile Cargo projects on workers with Linux x86-64 on both sides. This covers libraries, proc macros, build scripts and executables with [supported links](docs/cookbook/traditional.md#cargo-and-rustc). Workers use your own Rust compiler, which Gust sends once. Cargo stays in charge and runs build scripts on your machine.
+- Send Cargo's overflow to workers with a job count above your CPU count, such as `gust cargo build -j 32`. Your machine compiles first, and a worker gets its first job only after it has the compiler. Without a higher count, Cargo uses sccache as before. See the [measurements](docs/reports/rust-routing.md).
+- Choose the Rust compiler for workers and local builds with `gust workers set --rustc` or `GUST_RUSTC`. Cargo's own compiler settings take precedence. If a worker's CPU cannot run the compiler, Gust says so once and compiles locally.
+- See where the time of each Rust job went in the JSON trace: scan, connection, compiler setup, queue, transfer and compilation. Up to four Sortie connections per worker carry transfers at the same time.
 
 ### Changed
 
@@ -25,6 +19,11 @@
 - Cache the compiled `build.zig` with Zig 0.17 on Linux. A cached build of the example in a new checkout or after deleting `.zig-cache` fell from about 620 to 60 ms.
 - Leave correct Zig outputs in place instead of writing them again. A warm build of eight debug programs fell from [60.8 to 10.3 ms](docs/reports/outputs.md).
 - Share the data of large cached outputs on Linux file systems that support it, such as Btrfs and XFS. Other file systems copy as before.
+
+### Fixed
+
+- Free a worker about a minute after its client was killed. Before, the worker process could stay forever, and if it was receiving a file, later builds waited for that file on the same machine.
+- Stop workers with a normal termination signal, even while they wait for a client.
 
 ## 0.6.0 - 2026-12-31
 

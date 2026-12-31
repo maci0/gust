@@ -47,6 +47,8 @@ type Pool struct {
 	binary     func() (binary, error)
 	auto       bool
 	local      *limit
+	patience   time.Duration            // how long a worker may hold a job the client cannot race
+	prepare    func(*worker.Conn) error // makes a background stream ready for its first job
 	spare      context.Context
 	cancel     context.CancelFunc
 	background sync.WaitGroup
@@ -68,13 +70,13 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 }
 
 func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {
-	if c.Route == "" {
-		c.Route = "remote"
-	}
 	// The Rust toolchain exchange is scoped to this build.
 	c.Idle = 0
 	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: rustcompile.Version, ToolID: t.ID, Compiler: "rustc"})
 	p.local = &slots.limit
+	// ponytail: fixed, use this build's own compile times if it proves too long or short.
+	p.patience = time.Minute
+	p.prepare = func(c *worker.Conn) error { return c.PrepareRust(s, t.ID, &t.Bundle) }
 	if c.provider() == sortieProvider {
 		p.rustLinks = links
 	}
@@ -273,12 +275,7 @@ func (p *Pool) submit(ctx context.Context, s *slot, inputs []store.File, submit 
 		return zero, err
 	}
 	if err != nil {
-		s.conn.cancel()
-		s.conn.close()
-		failed = fmt.Errorf("connection retired: %w", s.conn.detail(err))
-		if s.link != nil && s.link.connectionError() != nil {
-			failed = p.rustLinks.worker(s.host.name).lost(failed)
-		}
+		failed = p.retire(s, err)
 		return zero, failed
 	}
 	if !out.Cached {
@@ -286,4 +283,15 @@ func (p *Pool) submit(ctx context.Context, s *slot, inputs []store.File, submit 
 	}
 	outputs = out.Result.Files
 	return out, nil
+}
+
+// retire closes a stream after an error that leaves it unusable.
+func (p *Pool) retire(s *slot, err error) error {
+	s.conn.cancel()
+	s.conn.close()
+	err = fmt.Errorf("connection retired: %w", s.conn.detail(err))
+	if s.link != nil && s.link.connectionError() != nil {
+		err = p.rustLinks.worker(s.host.name).lost(err)
+	}
+	return err
 }

@@ -65,7 +65,7 @@ gust workers check
 | Message | Cause and fix |
 | --- | --- |
 | `No workers configured` | [Enroll your sessions](sortie.md#enroll-sessions-once) |
-| `invalid worker` | Session names must begin with `gust-` |
+| `invalid worker` | Names of Sortie sessions must begin with `gust-`. For other machines, [set a provider](providers.md) |
 | `different compiler or standard library` | The worker's Zig differs from yours. Use an official Linux x86-64 release on the client |
 | `Zig version has no pinned archive` | Gust cannot install this version on a worker. Install the same Zig there yourself |
 | `download Zig` | The worker could not reach ziglang.org, or lacks curl, tar or xz |

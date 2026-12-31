@@ -264,7 +264,8 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, pathRustc, tmp string
 		return err
 	}
 	for _, route := range []string{"local", "auto"} {
-		c.settings = []string{"GUST_ROUTE=" + route}
+		// One local slot for two Cargo jobs lets the automatic route start.
+		c.settings = []string{"GUST_ROUTE=" + route, "GUST_LOCAL_JOBS=1"}
 		_, events, err := c.build(true, true)
 		if err != nil {
 			return err
@@ -345,7 +346,7 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 		}
 		env = append(env, "GUST_SORTIE="+filepath.Join(c.root, "sortie"),
 			"GUST_CONFIG="+filepath.Join(c.root, "workers.json"), "GUST_CACHE_DIR="+filepath.Join(c.root, "cache"),
-			"FIXTURE_ROOT="+c.root)
+			"FIXTURE_ROOT="+c.root, "GUST_ROUTE=remote")
 	} else {
 		env = append(env, "RUSTC_WRAPPER="+filepath.Join(c.root, "direct-rustc"))
 	}

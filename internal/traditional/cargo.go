@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -76,6 +77,35 @@ func CargoAllowsRustc(args []string) bool {
 		}
 	}
 	return !cargoSettings(args).rustc
+}
+
+// CargoJobs is the number of compilers Cargo starts at once, given its
+// arguments, its environment and the CPU count it uses by default.
+// ponytail: ignores build.jobs in Cargo's config, which would need a TOML parser.
+func CargoJobs(args []string, cpus int) int {
+	setting := os.Getenv("CARGO_BUILD_JOBS")
+	for i, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "-j" || arg == "--jobs" {
+			if i+1 < len(args) {
+				setting = args[i+1]
+			}
+		} else if value, ok := strings.CutPrefix(arg, "--jobs="); ok {
+			setting = value
+		} else if value, ok := strings.CutPrefix(arg, "-j"); ok {
+			setting = strings.TrimPrefix(value, "=")
+		}
+	}
+	n, err := strconv.Atoi(setting)
+	switch {
+	case err != nil || n == 0:
+		return cpus // "default", or a mistake that Cargo reports itself
+	case n < 0:
+		return max(1, cpus+n)
+	}
+	return n
 }
 
 func cargoSettings(args []string) cargoConfig {

@@ -63,11 +63,19 @@ The first eligible row wins. An existing `CCACHE_PREFIX`, even an empty one, tak
 
 ## Cargo and rustc
 
-From a Rust project, use the usual Cargo command. With workers enrolled, Gust tries direct Rust compilation. With an empty worker configuration, Gust selects installed sccache when eligible.
+From a Rust project, use the usual Cargo command. Gust selects installed sccache when eligible. This also applies with workers enrolled, unless Cargo may start more jobs than your machine compiles at once.
 
 ```sh
 gust --trace cargo build
 ```
+
+Your machine compiles first, and workers receive what it has no free CPU for. Cargo starts only one compiler per CPU by default, so ask for more jobs to use the workers.
+
+```sh
+gust --trace cargo build -j 32
+```
+
+This helps a small client with many crates to build. Gust still runs at most one local compiler per CPU. Set `GUST_ROUTE=remote` to send every eligible crate to a worker, which is slower unless your machine is much weaker than the workers. See the [measurements](../reports/rust-routing.md).
 
 Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to the selected backend. Direct `gust rustc` delegates to sccache when eligible.
 

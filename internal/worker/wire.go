@@ -75,6 +75,7 @@ type Conn struct {
 	scratch                 []byte
 	cpus                    int
 	rustID                  string
+	setup                   Outcome // the Rust compiler's setup, reported with the next action
 	ConnectTime             time.Duration
 	readBytes, writtenBytes int64
 }
@@ -285,33 +286,37 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 }
 
 func (c *Conn) SubmitRust(s *store.Store, a rustcompile.Action) (Outcome, error) {
-	var setup time.Duration
-	var toolSent, toolWireSent int64
-	connect := c.ConnectTime
-	c.ConnectTime = 0
-	if c.rustID != a.ToolID {
-		start := time.Now()
-		wireStart := c.writtenBytes
-		var err error
-		toolSent, err = c.setupRust(s, a)
-		if err != nil {
-			return Outcome{}, err
-		}
-		setup = time.Since(start)
-		toolWireSent = c.writtenBytes - wireStart
-		c.rustID = a.ToolID
+	if err := c.PrepareRust(s, a.ToolID, a.Toolchain); err != nil {
+		return Outcome{}, err
 	}
+	setup, connect := c.setup, c.ConnectTime
+	c.setup, c.ConnectTime = Outcome{}, 0
 	out, err := c.submit(s, a, "/", a.Files, func(result store.Result) error {
 		_, err := a.CheckResult(result)
 		return err
 	})
-	out.ToolSetup, out.ToolSent, out.ToolWireSent, out.Connect = setup, toolSent, toolWireSent, connect
+	out.ToolSetup, out.ToolSent, out.ToolWireSent, out.Connect = setup.ToolSetup, setup.ToolSent, setup.ToolWireSent, connect
 	return out, err
 }
 
-func (c *Conn) setupRust(s *store.Store, a rustcompile.Action) (int64, error) {
-	t := a.Toolchain
-	if t == nil || t.Key() != a.ToolID {
+// PrepareRust gives the worker the client's Rust compiler, unless this
+// connection already did. The first time on a machine can take minutes.
+func (c *Conn) PrepareRust(s *store.Store, id string, t *rustcompile.Bundle) error {
+	if c.rustID == id {
+		return nil
+	}
+	start, wireStart := time.Now(), c.writtenBytes
+	sent, err := c.setupRust(s, id, t)
+	if err != nil {
+		return err
+	}
+	c.setup = Outcome{ToolSetup: time.Since(start), ToolSent: sent, ToolWireSent: c.writtenBytes - wireStart}
+	c.rustID = id
+	return nil
+}
+
+func (c *Conn) setupRust(s *store.Store, id string, t *rustcompile.Bundle) (int64, error) {
+	if t == nil || t.Key() != id {
 		return 0, errors.New("missing Rust toolchain manifest")
 	}
 	if err := c.send(t); err != nil {

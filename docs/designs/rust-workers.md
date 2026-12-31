@@ -25,7 +25,11 @@ The native route supports eligible Linux x86-64 library compilations, compatible
 
 ## Settings
 
-Direct Cargo builds with enrolled workers check the client cache first, then offer eligible misses to a worker. This leaves local compiler slots available for unsupported work and retries. An explicit `GUST_ROUTE` takes precedence. With `auto`, free local slots get initial work and overflowing jobs go to workers. Rust does not start a second compiler for the same action.
+Direct Cargo builds check the client cache first and then use the same [scheduler](scheduling.md) as Zig, with `auto` as the default. Free local slots get the first jobs, and the overflow goes to workers. This keeps a build from becoming slower than plain Cargo. See the [measurements](../reports/rust-routing.md).
+
+An idle client takes over a job once a worker has held it for a minute. Unlike Zig, the two cannot race. Cargo's own process becomes the local compiler and writes its outputs in place, so the worker's result can no longer be used once it has started. Taking over at once threw away work that was seconds from finishing.
+
+Cargo's default job count equals the CPU count, so nothing overflows without a higher `-j`. In that case Gust skips this route and uses installed sccache as it does without workers. Raising the job count automatically would also change `NUM_JOBS` for build scripts and the number of compiler threads. Gust leaves that choice to the user.
 
 The scheduler treats a worker as one machine. For Sortie, a Cargo build can open up to four sessions to a machine when every existing session is busy. Each session carries logical job streams. The build shares these sessions across compiler toolchains and closes them when Cargo finishes. With a gateway, the sessions still share one SSH relay. Each worker process uses the same store, including its upload and weighted compile locks.
 

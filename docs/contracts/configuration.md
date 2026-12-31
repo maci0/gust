@@ -28,8 +28,8 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_VIA` | saved value | SSH alias of a gateway that runs the provider's command |
 | `GUST_SORTIE` | `sortie` | Path of the Sortie executable, on the gateway if there is one |
 | `GUST_WORKER_BIN` | this executable | Linux x86-64 Gust binary to install on workers. Required when the client runs another platform |
-| `GUST_ROUTE` | `auto` for Zig, `remote` for Cargo | Where cache misses compile with workers enrolled. `auto` fills client slots first and sends overflow to workers. `remote` offers eligible misses to workers first. `local` uses the client |
-| `GUST_LOCAL_JOBS` | calculated | How many Zig compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
+| `GUST_ROUTE` | `auto` | Where cache misses compile with workers enrolled. `auto` fills client slots first and sends overflow to workers. `remote` offers eligible misses to workers first. `local` uses the client |
+| `GUST_LOCAL_JOBS` | calculated | How many Zig or Rust compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
 | `GUST_KEEPALIVE` | `10m` | How long an unused worker session stays open for the next build, from `1s` to `24h`. `off` closes sessions with each build |
 | `GUST_WORKER_SLOTS` | `0` | Jobs that one worker may hold at the same time. Zero uses twice the worker's effective CPU count |
 | `GUST_CONFIG` | see [files](#files) | Location of the worker file |
@@ -37,8 +37,8 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_ZIG` | `zig` | Zig executable, by path or name |
 | `GUST_ZIG_SHIM` | `auto` | `auto`, `zig`, `go` or an absolute path to a trusted shim |
 | `GUST_TRACE` | off | `1` for readable traces, `json` for Zig events as JSON |
-| `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS` if set, otherwise `2` | Simultaneous local Rust compiler processes in a distributed Cargo build |
-| `GUST_RUST_SCAN_JOBS` | `2` | Simultaneous Rust dependency scans, independent of the local compiler limit |
+| `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS`, or its default | Local Rust compilers at once in a Cargo build with workers, from 1 to 1024 |
+| `GUST_RUST_SCAN_JOBS` | same as `GUST_RUST_LOCAL_JOBS` | Rust dependency scans at once, from 1 to 1024 |
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
 | `GUST_RUSTC` | `rustc` in the worker enrollment, if set | Absolute path to the compiler Gust supplies to Cargo on local and distributed routes |
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
@@ -48,7 +48,7 @@ Gust also respects the usual settings of the tools it wraps, such as `DISTCC_HOS
 
 Variables beginning with `GUST_INTERNAL_` pass state between Gust's own processes. Never set them. The [development guide](../cookbook/development.md#test-settings) covers variables used by builds and tests.
 
-Cargo's default leaves local compile slots available for unsupported jobs and retries while eligible jobs fill enrolled workers. An explicit `GUST_ROUTE` selects the route after the client cache check. Cargo's `auto` can start a job in a free local slot and sends overflow to workers. It runs one compiler per action.
+Cargo starts one compiler per CPU, and the client can run that many itself. With `auto`, workers therefore join a Cargo build only if you ask Cargo for more jobs than you have CPUs, for example with `gust cargo build -j 32`. `CARGO_BUILD_JOBS` works too, but Gust does not read `build.jobs` from Cargo's config. Otherwise the build uses installed sccache, as it does without workers. Gust still limits how many jobs compile locally. If a worker holds a job for more than a minute while the client is idle, the client compiles it instead.
 
 Rust builds open up to four Sortie connections per worker on demand and reuse idle connections. `GUST_WORKER_SLOTS` still limits concurrent job streams on the worker. All connections share the worker's cache and compile capacity, and close when Cargo finishes.
 

@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/worker"
 	"gust/internal/zig"
@@ -218,6 +220,83 @@ func TestIdleClientOvertakesWorker(t *testing.T) {
 	h := p.hosts[0]
 	if h.active != 0 || h.slots[0].busy || h.slots[0].failed == nil {
 		t.Fatalf("cancelled worker still owns the stream: active=%d busy=%v failure=%v", h.active, h.slots[0].busy, h.slots[0].failed)
+	}
+}
+
+// Cargo's own process becomes the local compiler, so its result always counts.
+func TestIdleClientTakesOverRustAction(t *testing.T) {
+	base := autoPool(t, 1, "gust-multi")
+	c := base.config
+	c.Route = ""
+	slots := NewLocalSlots(1)
+	p := NewRust(base.ctx, c, base.s, rustcompile.Tool{ID: base.hello.ToolID}, slots, &RustLinks{})
+	p.binary, p.patience = base.binary, time.Millisecond
+	var prepared atomic.Int32
+	p.prepare = func(*worker.Conn) error { prepared.Add(1); return nil }
+	defer p.Close()
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
+		t.Fatal("the default route sent work away from a free client:", err)
+	}
+	got, finish := make(chan Done, 1), make(chan struct{})
+	go func() {
+		done, err := p.do(nil, func(*worker.Conn) (worker.Outcome, error) {
+			if prepared.Load() != 1 {
+				t.Error("a job reached a worker without the compiler")
+			}
+			<-finish
+			return worker.Outcome{}, nil
+		}, func(context.Context) (store.Result, error) {
+			return store.Result{Reply: []byte("here")}, nil
+		}, func(string, error) { t.Error("an overtaken worker is not a failure") })
+		if err != nil {
+			t.Error(err)
+		}
+		got <- done
+	}()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		slots.mu.Lock()
+		waiting := len(slots.idle)
+		slots.mu.Unlock()
+		if waiting == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the worker never received the action")
+		}
+	}
+	slots.release()
+	defer close(finish)
+	if d := <-got; d.Overtook != "gust-multi" || d.Worker != "" || string(d.Result.Reply) != "here" {
+		t.Fatalf("%+v", d)
+	}
+	if ready := slots.request(false); len(slots.first) != 0 {
+		t.Fatal("the local slot was not returned", ready)
+	}
+}
+
+// A worker that cannot take the compiler never holds a job.
+func TestUnpreparedRustWorkerGetsNoJob(t *testing.T) {
+	base := autoPool(t, 1, "gust-multi")
+	c := base.config
+	c.Route = ""
+	slots := NewLocalSlots(1)
+	p := NewRust(base.ctx, c, base.s, rustcompile.Tool{ID: base.hello.ToolID}, slots, &RustLinks{})
+	p.binary = base.binary
+	p.prepare = func(*worker.Conn) error { return errors.New("no room for the compiler") }
+	down := make(chan error, 1)
+	p.Unavailable = func(_ string, err error) { down <- err }
+	defer p.Close()
+	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
+		t.Fatal(err)
+	}
+	next := make(chan error, 1)
+	go func() { _, err := p.take(nil); next <- err }()
+	if err := <-down; !strings.Contains(err.Error(), "no room for the compiler") {
+		t.Fatal(err)
+	}
+	slots.release()
+	if err := <-next; !errors.Is(err, ErrLocal) {
+		t.Fatal(err)
 	}
 }
 

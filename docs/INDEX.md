@@ -45,7 +45,8 @@ audience: users, operators, contributors
 | See how the CPU query affects startup | [Native CPU detection](reports/native.md) |
 | See what session reuse saves | [Session measurements](reports/sessions.md) |
 | Compare one shared connection with many | [Relay measurements](reports/relay.md) |
-| Decide whether workers will speed up a build | [Routing measurements](reports/routing.md) |
+| Compare cached builds with Zig alone | [Warm build measurements](reports/warm-builds.md) |
+| Decide whether workers will speed up a build | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |

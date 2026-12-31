@@ -3,8 +3,34 @@ package traditional
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestCargoJobs(t *testing.T) {
+	for _, tt := range []struct {
+		env, args string
+		want      int
+	}{
+		{"", "build", 8},
+		{"", "build -j 32", 32},
+		{"", "build -j32", 32},
+		{"", "build --jobs 32", 32},
+		{"", "build --jobs=32", 32},
+		{"16", "build", 16},
+		{"16", "build -j 2", 2},
+		{"16", "build -j default", 8},
+		{"", "build -j -2", 6},
+		{"", "build -j -20", 1},
+		{"", "build -j", 8},
+		{"", "run -- -j 32", 8},
+	} {
+		t.Setenv("CARGO_BUILD_JOBS", tt.env)
+		if got := CargoJobs(strings.Fields(tt.args), 8); got != tt.want {
+			t.Errorf("CARGO_BUILD_JOBS=%q cargo %s: %d jobs, want %d", tt.env, tt.args, got, tt.want)
+		}
+	}
+}
 
 func TestCargoCompilerChoices(t *testing.T) {
 	dir := t.TempDir()

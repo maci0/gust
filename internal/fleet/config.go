@@ -183,8 +183,8 @@ func Load(names, via string) (Config, error) {
 		return c, errors.New("GUST_ROUTE must be auto, remote or local")
 	}
 	if v := os.Getenv("GUST_LOCAL_JOBS"); v != "" {
-		if c.LocalJobs, err = strconv.Atoi(v); err != nil || c.LocalJobs < 1 || c.LocalJobs > maxLocalJobs {
-			return c, fmt.Errorf("GUST_LOCAL_JOBS must be a number from 1 to %d", maxLocalJobs)
+		if c.LocalJobs, err = strconv.Atoi(v); err != nil || c.LocalJobs < 1 || c.LocalJobs > MaxLocalJobs {
+			return c, fmt.Errorf("GUST_LOCAL_JOBS must be a number from 1 to %d", MaxLocalJobs)
 		}
 	}
 	return c, c.Validate()

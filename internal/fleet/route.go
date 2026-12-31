@@ -20,7 +20,7 @@ import (
 
 const (
 	defaultRoute = "auto"
-	maxLocalJobs = 1024
+	MaxLocalJobs = 1024
 	// A Zig compiler rarely needs more than this. The limit keeps a client
 	// with many CPUs and little free memory from swapping.
 	compilerMemory = 1 << 30
@@ -139,16 +139,20 @@ type Done struct {
 func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
 	return p.do(plan.Files, func(c *worker.Conn) (worker.Outcome, error) {
 		return c.Submit(p.s, plan)
-	}, local, retry, true)
+	}, local, retry)
 }
 
+// DoRust is Do for a Rust action. Once local starts, Cargo's own process has
+// become the compiler and writes its outputs in place. The worker's result can
+// then no longer be used. Instead of racing, an idle client takes the action
+// over only after the worker has held it for a while.
 func (p *Pool) DoRust(action rustcompile.Action, local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
 	return p.do(action.Files, func(c *worker.Conn) (worker.Outcome, error) {
 		return c.SubmitRust(p.s, action)
-	}, local, retry, false)
+	}, local, retry)
 }
 
-func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome, error), local func(context.Context) (store.Result, error), retry func(worker string, err error), overtake bool) (Done, error) {
+func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome, error), local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
 	if p.config.Route == "local" {
 		return p.Local(local)
 	}
@@ -180,23 +184,36 @@ func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome,
 		remote <- reply{done, err}
 	})
 	var idle chan struct{}
-	if p.auto && overtake {
+	var late <-chan time.Time
+	if p.auto && p.patience > 0 {
+		late = time.After(p.patience)
+	} else if p.auto {
 		idle = p.local.request(true)
 	}
-	select {
-	case r := <-remote:
-		if idle != nil {
-			p.local.withdraw(idle)
+	for waiting := true; waiting; {
+		select {
+		case r := <-remote:
+			if idle != nil {
+				p.local.withdraw(idle)
+			}
+			if r.err == nil {
+				return r.Done, nil
+			}
+			if p.ctx.Err() != nil {
+				return Done{}, p.ctx.Err()
+			}
+			retry(r.Worker, r.err)
+			return p.Local(local)
+		case <-late:
+			idle = p.local.request(true)
+		case <-idle:
+			waiting = false
 		}
-		if r.err == nil {
-			return r.Done, nil
-		}
-		if p.ctx.Err() != nil {
-			return Done{}, p.ctx.Err()
-		}
-		retry(r.Worker, r.err)
-		return p.Local(local)
-	case <-idle:
+	}
+	if p.patience > 0 {
+		done, err := p.compile(p.ctx, local)
+		done.Overtook = w.host.name
+		return done, err
 	}
 
 	ctx, cancel := context.WithCancel(p.ctx)

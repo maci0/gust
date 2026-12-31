@@ -1,6 +1,6 @@
 ---
 name: gust
-description: Use Gust to speed up Zig, C, C++ and Rust builds with a verified cache and Sortie workers. Covers prefixing build commands, reading traces, enrolling gust- sessions, checking where work ran and recovering from failures. Use when a project is built with gust, or when asked to cache or distribute a build.
+description: Use Gust to speed up Zig, C, C++ and Rust builds with a verified cache and other machines as workers. Covers prefixing build commands, reading traces, enrolling workers, checking where work ran and recovering from failures. Use when a project is built with gust, or when asked to cache or distribute a build.
 ---
 
 # Build with Gust
@@ -47,7 +47,7 @@ Compiler messages also use stderr, so parse only lines that begin with `{`.
 | `cache` | A cache maintenance message in `reason` |
 | `summary` | Totals for the build |
 
-Check for `remote` events to verify distribution. Direct Rust events use `command: "rustc"`; read each `local` reason for Cargo fallback. Use `GUST_ROUTE=remote` to test fixed remote placement and `--trace` to see wrapper selection.
+Check for `remote` events to verify distribution. Your machine compiles first, so a small build has none. Cargo uses workers only with more jobs than CPUs, for example `gust cargo build -j 32`. Direct Rust events use `command: "rustc"`; read each `local` reason for Cargo fallback. Use `GUST_ROUTE=remote` to test fixed remote placement and `--trace` to see wrapper selection.
 
 For Rust link measurements, use `--trace=json`. Compare `compile_ms` with `send_ms`, `receive_ms`, `queue_ms` and `tool_setup_ms`. Use `wire_sent_bytes` and `wire_received_bytes` for compressed stream traffic and `tool_sent_bytes` to check whether a worker already had the compiler runtime.
 

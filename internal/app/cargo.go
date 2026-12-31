@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -149,20 +150,23 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 	if opts.local || opts.bypass || len(cfg.Workers) == 0 || !traditional.CargoAllowsWrapper(args) {
 		return native()
 	}
-	localJobs := 2
-	if cfg.LocalJobs > 0 {
-		localJobs = cfg.Slots()
-	}
+	localJobs := cfg.Slots()
 	if setting := os.Getenv("GUST_RUST_LOCAL_JOBS"); setting != "" {
 		localJobs, err = strconv.Atoi(setting)
-		if err != nil || localJobs < 1 || localJobs > 64 {
-			fmt.Fprintln(os.Stderr, "gust: GUST_RUST_LOCAL_JOBS must be between 1 and 64")
+		if err != nil || localJobs < 1 || localJobs > fleet.MaxLocalJobs {
+			fmt.Fprintln(os.Stderr, "gust: GUST_RUST_LOCAL_JOBS must be between 1 and", fleet.MaxLocalJobs)
 			return 2
 		}
 	}
-	scanJobs, err := strconv.Atoi(getenv("GUST_RUST_SCAN_JOBS", "2"))
-	if err != nil || scanJobs < 1 || scanJobs > 64 {
-		fmt.Fprintln(os.Stderr, "gust: GUST_RUST_SCAN_JOBS must be between 1 and 64")
+	if (cfg.Route == "" || cfg.Route == "auto") && traditional.CargoJobs(args, runtime.GOMAXPROCS(0)) <= localJobs {
+		// The client can run everything Cargo starts. Workers would get
+		// nothing, so keep the usual route with its sccache.
+		return native()
+	}
+	// A narrower default would hold back a build with many small crates.
+	scanJobs, err := strconv.Atoi(getenv("GUST_RUST_SCAN_JOBS", strconv.Itoa(localJobs)))
+	if err != nil || scanJobs < 1 || scanJobs > fleet.MaxLocalJobs {
+		fmt.Fprintln(os.Stderr, "gust: GUST_RUST_SCAN_JOBS must be between 1 and", fleet.MaxLocalJobs)
 		return 2
 	}
 	cache, err := store.UserDir()
@@ -328,7 +332,11 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 		if err != nil {
 			return nil, err
 		}
-		return &rustPool{tool: tool, pool: fleet.NewRust(b.Context, b.cfg, b.store, tool, b.localSlots, &b.workerLinks)}, nil
+		pool := fleet.NewRust(b.Context, b.cfg, b.store, tool, b.localSlots, &b.workerLinks)
+		pool.Unavailable = func(name string, err error) {
+			b.report(event{Event: "unavailable", Worker: name, Reason: err.Error()})
+		}
+		return &rustPool{tool: tool, pool: pool}, nil
 	}))
 	tools, err := value.(func() (*rustPool, error))()
 	if err != nil {
@@ -372,7 +380,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	switch b.cfg.Route {
 	case "local":
 		reason = "GUST_ROUTE=local"
-	case "auto":
+	case "auto", "":
 		reason = "automatic route selected the client"
 	}
 	done, err := tools.pool.DoRust(a, func(ctx context.Context) (store.Result, error) {

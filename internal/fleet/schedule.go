@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"container/list"
+	"context"
 	"errors"
 	"math/rand/v2"
 	"slices"
@@ -193,6 +194,13 @@ func (p *Pool) dispatch() {
 		w.wants = nil
 		p.background.Go(func() {
 			err := p.connect(p.spare, s)
+			if err == nil && p.prepare != nil {
+				stop := context.AfterFunc(p.spare, s.conn.cancel)
+				if err = p.prepare(s.conn.conn); err != nil {
+					err = p.retire(s, err)
+				}
+				stop()
+			}
 			if err != nil && p.spare.Err() == nil {
 				p.Unavailable(s.host.name, err)
 				// In a large fleet some machine is always down. Try another
