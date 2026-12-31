@@ -29,6 +29,8 @@ On 2026-12-31, the [Zig build-system guide](https://ziglang.org/learn/build-syst
 
 For the flagship Zig compiler, the [upstream source build](https://github.com/ziglang/zig/wiki/Building-Zig-From-Source) uses CMake and LLVM, Clang and LLD for a complete bootstrap with LLVM. A Zig-only compiler build exercises a different subset; use the LLVM bootstrap for flagship acceptance.
 
+The [CMake build driver](https://cmake.org/cmake/help/latest/manual/cmake.1.html#build-a-project) uses the native tool's job count by default and supports the `CMAKE_BUILD_PARALLEL_LEVEL` environment default. Build presets and native options can supply their own choices. A CMake child environment default is sufficient to offer more work without editing the generated graph.
+
 | Tool | Behavior | Lesson |
 | --- | --- | --- |
 | [Bazel](https://bazel.build/remote/dynamic) | Can run both and keep the first result. Local work starts after a delay. The documentation warns about overload | Do not run everything twice |
