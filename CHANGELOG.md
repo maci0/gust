@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use explicitly configured worker slots in Zig's automatic build job budget. Explicit `-j` settings still take precedence.
+
 ## 0.9.0 - 2026-12-31
 
 ### Added

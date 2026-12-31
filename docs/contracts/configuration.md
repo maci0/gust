@@ -31,7 +31,7 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_ROUTE` | `auto` | Where cache misses compile with workers enrolled. `auto` fills client slots first and sends overflow to workers. `remote` offers eligible misses to workers first. `local` uses the client |
 | `GUST_LOCAL_JOBS` | calculated | How many Zig, C, C++ or Rust compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
 | `GUST_KEEPALIVE` | `10m` | How long an unused worker session stays open for the next build, from `1s` to `24h`. `off` closes sessions with each build |
-| `GUST_WORKER_SLOTS` | `0` | Jobs that one worker may hold at the same time. Zero uses twice the worker's effective CPU count |
+| `GUST_WORKER_SLOTS` | `0` | Jobs that one worker may hold at the same time. Zero uses twice the worker's effective CPU count once connected. A positive count also contributes to the automatic `gust zig build` job budget when Zig has no explicit `-j` setting |
 | `GUST_CONFIG` | see [files](#files) | Location of the worker file |
 | `GUST_CACHE_DIR` | see [files](#files) | Location of the client cache |
 | `GUST_ZIG` | `zig` | Zig executable, by path or name |

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -321,6 +322,24 @@ func run(cmd *exec.Cmd) int {
 	return 0
 }
 
+func zigBuildArgs(args []string, config fleet.Config, cpus int) []string {
+	workers := uint64(len(config.Workers))
+	if workers == 0 || config.Route == "local" || zig.LimitsJobs(args[1:]) {
+		return args
+	}
+	const maxJobs = uint64(math.MaxUint32) // Zig parses -j as u32.
+	local := min(maxJobs, uint64(config.Slots()))
+	perWorker := uint64(max(1, config.WorkerSlots))
+	jobs := maxJobs
+	if perWorker <= (maxJobs-local)/workers {
+		jobs = local + workers*perWorker
+	}
+	if jobs <= uint64(cpus) {
+		return args
+	}
+	return slices.Insert(slices.Clone(args), 1, "-j"+strconv.FormatUint(jobs, 10))
+}
+
 func runZig(ctx context.Context, opts options, exe string, args []string) int {
 	native := func() int { return run(exec.CommandContext(ctx, exe, args...)) }
 	if len(args) == 0 || opts.bypass || (!zig.IsCompile(args) && args[0] != "build" && args[0] != "run") ||
@@ -374,11 +393,7 @@ func (b *build) start(exe string, args []string) (int, error) {
 	}
 	var shim string
 	if args[0] == "build" {
-		// Zig starts one compiler per CPU. Ask for more only if this client
-		// is too small to keep its local slots and every worker busy.
-		if n := config.Slots() + len(config.Workers); len(config.Workers) > 0 && n > runtime.GOMAXPROCS(0) && !zig.LimitsJobs(args[1:]) {
-			args = slices.Insert(slices.Clone(args), 1, "-j"+strconv.Itoa(n))
-		}
+		args = zigBuildArgs(args, config, runtime.GOMAXPROCS(0))
 		shim, err = shimPath(b.store.Dir)
 		if err != nil {
 			return 0, err
