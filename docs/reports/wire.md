@@ -79,6 +79,8 @@ GUST_BENCH_BASE="$PWD/before" GUST_BENCH_TARGET="$PWD/after" \
 
 ### Sender and receiver together
 
+**Acceptance measure.** The goal is 99% less full sender and receiver time on real Zig outputs. No measured full transfer has reached that target.
+
 `BenchmarkWorkerRoundTrip` forces a fetch over an in-memory stream between two stores. It times reading the output and base, generating a frame, reconstructing the result, verifying the hashes and publishing the destination blob. It checks complete frame consumption and compares the installed output with the original after timing. It excludes compilation, SSH, control messages and the decision to skip an existing blob.
 
 Five alternating pairs on the same Zig files compared the baseline codec and worker at `ec4116f` with `0625b42`, using the same benchmark harness. All values are medians. The last column measures one SHA-256 pass over the target in memory, separately from the round trip.
@@ -90,11 +92,34 @@ Five alternating pairs on the same Zig files compared the baseline codec and wor
 
 The 99% target allows 0.899 ms for debug and 0.065 ms for small. One debug digest alone exceeds that budget on this host. A fresh transfer verifies both the base and the result. Any further change must preserve those integrity checks.
 
-Use the same input pair for both benchmarks. Compare the same harness across revisions by building each with the corresponding production files.
+#### Overlapping verification
+
+At `1606e1a`, with two Go execution threads and buffers of at least 128 KiB, the sender checks the output while selecting and verifying a base. The receiver stages the decoded result while checking its base. Publication requires both SHA-256 checks to succeed. A regression test covers a corrupt base even when the patch alone supplies the correct output.
+
+Five alternating pairs using the same files and baseline produced the following median round-trip times. The one-thread series ran alongside other checks and uses the serial path. Compare within rows.
+
+| Go parallelism | Mode | Baseline | Candidate | Reduction |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Debug | 85.507 ms | 31.185 ms | 63.53% |
+| 1 | Small | 7.171 ms | 0.333 ms | 95.36% |
+| 2 | Debug | 102.619 ms | 15.108 ms | 85.28% |
+| 2 | Small | 7.170 ms | 0.337 ms | 95.30% |
+
+In a separate two-thread comparison against the previous implementation, debug fell from 23.088 to 14.802 ms and small from 0.421 to 0.347 ms.
+
+A second set of real worker outputs generated with the command below confirmed the shortfall. With two threads and five alternating pairs, debug fell from 86.702 to 15.931 ms (81.62%) and small from 6.655 to 0.346 ms (94.80%). Debug frames grew from 2,873 to 2,875 bytes. Small stayed at 122 bytes.
+
+To create fresh pairs locally, run the headless worker check with a new directory. Debug binaries may contain temporary paths. Keep them out of version control. Use exactly the same files for both revisions and the same benchmark harness with each revision's production code.
 
 ```sh
-GUST_BENCH_BASE="$PWD/before" GUST_BENCH_TARGET="$PWD/after" \
-  scripts/headless.sh go test ./internal/worker -run '^$' -bench 'WorkerRoundTrip|OutputDigest' -cpu 1 -benchtime 500ms -count 5
+make build
+mkdir -p .scratch
+scripts/headless.sh go run ./scripts/wirebench --save-pairs .scratch/wire-pairs
+for mode in debug small; do
+  GUST_BENCH_BASE="$PWD/.scratch/wire-pairs/$mode-east" \
+  GUST_BENCH_TARGET="$PWD/.scratch/wire-pairs/$mode-sunrise" \
+    scripts/headless.sh go test ./internal/worker -run '^$' -bench 'WorkerRoundTrip|OutputDigest' -cpu 1,2 -benchtime 500ms -count 5
+done
 ```
 
 ## What changed on the wire

@@ -54,6 +54,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | `make smoke` | Build the Zig example end to end |
 | `make fleetcheck` | Test distribution with simulated workers |
 | `make wirecheck` | Verify Protocol v9 wire byte reduction across edits, siblings, replays and upgrades |
+| `scripts/headless.sh go run ./scripts/wirebench --save-pairs .scratch/wire-pairs` | Save real Zig outputs in a new directory for [full round-trip measurements](../reports/wire.md#sender-and-receiver-together) |
 | `scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1` | Compare [framing, verified sends and delta reconstruction](../reports/wire.md#incremental-output-processing) |
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
