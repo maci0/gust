@@ -31,7 +31,7 @@ func runRebrew(ctx context.Context, opts options, args []string) int {
 			fmt.Fprintln(os.Stderr, "gust: rebrew: pass through:", reason)
 		}
 		env := os.Environ()
-		if opts.local || opts.bypass || os.Getenv("GUST_ROUTE") == "local" {
+		if opts.local || opts.bypass || os.Getenv("GUST_ROUTE") == "local" || os.Getenv("GUST_REBREW") == "off" {
 			env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, rebrewSocketEnv+"=") })
 		}
 		err = syscall.Exec(path, append([]string{path}, args...), env)

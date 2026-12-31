@@ -62,6 +62,12 @@ def main() -> None:
         action(args.image, {"one.c": "int one(void) { return 105; }\n"}),
         action(args.image, {"one.c": "int one(void) { return 106; }\n", "two.c": "int two(void) { return 207; }\n"}),
     ]
+    for value in (11, 12):
+        request = action(args.image, {"include.c": "#include <value.h>\nint include(void) { return VALUE; }\n"})
+        request["version"] = 2
+        request["argv"].insert(0, "/I/var/tmp/gust-rebrew-project/src")
+        request["project_inputs"] = {"src/value.h": base64.b64encode(f"#define VALUE {value}\n".encode()).decode()}
+        checks.append(request)
     with tempfile.TemporaryDirectory(prefix="gust-rb-smoke-") as directory:
         launcher = Path(directory) / "rebrew"
         command = shlex.join([sys.executable, str(Path(__file__).resolve()), "--child"])
@@ -89,6 +95,8 @@ def main() -> None:
                     raise SystemExit("worker output differs from the local Wine toolchain")
     if reports[0]["one.obj"] == reports[1]["one.obj"]:
         raise SystemExit("edited source produced the original object")
+    if reports[2]["include.obj"] == reports[3]["include.obj"]:
+        raise SystemExit("edited header produced the original object")
     print(json.dumps({"remote_actions": len(reports), "objects": sum(map(len, reports)), "local_parity": args.local_worker is not None}))
 
 

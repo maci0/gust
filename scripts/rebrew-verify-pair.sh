@@ -58,6 +58,7 @@ unset SOURCE_DATE_EPOCH GUST_REBREW_SOCKET GUST_REBREW
 
 sha256sum rebrew-*.toml >"$state/metadata-before"
 flags=(--no-input verify --all-targets --no-promote --dry-run --no-cache --json)
+if [[ ${GUST_REBREW_VERIFY_DEBUG:-} == 1 ]]; then flags=(-vv "${flags[@]}"); fi
 run_one() {
     local route=$1 jobs=$2 status=0
     shift 2
@@ -75,7 +76,7 @@ run_one() {
 run_one plain "$jobs" env GUST_WORKERS=off rebrew
 if [[ -n $remote_jobs ]]; then
     run_one gust "$remote_jobs" env GUST_REBREW=sortie GUST_ROUTE=remote "$gust" --trace=json rebrew
-    jq -Rr 'fromjson? | select(.event == "rebrew_remote") | .worker' "$state/gust.stderr" | LC_ALL=C sort >"$state/remote-actions"
+    jq -Rr 'fromjson? | objects | select(.event == "rebrew_remote") | .worker' "$state/gust.stderr" | LC_ALL=C sort >"$state/remote-actions"
     diff -u <(printf '%s\n' "$GUST_WORKERS" | tr ',' '\n' | LC_ALL=C sort) <(uniq "$state/remote-actions")
     uniq -c "$state/remote-actions"
 else
