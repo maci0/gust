@@ -46,7 +46,7 @@ def runtime(compiler: str, options: list[str], args: list[str]) -> None:
     ):
         raise SystemExit("unexpected synthetic compiler request")
     output, source = invocation[-2:]
-    if not output.startswith("/FoZ:") or not source.endswith(".c"):
+    if not output.startswith("/FoZ:") or source.startswith("-") or not source.endswith(".c"):
         raise SystemExit("expected a single C source and explicit object output")
     obj = Path(output[5:].replace("\\", "/")).resolve()
     src = Path(source)
@@ -87,7 +87,10 @@ def run_batch(
                 raise SystemExit("expected one Rebrew delegation event per object")
         data = output.read_bytes()
         output.unlink()
-        if len(data) < 20 or struct.unpack_from("<H", data)[0] != 0x14C:
+        if len(data) < 20:
+            raise SystemExit("expected an i386 COFF object")
+        machine, sections, _, _, _, optional_size, _ = struct.unpack_from("<HHIIIHH", data)
+        if machine != 0x14C or sections == 0 or optional_size != 0 or len(data) < 20 + 40 * sections:
             raise SystemExit("expected an i386 COFF object")
         objects.append((data, result.stdout, stderr))
     return elapsed * 1000, objects
