@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -129,7 +130,8 @@ func baseEnv(home, cache, zigGlobal, tz, locale string) []string {
 		"LANG=" + locale,
 		"NO_COLOR=1",
 	}
-	if rh := os.Getenv("RUSTUP_HOME"); rh != "" {
+	// A rustc from rustup looks for its toolchain below the real home.
+	if rh := cmp.Or(os.Getenv("RUSTUP_HOME"), filepath.Join(os.Getenv("HOME"), ".rustup")); filepath.IsAbs(rh) {
 		env = append(env, "RUSTUP_HOME="+rh)
 	}
 	return env

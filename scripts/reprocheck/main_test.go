@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,5 +55,15 @@ func TestHeadlessAndFlagGuards(t *testing.T) {
 	t.Setenv("DISPLAY", ":0")
 	if err := run([]string{}, &out); err == nil || !strings.Contains(err.Error(), "headless") {
 		t.Fatalf("expected headless error, got %v", err)
+	}
+}
+
+func TestBaseEnvKeepsRustToolchain(t *testing.T) {
+	t.Setenv("HOME", "/real")
+	for set, want := range map[string]string{"": "RUSTUP_HOME=/real/.rustup", "/other": "RUSTUP_HOME=/other"} {
+		t.Setenv("RUSTUP_HOME", set)
+		if env := baseEnv("/new", "/cache", "/zig", "UTC", "C"); !slices.Contains(env, want) || !slices.Contains(env, "HOME=/new") {
+			t.Errorf("RUSTUP_HOME=%q gives %q", set, env)
+		}
 	}
 }
