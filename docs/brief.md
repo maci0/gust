@@ -30,6 +30,8 @@ Gust means **Give Us Spare Threads**. distcc and ccache were the old way. A smal
 
 ## Performance
 
+Reduce total wire bytes by 99% on a large compilation such as Linux. Count both directions, identify the baseline and cache state, and verify the resulting objects and worker route.
+
 Reduce full sender and receiver processing time by 99% on real Zig outputs and submit the changes for review. Include reconstruction, verification and publication. Report framing and wire bytes separately.
 
 The owner's targets are **10,000× faster** and **99% fewer resources**, with no loss of intended behavior. That includes SIMD and other hot-path work. Pursue them in every part of the build that Gust controls.
