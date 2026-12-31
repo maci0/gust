@@ -92,6 +92,7 @@ type fetchReq struct {
 }
 
 type Conn struct {
+	encoder                 delta.Encoder
 	in                      *bufio.Reader
 	out                     *bufio.Writer
 	enableDict              bool
@@ -476,7 +477,7 @@ func (c *Conn) writeVerifiedOutput(data, base []byte, baseHash string) error {
 	bestPayload := data
 	var bestBase []byte
 	if base != nil {
-		patch, err := delta.Encode(base, data)
+		patch, err := c.encoder.Encode(baseHash, base, data)
 		if err == nil && sha256.Size+len(patch) < len(data) {
 			bestMode = blobDelta
 			bestBase, _ = hex.DecodeString(baseHash) // checked against store.Sum

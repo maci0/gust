@@ -229,6 +229,20 @@ func maybeCompress(src []byte, level int) ([]byte, bool, error) {
 
 // Encode produces a deterministic binary delta transforming base into target.
 func Encode(base, target []byte) ([]byte, error) {
+	var e Encoder
+	return e.Encode("", base, target)
+}
+
+// Encoder keeps the most recent anchor index for a single serial stream.
+// The index contains offsets only. Its zero value is ready to use.
+type Encoder struct {
+	hash  string
+	size  int
+	index baseIndex
+}
+
+// Encode requires a verified digest of base. An empty digest disables reuse.
+func (e *Encoder) Encode(hash string, base, target []byte) ([]byte, error) {
 	if len(base) > MaxBytes || len(target) > MaxBytes {
 		return nil, ErrTooLarge
 	}
@@ -238,7 +252,7 @@ func Encode(base, target []byte) ([]byte, error) {
 			w.emitOp(opExtra, len(target))
 			w.extra.Write(target)
 		} else {
-			encodeStreams(&w, base, target)
+			e.encodeStreams(&w, hash, base, target)
 		}
 	}
 
@@ -296,15 +310,14 @@ func localized(w *streamWriter, base, target []byte) bool {
 		p += block
 	}
 	p += matchPrefix(base[p:n], target[p:n])
-	s := 0
-	for n-p-s >= block && bytes.Equal(base[len(base)-s-block:len(base)-s], target[len(target)-s-block:len(target)-s]) {
-		s += block
+	// A localized edit must leave this entire suffix intact. Compare
+	// from the edit outward to reject scattered changes early.
+	s := max(0, max(len(base), len(target))-p-64)
+	if s > n-p || !bytes.Equal(base[len(base)-s:], target[len(target)-s:]) {
+		return false
 	}
 	for s < n-p && base[len(base)-1-s] == target[len(target)-1-s] {
 		s++
-	}
-	if max(len(base), len(target))-p-s > 64 {
-		return false
 	}
 	if p > 0 {
 		w.emitOp(opCopy, p)
@@ -327,16 +340,37 @@ func localized(w *streamWriter, base, target []byte) bool {
 	return true
 }
 
-func encodeStreams(w *streamWriter, base, target []byte) {
+func (e *Encoder) encodeStreams(w *streamWriter, hash string, base, target []byte) {
 	if localized(w, base, target) {
 		return
 	}
 
-	idx := buildIndex(base)
+	var idx baseIndex
+	if hash != "" && hash == e.hash && len(base) == e.size {
+		idx = e.index
+	} else {
+		idx = buildIndex(base)
+		// At most 2^20 bucket heads and 2^19 links (6 MiB total).
+		if hash != "" && len(base) <= 16<<20 {
+			*e = Encoder{hash: hash, size: len(base), index: idx}
+		}
+	}
 	scan := 0
 	lastScan := 0
 	lastPos := 0
 	lastOffset := 0
+	// A long exact run fixes the alignment. Commit it once instead of
+	// rescanning it for forward scoring and again for copy emission.
+	commitRun := func(n int) {
+		if n < 64<<10 || scan-lastScan > 4096 {
+			return
+		}
+		pos := scan + lastOffset
+		w.emitAligned(base[lastPos:pos], target[lastScan:scan])
+		w.emitOp(opCopy, n)
+		lastPos = pos + n
+		lastScan = scan + n
+	}
 
 	for scan < len(target) {
 		foundLen := 0
@@ -349,6 +383,7 @@ func encodeStreams(w *streamWriter, base, target []byte) {
 			if bAt >= 0 && bAt < len(base) && base[bAt] == target[scan] {
 				m := matchPrefix(base[bAt:], target[scan:])
 				if m >= 4 {
+					commitRun(m)
 					scan += m
 					scsc = max(scsc, scan)
 					oldScore = 0
@@ -381,6 +416,10 @@ func encodeStreams(w *streamWriter, base, target []byte) {
 
 			if bestLen >= anchorLen {
 				for ; scsc < scan+bestLen && scsc < len(target); scsc++ {
+					// Even a perfect remaining match cannot prevent a switch.
+					if scsc-scan-oldScore > switchGain {
+						break
+					}
 					if scsc+lastOffset >= 0 && scsc+lastOffset < len(base) && base[scsc+lastOffset] == target[scsc] {
 						oldScore++
 					}
@@ -429,7 +468,8 @@ func encodeStreams(w *streamWriter, base, target []byte) {
 			lenb := 0
 			if scan < len(target) {
 				s, Sb := 0, 0
-				for i := 1; scan >= lastScan+i && pos >= i; i++ {
+				// Limit overlap scoring to the vicinity of the new anchor.
+				for i := 1; i <= min(scan-lastScan, pos, 4096); i++ {
 					if base[pos-i] == target[scan-i] {
 						s++
 					}
@@ -477,6 +517,7 @@ func encodeStreams(w *streamWriter, base, target []byte) {
 			lastPos = nextPos
 			lastOffset = pos - scan
 			if foundLen > 0 {
+				commitRun(foundLen)
 				scan += foundLen
 			}
 		}

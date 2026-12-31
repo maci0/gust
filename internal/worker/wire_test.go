@@ -517,20 +517,25 @@ func BenchmarkWorkerTransfer(b *testing.B) {
 		raw, edited = read(base), read(target)
 	}
 
-	b.Run("frame", func(b *testing.B) {
-		c := NewConn(nil, io.Discard)
-		hash := store.Sum(raw)
-		b.ReportAllocs()
-		for b.Loop() {
-			if err := c.writeVerifiedOutput(edited, raw, hash); err != nil {
-				b.Fatal(err)
+	for _, stage := range []string{"frame", "first-frame"} {
+		b.Run(stage, func(b *testing.B) {
+			c := NewConn(nil, io.Discard)
+			hash := store.Sum(raw)
+			b.ReportAllocs()
+			for b.Loop() {
+				if stage == "first-frame" {
+					c.encoder = delta.Encoder{}
+				}
+				if err := c.writeVerifiedOutput(edited, raw, hash); err != nil {
+					b.Fatal(err)
+				}
+				if err := c.out.Flush(); err != nil {
+					b.Fatal(err)
+				}
 			}
-			if err := c.out.Flush(); err != nil {
-				b.Fatal(err)
-			}
-		}
-		b.ReportMetric(float64(c.outBytes())/float64(b.N), "wire-B/op")
-	})
+			b.ReportMetric(float64(c.outBytes())/float64(b.N), "wire-B/op")
+		})
+	}
 
 	b.Run("send", func(b *testing.B) {
 		s, err := store.Open(b.TempDir())
