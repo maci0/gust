@@ -30,7 +30,7 @@ slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|smoke|fleetcheck|contai
 slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-check)\.sh'
 slow="$slow"'|go[[:space:]]+run[[:space:]]+\./scripts/[a-z]+'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'
-slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/compare-builds\.py)'
+slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/(compare-builds|rebrew-bench)\.py)'
 if printf '%s' "$call" | grep -Eq "$start$prefix$slow([[:space:]\"\\\\;&|)]|\$)"; then
     refuse "This check or benchmark can be slow."
 fi

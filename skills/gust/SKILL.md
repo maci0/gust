@@ -23,6 +23,9 @@ The exit status, compiler errors and test results are those of the original tool
 | Ninja | `gust ninja` |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat and cross objects) |
 | Cargo | `gust cargo build` |
+| Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
+
+For Rebrew, `--trace=json` emits `rebrew_delegate` with the reason for passing the invocation through.
 
 For Gust's own commands, `gust schema` lists every option, result field and error as JSON. With `--json`, a failure prints an error object with a `hint` as the last line of stderr.
 

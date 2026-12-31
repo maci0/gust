@@ -1,3 +1,9 @@
+---
+kind: research
+topic: Rebrew execution and caching
+audience: contributors
+---
+
 # Rebrew CLI and sandbox research
 
 Inspected on 2026-12-31. The source checkout was at `40dfa7f7be9b12db8c4df9cc43b5881134c4e3a2`. The installed CLI reported 6.169.0, so source-level findings about newer fast paths require verification against the selected installation.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run installed Rebrew with [`gust rebrew`](docs/cookbook/traditional.md#rebrew), preserving its arguments, runner and sandbox.
+
 ## 0.9.0 - 2026-12-31
 
 ### Added
