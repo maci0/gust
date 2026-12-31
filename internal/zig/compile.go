@@ -115,7 +115,10 @@ func (a Action) run(ctx context.Context, t Tool, dir, cache string, extra, env [
 	cmd.Dir = dir
 	cmd.Stdin = bytes.NewReader(UpdateExit[:])
 	// Never forward worker or launcher credentials to the compiler.
-	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "LC_ALL=C"}, env...)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "LC_ALL=C", "TZ=UTC"}, env...)
+	if a.SourceDateEpoch != "" {
+		cmd.Env = append(cmd.Env, "SOURCE_DATE_EPOCH="+a.SourceDateEpoch)
+	}
 	var reply, diagnostics bytes.Buffer
 	cmd.Stdout = &reply
 	cmd.Stderr = &diagnostics

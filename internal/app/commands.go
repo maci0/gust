@@ -54,6 +54,7 @@ var commands = []command{
 	{name: "ninja", about: "Run Ninja with compiler wrappers", tool: true},
 	{name: "makepkg", about: "Build an Arch Linux package with compiler wrappers", tool: true},
 	{name: "cargo", about: "Run Cargo with sccache", tool: true},
+	{name: "reprotest", about: "Run reprotest with wrapped compilers", tool: true},
 	{name: "cc", about: "Run the C compiler", tool: true},
 	{name: "c++", about: "Run the C++ compiler", tool: true},
 	{name: "gcc", about: "Run GCC", tool: true},

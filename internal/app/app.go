@@ -36,6 +36,7 @@ USAGE
   gust [options] makepkg [arguments...]
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
+  gust [options] reprotest [arguments...]
   gust [options] shell [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
   gust cache [stats | verify | prune --max-size SIZE | clear] [--json]
@@ -57,6 +58,7 @@ TOOLS
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
                  x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
                  aarch64-unknown-cosmo-cc or aarch64-unknown-cosmo-c++
+  reprotest      Wrap local reprotest builds without altering variations
   shell          sh, bash, zsh, fish or another installed shell with tool shims
 
 OPTIONS
@@ -106,6 +108,7 @@ EXAMPLES
   gust makepkg -s                    Build an Arch Linux package
   gust cargo build --release         Build a release with Cargo
   gust bash                          Start bash with automatic Gust tool shims
+  gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
@@ -158,7 +161,7 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 	case "rustc":
 		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}), true
 	case "zig":
-		exe, err := traditional.Lookup(getenv("GUST_ZIG", "zig"))
+		exe, err := traditional.Lookup(zigName())
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 127, true
@@ -245,6 +248,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	}
 	if code, ok := runTool(ctx, opts, args[0], args[1:]); ok {
 		return code
+	}
+	if args[0] == "reprotest" {
+		return runReprotest(ctx, opts, args[1:])
 	}
 	if isShell(args[0]) {
 		return runShell(opts, args[0], args[1:])

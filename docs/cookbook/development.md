@@ -32,6 +32,7 @@ You need Go 1.27.5, Git, Make and Bash. Zig 0.17.1 is needed for the embedded sh
 | `internal/worker` | Worker process, wire protocol and toolchain verification |
 | `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
 | `internal/cosmo` | Cosmopolitan (`cosmocc` / `cosmocross`) driver parsing, two-leg dependency discovery and verified multi-output caching |
+| `internal/repro` | `SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` as [reproducible-builds.org](https://reproducible-builds.org/) defines them |
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |
 | `internal/upgrade` | Verified self-update |
 | `internal/report` | Error kinds, hints and exit codes of Gust's own commands |
@@ -59,6 +60,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
 | `make shimcheck` | Test the embedded Zig shim |
+| `make reprocheck` | Compare outputs across directories, time zones, workers and tools for [reproducible builds](reproducible-builds.md) |
 | `make enginecheck` | Verify the comparison engines |
 | `make engines` | Build the comparison engines |
 | `make enginebench` | Time the Go and Zig component combinations |

@@ -30,6 +30,7 @@ audience: users, operators, contributors
 | Understand the use of Go's SIMD package | [Decision 0004](decisions/0004-simd-scanner.md) · [Measurements](reports/scanner.md) |
 | Understand the language split | [Decision 0002](decisions/0002-implementation.md) |
 | Keep tests off the desktop, including cross-compiles | [Headless checks and Gamescope](cookbook/headless.md) |
+| Verify reproducible builds (`SOURCE_DATE_EPOCH`, `BUILD_PATH_PREFIX_MAP`, `diffoscope`) | [Reproducible builds](cookbook/reproducible-builds.md) |
 | Set up trusted Sortie workers | [Sortie setup](cookbook/sortie.md) |
 | Use SSH hosts, containers or pods as workers | [Other providers](cookbook/providers.md) |
 | Route C and C++ cache misses to the same machines | [distcc over Sortie](cookbook/distcc.md) |
@@ -51,7 +52,7 @@ audience: users, operators, contributors
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Measure Protocol v9 wire byte reduction (99%+) | [Wire transfer measurements](reports/wire.md) |
-| Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
+| Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Target projects](roadmaps/target-projects.md) · [Changelog](../CHANGELOG.md) |
 | Review the Go toolchain and performance checks | [Go 1.27 adoption](roadmaps/go.md) |
 | Rehearse a tagged build or install an asset | [Release guide](../RELEASES.md) |
 | Contribute a change or report a security problem | [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md) |

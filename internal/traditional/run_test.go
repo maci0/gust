@@ -348,3 +348,74 @@ printf '\n'`)
 		t.Fatalf("want %q, got %q, stderr %q", want, out, diag)
 	}
 }
+
+func TestReproducibleEnvPreserved(t *testing.T) {
+	const (
+		epoch     = "1700000000"
+		prefixMap = "dst%.a%+b%#c=/src%.x%+y%#z:.=/build/pkg"
+		tz        = "UTC"
+		locale    = "C"
+		zeroAR    = "1"
+		pySeed    = "0"
+	)
+	reproEnv := []string{
+		"SOURCE_DATE_EPOCH=" + epoch,
+		"BUILD_PATH_PREFIX_MAP=" + prefixMap,
+		"TZ=" + tz,
+		"LC_ALL=" + locale,
+		"ZERO_AR_DATE=" + zeroAR,
+		"PYTHONHASHSEED=" + pySeed,
+	}
+	wantEnv := fmt.Sprintf("SDE=%s|BPM=%s|TZ=%s|LC=%s|AR=%s|PY=%s\n", epoch, prefixMap, tz, locale, zeroAR, pySeed)
+	dump := `printf 'SDE=%s|BPM=%s|TZ=%s|LC=%s|AR=%s|PY=%s\n' "${SOURCE_DATE_EPOCH-}" "${BUILD_PATH_PREFIX_MAP-}" "${TZ-}" "${LC_ALL-}" "${ZERO_AR_DATE-}" "${PYTHONHASHSEED-}"`
+
+	for _, tool := range []string{"make", "ninja", "cmake", "cargo", "cc", "rustc"} {
+		t.Run(tool, func(t *testing.T) {
+			f := setup(t)
+			f.env = append(f.env, reproEnv...)
+			f.toolchain("ccache", "sccache")
+			switch tool {
+			case "make", "ninja":
+				f.script("cc", dump+`
+for arg do printf '<%s>' "$arg"; done
+printf '\n'`)
+				f.script(tool, `cc -ffile-prefix-map=/build/pkg=. -fdebug-prefix-map=/a=/b`)
+				out, _ := f.run(0, tool)
+				want := "ccache[unset] " + wantEnv + "<-ffile-prefix-map=/build/pkg=.><-fdebug-prefix-map=/a=/b>\n"
+				if out != want {
+					t.Fatalf("%s: got %q, want %q", tool, out, want)
+				}
+			case "cc":
+				f.script("cc", dump+`
+for arg do printf '<%s>' "$arg"; done
+printf '\n'`)
+				out, _ := f.run(0, "cc", "-ffile-prefix-map=/build/pkg=.", "-c", "a.c")
+				want := "ccache[unset] " + wantEnv + "<-ffile-prefix-map=/build/pkg=.><-c><a.c>\n"
+				if out != want {
+					t.Fatalf("cc: got %q, want %q", out, want)
+				}
+			case "rustc":
+				f.script("rustc", dump+`
+for arg do printf '<%s>' "$arg"; done
+printf '\n'`)
+				out, _ := f.run(0, "rustc", "--remap-path-prefix=/build/pkg=.", "lib.rs")
+				want := "sccache " + wantEnv + "<--remap-path-prefix=/build/pkg=.><lib.rs>\n"
+				if out != want {
+					t.Fatalf("rustc: got %q, want %q", out, want)
+				}
+			case "cmake":
+				f.script("cmake", dump)
+				out, _ := f.run(0, "cmake", "-S", ".", "-B", "build")
+				if out != wantEnv {
+					t.Fatalf("cmake: got %q, want %q", out, wantEnv)
+				}
+			case "cargo":
+				f.script("cargo", dump)
+				out, _ := f.run(0, "cargo", "build")
+				if out != wantEnv {
+					t.Fatalf("cargo: got %q, want %q", out, wantEnv)
+				}
+			}
+		})
+	}
+}

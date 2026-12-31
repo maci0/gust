@@ -198,6 +198,7 @@ make install-skill
 | Fix a problem | [Troubleshooting](docs/cookbook/troubleshooting.md) |
 | Look up a command or setting | [Command line](docs/contracts/cli.md) · [Configuration](docs/contracts/configuration.md) |
 | Update or go back to an older version | [Update guide](docs/cookbook/update.md) · [Releases](RELEASES.md) · [Changelog](CHANGELOG.md) |
+| Build and verify reproducible outputs | [Reproducible builds](docs/cookbook/reproducible-builds.md) |
 | See what is planned | [Roadmap](docs/roadmaps/plan.md) · [Designs](docs/INDEX.md#designs) |
 | Work on Gust | [Contributing](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [Brief](docs/brief.md) |
 | Report a security problem | [Security](SECURITY.md) |

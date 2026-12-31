@@ -50,6 +50,10 @@ Each release contains four executables, `checksums.txt` and `build-info.json`.
 The manifest records each executable's Go build information, including its
 target, compiler and full Git revision. The checksum file covers the four
 executables and the manifest. The Linux executables are statically linked.
+All four executables and embedded shims build bit-for-bit identically across
+checkout paths, `TZ`, `LC_ALL` and `umask`; verify with
+`scripts/headless.sh go run ./scripts/reprocheck --self --all-targets` (see
+[Reproducible builds](docs/cookbook/reproducible-builds.md#reproducing-gust-releases)).
 
 Starting with the distributed Zig release, the [build helper](scripts/build.sh)
 embeds one native Zig compiler shim in each Gust executable. Releases require

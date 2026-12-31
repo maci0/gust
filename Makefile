@@ -97,7 +97,7 @@ enginecheck: engines
 enginebench: engines
 	scripts/headless.sh bin/enginebench --jobs 32 --slots 4 --samples 24
 
-.PHONY: input-check
+.PHONY: input-check reprocheck
 input-check:
 	scripts/headless.sh $(GO) run ./scripts/cppcheck
 	scripts/headless.sh $(GO) run ./scripts/rustcheck
@@ -105,3 +105,6 @@ input-check:
 .PHONY: links
 links:
 	scripts/check-links.sh
+
+reprocheck: build
+	scripts/headless.sh $(GO) run ./scripts/reprocheck

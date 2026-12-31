@@ -363,3 +363,69 @@ func TestBuildScript(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestSourceDateEpoch(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "main.zig", "export fn one() u32 { return 1; }")
+	tool := Tool{CPU: "base", Target: "x86_64-linux-musl", Version: "0.17.1"}
+	planWith := func(set bool, val string) (Plan, error) {
+		if set {
+			t.Setenv("SOURCE_DATE_EPOCH", val)
+		} else {
+			t.Setenv("SOURCE_DATE_EPOCH", "0")
+			if err := os.Unsetenv("SOURCE_DATE_EPOCH"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return PlanCompile(tool, "id", dir, []string{"build-obj", "main.zig"}, false)
+	}
+
+	unset, err := planWith(false, "")
+	if err != nil || unset.SourceDateEpoch != "" {
+		t.Fatalf("unset plan = (%q, %v)", unset.SourceDateEpoch, err)
+	}
+	zero, err := planWith(true, "0")
+	if err != nil || zero.SourceDateEpoch != "0" {
+		t.Fatalf("zero plan = (%q, %v)", zero.SourceDateEpoch, err)
+	}
+	t1, err := planWith(true, "1000")
+	if err != nil || t1.SourceDateEpoch != "1000" {
+		t.Fatalf("1000 plan = (%q, %v)", t1.SourceDateEpoch, err)
+	}
+	t2, err := planWith(true, "2000")
+	if err != nil || t2.SourceDateEpoch != "2000" {
+		t.Fatalf("2000 plan = (%q, %v)", t2.SourceDateEpoch, err)
+	}
+
+	keys := []string{unset.Key(), zero.Key(), t1.Key(), t2.Key()}
+	for i := range keys {
+		for j := i + 1; j < len(keys); j++ {
+			if keys[i] == keys[j] {
+				t.Fatalf("SOURCE_DATE_EPOCH collision between index %d and %d", i, j)
+			}
+		}
+	}
+
+	// Malformed SOURCE_DATE_EPOCH must defer to the native compiler.
+	for _, bad := range []string{"", "-1", "+1", "abc", "1000 ", "1.5"} {
+		if _, err := planWith(true, bad); err == nil {
+			t.Errorf("accepted malformed SOURCE_DATE_EPOCH=%q", bad)
+		}
+	}
+
+	// PlanWorker must use the action's epoch rather than the worker's env.
+	t.Setenv("SOURCE_DATE_EPOCH", "9999")
+	wUnset, err := PlanWorker(tool, unset.Action, dir)
+	if err != nil || wUnset.SourceDateEpoch != "" || wUnset.Key() != unset.Key() {
+		t.Fatalf("worker unset plan leaked env: epoch=%q err=%v", wUnset.SourceDateEpoch, err)
+	}
+	w1, err := PlanWorker(tool, t1.Action, dir)
+	if err != nil || w1.SourceDateEpoch != "1000" || w1.Key() != t1.Key() {
+		t.Fatalf("worker plan leaked env: epoch=%q err=%v", w1.SourceDateEpoch, err)
+	}
+	badAction := t1.Action
+	badAction.SourceDateEpoch = "bad"
+	if _, err := PlanWorker(tool, badAction, dir); err == nil {
+		t.Fatal("worker accepted malformed SOURCE_DATE_EPOCH")
+	}
+}

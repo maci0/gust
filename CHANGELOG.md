@@ -12,11 +12,16 @@
 - Limit C and C++ dependency scans with `GUST_CPP_SCAN_JOBS`.
 - Support [Cosmopolitan](https://github.com/jart/cosmopolitan) (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-{cc,c++}`, `x86_64-unknown-cosmo-{cc,c++}` and `aarch64-unknown-cosmo-{cc,c++}`) directly and through `gust make`, `gust ninja` and `gust cmake`. Gust caches fat x86_64 + aarch64 objects, companion `.aarch64/` files and dependency outputs in its own verified local store with parallel two-leg header discovery, never routing `cosmocc` through `ccache`.
 - Add `examples/cosmopolitan` and the end-to-end verification checker `make cosmocheck`.
+- Support [reproducible-builds.org](https://reproducible-builds.org/) specifications with `internal/repro` (`SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` parsing, encoding and right-to-left prefix mapping).
+- Forward validated `SOURCE_DATE_EPOCH` and `TZ=UTC` to Zig local and worker compilations, key Zig actions on `SOURCE_DATE_EPOCH` (`gust-zig-v4`), isolate workers from host `SOURCE_DATE_EPOCH`, and defer malformed values to the native compiler.
+- Add `make reprocheck` and `scripts/reprocheck` (with `--self` and `--all-targets` plus `diffoscope` diagnostics) and document the verified matrix in `docs/cookbook/reproducible-builds.md`.
+- Support `gust reprotest ...` so local (`null` server) `reprotest` builds transparently wrap Zig, C, C++ and Rust while preserving all variations and passing non-`null` virtual servers through unmodified.
 
 ### Changed
 
 - Omit LLVM intermediate `*_zcu.o` / `*_zcu.obj` scratch files beside primary outputs during Zig artifact capture.
 - Configure CMake projects that can use ccache optionally. Any mention of a compiler launcher used to switch Gust off.
+- Set `LC_ALL=C` and `TZ=UTC` in `scripts/build.sh` for reproducible release builds.
 
 ### Fixed
 

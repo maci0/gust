@@ -188,9 +188,9 @@ func validBlob(s *store.Store, f store.File) bool {
 }
 
 func validate(t zig.Tool, a zig.Action, dir string) error {
-	// Worker arguments are already normalized. Replanning must be idempotent.
-	args := append(append([]string(nil), a.Args...), "--listen=-")
-	p, err := zig.PlanCompile(t, a.ToolID, dir, args, true)
+	// Worker arguments are already normalized. Replanning must be idempotent,
+	// and SOURCE_DATE_EPOCH must come from the action rather than the worker.
+	p, err := zig.PlanWorker(t, a, dir)
 	if err != nil {
 		return fmt.Errorf("validate worker request: %w", err)
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"gust/internal/repro"
 	"gust/internal/store"
 )
 
@@ -21,12 +22,14 @@ type Action struct {
 	Version string
 	Args    []string
 	Files   []store.File
+	// SourceDateEpoch is the client's validated setting, if any.
+	SourceDateEpoch string `json:",omitempty"`
 }
 
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
-	// v3 resolves the effective target before pinning a module's CPU.
-	return store.Sum(append([]byte("gust-zig-v3\x00"), data...))
+	// v4 includes validated SOURCE_DATE_EPOCH in the portable action contract.
+	return store.Sum(append([]byte("gust-zig-v4\x00"), data...))
 }
 
 type Plan struct {
@@ -80,7 +83,24 @@ func PlanCompile(t Tool, id, dir string, args []string, listen bool) (Plan, erro
 
 // Plan describes one compiler call completely, or explains why it cannot.
 func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) (Plan, error) {
-	p := Plan{Action: Action{ToolID: id, Version: t.Version}, Dir: dir, Listen: listen}
+	epoch, _, err := repro.LookupSourceDateEpoch()
+	if err != nil {
+		return Plan{}, err // The compiler explains what is wrong with it.
+	}
+	return shared.plan(t, id, dir, args, listen, epoch)
+}
+
+// PlanWorker plans a client's action again on a worker, without reading
+// SOURCE_DATE_EPOCH from the worker's own environment.
+func PlanWorker(t Tool, a Action, dir string) (Plan, error) {
+	if err := repro.ValidateSourceDateEpoch(a.SourceDateEpoch); err != nil {
+		return Plan{}, err
+	}
+	return new(Sources).plan(t, a.ToolID, dir, append(slices.Clone(a.Args), "--listen=-"), true, a.SourceDateEpoch)
+}
+
+func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, epoch string) (Plan, error) {
+	p := Plan{Action: Action{ToolID: id, Version: t.Version, SourceDateEpoch: epoch}, Dir: dir, Listen: listen}
 	if len(args) == 0 || !(IsCompile(args) || args[0] == "run") {
 		return p, errors.New("not a compile")
 	}
