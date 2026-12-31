@@ -176,7 +176,7 @@ func TestDoctor(t *testing.T) {
 func TestCommandTable(t *testing.T) {
 	listed := strings.SplitN(help, "TOOLS", 2)[0]
 	for _, m := range regexp.MustCompile(`(?m)^  gust (?:\[options\] )?([a-z]+)`).FindAllStringSubmatch(listed, -1) {
-		if m[1] != "compiler" && !slices.Contains(top(all), m[1]) {
+		if m[1] != "compiler" && m[1] != "shell" && !slices.Contains(top(all), m[1]) {
 			t.Errorf("help lists %s, which is not a command", m[1])
 		}
 	}

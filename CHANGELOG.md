@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Run `gust bash`, `gust zsh`, `gust sh`, `gust fish` and other shells (including `/etc/shells` entries) with automatic shims for installed Gust tools only. Non-compiler commands run directly from the original `PATH`, and temporary shims are cleaned up on exit.
+
 ## 0.8.0 - 2026-12-31
 
 ### Added

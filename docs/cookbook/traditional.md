@@ -34,6 +34,17 @@ Each of the six compiler names also works directly after `gust`. From the Gust c
 printf 'int answer(void) { return 42; }\n' | gust --trace cc -x c -c -o /dev/null -
 ```
 
+## Shells
+
+Start an interactive or scripted shell through Gust to wrap installed compilation tools automatically without changing any other command. Works with `sh`, `bash`, `zsh`, `dash`, `fish` and any shell listed in `/etc/shells` (including absolute paths).
+
+```sh
+gust bash
+gust --trace zsh -c 'make -j4'
+```
+
+Gust creates a temporary directory containing shims only for supported tools already present on `PATH` (or `GUST_ZIG` for `zig`), leaves every other command untouched, forwards arguments/streams/signals/exit codes normally and removes the temporary directory when the shell exits. Inside the shell, `make`, `ninja`, `cmake`, `cargo`, `rustc`, `zig` and the C/C++ drivers strip that directory from their child environment so nested builds and CMake configurations never depend on it. Use `--no-cache` to launch the shell with no shims.
+
 ## CMake
 
 CMake usually stores absolute compiler paths. For Ninja or Makefile generators, use Gust for configuration and build. This example starts in a CMake project with CMake 3.17 or newer.
