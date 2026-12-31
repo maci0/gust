@@ -89,6 +89,7 @@ A design explains how a feature works before and after it is built. The list is 
 | [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | Planned |
+| [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 
 ## Research
@@ -102,6 +103,7 @@ Research notes record what outside sources say, when they were read and what fol
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
+| [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 

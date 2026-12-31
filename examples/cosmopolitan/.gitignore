@@ -1,0 +1,6 @@
+build/
+*.o
+*.d
+*.com.dbg
+*.aarch64.elf
+.aarch64/

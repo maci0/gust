@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Support [Cosmopolitan](https://github.com/jart/cosmopolitan) (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-{cc,c++}`, `x86_64-unknown-cosmo-{cc,c++}` and `aarch64-unknown-cosmo-{cc,c++}`) directly and through `gust make`, `gust ninja` and `gust cmake`. Gust caches fat x86_64 + aarch64 objects, companion `.aarch64/` files and dependency outputs in its own verified local store with parallel two-leg header discovery, never routing `cosmocc` through `ccache`.
+- Add `examples/cosmopolitan` and the end-to-end verification checker `make cosmocheck`.
+
 ## 0.8.0 - 2026-12-31
 
 ### Added

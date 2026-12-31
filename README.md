@@ -141,6 +141,7 @@ For these, Gust finds the cache programs you have installed and connects them, w
 | **Make** | `gust make -j8` | ccache, distcc or sccache |
 | **CMake** | `gust cmake -S . -B build`, then `gust cmake --build build` | The same |
 | **Ninja** | `gust ninja` | The same |
+| **Cosmopolitan** | `gust cosmocc …` or `gust make -j8` | Gust's verified local cache (fat x86_64 + aarch64 objects and cross compilers) |
 
 Cargo projects can also compile on your other machines. Cargo starts only one compiler per CPU, so ask it for more.
 

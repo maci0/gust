@@ -61,6 +61,25 @@ Explicit launcher environment values and command-line definitions take precedenc
 
 The first eligible row wins. An existing `CCACHE_PREFIX`, even an empty one, takes precedence over the automatic prefix. An explicit `CCACHE_DISABLE` skips automatic C and C++ cache selection. Gust supplies the original search path to ccache when `CCACHE_PATH` is unset, so an absolute ccache command can find the real compiler. Configure only trusted distcc hosts with matching compilers. Gust starts no distccd listener.
 
+## Cosmopolitan (`cosmocc`)
+
+[Cosmopolitan](https://github.com/jart/cosmopolitan) compiles C and C++ into multi-architecture Actually Portable Executables (APE). Because a fat `cosmocc -c` call writes both `foo.o` (x86_64) and `.aarch64/foo.o` (aarch64) — and `cosmocc -M` undefines `__x86_64__` and `__aarch64__` — wrapping `cosmocc` with `ccache` drops the companion aarch64 object and breaks linking on cache hits.
+
+Gust caches all eight Cosmopolitan drivers (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc` and `aarch64-unknown-cosmo-c++`) directly in its own verified local cache, both on the command line and inside `gust make`, `gust ninja` and `gust cmake`:
+
+```sh
+gust --trace cosmocc -O2 -c -o main.o main.c
+gust --trace make -j4
+```
+
+No `ccache`, `distcc` or `sccache` installation is needed. Even when `ccache` is installed, Gust never routes Cosmopolitan drivers through it automatically. For fat compiles, Gust probes headers on both the x86_64 and aarch64 legs in parallel, fingerprints the toolchain binaries, keys on `MODE`, `COSMOS`, compiler flags and every input file, and stores and restores both architecture objects (and any `-MD`/`-MMD` dependency files) together. Linking, non-compile modes, clock-dependent macros and compiler errors pass through unchanged.
+
+Try [the Cosmopolitan compass example](../../examples/cosmopolitan) with `cosmocc` on `PATH`, or run the end-to-end verification suite:
+
+```sh
+make cosmocheck
+```
+
 ## Cargo and rustc
 
 From a Rust project, use the usual Cargo command. Gust selects installed sccache when eligible. This also applies with workers enrolled, unless Cargo may start more jobs than your machine compiles at once.

@@ -14,7 +14,7 @@ expect() {
 }
 foreground() { expect "$1" "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$2\"${3-}}}"; }
 
-for command in 'make check' 'make containercheck' 'make ccodecheck' 'scripts/container-check.sh' 'cd x && make smoke' 'GUST_ZIG=zig16 make -j2 smoke' 'make build\nmake fleetcheck' \
+for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmocheck' 'scripts/container-check.sh' 'cd x && make smoke' 'GUST_ZIG=zig16 make -j2 smoke' 'make build\nmake fleetcheck' \
     'scripts/headless.sh go test -race ./internal/zig' 'go test ./...' 'timeout 90 make check 2>&1 | tail' \
     'scripts/headless.sh env A=b go test -run X -bench Y ./internal/zig' '( scripts/traditional-smoke.sh )' \
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b'; do

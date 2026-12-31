@@ -164,6 +164,7 @@ func (d *diagnosis) tools() {
 		{"ccache", "Caches C and C++ in Make, CMake and Ninja builds"},
 		{"distcc", "Distributes C and C++"},
 		{"sccache", "Caches Rust, and C or C++ without ccache"},
+		{"cosmocc", "Compiles Actually Portable Executables with Cosmopolitan"},
 		{"curl", "Downloads releases for gust update"},
 	} {
 		if path, err := exec.LookPath(tool.name); err == nil {

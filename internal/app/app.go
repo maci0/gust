@@ -50,7 +50,10 @@ TOOLS
   cmake          Configure compiler launchers or build an existing tree
   ninja          Wrap C and C++ drivers found on PATH
   cargo          Use enrolled Rust workers or select installed sccache
-  compiler       cc, c++, gcc, g++, clang, clang++ or rustc
+  compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
+                 unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
+                 x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
+                 aarch64-unknown-cosmo-cc or aarch64-unknown-cosmo-c++
 
 OPTIONS
   -v, --trace          Show each compiler decision on stderr
@@ -199,12 +202,29 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	switch args[0] {
 	case "cargo":
 		return runCargo(ctx, opts, args[1:])
-	case "make", "cmake", "ninja", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":
+	case "make", "cmake", "ninja":
+		if opts.names != "" || opts.via != "" {
+			fmt.Fprintln(os.Stderr, "gust: --workers and --via select Zig workers. Configure DISTCC_HOSTS or sccache for other compilers.")
+			return 2
+		}
+		tradOpts := traditional.Options{Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass}
+		if !opts.bypass {
+			if wrapper, cleanup, err := prepareCosmoWrapper(); err == nil {
+				defer cleanup()
+				tradOpts.CosmoWrapper = wrapper
+			}
+		}
+		return traditional.Run(ctx, args[0], args[1:], tradOpts)
+	case "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":
 		if opts.names != "" || opts.via != "" {
 			fmt.Fprintln(os.Stderr, "gust: --workers and --via select Zig workers. Configure DISTCC_HOSTS or sccache for other compilers.")
 			return 2
 		}
 		return traditional.Run(ctx, args[0], args[1:], traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass})
+	case "cosmocc", "cosmoc++", "unknown-unknown-cosmo-cc", "unknown-unknown-cosmo-c++",
+		"x86_64-unknown-cosmo-cc", "x86_64-unknown-cosmo-c++",
+		"aarch64-unknown-cosmo-cc", "aarch64-unknown-cosmo-c++":
+		return runCosmo(ctx, opts, args[0], args[1:])
 	case "zig":
 		exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
 		if err != nil {
