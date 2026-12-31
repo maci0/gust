@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 221" role="img" aria-label="Building the zstd package in a new checkout takes 2.47 seconds with zig build and 0.13 seconds with gust zig build.">
+  <rect width="720" height="221" rx="14" fill="#0b1726"/>
+  <g fill="#33475c"><circle cx="30" cy="24" r="5.5"/><circle cx="49" cy="24" r="5.5"/><circle cx="68" cy="24" r="5.5"/></g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="16">
+    <text x="54" y="62" fill="#7b8ba1">The zstd package, compiled before, with its cache deleted</text>
+    <text y="89" fill="#e2e8f0"><tspan x="32" fill="#5eead4">$</tspan><tspan x="54">rm -rf .zig-cache zig-out</tspan></text>
+    <text y="116" fill="#e2e8f0"><tspan x="32" fill="#5eead4">$</tspan><tspan x="54">zig build</tspan></text>
+    <text x="688" y="116" text-anchor="end" font-size="20" font-weight="700" fill="#fbbf24">2.47 s</text>
+    <text y="159" fill="#e2e8f0"><tspan x="32" fill="#5eead4">$</tspan><tspan x="54">rm -rf .zig-cache zig-out</tspan></text>
+    <text y="186" fill="#e2e8f0"><tspan x="32" fill="#5eead4">$</tspan><tspan x="54">gust zig build</tspan></text>
+    <text x="688" y="186" text-anchor="end" font-size="20" font-weight="700" fill="#5eead4">0.13 s</text>
+  </g>
+  <rect x="32" y="130" width="656" height="5" rx="2.5" fill="#fbbf24"/>
+  <rect x="32" y="200" width="34" height="5" rx="2.5" fill="#5eead4"/>
+</svg>

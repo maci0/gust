@@ -1,19 +1,36 @@
 <p align="center">
-  <img src="docs/assets/gust.svg" width="600" alt="Gust, Give Us Spare Threads. The first build of four Zig programs takes 1.04 seconds, the second takes 11 milliseconds.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="gust" width="300">
+  </picture>
 </p>
 
 <p align="center">
-  <b>Put <code>gust</code> in front of your build.</b><br>
-  What was compiled before comes from a cache. What is new can use your other machines.
+  <em>Give Us Spare Threads. Put <code>gust</code> in front of <code>zig build</code>: what you compiled before
+  comes back in milliseconds, and what is new can use the idle CPUs of your other machines.</em>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ywy50/gust/releases/latest">Latest release</a> ·
-  <a href="#use-your-other-machines">Workers</a> ·
-  <a href="docs/cookbook/troubleshooting.md">Troubleshooting</a> ·
-  <a href="docs/INDEX.md">Documentation</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/ywy50/gust/actions/workflows/release.yml"><img alt="CI" src="https://github.com/ywy50/gust/actions/workflows/release.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/ywy50/gust/releases/latest"><img alt="latest release" src="https://img.shields.io/github/v/release/ywy50/gust?color=0d9488"></a>
+  <img alt="Zig 0.16 and 0.17" src="https://img.shields.io/badge/zig-0.16%20%7C%200.17-f7a41d?logo=zig&logoColor=white">
+  <img alt="platform: Linux, macOS" src="https://img.shields.io/badge/platform-linux%20%7C%20macOS-lightgrey">
 </p>
+
+<p align="center">
+  <img src="docs/assets/demo.svg" width="720" alt="Building the zstd package again after deleting its cache takes 2.47 seconds with zig build and 0.13 seconds with gust zig build.">
+</p>
+
+Zig keeps its build cache inside each project folder. Open a second worktree, clean the folder or start a fresh CI job, and it compiles everything again, although not a single file changed. When there really is something new to compile, your laptop does all of it alone while your other machines sit idle.
+
+Gust fixes both. It is what ccache and distcc are for C, made for Zig:
+
+- **Never compile the same thing twice.** Results live in one cache for all your projects. The [example](examples/zig) builds in a second folder in 61 ms instead of 765 ms.
+- **Borrow other machines.** When your own CPUs are busy, further programs compile on machines you choose, over [Sortie](https://github.com/maci0/sortie), SSH or into a container.
+- **Change nothing.** Your `build.zig`, flags, error messages and exit codes stay as they are. Anything Gust cannot verify goes to the normal compiler.
+- **Trust the result.** A stored program is used only if the compiler, the options and every file it was built from are the same, down to C headers and system libraries.
+
+It also connects Cargo, Make, CMake and Ninja projects to [the caches they already have](#other-build-tools).
 
 ## Quick start
 
@@ -24,51 +41,77 @@ curl -fsSL https://raw.githubusercontent.com/ywy50/gust/main/scripts/release-ins
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Then build your Zig project the way you always do.
+In your Zig project, build as always, with one more word.
 
 ```sh
 gust zig build
 ```
 
-Run it again with a trace to see what came from the cache.
+Now delete Zig's own cache and build again. The trace shows a `hit` for each program that did not have to be compiled.
 
 ```sh
+rm -rf .zig-cache zig-out
 gust --trace zig build
 ```
 
-Your `build.zig` stays as it is. Everything below is detail.
+That is all. Everything below is detail.
 
-## One prefix for every build
+## When it helps
 
-| Your project | Run | What Gust adds |
+| You… | Without Gust | With Gust |
 | --- | --- | --- |
-| **Zig** | `gust zig build` | Its own cache, and compilation on your other machines |
-| **Cargo** | `gust cargo build` | sccache if installed, or [your other machines](#cargo) |
-| **Make** | `gust make -j8` | ccache, distcc or sccache if installed |
-| **CMake** | `gust cmake -S . -B build`, then `gust cmake --build build` | The same as for Make |
-| **Ninja** | `gust ninja` | The same as for Make |
+| open another worktree or checkout | Compiles everything | Restores everything written in Zig |
+| clean the project or lose `.zig-cache` | Compiles everything | Restores everything |
+| run CI on fresh machines | Compiles everything | Restores what is in [the cache folder](docs/contracts/configuration.md#files), if the job keeps it |
+| build many programs on a small machine | Waits for its few CPUs | Sends the overflow to other machines |
+| change one file in a big program | Compiles that program | The same. Gust cannot speed up a single compilation |
 
-Zig needs nothing else. On Linux, its cache also covers Zig programs that contain C code or link system libraries. For the other tools, Gust finds the cache programs you have installed and connects them for you. Without one, the build runs as usual.
+Measured on a 32-thread workstation, when nothing in the source changed:
 
-**Your build stays your build.** Compiler flags, error messages and exit codes are preserved, and so is any compiler wrapper you already configured. If Gust cannot cache something safely, the original compiler handles it.
+| Build | Zig alone | With Gust |
+| --- | ---: | ---: |
+| The C library [zstd](docs/reports/zig-c-code.md), packaged for Zig, after a clean | 2,473 ms | **129 ms** |
+| The [example](docs/reports/warm-builds.md) after a clean | 748 ms | **59 ms** |
+| [64 objects](docs/reports/warm-builds.md), already built | 96.4 ms | **26.9 ms** |
+
+The first build has to compile everything, and Gust adds the time to read and store it. For the C packages we measured, that was [8 to 28%](docs/reports/zig-c-code.md#results).
+
+## How it works
+
+```text
+ your machine                                   your other machines
+┌──────────────────────────────┐              ┌──────────────┐
+│ zig build ─→ shim ─→ gust    │── overflow ─→│ machine 1    │
+│                       │      │              ├──────────────┤
+│               local cache    │←─ outputs ───│ machine 2    │
+└──────────────────────────────┘              └──────────────┘
+   tests and programs run here                  compile only
+```
+
+1. Zig runs your build as usual. For each program, library or test, it calls what it thinks is the compiler. That is Gust.
+2. Gust finds every file the program depends on and looks for the same combination in its cache.
+3. If it is there, Zig gets the stored result.
+4. If not, your machine compiles it. If all its CPUs are busy, another machine does.
+
+Zig never notices the difference, and neither do you. The [architecture page](docs/architecture/build.md) has the details.
 
 ## Use your other machines
 
-Gust can compile on any Linux x86-64 machine where it can run a command. You name the machines once.
+Any Linux x86-64 machine can help if Gust can run a command on it. Name your machines once.
 
-**[Sortie](https://github.com/maci0/sortie) sessions** are the default. Their names start with `gust-`.
+[Sortie](https://github.com/maci0/sortie) sessions are the default. Their names start with `gust-`.
 
 ```sh
 gust workers set gust-1 gust-2
 ```
 
-**SSH hosts** need a login that asks for no password.
+SSH hosts need a login that asks for no password.
 
 ```sh
 GUST_PROVIDER=ssh gust workers set office-1 office-2
 ```
 
-**Containers and pods** work through a command of your own. This one uses a running Docker container called `builder`.
+Containers and pods work through a command of your own. This one uses a running Docker container called `builder`.
 
 ```sh
 GUST_PROVIDER='docker exec -i {name} sh -c {script}' gust workers set builder
@@ -81,49 +124,31 @@ gust workers check
 gust zig build
 ```
 
-```text
- your machine                                   your workers
-┌──────────────────────────────┐              ┌──────────────┐
-│ zig build ─→ shim ─→ gust    │── overflow ─→│ machine 1    │
-│                       │      │              ├──────────────┤
-│               local cache    │←─ outputs ───│ machine 2    │
-└──────────────────────────────┘              └──────────────┘
-   tests and programs run here                  compile only
-```
-
-- **Your machine goes first.** Workers get only what it has no free CPU for, so a build that fits on your machine never waits for the network. [Measurements](docs/reports/routing.md).
-- **A slow or lost worker does not stop a build.** Your machine compiles the job instead.
-- **Connections stay open between builds**, for ten minutes by default. Checking four machines again took [0.26 instead of 4.4 seconds](docs/reports/sessions.md).
-- **A cache hit contacts no worker.**
-- **Gust never starts or stops a machine.** It uses only the ones you name.
+Your machine always goes first, so a build that fits on it [does not wait for the network](docs/reports/routing.md). If one is slow or disappears, your machine compiles its job. Gust never starts or stops a machine.
 
 > [!IMPORTANT]
 > Workers receive the source files they compile, and the code they return runs on your computer. Enroll only machines you trust. See [what leaves your machine](docs/architecture/trust.md).
 
-The guides cover [Sortie and gateways](docs/cookbook/sortie.md), [other providers](docs/cookbook/providers.md), and [C and C++ on Sortie workers](docs/cookbook/distcc.md) through distcc.
+The guides cover [Sortie and gateways](docs/cookbook/sortie.md) and [other providers](docs/cookbook/providers.md).
 
-### Cargo
+## Other build tools
 
-Cargo starts one compiler per CPU, which your machine can run alone. Ask for more jobs to use the workers.
+For these, Gust finds the cache programs you have installed and connects them, without changing the project.
+
+| Your project | Run | What does the work |
+| --- | --- | --- |
+| **Cargo** | `gust cargo build` | sccache |
+| **Make** | `gust make -j8` | ccache, distcc or sccache |
+| **CMake** | `gust cmake -S . -B build`, then `gust cmake --build build` | The same |
+| **Ninja** | `gust ninja` | The same |
+
+Cargo projects can also compile on your other machines. Cargo starts only one compiler per CPU, so ask it for more.
 
 ```sh
 gust cargo build -j 32
 ```
 
-This needs Linux x86-64 on both sides and [Bubblewrap](https://github.com/containers/bubblewrap) on the workers. The [Cargo guide](docs/cookbook/traditional.md#cargo-and-rustc) explains which crates can travel, and the [measurements](docs/reports/rust-routing.md) show when it pays off.
-
-## How fast is it?
-
-Median build times on a 32-thread workstation, when nothing in the source changed:
-
-| Build | Zig alone | With Gust |
-| --- | ---: | ---: |
-| The [example](examples/zig) in a fresh checkout | 748 ms | **59 ms** |
-| The C library [zstd](docs/reports/zig-c-code.md), packaged for Zig, in a fresh checkout | 2,473 ms | **129 ms** |
-| 64 objects, already built | 96.4 ms | **26.9 ms** |
-| 4 small programs, already built | 13.4 ms | **8.5 ms** |
-
-New code compiles at the speed of your compiler, or faster if other machines take the overflow. See [how this was measured](docs/reports/warm-builds.md) and [when workers help](docs/reports/routing.md).
+Gust then has its own cache for Rust: 32 crates built again after a clean in [0.8 instead of 32 seconds](docs/reports/rust-rebuilds.md). This needs Linux x86-64 on both sides and [Bubblewrap](https://github.com/containers/bubblewrap) on the workers. See the [guide](docs/cookbook/traditional.md#cargo-and-rustc). C and C++ projects can [use Sortie workers through distcc](docs/cookbook/distcc.md).
 
 ## Everyday commands
 
@@ -148,7 +173,7 @@ New code compiles at the speed of your compiler, or faster if other machines tak
 | Sends Zig and Rust work to workers | ✓ | | |
 | Can be a worker | ✓ | | |
 
-Gust is tested with **Zig 0.17.1 and 0.16.0** and accepts every 0.16 and 0.17 release. Any other version runs without the cache. Cross-compilation works, including on workers.
+Gust is tested with **Zig 0.17.1 and 0.16.0** and accepts every 0.16 and 0.17 release. Any other version runs without the cache. Cross-compilation works, including on workers. Programs with C code compile only on your machine and are restored only in the same folder, because their debug information names it.
 
 Linux x86-64 runs the full test suite. On the other platforms, each release is only checked to start.
 
@@ -170,8 +195,8 @@ make install-skill
 | --- | --- |
 | Fix a problem | [Troubleshooting](docs/cookbook/troubleshooting.md) |
 | Look up a command or setting | [Command line](docs/contracts/cli.md) · [Configuration](docs/contracts/configuration.md) |
-| Understand how it works | [Architecture](docs/architecture/build.md) · [Glossary](docs/glossary.md) |
-| Update or go back to an older version | [Update guide](docs/cookbook/update.md) · [Releases](RELEASES.md) |
+| Update or go back to an older version | [Update guide](docs/cookbook/update.md) · [Releases](RELEASES.md) · [Changelog](CHANGELOG.md) |
 | See what is planned | [Roadmap](docs/roadmaps/plan.md) · [Designs](docs/INDEX.md#designs) |
 | Work on Gust | [Contributing](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [Brief](docs/brief.md) |
 | Report a security problem | [Security](SECURITY.md) |
+| Browse everything | [Documentation index](docs/INDEX.md) · [Glossary](docs/glossary.md) |

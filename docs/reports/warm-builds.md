@@ -19,6 +19,8 @@ All values are medians. The 95th percentiles of the first two rows were 15.3 and
 
 In the first two rows, both tools had a complete cache. In the last row, `.zig-cache` and `zig-out` were deleted before each run. Zig keeps its results in the project, so it had to compile again. Gust keeps them outside the project.
 
+For the same reason, a copy of the example in a second folder took 61 ms with Gust and 765 ms with Zig alone, in one run each.
+
 ## Setup
 
 An AMD Ryzen 9 7950X with 32 hardware threads, Zig 0.17.1, no workers and projects in `/tmp`, which is in memory on this computer. The first two rows allowed four parallel jobs and rotated the order of the tools in each round. The last row alternated both tools on the [example project](../../examples/zig). The first run with Gust took 563 ms, because `build.zig` itself was not in the cache yet.

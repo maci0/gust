@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 110" role="img" aria-label="gust">
+  <title>gust</title>
+  <defs><linearGradient id="w" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="150" y2="0"><stop offset="0" stop-color="#38bdf8" stop-opacity="0.25"/><stop offset="1" stop-color="#5eead4"/></linearGradient></defs>
+  <g fill="none" stroke="url(#w)" stroke-width="9" stroke-linecap="round">
+    <path d="M10 41 H98 a17 17 0 1 0 -17 -17"/>
+    <path d="M28 63 H134 a19 19 0 1 1 -19 19"/>
+    <path d="M10 85 H74 a10 10 0 1 1 -10 10"/>
+  </g>
+  <text x="172" y="76" font-family="ui-sans-serif, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="66" font-weight="800" letter-spacing="-1.5" fill="#f1f5f9">gust</text>
+</svg>
