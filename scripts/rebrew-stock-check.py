@@ -1,6 +1,7 @@
 """Check both stock Rebrew entry points against a synthetic OCI frontend."""
 
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -72,6 +73,15 @@ def host_path(arg: str) -> Path:
     return Path(arg.removeprefix("Z:").replace("\\", "/"))
 
 
+def require_lock(path: Path) -> None:
+    with path.open("rb") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+    raise SystemExit(f"expected Rebrew to hold the Wine {path.name} lock")
+
+
 def frontend(compiler: str, args: list[str]) -> None:
     if args == ["info"] or args[:1] in (["rm"], ["kill"]):
         return
@@ -84,9 +94,21 @@ def frontend(compiler: str, args: list[str]) -> None:
     boundary = args.index("--")
     options = args[:boundary]
     image, *argv = args[boundary + 1:]
-    work = options[options.index("-w") + 1]
     entry = options[options.index("--entrypoint") + 1]
     project = Path(os.environ["GUST_STOCK_PROJECT"])
+    runner = os.environ["REBREW_RUNNER"]
+    if entry == "/usr/bin/wine":
+        prefix_arg, = [option for option in options if option.startswith("WINEPREFIX=")]
+        prefix = Path(prefix_arg.removeprefix("WINEPREFIX=")).resolve()
+        if runner != "wine" or not prefix.is_relative_to(Path(os.environ["XDG_CACHE_HOME"])):
+            raise SystemExit("unexpected Wine prefix")
+        require_lock(prefix / ".init.lock")
+        if argv == ["wineboot", "-u"] and image == TAG:
+            with Path(os.environ["GUST_STOCK_TRACE"]).open("a") as trace:
+                print("wineboot_locked", file=trace)
+            return
+        require_lock(prefix / ".run.lock")
+    work = options[options.index("-w") + 1]
     if work == "/work":
         mounts = [options[i + 1] for i, option in enumerate(options) if option == "-v"]
         working_mount, = [mount.removesuffix(":/work") for mount in mounts if mount.endswith(":/work")]
@@ -104,12 +126,14 @@ def frontend(compiler: str, args: list[str]) -> None:
         compiles = [(workdir / name, workdir / Path(name).with_suffix(".obj")) for name in sources]
         event = "verify_batch"
     else:
-        if entry != "/bin/sh" or image != TAG or not Path(work).is_absolute():
+        expected_entry = "/usr/bin/wine" if runner == "wine" else "/bin/sh"
+        if entry != expected_entry or image != TAG or not Path(work).is_absolute():
             raise SystemExit("expected the CMake stock compiler wrapper")
         if argv[-1] == "CMakeCCompilerId.c":
             # This fixture has no PE linker.
             raise SystemExit(1)
-        if len(argv) < 5 or not argv[3].endswith("/CL.EXE") or "-c" not in argv:
+        tool_at = 0 if runner == "wine" else 3
+        if len(argv) <= tool_at or not argv[tool_at].endswith("/CL.EXE") or "-c" not in argv:
             raise SystemExit("expected a CMake compile-only action")
         source = host_path(argv[-1])
         output_arg, = [arg[3:] for arg in argv if arg.startswith("/Fo")]
@@ -155,7 +179,10 @@ add_library(probe OBJECT src/alpha.c)
          "-DCMAKE_TOOLCHAIN_FILE=toolchain/toolchain-msvc-6.0-sp5-docker.cmake"])
     run([*prefix, "cmake", "--build", "build", "--target", "probe"])
     events = (root / "frontend.log").read_text().splitlines()
-    if events != ["verify_batch", "cmake_compile"]:
+    expected_events = ["verify_batch", "cmake_compile"]
+    if env["REBREW_RUNNER"] == "wine":
+        expected_events.insert(1, "wineboot_locked")
+    if events != expected_events:
         raise SystemExit(f"unexpected OCI compiler actions: {events}")
     obj, = (root / "build").rglob("alpha.c.obj")
     data = obj.read_bytes()
@@ -193,16 +220,19 @@ def main() -> None:
             if not key.startswith(("REBREW_", "GUST_")) and key != "SOURCE_DATE_EPOCH"
         }
         env.update(PATH=f"{tools}{os.pathsep}{os.environ['PATH']}", LC_ALL="C", TZ="UTC0",
-                   REBREW_EXECUTABLE=rebrew, REBREW_EXECUTION_BACKEND="docker", REBREW_RUNNER="zine",
+                   REBREW_EXECUTABLE=rebrew, REBREW_EXECUTION_BACKEND="docker",
                    GUST_WORKERS="off", GUST_KEEPALIVE="off")
         version = subprocess.check_output([rebrew, "--version"], env=env, text=True, timeout=15)
         if version.split()[:2] != ["rebrew", VERSION]:
             raise SystemExit(f"expected stock Rebrew {VERSION}, got {version.strip()}")
-        plain = run_pair(scratch / "plain", [], env)
-        wrapped = run_pair(scratch / "wrapped", [gust, "--local"], env)
-        if plain != wrapped:
-            raise SystemExit("Gust changed the CMake object or OCI compiler actions")
-    print("Stock Rebrew OCI seam: two exact Verify verdicts, one byte-identical CMake object per route")
+        for runner in ("zine", "wine"):
+            runner_env = dict(env, REBREW_RUNNER=runner)
+            plain = run_pair(scratch / f"{runner}-plain", [], runner_env)
+            wrapped = run_pair(scratch / f"{runner}-wrapped", [gust, "--local"], runner_env)
+            if plain != wrapped:
+                raise SystemExit(f"Gust changed the {runner} CMake object or OCI compiler actions")
+            print(f"Stock Rebrew {runner} OCI seam: two exact Verify verdicts and identical CMake objects")
+        print("Stock Rebrew Wine OCI holds the prefix run lock during CMake compiler requests")
 
 
 if __name__ == "__main__":

@@ -111,7 +111,9 @@ scripts/headless.sh timeout -k 10s 180s uv run --offline --no-project scripts/re
 
 The stock Rebrew 6.195.0 OCI frontend is reachable from both `gust rebrew verify` and `gust cmake`. The synthetic probe gives stock Rebrew a private OCI frontend on PATH and selects its Docker backend in the fixture environment. The frontend compiles only generated C inputs with i686 MinGW-w64 GCC. Plain and Gust-prefixed commands each produced two exact Verify verdicts from one two-file OCI batch and a byte-identical CMake COFF object. The CMake check also asserts that the project's own compiler launcher ran.
 
-The fixture exercises OCI selection, batching, the Verify image ID and container receipt, and the generated CMake toolchain. Guild uses Rebrew's native `unshare` backend, which invokes its own helper and bypasses the OCI frontend. Production interception, equivalent local fallback, Wine and Sortie execution, and full Guild parity over stock Rebrew remain open.
+The fixture repeats the checks for stock Rebrew's Zine and Wine OCI command shapes with synthetic execution. It exercises OCI selection, batching, the Verify image ID and receipt, and the generated CMake toolchain. The Wine frontend checks with nonblocking `flock` that Rebrew holds the prefix initialization lock at `wineboot` and both prefix locks during CMake compiles. The shared lock serializes compiler submissions using the same prefix before they reach a worker adapter.
+
+Guild uses Rebrew's native `unshare` backend, which invokes its own helper and bypasses the OCI frontend. Production interception, equivalent local fallback, real Wine and Sortie execution, and full Guild parity over stock Rebrew remain open.
 
 Install stock Rebrew 6.195.0, i686 MinGW-w64 GCC, CMake and Ninja to run the headless check. Set `REBREW` to the pinned executable if it is outside PATH.
 
