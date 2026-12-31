@@ -29,6 +29,7 @@
 - Stop an endless loop when a `cc` on `PATH` is a script that runs `gust cc`.
 - Store every local result in Ninja builds. Ninja could delete the dependency file first.
 - Keep `gust cargo build` on the workers when a program started by `gust cargo run` calls it.
+- Give files from the cache the permissions that your `umask` asks for, as a compiler does. They were always readable by everyone.
 
 ## 0.8.0 - 2026-12-31
 

@@ -63,6 +63,12 @@ func Run(ctx context.Context, s *store.Store, dir, exe string, args, env []strin
 		return code, Outcome{Event: "pass", Name: driver.Name, Duration: time.Since(start), Reason: err.Error()}
 	}
 	name := filepath.Base(inv.SourceArg)
+	if color := colorFlag(args, env, stderr); color != "" {
+		args = append(slices.Clone(args), color)
+		if inv, err = Parse(driver, dir, args, env); err != nil {
+			return passthrough(ctx, dir, exe, args, env, stdin, stdout, stderr), Outcome{Event: "pass", Name: name, Duration: time.Since(start), Reason: err.Error()}
+		}
+	}
 	if err := checkOutputDestinations(inv); err != nil {
 		code := passthrough(ctx, dir, exe, args, env, stdin, stdout, stderr)
 		return code, Outcome{Event: "pass", Name: name, Duration: time.Since(start), Reason: err.Error()}
@@ -124,6 +130,22 @@ func Run(ctx context.Context, s *store.Store, dir, exe string, args, env []strin
 		cacheMsg = fmt.Sprintf("cache write failed: %v", err)
 	}
 	return 0, Outcome{Event: "local", Key: key, Name: name, Duration: time.Since(start), CacheMsg: cacheMsg}
+}
+
+// colorFlag asks for the colors that a terminal gets. The compiler writes to a
+// pipe here, so that Gust can store its messages, and would leave them out.
+func colorFlag(args, env []string, stderr io.Writer) string {
+	f, ok := stderr.(*os.File)
+	if !ok {
+		return ""
+	}
+	info, err := f.Stat()
+	term := envMap(env)["TERM"]
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 || term == "" || term == "dumb" ||
+		slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-f") && strings.Contains(a, "color") }) {
+		return ""
+	}
+	return "-fdiagnostics-color=always"
 }
 
 func passthrough(ctx context.Context, dir, exe string, args, env []string, stdin io.Reader, stdout, stderr io.Writer) int {

@@ -34,12 +34,21 @@ Add a dedicated `internal/cosmo` package backed by Gust's verified SHA-256 `inte
 
 Only single-source compile-only (`-c`) invocations with recognized flags are cached. Linking, preprocessing-only (`-E`, `-M`, `-MM`), assembly (`-S`), stdin (`-`), precompiled headers, response files (`@file`), plugins, coverage/profile flags, `-save-temps`, `-v`, `-MQ` on fat drivers, arguments with spaces on fat drivers, `BUILDLOG`, `DEPENDENCIES_OUTPUT`, `SUNPRO_DEPENDENCIES`, and any unrecognized option pass through unchanged to the real driver.
 
+These cases also run the real driver without storing anything, because Gust cannot be sure of every input or output:
+
+- A source or header with `__DATE__`, `__TIME__`, `__TIMESTAMP__`, `__has_include`, `__has_embed`, `.incbin` or `.include`. The dependency scan does not report what these depend on.
+- `-march=native`, `-mtune=native`, and diagnostic formats other than `-fdiagnostics-color=`, which can write files of their own.
+- A dependency file that the driver may leave out, an output directory that does not exist, or an output that is not a regular file.
+- Inputs or a second dependency scan that differ after the compilation. The build keeps the compiler's output.
+
+The compiler writes its messages to a pipe, so that Gust can store them. On a terminal, Gust adds `-fdiagnostics-color=always` to keep the colors. The flag is part of the key, so a log file never receives colors from a terminal build.
+
 ### Input discovery and cache key
 
 1. **Toolchain fingerprint:** Memoize a SHA-256 digest in `<cache>/support/fingerprints/` keyed by path, size, mode, modification time and status change time of the driver script, `tlscc`, `fixupobj`, `mktemper`, the underlying compiler executables (`x86_64-linux-cosmo-gcc`/`g++`, `aarch64-linux-cosmo-gcc`/`g++` or `libexec/clang`), and their `cc1`/`cc1plus`/`as` binaries.
 2. **Per-architecture dependency scan:** Never call `cosmocc -M` (which undefines `__x86_64__` and `__aarch64__`). Instead, for fat compiles run the x86_64 and aarch64 underlying compilers in parallel with `-M -MF <tmp>` using the exact predefined macros, `-include libc/integral/normalize.inc`, `-nostdinc`, `-isystem`, mode defines, user flags and `-Xx86_64`/`-Xaarch64` flags of each leg. For single-architecture compiles, run the matching cross-compiler with `COSMOS` and mode flags.
 3. **Clock and edit safety:** Hash every discovered source and header file. Skip caching if any non-toolchain input contains `__DATE__`, `__TIME__` or `__TIMESTAMP__`, or if any input changed at or after scan start. Re-verify every input hash after compilation before saving to the store.
-4. **Action key (`gust-cosmo-v1`):** Hash the format tag, driver identity, toolchain fingerprint, working directory, full argument vector, relevant environment variables (`MODE`, `COSMOS`, `SOURCE_DATE_EPOCH`, `CPATH`, `C_INCLUDE_PATH`, `CPLUS_INCLUDE_PATH`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LC_MESSAGES`), and the sorted list of discovered `(path, sha256)` pairs.
+4. **Action key (`gust-cosmo-v1`):** Hash the format tag, driver identity, toolchain fingerprint, working directory, full argument vector, relevant environment variables (`MODE`, `COSMOS`, `SOURCE_DATE_EPOCH`, `CPATH`, `C_INCLUDE_PATH`, `CPLUS_INCLUDE_PATH`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LC_MESSAGES`, `LANGUAGE`, `GCC_COLORS`, `CCC_OVERRIDE_OPTIONS`), and the sorted list of discovered `(path, sha256)` pairs.
 
 ### Multi-output storage and restoration
 

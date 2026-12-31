@@ -2,6 +2,7 @@ package cosmo
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -490,5 +491,37 @@ func TestCosmoCacheLifecycleAndInvalidation(t *testing.T) {
 	code, resTool, _, _ := run("cosmocc", args, nil)
 	if code != 0 || resTool.Event != "local" || resTool.Key == resX86.Key {
 		t.Fatalf("toolchain binary change should invalidate cache: %d %+v", code, resTool)
+	}
+}
+
+func TestColorFlag(t *testing.T) {
+	device, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.Close()
+	file, err := os.Create(filepath.Join(t.TempDir(), "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	term, compile := []string{"TERM=xterm"}, []string{"-c", "colors.c"}
+	const always = "-fdiagnostics-color=always"
+	for _, tc := range []struct {
+		name      string
+		args, env []string
+		stderr    io.Writer
+		want      string
+	}{
+		{"terminal", compile, term, device, always},
+		{"file", compile, term, file, ""},
+		{"buffer", compile, term, new(bytes.Buffer), ""},
+		{"no terminal type", compile, nil, device, ""},
+		{"dumb terminal", compile, []string{"TERM=dumb"}, device, ""},
+		{"own choice", []string{"-fdiagnostics-color=never", "-c", "a.c"}, term, device, ""},
+	} {
+		if got := colorFlag(tc.args, tc.env, tc.stderr); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

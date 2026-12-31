@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -46,11 +47,19 @@ type File struct {
 	Exec bool
 }
 
+// umask is read while the program starts, before anything creates files.
+var umask = func() fs.FileMode {
+	mask := syscall.Umask(0)
+	syscall.Umask(mask)
+	return fs.FileMode(mask)
+}()
+
+// Mode is what a compiler would give the file.
 func (f File) Mode() fs.FileMode {
 	if f.Exec {
-		return 0755
+		return 0777 &^ umask
 	}
-	return 0644
+	return 0666 &^ umask
 }
 
 type Result struct {

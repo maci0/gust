@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -120,5 +121,33 @@ func TestConcurrentWriters(t *testing.T) {
 	}
 	if _, ok := s.Lookup(key); ok {
 		t.Fatal("corrupt record")
+	}
+}
+
+// A file from the cache must be as private as one from the compiler.
+func TestInstallFollowsUmask(t *testing.T) {
+	previous := umask
+	t.Cleanup(func() { umask = previous })
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("object")
+	f := File{Path: "a.o", Hash: Sum(data), Size: int64(len(data))}
+	if err := s.Put(f, bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	for mask, want := range map[fs.FileMode][2]fs.FileMode{0022: {0644, 0755}, 0077: {0600, 0700}, 0002: {0664, 0775}} {
+		umask = mask
+		for i, exec := range []bool{false, true} {
+			f.Exec = exec
+			dest := filepath.Join(t.TempDir(), "a.o")
+			if err := s.Install(f, dest); err != nil {
+				t.Fatal(err)
+			}
+			if info, err := os.Stat(dest); err != nil || info.Mode() != want[i] {
+				t.Errorf("umask %o: mode %v, want %v (%v)", mask, info.Mode(), want[i], err)
+			}
+		}
 	}
 }
