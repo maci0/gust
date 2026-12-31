@@ -104,6 +104,12 @@ An explicitly configured ccache, sccache or distcc always wins.
 
 ## Implementation steps
 
+The first milestone targets GCC on Linux x86-64. CMake stores Gust's usual launcher, which forwards to the isolated compiler when a Gust build supplies that route. An enrolled build uses the native route for eligible invocations by default. Explicit launchers still take precedence. The worker runs the original dependency flags and returns GCC's depfile bytes alongside the object.
+
+The milestone scans dependencies for each invocation. It accepts a restricted set of options and literal includes while discovery persistence and conditional include checks are developed. Compiler errors and diagnostics from the sandbox trigger the original local compile. The first live check compares CMake/Ninja objects and depfiles at the same paths. Later checks exercise difficult projects, with links and other local steps measured separately.
+
+The second milestone runs Arch's installed `makepkg` with its original arguments and terminal. A build-scoped coordinator serves the compiler aliases, CMake launchers and Cargo wrapper inherited by the package's plain build tools. Test what survives `makepkg` configuration. An enabled ccache or distcc backend takes precedence, and fakeroot compilation and configure probes stay local. Resolve tuning options against the client compiler and account for LTO code generation in the local link. Compare file contents from small package fixtures with plain `makepkg`.
+
 1. Write the option parser, with a table of options and tests. It changes nothing yet.
 2. Add input discovery and action keys. Log what would have been a hit and compare it with ccache.
 3. Add the local cache behind `GUST_CC=auto`.

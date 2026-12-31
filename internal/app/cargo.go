@@ -20,10 +20,12 @@ import (
 	"syscall"
 	"time"
 
+	"gust/internal/cppcompile"
 	"gust/internal/fleet"
 	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/traditional"
+	"gust/internal/worker"
 )
 
 const rustSocket = "GUST_INTERNAL_RUST_SOCKET"
@@ -32,6 +34,7 @@ const rustLauncher = "gust-cargo-rustc"
 type rustRequest struct {
 	Dir, Compiler string
 	Args, Env     []string
+	Terminal      *cppcompile.Terminal
 }
 
 type rustResponse struct {
@@ -45,7 +48,9 @@ func IsRustShim() bool {
 	return filepath.Base(os.Args[0]) == rustLauncher
 }
 
-func RustShim(args []string) int {
+func RustShim(args []string) int { return compilerShim(args, rustSocket) }
+
+func compilerShim(args []string, socket string) int {
 	if len(args) == 0 {
 		return 2
 	}
@@ -55,16 +60,16 @@ func RustShim(args []string) int {
 		return 127
 	}
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, rustSocket+"=")
+		return strings.HasPrefix(kv, socket+"=")
 	})
 	dir, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return 126
 	}
-	reply, record, lease, err := requestRust(os.Getenv(rustSocket), rustRequest{Dir: dir, Compiler: exe, Args: args[1:], Env: env})
+	reply, record, lease, err := requestRust(os.Getenv(socket), rustRequest{Dir: dir, Compiler: exe, Args: args[1:], Env: env, Terminal: cppcompile.CurrentTerminal()})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "gust: Rust coordinator:", err)
+		fmt.Fprintln(os.Stderr, "gust: compiler coordinator:", err)
 		return 126
 	}
 	if reply != nil {
@@ -301,8 +306,12 @@ func locateCargoWorkspace(ctx context.Context, args []string) string {
 }
 
 func (b *rustBuild) handle(conn net.Conn) {
+	handleCompiler(b.Context, conn, b.compile)
+}
+
+func handleCompiler(ctx context.Context, conn net.Conn, compile func(rustRequest, func(context.Context) (store.Result, error), func(context.Context) (*rustcompile.Reply, error)) *rustcompile.Reply) {
 	defer conn.Close()
-	stop := context.AfterFunc(b.Context, func() { _ = conn.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	var req rustRequest
@@ -329,7 +338,7 @@ func (b *rustBuild) handle(conn net.Conn) {
 		_, err := io.Copy(io.Discard, conn)
 		return &reply, err
 	}
-	reply := b.compile(req, local, record)
+	reply := compile(req, local, record)
 	if reply != nil {
 		_ = encoder.Encode(rustResponse{Reply: reply})
 	}
@@ -360,6 +369,15 @@ func (b *rustBuild) remember(a rustcompile.Action, tool rustcompile.Tool, reply 
 	}
 	if err != nil {
 		b.report(event{Event: "cache", Reason: "could not record Rust result: " + err.Error()})
+	}
+}
+
+func nativeMetrics(out worker.Outcome) *rustRemoteMetrics {
+	return &rustRemoteMetrics{
+		ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds(),
+		ToolWireSent: out.ToolWireSent, WireSent: out.WireSent, WireReceived: out.WireReceived,
+		Send: out.Send.Milliseconds(), Receive: out.Receive.Milliseconds(), Schedule: out.Schedule.Milliseconds(),
+		Queue: out.Queue.Milliseconds(), Compile: out.Compile.Milliseconds(), Stage: out.Stage.Milliseconds(),
 	}
 }
 
@@ -482,11 +500,6 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	}
 	b.report(event{Event: "remote", Name: p.Name, Package: pkg, Key: key, Worker: host, Cached: out.Cached,
 		Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds(), Scan: scan, ScanWait: scanWait,
-		Probe: probe, IncrementalDisabled: removed, rustRemoteMetrics: &rustRemoteMetrics{
-			ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds(),
-			ToolWireSent: out.ToolWireSent, WireSent: out.WireSent, WireReceived: out.WireReceived,
-			Send: out.Send.Milliseconds(), Receive: out.Receive.Milliseconds(), Schedule: out.Schedule.Milliseconds(),
-			Queue: out.Queue.Milliseconds(), Compile: out.Compile.Milliseconds(), Stage: out.Stage.Milliseconds(),
-		}})
+		Probe: probe, IncrementalDisabled: removed, rustRemoteMetrics: nativeMetrics(out)})
 	return &reply
 }

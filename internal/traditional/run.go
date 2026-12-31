@@ -22,6 +22,7 @@ type Options struct {
 	NoCache                   bool
 	CargoWrapper, CargoSocket string
 	CargoRustc                string
+	CPPLauncher, CPPSocket    string
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
@@ -54,6 +55,11 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	if tool == "cargo" && opts.CargoRustc != "" {
 		cmd.Env = append(cmd.Env, "RUSTC="+opts.CargoRustc)
 	}
+	if opts.CPPLauncher != "" {
+		cmd.Env = append(cmd.Env, "GUST_INTERNAL_CPP_SOCKET="+opts.CPPSocket)
+		// A project's own ccache keeps its cache and distributes its misses.
+		cmd.Env = append(cmd.Env, "CCACHE_PREFIX="+opts.CPPLauncher)
+	}
 	switch {
 	case opts.NoCache:
 		opts.trace(tool, "pass through")
@@ -83,7 +89,10 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			c.direct(cmd, exe, tool, args, opts)
 		}
 	default:
-		c := selectCompiler(opts, opts.sortieDistcc(cmd))
+		c := compiler{program: opts.CPPLauncher, label: "native C and C++ workers"}
+		if c.program == "" {
+			c = selectCompiler(opts, opts.sortieDistcc(cmd))
+		}
 		switch {
 		case c.program == "":
 			opts.trace(tool, "no eligible compiler wrapper")

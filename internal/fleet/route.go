@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"gust/internal/cppcompile"
 	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/worker"
@@ -149,6 +150,12 @@ func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, erro
 func (p *Pool) DoRust(action rustcompile.Action, local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
 	return p.do(action.Files, func(c *worker.Conn) (worker.Outcome, error) {
 		return c.SubmitRust(p.s, action)
+	}, local, retry)
+}
+
+func (p *Pool) DoCPP(t cppcompile.Bundle, command cppcompile.Invocation, action cppcompile.Action, local func(context.Context) (store.Result, error), retry func(string, error)) (Done, error) {
+	return p.do(action.Files, func(c *worker.Conn) (worker.Outcome, error) {
+		return c.SubmitCPP(p.s, t, command, action)
 	}, local, retry)
 }
 

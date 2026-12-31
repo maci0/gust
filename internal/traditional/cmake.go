@@ -92,7 +92,12 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 	if !filepath.IsAbs(source) {
 		source = filepath.Join(cmd.Dir, source)
 	}
-	cmakeProjectChoices(source, skip)
+	project := map[string]bool{}
+	if cmakeProjectChoices(source, project) || opts.CPPLauncher == "" {
+		for key := range project {
+			skip[key] = true
+		}
+	}
 
 	// A -D would override cache entries and presets. Environment defaults
 	// let CMake itself resolve those choices and target-specific properties.
@@ -111,20 +116,25 @@ var localInclude = regexp.MustCompile(`(?im)^[ \t]*include\s*\(\s*(?:"([^"\r\n]+
 // project() initializes the cache before later set(... CACHE ...) defaults.
 // Follow only explicit local files, never search for modules or evaluate
 // CMake expressions. Bound the scan, and leave both launchers alone on
-// ambiguous declarations, unreadable local files or exceeded limits.
-func cmakeProjectChoices(source string, skip map[string]bool) {
+// ambiguous declarations, unreadable local files or exceeded limits. An
+// ordinary set() needs no scan because it overrides the default anyway. The
+// result is false if the scan could not finish.
+func cmakeProjectChoices(source string, skip map[string]bool) bool {
 	root, err := os.OpenRoot(filepath.Clean(source))
 	if os.IsNotExist(err) {
-		return
+		return true
 	}
 	if err == nil {
 		defer root.Close()
 		if scanCMakeFiles(root, skip) {
-			return
+			return true
 		}
 	}
 	skip[cmakeC], skip[cmakeCXX] = true, true
+	return false
 }
+
+var cachedLauncher = regexp.MustCompile(`(?i)\bset\s*\(\s*CMAKE_([^\s()]+)_COMPILER_LAUNCHER\s[^)]*\bCACHE\b`)
 
 func scanCMakeFiles(root *os.Root, skip map[string]bool) bool {
 	const fileLimit = 64
@@ -152,12 +162,16 @@ func scanCMakeFiles(root *os.Root, skip map[string]bool) bool {
 			return false
 		}
 		text := string(data)
-		if strings.Contains(text, "}_COMPILER_LAUNCHER") {
-			return false
-		}
-		for _, key := range []string{cmakeC, cmakeCXX} {
-			if strings.Contains(text, key) {
-				skip[key] = true
+		for _, m := range cachedLauncher.FindAllStringSubmatch(text, -1) {
+			switch m[1] {
+			case "C":
+				skip[cmakeC] = true
+			case "CXX":
+				skip[cmakeCXX] = true
+			default:
+				if strings.Contains(m[1], "$") {
+					skip[cmakeC], skip[cmakeCXX] = true, true
+				}
 			}
 		}
 		includes := localInclude.FindAllStringSubmatch(text, fileLimit+1)

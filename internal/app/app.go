@@ -199,11 +199,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	switch args[0] {
 	case "cargo":
 		return runCargo(ctx, opts, args[1:])
-	case "make", "cmake", "ninja", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":
-		if opts.names != "" || opts.via != "" {
-			fmt.Fprintln(os.Stderr, "gust: --workers and --via select Zig workers. Configure DISTCC_HOSTS or sccache for other compilers.")
-			return 2
-		}
+	case "make", "cmake", "ninja", "cc", "c++", "gcc", "g++", "clang", "clang++":
+		return runCPP(ctx, opts, args[0], args[1:])
+	case "rustc":
 		return traditional.Run(ctx, args[0], args[1:], traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass})
 	case "zig":
 		exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))

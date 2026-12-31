@@ -11,6 +11,8 @@ Sources were read on 2026-12-31. **Tested** marks a small local experiment with 
 
 ## Finding what a compilation reads
 
+On 2026-12-31 the [GCC preprocessor option reference](https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html) confirmed that `-MD` writes dependency output without implying `-E`. The first worker milestone runs the original GCC dependency options in the sandbox so the generator gets GCC's exact target quoting and dependency ordering. The [CMake launcher property](https://cmake.org/cmake/help/latest/prop_tgt/LANG_COMPILER_LAUNCHER.html) confirms that Ninja and Makefile generators pass the compiler and its arguments to the stored launcher.
+
 | Finding | Source | What follows for Gust |
 | --- | --- | --- |
 | `gcc -M` omits a file that is only tested with `__has_include`. Clang lists it | Tested, [Clang source](https://github.com/llvm/llvm-project/blob/main/clang/lib/Frontend/DependencyFile.cpp) | Compiler output alone is not a complete key with GCC |

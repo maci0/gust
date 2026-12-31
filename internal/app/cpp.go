@@ -1,0 +1,325 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"gust/internal/cppcompile"
+	"gust/internal/fleet"
+	"gust/internal/rustcompile"
+	"gust/internal/store"
+	"gust/internal/traditional"
+)
+
+const cppLauncher = "gust-cpp-compiler"
+const cppSocket = "GUST_INTERNAL_CPP_SOCKET"
+
+func IsCPPShim() bool { return filepath.Base(os.Args[0]) == cppLauncher }
+
+func CPPShim(args []string) int { return compilerShim(args, cppSocket) }
+
+type cppBuild struct {
+	ctx     context.Context
+	config  fleet.Config
+	opts    options
+	cache   *store.Store
+	tools   sync.Map
+	links   fleet.RustLinks
+	local   *fleet.LocalSlots
+	scans   chan struct{}
+	warnCPU sync.Once
+	planner cppcompile.Planner
+}
+
+type cppTool struct {
+	*cppcompile.Tool
+	pool *fleet.Pool
+}
+
+func runCPP(ctx context.Context, opts options, name string, args []string) int {
+	o := traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}
+	run := func() int { return traditional.Run(ctx, name, args, o) }
+	if opts.local || opts.bypass || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		return run()
+	}
+	for _, explicit := range []string{"CCACHE_PREFIX", "CCACHE_PREFIX_CPP", "DISTCC_HOSTS", "GUST_DISTCC"} {
+		if os.Getenv(explicit) != "" {
+			return run()
+		}
+	}
+	scans, err := strconv.Atoi(getenv("GUST_CPP_SCAN_JOBS", strconv.Itoa(runtime.NumCPU())))
+	if err != nil || scans < 1 || scans > 1024 {
+		fmt.Fprintln(os.Stderr, "gust: GUST_CPP_SCAN_JOBS must be between 1 and 1024")
+		return 2
+	}
+	cfg, err := fleet.Load(opts.names, opts.via)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 2
+	}
+	if len(cfg.Workers) == 0 {
+		return run()
+	}
+	if jobs, build := traditional.BuildJobs(name, args, runtime.GOMAXPROCS(0)); build && cfg.Route != "remote" && jobs <= cfg.Slots() {
+		// The client can run everything this build starts. Workers would get
+		// nothing, so keep the usual route with its ccache.
+		return run()
+	}
+	cacheDir, err := store.UserDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return run()
+	}
+	cache, err := store.Open(cacheDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return run()
+	}
+	dir, err := os.MkdirTemp("", "gust-gcc-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return run()
+	}
+	defer os.RemoveAll(dir)
+	exe, err := os.Executable()
+	if err != nil {
+		return run()
+	}
+	launcher := filepath.Join(dir, cppLauncher)
+	if err := os.Symlink(exe, launcher); err != nil {
+		return run()
+	}
+	sock := filepath.Join(dir, "s")
+	listener, err := net.Listen("unix", sock)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return run()
+	}
+	o.CPPLauncher, o.CPPSocket = launcher, sock
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	b := cppBuild{ctx: ctx, config: cfg, opts: opts, cache: cache,
+		local: fleet.NewLocalSlots(cfg.Slots()), scans: make(chan struct{}, scans)}
+	done := make(chan struct{})
+	var handlers sync.WaitGroup
+	go func() {
+		defer close(done)
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			handlers.Go(func() { handleCompiler(ctx, conn, b.compile) })
+		}
+	}()
+	code := run()
+	_ = listener.Close()
+	<-done
+	cancel()
+	handlers.Wait()
+	b.tools.Range(func(_, value any) bool {
+		if t, err := value.(func() (*cppTool, error))(); err == nil {
+			t.pool.Close()
+		}
+		return true
+	})
+	b.links.Close()
+	return code
+}
+
+// configureProbe recognizes the small checks that configure tools run one
+// after another. Their latency matters more than the client's time.
+func configureProbe(p cppcompile.Invocation) bool {
+	if strings.HasPrefix(strings.TrimPrefix(filepath.Base(p.Source), "tmp."), "conftest") || p.Object == "/dev/null" {
+		return true
+	}
+	for _, dir := range []string{"/CMakeFiles/CMakeScratch/", "/CMakeFiles/CMakeTmp/", "/meson-private/"} {
+		if strings.Contains(p.Source, dir) || strings.Contains(p.Object, dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *cppBuild) tool(exe, language string) (*cppTool, error) {
+	if language != "c++" {
+		language = "c"
+	}
+	load, _ := b.tools.LoadOrStore(exe+"\x00"+language, sync.OnceValues(func() (*cppTool, error) {
+		t, err := cppcompile.Inspect(b.ctx, exe, language)
+		if err != nil {
+			return nil, err
+		}
+		pool := fleet.NewCPP(b.ctx, b.config, b.cache, t.Bundle, b.local, &b.links)
+		pool.Unavailable = func(name string, err error) {
+			(&build{opts: b.opts}).report(event{Event: "unavailable", Command: "gcc", Worker: name, Reason: err.Error()})
+		}
+		return &cppTool{Tool: t, pool: pool}, nil
+	}))
+	return load.(func() (*cppTool, error))()
+}
+
+func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (store.Result, error), record func(context.Context) (*rustcompile.Reply, error)) *rustcompile.Reply {
+	start := time.Now()
+	var p cppcompile.Invocation
+	var scan, scanWait int64
+	report := func(e event) {
+		e.Command, e.Scan, e.ScanWait = "gcc", scan, scanWait
+		if p.Source != "" {
+			e.Name = filepath.Base(p.Source)
+		}
+		(&build{opts: b.opts}).report(e)
+	}
+	local := func(err error) *rustcompile.Reply {
+		report(event{Event: "local", Reason: err.Error()})
+		_, _ = b.local.Run(b.ctx, executeLocal)
+		return nil
+	}
+	args, err := cppcompile.Expand(req.Dir, req.Args)
+	if err != nil {
+		return local(err)
+	}
+	if p, err = cppcompile.Parse(req.Dir, args); err != nil {
+		return local(err)
+	}
+	if configureProbe(p) {
+		return local(errors.New("configure compiler probe"))
+	}
+	env, err := cppcompile.Environment(req.Env)
+	if err != nil {
+		return local(err)
+	}
+	if as, err := exec.LookPath("as"); err != nil || (as != "/usr/bin/as" && as != "/bin/as") {
+		return local(errors.New("non-system assembler in compiler search path"))
+	}
+	t, err := b.tool(req.Compiler, p.Language)
+	if err != nil {
+		return local(err)
+	}
+	select {
+	case b.scans <- struct{}{}:
+	case <-b.ctx.Done():
+		return nil
+	}
+	scanWait = time.Since(start).Milliseconds()
+	scanStart := time.Now()
+	action, unchanged, err := b.planner.Plan(b.ctx, t.Tool, req.Dir, args, env, p)
+	<-b.scans
+	scan = time.Since(scanStart).Milliseconds()
+	if err != nil {
+		return local(err)
+	}
+	run := func(ctx context.Context) (*rustcompile.Reply, error) {
+		if req.Terminal != nil {
+			// Recording needs a pipe, which would change the messages.
+			_, err := executeLocal(ctx)
+			return nil, err
+		}
+		return record(ctx)
+	}
+	reply, err := b.produce(t, p, action, unchanged, start, report, run)
+	if err == nil && reply != nil && len(reply.Stderr) != 0 && req.Terminal != nil {
+		// Most compilations are silent, so only one with messages needs a
+		// variant for this terminal.
+		reply, err = b.produce(t, p, action.OnTerminal(*req.Terminal), unchanged, time.Now(), report, run)
+	}
+	if err != nil {
+		return local(err)
+	}
+	return reply
+}
+
+// remember stores what the client compiled, for the next clean build.
+func (b *cppBuild) remember(p cppcompile.Invocation, key string, unchanged func() error, reply rustcompile.Reply) error {
+	result, err := p.Collect(b.cache, cppcompile.Reply{Stdout: reply.Stdout, Stderr: reply.Stderr})
+	if err == nil {
+		err = unchanged()
+	}
+	if err == nil {
+		err = b.cache.Save(key, result)
+	}
+	return err
+}
+
+// produce restores or compiles one action. A nil reply without an error says
+// that the client ran the original command.
+func (b *cppBuild) produce(t *cppTool, p cppcompile.Invocation, a cppcompile.Action, unchanged func() error, start time.Time,
+	report func(event), run func(context.Context) (*rustcompile.Reply, error)) (*rustcompile.Reply, error) {
+	key := a.Key()
+	restore := func(result store.Result) (*rustcompile.Reply, error) {
+		messages, err := p.CheckResult(result)
+		if err != nil {
+			return nil, err
+		}
+		if err := unchanged(); err != nil {
+			return nil, err
+		}
+		for _, f := range result.Files {
+			if err := b.cache.Install(f, "/"+f.Path); err != nil {
+				return nil, err
+			}
+		}
+		return &rustcompile.Reply{Stdout: messages.Stdout, Stderr: messages.Stderr}, nil
+	}
+	if result, ok := b.cache.Lookup(key); ok {
+		if reply, err := restore(result); err == nil {
+			report(event{Event: "hit", Key: key, Cached: true, Duration: time.Since(start).Milliseconds()})
+			return reply, nil
+		}
+	}
+	reason := "native C worker unavailable"
+	switch b.config.Route {
+	case "local":
+		reason = "GUST_ROUTE=local"
+	case "auto", "":
+		reason = "automatic route selected the client"
+	}
+	var recorded *rustcompile.Reply
+	done, err := t.pool.DoCPP(t.Bundle, p, a, func(ctx context.Context) (store.Result, error) {
+		report(event{Event: "local", Reason: reason})
+		var err error
+		recorded, err = run(ctx)
+		return store.Result{}, err
+	}, func(host string, err error) {
+		if errors.Is(err, cppcompile.ErrCPU) {
+			b.warnCPU.Do(func() {
+				report(event{Event: "warning", Reason: "a worker CPU lacks an instruction used by the C compiler. Use a generic GCC build compatible with the workers"})
+			})
+			reason = "worker CPU instruction mismatch"
+		} else {
+			reason = fmt.Sprintf("worker %s: %v", host, err)
+		}
+	})
+	if done.Worker == "" {
+		if err == nil && recorded != nil {
+			if err := b.remember(p, key, unchanged, *recorded); err != nil {
+				report(event{Event: "cache", Reason: "could not record GCC result: " + err.Error()})
+			}
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	reply, err := restore(done.Result)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.cache.Save(key, done.Result); err != nil {
+		report(event{Event: "cache", Reason: "could not record GCC result"})
+	}
+	report(event{Event: "remote", Key: key, Worker: done.Worker, Cached: done.Cached,
+		Sent: done.Sent, Received: done.Received, Duration: time.Since(start).Milliseconds(),
+		rustRemoteMetrics: nativeMetrics(done.Outcome)})
+	return reply, nil
+}

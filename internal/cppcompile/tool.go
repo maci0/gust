@@ -1,0 +1,208 @@
+package cppcompile
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"gust/internal/compiler"
+	"gust/internal/store"
+)
+
+type Bundle struct {
+	Exe, Frontend, Assembler, Objcopy string
+	Loader                            string
+	Runtime                           []compiler.Library
+	Files                             []store.File
+}
+
+type Tool struct {
+	Bundle
+	native func() (Native, error)
+	state  map[string]fs.FileInfo
+}
+
+func (b Bundle) Key() string {
+	data, _ := json.Marshal(b)
+	return store.Sum(append([]byte("gust-gcc-tool-v1\x00"), data...))
+}
+
+var libraryName = regexp.MustCompile(`^[A-Za-z0-9_+.-]+$`)
+
+func systemProgram(path string) bool {
+	return absolute(path) && (within(path, "/usr/bin") || within(path, "/bin") || within(path, "/usr/lib/gcc"))
+}
+
+const loader = "/lib64/ld-linux-x86-64.so.2"
+
+// locale gives messages the same quotation marks as a UTF-8 terminal. The C
+// library does not contain this data.
+const locale = "/usr/lib/locale/C.utf8/LC_CTYPE"
+
+func (b Bundle) Check() error {
+	if b.Loader != loader || !systemProgram(b.Exe) || !systemProgram(b.Frontend) || !systemProgram(b.Assembler) || !systemProgram(b.Objcopy) ||
+		store.Validate(b.Files) != nil {
+		return errors.New("invalid GCC toolchain manifest")
+	}
+	required := map[string]bool{b.Exe: true, b.Frontend: true, b.Assembler: true, b.Objcopy: true, locale: false}
+	names := make(map[string]bool)
+	for _, lib := range b.Runtime {
+		if names[lib.Name] || !libraryName.MatchString(lib.Name) || !strings.Contains(lib.Name, ".so") ||
+			lib.Name != filepath.Base(lib.Name) || !absolute(lib.Path) || !within(lib.Path, "/usr/lib") {
+			return errors.New("invalid GCC runtime library")
+		}
+		names[lib.Name] = true
+		if _, ok := required[lib.Path]; !ok {
+			required[lib.Path] = false
+		}
+	}
+	if !names[filepath.Base(loader)] {
+		return errors.New("missing GCC runtime loader")
+	}
+	for _, f := range b.Files {
+		wantExec, ok := required["/"+f.Path]
+		if !ok || wantExec && !f.Exec {
+			return errors.New("unverified GCC toolchain file")
+		}
+		delete(required, "/"+f.Path)
+	}
+	if len(required) != 0 {
+		return errors.New("incomplete GCC toolchain")
+	}
+	return nil
+}
+
+func compilerCommand(ctx context.Context, exe string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/bin:/bin"}
+	return cmd
+}
+
+func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
+	t := &Tool{Bundle: Bundle{Exe: exe, Loader: loader}, state: make(map[string]fs.FileInfo)}
+	t.native = sync.OnceValues(func() (Native, error) { return t.detectNative(ctx) })
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || !systemProgram(exe) {
+		return nil, errors.New("GCC workers require a system compiler on Linux x86-64")
+	}
+	version, err := compilerCommand(ctx, exe, "--version").Output()
+	if err != nil || !strings.Contains(string(version), "Free Software Foundation") {
+		return nil, errors.New("native C worker currently requires GCC")
+	}
+	target, err := compilerCommand(ctx, exe, "-dumpmachine").Output()
+	if err != nil || !strings.HasPrefix(string(target), "x86_64-") || !strings.HasSuffix(strings.TrimSpace(string(target)), "-linux-gnu") {
+		return nil, errors.New("unverified GCC target")
+	}
+	frontend := "cc1"
+	if language != "c++" {
+		language = "c"
+	} else {
+		frontend = "cc1plus"
+	}
+	program := func(name string) (string, error) {
+		out, err := compilerCommand(ctx, exe, "-print-prog-name="+name).Output()
+		path := strings.TrimSpace(string(out))
+		if err != nil {
+			return "", err
+		}
+		if path == name {
+			path = "/usr/bin/" + name // GCC searches PATH itself.
+		}
+		if !systemProgram(path) {
+			return "", errors.New("unverified GCC subprogram")
+		}
+		return path, nil
+	}
+	if t.Frontend, err = program(frontend); err != nil {
+		return nil, err
+	}
+	if t.Assembler, err = program("as"); err != nil {
+		return nil, err
+	}
+	if t.Objcopy, err = program("objcopy"); err != nil {
+		return nil, err
+	}
+	programs := []string{exe, t.Frontend, t.Assembler, t.Objcopy}
+	paths := append(slices.Clone(programs), locale)
+	libs := make(map[string]string)
+	for _, p := range programs {
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil || !systemProgram(real) {
+			return nil, errors.New("unverified GCC executable path")
+		}
+		interp, err := compiler.Interpreter(real)
+		if err != nil || interp != loader {
+			return nil, errors.New("unverified GCC ELF interpreter")
+		}
+		data, err := compilerCommand(ctx, "/usr/bin/ldd", real).Output()
+		if err != nil {
+			return nil, errors.New("could not resolve GCC runtime libraries")
+		}
+		resolved, err := compiler.ParseLibraries(data)
+		if err != nil {
+			return nil, err
+		}
+		for _, lib := range resolved {
+			if prev := libs[lib.Name]; prev != "" && prev != lib.Path {
+				return nil, errors.New("GCC runtime library name collision")
+			}
+			if !within(lib.Path, "/usr/lib") {
+				return nil, errors.New("unverified GCC runtime library path")
+			}
+			libs[lib.Name] = lib.Path
+			paths = append(paths, lib.Path)
+		}
+	}
+	for name, path := range libs {
+		t.Runtime = append(t.Runtime, compiler.Library{Name: name, Path: path})
+	}
+	slices.SortFunc(t.Runtime, func(a, b compiler.Library) int { return strings.Compare(a.Name, b.Name) })
+	slices.Sort(paths)
+	for _, path := range slices.Compact(paths) {
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errors.New("invalid GCC tool file")
+		}
+		t.state[path] = info
+		f, err := store.Describe(path, strings.TrimPrefix(path, "/"))
+		if err != nil {
+			return nil, err
+		}
+		t.Files = append(t.Files, f)
+	}
+	probe := compilerCommand(ctx, exe, "-E", "-v", "-x", language, "/dev/null")
+	var diagnostic strings.Builder
+	probe.Stderr = &diagnostic
+	if err := probe.Run(); err != nil || !strings.HasPrefix(diagnostic.String(), "Using built-in specs.\n") {
+		return nil, errors.New("unverified GCC specs")
+	}
+	if specs, err := compilerCommand(ctx, exe, "-print-file-name=specs").Output(); err != nil || strings.TrimSpace(string(specs)) != "specs" {
+		return nil, errors.New("external GCC specs are not verified")
+	}
+	if _, err := os.Stat("/etc/ld.so.preload"); !os.IsNotExist(err) {
+		return nil, errors.New("system dynamic loader preload")
+	}
+	if err := t.Check(); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+func (t *Tool) Verify() error {
+	for path, before := range t.state {
+		now, err := os.Stat(path)
+		if err != nil || !compiler.SameFile(before, now) {
+			return fmt.Errorf("GCC toolchain file changed: %s", filepath.Base(path))
+		}
+	}
+	return nil
+}

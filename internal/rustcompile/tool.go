@@ -2,10 +2,10 @@ package rustcompile
 
 import (
 	"context"
-	"debug/elf"
+
 	"encoding/json"
 	"errors"
-	"io"
+
 	"io/fs"
 	"os"
 	"os/exec"
@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	compilerhost "gust/internal/compiler"
 	"gust/internal/store"
 )
 
@@ -129,7 +130,7 @@ func Inspect(ctx context.Context, compiler string) (Tool, error) {
 	if err != nil || strings.TrimSpace(string(path)) != t.Root {
 		return t, errors.New("Rust compiler uses an unsupported sysroot layout")
 	}
-	t.Interpreter, err = interpreter(exe)
+	t.Interpreter, err = compilerhost.Interpreter(exe)
 	if err != nil {
 		return t, err
 	}
@@ -217,22 +218,7 @@ func (t Tool) VerifyRuntime() error {
 func (t Tool) unchanged(path string) bool {
 	before := t.state[path]
 	now, err := os.Lstat(path)
-	return err == nil && before != nil && sameToolFile(before, now)
-}
-
-func interpreter(path string) (string, error) {
-	f, err := elf.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	for _, p := range f.Progs {
-		if p.Type == elf.PT_INTERP {
-			b, err := io.ReadAll(io.LimitReader(p.Open(), 4096))
-			return strings.TrimRight(string(b), "\x00"), err
-		}
-	}
-	return "", errors.New("missing Rust ELF interpreter")
+	return err == nil && before != nil && compilerhost.SameFile(before, now)
 }
 
 func (t Tool) libraries(ctx context.Context, env []string) ([]Library, error) {
@@ -256,28 +242,17 @@ func (t Tool) libraries(ctx context.Context, env []string) ([]Library, error) {
 	if err != nil {
 		return nil, errors.New("could not resolve Rust compiler runtime")
 	}
+	resolved, err := compilerhost.ParseLibraries(data)
+	if err != nil {
+		return nil, err
+	}
 	var libs []Library
-	for line := range strings.SplitSeq(string(data), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || fields[0] == "linux-vdso.so.1" {
-			continue
-		}
-		path := fields[0]
-		if len(fields) == 4 && fields[1] == "=>" {
-			path = fields[2]
-		} else if len(fields) != 2 || !filepath.IsAbs(path) {
-			return nil, errors.New("unrecognized Rust runtime dependency")
-		}
-		real, err := filepath.EvalSymlinks(path)
-		if err != nil {
-			return nil, err
-		}
-		name := filepath.Base(fields[0])
-		if !libraryName.MatchString(name) || !runtimeFile(name, real) ||
-			!systemPath(real) && !below(real, filepath.Join(t.Root, "lib")) {
+	for _, lib := range resolved {
+		if !libraryName.MatchString(lib.Name) || !runtimeFile(lib.Name, lib.Path) ||
+			!systemPath(lib.Path) && !below(lib.Path, filepath.Join(t.Root, "lib")) {
 			return nil, errors.New("unverified Rust runtime library")
 		}
-		libs = append(libs, Library{Name: name, Path: real})
+		libs = append(libs, Library(lib))
 	}
 	slices.SortFunc(libs, func(a, b Library) int { return strings.Compare(a.Name, b.Name) })
 	return libs, nil
