@@ -13,7 +13,7 @@ import (
 	"gust/internal/store"
 )
 
-const Version = "gcc-v2"
+const Version = "gcc-v3"
 
 // absolute accepts a clean absolute path outside the sandbox's own mounts.
 func absolute(path string) bool {

@@ -76,6 +76,8 @@ Each JSON line has an `event` field.
 
 The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes`, `wire_sent_bytes`, `wire_received_bytes` and `duration_ms`. Fields without a value may be missing. Compiler messages share stderr, so parse only lines that begin with `{`. `sent_bytes` and `received_bytes` cover uncompressed content, while `wire_sent_bytes` and `wire_received_bytes` record actual bytes transferred over the worker stream. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
 
+For remote GCC actions, `input_bytes` and `output_bytes` sum the sizes of all files in the action and result manifests, including headers already available to the worker. A header used by two actions counts once for each action. These fields exclude compiler setup and protocol messages. See [kernel wire measurements](../reports/wire.md#kernel-build) for how to count the complete streams.
+
 ## Eligibility
 
 Tested with Zig 0.17.1 and 0.16.0. A `hit` restores a previous successful action. A `local` line means Gust drove the local compiler. A `pass` line gives the reason Gust returned the original request to Zig.

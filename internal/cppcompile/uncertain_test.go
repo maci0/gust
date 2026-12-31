@@ -8,6 +8,49 @@ import (
 	"testing"
 )
 
+func TestAssemblerIncludeComment(t *testing.T) {
+	doc := "/*\n * Example: asm(\".include file\")\n */\n"
+	if inspect([]byte(doc)).unsure {
+		t.Fatal("treated documentation as a file read")
+	}
+	for _, text := range []string{
+		doc + "asm(\".include file\");", "/*\n */\nasm(\".include file\");",
+		"/*\n *\\\n/ asm(\".include file\");", "// continued\\\n" + doc,
+		"R\"(\n/*\n.include file\n)\"", "/*\n.incbin x\n*/",
+	} {
+		if !inspect([]byte(text)).unsure {
+			t.Errorf("accepted ambiguous input %q", text)
+		}
+	}
+}
+
+func TestAssemblyCommentEditInvalidatesPlan(t *testing.T) {
+	tool := gcc(t)
+	dir := fixture(t, map[string]string{"one.c": "#include \"one.h\"\nint one;\n", "one.h": "/*\n * asm(\".include file\")\n */\n"})
+	args := []string{"-c", "one.c"}
+	p, err := Parse(dir, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var planner Planner
+	plan := func() (Action, func() error, error) {
+		return planner.Plan(context.Background(), tool, dir, args, []string{"LC_ALL=C"}, p)
+	}
+	_, unchanged, err := plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "one.h"), []byte("asm(\".include file\");\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if unchanged() == nil {
+		t.Fatal("accepted edit to a scanned header")
+	}
+	if _, _, err = plan(); err == nil {
+		t.Fatal("planned a real assembler include")
+	}
+}
+
 // Whatever the scan cannot follow completely has to stay with the local
 // compiler, and its result must not be stored.
 func TestUncertainSourcesStayLocal(t *testing.T) {

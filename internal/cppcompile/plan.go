@@ -203,12 +203,38 @@ func directive(before []byte) bool { return bytes.ContainsAny(before, "#%") }
 // opaque matches inputs that only the assembler or the compiler knows about.
 var opaque = regexp.MustCompile(`incbin|\.include\b|#[ \t]*pragma[ \t]+GCC[ \t]+dependency`)
 
+// A standalone block opener starts a comment even if already inside one.
+// Reject raw strings, spliced delimiters and ambiguous logical lines.
+func opaqueInput(data []byte) bool {
+	match := opaque.FindIndex(data)
+	if match == nil {
+		return false
+	}
+	if string(data[match[0]:match[1]]) != ".include" || opaque.Match(data[match[1]:]) {
+		return true
+	}
+	before := data[:match[0]]
+	if bytes.Contains(before, []byte(`R"`)) || bytes.Contains(before, []byte("??/")) || bytes.Contains(before, []byte("R\\")) {
+		return true
+	}
+	start := bytes.LastIndex(before, []byte("/*"))
+	if start < 0 || !bytes.HasPrefix(before[start:], []byte("/*\n")) {
+		return true
+	}
+	line := bytes.LastIndexByte(before[:start], '\n') + 1
+	if len(bytes.Trim(before[line:start], " \t")) != 0 || (line > 0 && bytes.HasSuffix(bytes.TrimRight(before[:line-1], " \t\r\v\f"), []byte("\\"))) {
+		return true
+	}
+	body := before[start+2:]
+	return bytes.Contains(body, []byte("*/")) || bytes.ContainsAny(body, "\\\r")
+}
+
 func inspect(data []byte) fact {
 	var f fact
 	f.clock, f.mtime = clock.Match(data), mtime.Match(data)
 	f.once = once.Match(data)
 	f.hidden = bytes.Contains(data, []byte("date-time"))
-	f.unsure = opaque.Match(data)
+	f.unsure = opaqueInput(data)
 	for _, m := range query.FindAllSubmatchIndex(data, -1) {
 		before := data[lineStart(data, m[0]):m[0]]
 		if commented(before) || definition.Match(before) {
