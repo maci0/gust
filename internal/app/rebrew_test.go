@@ -99,6 +99,43 @@ fi
 	}
 }
 
+func TestCMakeRebrewWorkerSocket(t *testing.T) {
+	f := newShellFixture(t)
+	f.tool("cmake", `
+test "$*" = '--build existing -j8' || exit 3
+test "$CMAKE_C_COMPILER_LAUNCHER" = original || exit 4
+exec rebrew build driver cl
+`)
+	f.tool("rebrew", `
+test "$*" = 'build driver cl' || exit 5
+if [ -S "${GUST_REBREW_SOCKET:-}" ]; then
+  printf '%s\n' "$GUST_REBREW_SOCKET"
+elif [ -n "${GUST_REBREW_SOCKET:-}" ]; then
+  printf 'stale socket\n'
+else
+  printf 'local\n'
+fi
+exit 23
+`)
+	f.env = append(f.env, "CMAKE_C_COMPILER_LAUNCHER=original", "GUST_WORKERS=gust-fixture", "GUST_REBREW=sortie")
+	build := []string{"cmake", "--build", "existing", "-j8"}
+	stdout, _ := f.run(23, build...)
+	socket := strings.TrimSpace(stdout)
+	if !filepath.IsAbs(socket) || filepath.Base(socket) != "compiler.sock" {
+		t.Fatalf("expected private socket from the CMake child, got %q", stdout)
+	}
+	if _, err := os.Stat(socket); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("CMake left a compiler socket: %v", err)
+	}
+	f.env = append(f.env, rebrewSocketEnv+"="+socket)
+	for _, flag := range []string{"--local", "--no-cache"} {
+		stdout, _ := f.run(23, append([]string{flag}, build...)...)
+		if stdout != "local\n" {
+			t.Errorf("%s forwarded an inherited Rebrew route: %q", flag, stdout)
+		}
+	}
+}
+
 func TestRebrewWorkerCompilerFailureAndFallback(t *testing.T) {
 	image := "sha256:" + strings.Repeat("a", 64)
 	action := rebrewcompile.Action{

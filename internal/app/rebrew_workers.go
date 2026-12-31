@@ -7,13 +7,9 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"gust/internal/fleet"
@@ -30,7 +26,14 @@ type rebrewWorkers struct {
 	active atomic.Int64
 }
 
-func runRebrewWorkers(ctx context.Context, opts options, executable string, args []string) (int, bool) {
+func rebrewWorkersDisabled(opts options) bool {
+	return opts.local || opts.bypass || os.Getenv("GUST_ROUTE") == "local" || os.Getenv("GUST_REBREW") == "off"
+}
+
+func withRebrewWorkers(ctx context.Context, opts options, runBuild func(string) int) (int, bool) {
+	if rebrewWorkersDisabled(opts) {
+		return 0, false
+	}
 	if os.Getenv(rebrewSocketEnv) != "" {
 		// A nested call already has an owning coordinator.
 		return 0, false
@@ -94,13 +97,7 @@ func runRebrewWorkers(ctx context.Context, opts options, executable string, args
 			handlers.Go(func() { workers.serve(ctx, conn) })
 		}
 	}()
-	cmd := exec.CommandContext(ctx, executable, args...)
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = 5 * time.Second
-	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(entry string) bool {
-		return strings.HasPrefix(entry, rebrewSocketEnv+"=")
-	}), rebrewSocketEnv+"="+socket)
-	code := run(cmd)
+	code := runBuild(socket)
 	cancel()
 	listener.Close()
 	<-done

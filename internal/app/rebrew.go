@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"gust/internal/traditional"
 )
@@ -18,10 +19,14 @@ func runRebrew(ctx context.Context, opts options, args []string) int {
 	const reason = "Rebrew owns compiler inputs and sandbox"
 	path, err := traditional.Lookup("rebrew")
 	if err == nil {
-		if !opts.local && !opts.bypass {
-			if code, ok := runRebrewWorkers(ctx, opts, path, args); ok {
-				return code
-			}
+		if code, ok := withRebrewWorkers(ctx, opts, func(socket string) int {
+			cmd := exec.CommandContext(ctx, path, args...)
+			cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+			cmd.WaitDelay = 5 * time.Second
+			cmd.Env = append(os.Environ(), rebrewSocketEnv+"="+socket)
+			return run(cmd)
+		}); ok {
+			return code
 		}
 		if opts.json {
 			_ = json.NewEncoder(os.Stderr).Encode(map[string]string{
@@ -31,7 +36,7 @@ func runRebrew(ctx context.Context, opts options, args []string) int {
 			fmt.Fprintln(os.Stderr, "gust: rebrew: pass through:", reason)
 		}
 		env := os.Environ()
-		if opts.local || opts.bypass || os.Getenv("GUST_ROUTE") == "local" || os.Getenv("GUST_REBREW") == "off" {
+		if rebrewWorkersDisabled(opts) {
 			env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, rebrewSocketEnv+"=") })
 		}
 		err = syscall.Exec(path, append([]string{path}, args...), env)

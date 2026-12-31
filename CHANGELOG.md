@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pass the experimental Rebrew worker socket to CMake builds for compatible compiler producers.
+
 ### Added
 
 - Offer an experimental private compiler socket to compatible Rebrew builds using `GUST_REBREW=sortie`. Use matching Wine and MSVC installations on enrolled workers. Rebrew retains local compilation when an action or its result cannot be verified.

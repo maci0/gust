@@ -25,6 +25,7 @@ type Options struct {
 	CargoRustc                string
 	CPPLauncher, CPPSocket    string
 	CosmoWrapper              string
+	RebrewSocket              string
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
@@ -54,6 +55,15 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = buildEnv()
+	if tool == "cmake" {
+		if opts.RebrewSocket != "" {
+			cmd.Env = append(cmd.Env, "GUST_REBREW_SOCKET="+opts.RebrewSocket)
+		} else {
+			cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+				return strings.HasPrefix(kv, "GUST_REBREW_SOCKET=")
+			})
+		}
+	}
 	if tool == "cargo" && opts.CargoRustc != "" {
 		cmd.Env = append(cmd.Env, "RUSTC="+opts.CargoRustc)
 	}
