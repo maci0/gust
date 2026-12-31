@@ -454,25 +454,28 @@ func (c *Conn) writeVerifiedOutput(data, base []byte, baseHash string) error {
 	bestMode := blobRaw
 	bestPayload := data
 	var bestBase []byte
-	if len(data) > 32 {
-		comp, err := flateCompress(data)
-		if err != nil {
-			return err
-		}
-		if len(comp) < len(bestPayload) {
-			bestMode = blobFlate
-			bestPayload = comp
-		}
-	}
 	if base != nil {
 		patch, err := delta.Encode(base, data)
-		if err == nil && sha256.Size+len(patch) < len(bestPayload) {
+		if err == nil && sha256.Size+len(patch) < len(data) {
 			bestMode = blobDelta
 			bestBase, _ = hex.DecodeString(baseHash) // checked against store.Sum
 			bestPayload = patch
 		}
 	}
 
+	// Even a 258-byte DEFLATE match needs at least two bits (length
+	// and distance). Below this bound a full compression cannot win.
+	bestSize := len(bestBase) + len(bestPayload)
+	if len(data) > 32 && bestSize > len(data)/(258*4) {
+		comp, err := flateCompress(data)
+		if err != nil {
+			return err
+		}
+		if len(comp) < bestSize {
+			bestMode = blobFlate
+			bestPayload = comp
+		}
+	}
 	if err := c.out.WriteByte(bestMode); err != nil {
 		return err
 	}

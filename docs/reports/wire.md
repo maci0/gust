@@ -27,6 +27,24 @@ Two debug builds of the same source always differ, because [Zig numbers symbols 
 
 The last row checks the mechanism, not an upgrade between releases. From the released 0.8.0 to the code of this report, the patch had 920,080 bytes, compared with 2,833,240 for a complete compressed upload. That is 68% less.
 
+## Incremental output processing
+
+For a one-byte edit to a 256 KiB binary, encoding and framing verified bytes took **99.65% less time**. Both versions sent 49 bytes. Including store reads and SHA-256 checks reduced the improvement to **83.41%**.
+
+| Benchmark stage | Baseline (ns/op) | Candidate (ns/op) | Time saved |
+| --- | ---: | ---: | ---: |
+| Encode and flush a verified output to a discard writer | 1,288,243 | 4,566 | 99.65% |
+| Send from the store, including verification and framing | 1,585,474 | 263,085 | 83.41% |
+| Encode and decode a delta in memory | 157,104 | 20,174 | 87.16% |
+
+These overlapping measurements exclude SSH, network latency and compilation. The fixture uses deterministic pseudorandom bytes and one advertised base. Larger edits can still require indexing and whole-file compression. Cold transfers and live fleet speedups remain unmeasured.
+
+On Linux amd64 with a Ryzen 9 9950X and Go 1.27.5, run the following at baseline `ec4116f` and the candidate. Alternate which revision runs first in each of five pairs and compare medians. The baseline isolates framing while retaining the previous compression order.
+
+```sh
+scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1 -benchtime 500ms
+```
+
 ## What changed on the wire
 
 1. **Pure-Go binary delta codec ([`internal/delta`](../../internal/delta/delta.go)).** A deterministic, standard-library hash-anchored `COPY`/`DIFF`/`EXTRA`/`SEEK` encoder with per-stream raw `flate` handles shifted addresses, relocations and DWARF offsets in ELF objects and executables without third-party dependencies.

@@ -102,6 +102,8 @@ Use `make plan` at the start of work, after each checkpoint and after restoring 
 
 ### 2. Sortie distribution
 
+- [x] **Incremental output framing**. [Paired measurements](../reports/wire.md#incremental-output-processing) show 99.65% less framing time for a localized edit. The full sender saved 83.41%. The 99% target remains open for broader transfers.
+
 - [x] **Enrollment and placement**. Use [Sortie shell sessions](../cookbook/sortie.md) locally or over SSH. Persist explicit enrollment. Test four VMs, matching toolchains, client hits without connections, worker hits, lost workers, errors and AArch64 in [the fleet suite](../cookbook/fleet.md).
 - [x] **Bootstrap**. Queue the toolchain handshake. Hash the worker and compress only on request. Check binary integrity, frame boundaries and replacement during upload in [transport tests](../../internal/fleet/transport_test.go).
 - [x] **Cross-build connections**. A [private keeper](../designs/sessions.md) passes verified streams to later commands. On the live fleet a repeated check fell from 4.4 to 0.26 seconds. See the [report](../reports/sessions.md). [Tests](../../internal/fleet/keep_test.go) cover interruption, competing builds, expiry, changed workers, cancellation, unsafe directories and disconnecting during a build.

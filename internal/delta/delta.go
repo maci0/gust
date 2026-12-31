@@ -257,10 +257,49 @@ func Encode(base, target []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// A localized replacement, insertion or deletion needs no anchor index.
+// Compare large blocks first and refine only the two boundary blocks.
+func localized(w *streamWriter, base, target []byte) bool {
+	const block = 4096
+	n := min(len(base), len(target))
+	p := 0
+	for n-p >= block && bytes.Equal(base[p:p+block], target[p:p+block]) {
+		p += block
+	}
+	p += matchPrefix(base[p:n], target[p:n])
+	s := 0
+	for n-p-s >= block && bytes.Equal(base[len(base)-s-block:len(base)-s], target[len(target)-s-block:len(target)-s]) {
+		s += block
+	}
+	for s < n-p && base[len(base)-1-s] == target[len(target)-1-s] {
+		s++
+	}
+	if max(len(base), len(target))-p-s > 64 {
+		return false
+	}
+	if p > 0 {
+		w.emitOp(opCopy, p)
+	}
+	if len(base) == len(target) {
+		w.emitAligned(base[p:n-s], target[p:n-s])
+		if s > 0 {
+			w.emitOp(opCopy, s)
+		}
+		return true
+	}
+	if changed := target[p : len(target)-s]; len(changed) > 0 {
+		w.emitOp(opExtra, len(changed))
+		w.extra.Write(changed)
+	}
+	if s > 0 {
+		w.emitSeek(int64(len(base) - p - s))
+		w.emitOp(opCopy, s)
+	}
+	return true
+}
+
 func encodeStreams(w *streamWriter, base, target []byte) {
-	// Fast path for identical files.
-	if len(base) == len(target) && bytes.Equal(base, target) {
-		w.emitOp(opCopy, len(target))
+	if localized(w, base, target) {
 		return
 	}
 

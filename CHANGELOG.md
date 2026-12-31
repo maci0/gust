@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Skip the delta index for localized edits and avoid whole-file compression when it cannot beat the patch. See [incremental output timings](docs/reports/wire.md#incremental-output-processing).
+
 ## 0.9.0 - 2026-12-31
 
 ### Added
