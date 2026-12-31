@@ -18,6 +18,7 @@ Gust means **Give Us Spare Threads**. distcc and ccache were the old way. A smal
 | Prefix the usual command with `gust zig`, `gust make` or `gust cargo`. Gust does whatever it takes. | [Command line](contracts/cli.md) |
 | Cross-compilation works the same way | [Fleet checks](cookbook/fleet.md) |
 | Use distcc, ccache and sccache transparently for traditional projects | [Compiler wrappers](cookbook/traditional.md) |
+| Run the installed Rebrew CLI with its own CMake graph, runner and isolation. Compare compile-only objects against plain Rebrew using local Guild inputs and publish sanitized measurements. | [Rebrew boundary](designs/rebrew.md) |
 | Work with [Sortie](https://github.com/maci0/sortie) machines, end to end, including setting up and reusing the connection | [Sortie guide](cookbook/sortie.md) · [connection work](roadmaps/plan.md#2-sortie-distribution) |
 | No limit on the number of machines. The same design has to serve four, 100,000 and even a billion, in an elegant way. Never cap connections or logins. | [Large fleets](designs/large-fleets.md) |
 | Distributed compilation for the long term, not specialized on Sortie. Sortie is one provider, and the default. | [Providers](designs/providers.md) |

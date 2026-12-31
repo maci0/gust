@@ -74,6 +74,8 @@ Decisions are Gust's architecture decision records, often called ADRs. Questions
 
 ## Designs
 
+- [Rebrew command and compiler boundary](designs/rebrew.md)
+
 A design explains how a feature works before and after it is built. The list is in order of priority, and **Zig comes first**. Its `status` is `planned`, `in progress` or `implemented`.
 
 | Design | Status |
@@ -95,6 +97,8 @@ A design explains how a feature works before and after it is built. The list is 
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 
 ## Research
+
+- [Rebrew CLI and sandbox research](research/rebrew.md)
 
 Research notes record what outside sources say, when they were read and what follows for Gust.
 
