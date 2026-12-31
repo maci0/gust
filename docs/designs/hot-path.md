@@ -90,6 +90,8 @@ Go's standard library already uses hardware SHA-256 and vector code for byte sea
 
 ## Transfers
 
+Measure the [full round trip](../reports/wire.md#sender-and-receiver-together) on real Zig outputs. Overlap independent checks on large buffers. Join every check before sending a frame or publishing a file. Limit extra work to one additional goroutine per direction and measure one-core and multicore results separately.
+
 Sibling outputs can share one base. Keep at most one anchor index per connection, keyed by the verified base digest and size. Keep no file contents in the index. Read and verify both files on each send, including after a cache change. Measure first-use and reused-index framing separately.
 
 On a worker hit, keep up to 16 MiB of verified output bytes until the client chooses which files to fetch. Send the same bytes that passed verification. Release them when the request ends. A miss or corrupt hit must discard every snapshot before compilation. Larger files keep the existing streaming and verification paths.
