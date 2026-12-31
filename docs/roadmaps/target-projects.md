@@ -28,6 +28,8 @@ Before marking a project verified, record a reproducible, [headless](../cookbook
 
 These ten projects are required headline targets for Gust's compatibility and speedup goals.
 
+Use each project's ordinary build command with a Gust prefix and the existing trusted worker pool. Gust exposes independent compile actions to its workers and keeps each build driver in charge of dependency ordering. Acceptance requires proof of actual worker execution for representative eligible work. Start with the Zig compiler with LLVM, then prioritize compiler and build-driver gaps shared by the remaining projects.
+
 | # | Project | Languages | Build system | Compilation bottleneck / Gust stress test |
 | --- | --- | --- | --- | --- |
 | 1 | LibreOffice | C++, C | Autotools, GNU Make (`gbuild`) | Massive template-heavy C++ codebase, precompiled headers, generated headers, huge link step |

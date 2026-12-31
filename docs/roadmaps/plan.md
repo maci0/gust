@@ -181,7 +181,7 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 ### 6. Real projects and reproducible builds
 
 - [ ] **Reproducible builds**. Follow the [reproducible-builds.org](https://reproducible-builds.org/) specifications. **Done:** `SOURCE_DATE_EPOCH` is part of each Zig action, and [`make reprocheck`](../cookbook/reproducible-builds.md) compares outputs across directories, time zones and workers.
-- [ ] **Target projects**. Build and speed up the [large projects on this list](target-projects.md), with correct outputs, invalidation and traces. None is verified yet.
+- [ ] **Target projects**. Make the [ten flagship projects](target-projects.md#flagship-targets-10) work with a Gust prefix and enrolled workers, then verify the remaining targets. Use normal project builds, no source or build-file edits, and the project's own compiler. Record artifact parity, verified worker placement, invalidation and cold, warm and edited timings. Start with the Zig compiler bootstrap with LLVM, then cover the other build graphs in dependency order. None is verified end to end yet.
 - [ ] **Linux From Scratch**. Run the [unmodified build](target-projects.md#prerequisite-unmodified-linux-from-scratch) through Gust and pass its own checks.
 - [ ] **BLFS workstation**. Build and boot the [Beyond Linux From Scratch workstation](target-projects.md#final-challenge-a-bootable-blfs-workstation), verify its desktop and applications headlessly, and rebuild a package with the installed toolchain.
 

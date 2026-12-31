@@ -25,6 +25,10 @@ Sources were read on 2026-12-31. **Tested** marks a local experiment.
 
 ## How other tools choose between local and remote
 
+On 2026-12-31, the [Zig build-system guide](https://ziglang.org/learn/build-system/) describes a dependency graph whose independent steps can run concurrently. The [distcc manual](https://www.distcc.org/man/distcc_1.html#DESCRIPTION) describes the same separation between a local build driver and remotely scheduled compiler jobs and explains why the driver needs enough parallel steps to feed the worker pool. Gust currently adds one job per configured machine to Zig's automatic budget. Its worker pool can already use multiple streams per machine. An explicit per-worker slot count gives the launcher a capacity estimate before any connections are open. The default per-worker capacity is learned after connecting, so the first change keeps its existing estimate.
+
+For the flagship Zig compiler, the [upstream source build](https://github.com/ziglang/zig/wiki/Building-Zig-From-Source) uses CMake and LLVM, Clang and LLD for a complete bootstrap with LLVM. A Zig-only compiler build exercises a different subset; use the LLVM bootstrap for flagship acceptance.
+
 | Tool | Behavior | Lesson |
 | --- | --- | --- |
 | [Bazel](https://bazel.build/remote/dynamic) | Can run both and keep the first result. Local work starts after a delay. The documentation warns about overload | Do not run everything twice |
