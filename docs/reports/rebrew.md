@@ -26,6 +26,24 @@ The local user namespace probe passed. All six configured reference binaries wer
 
 The pinned CLI returned byte-identical JSON and exit 0 for the two `status --all-targets --json` calls on an isolated archive of the tracked revision. The two `verify --target` calls also returned the same six-target listing and exit 0. These counts describe stored project status and do not measure the candidate binding selection or fresh verdicts produced by full verify.
 
+### Full Wine runs
+
+Plain Rebrew completed all six targets in **200.30 s**. The completed Gust retry took **165.76 s**. Both returned **exit 0** with identical summaries and **19,840 matching per-binding verdicts**. This is one completed pair on a shared workstation and does not establish a speedup.
+
+| Target | Rows | EXACT | RELOC |
+| --- | ---: | ---: | ---: |
+| `server.dll` | 316 | 41 | 275 |
+| `Europa1400Gold_TL.exe` | 5291 | 318 | 4973 |
+| `Europa1400Gold.exe` | 4663 | 195 | 4468 |
+| `GildeGold.exe` | 4662 | 195 | 4467 |
+| `GildeGold_TL.exe` | 4594 | 181 | 4413 |
+| `server_de.dll` | 314 | 41 | 273 |
+| Total | 19840 | 971 | 18869 |
+
+The first Gust invocation aborted during the second target after 70.84 s with exit 134 and a glibc assertion in `__pthread_mutex_cond_lock`. It produced no complete JSON report. The retry used the same runner, job count and source tree, with fresh project and PE-layout caches.
+
+The pinned CLI used Python 3.15.2, Wine 8.0 (`8.0~repack-4`) and the configured headless unshare VC6 SP5 profiles. Both invocations ran with eight jobs, `LC_ALL=C` and `TZ=UTC0`, from the same scratch path and tracked metadata snapshot. Project caches and PE-layout caches started empty. Prepared image and helper state was shared, and OS filesystem caches were left in their normal state. The Gust retry emitted one `rebrew_delegate` event and created no Gust cache. The checked project, function, data and type metadata hashes were unchanged. No game binary was linked or executed.
+
 On an authorized host, prepare a state directory with the isolated project under `project/` and the already prepared Rebrew image cache under `cache/`. Keep the raw reports local. The pair runner uses the same project path with an empty project cache for each invocation and checks metadata hashes before and after. Its [comparator](../../scripts/rebrew-verify-compare.py) requires every configured target, compares each binding verdict and summary, and rejects missing or wholly failed comparison results. The timer writes elapsed time separately from parity.
 
 ```sh
