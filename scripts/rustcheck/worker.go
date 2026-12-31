@@ -170,10 +170,10 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, pathRustc, tmp string
 	if !maps.Equal(initial, direct) || len(initial) < 4 {
 		for name, digest := range direct {
 			if initial[name] != digest {
-				return fmt.Errorf("worker artifact %s differs from direct rustc", name)
+				return fmt.Errorf("artifact %s differs from direct rustc\n%s", name, places(events))
 			}
 		}
-		return errors.New("worker artifact set differs from direct rustc")
+		return fmt.Errorf("artifact set differs from direct rustc\n%s", places(events))
 	}
 	if err := expectedActions(events, "remote", "remote"); err != nil {
 		return err
@@ -395,6 +395,16 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 		return err
 	})
 	return files, events, err
+}
+
+// places says where each crate compiled. A local compile keeps Cargo's
+// incremental option and can differ from the direct reference for that reason.
+func places(events []compilerEvent) string {
+	var b strings.Builder
+	for _, e := range events {
+		fmt.Fprintf(&b, "  %-8s %s  %s\n", e.Event, e.Name, e.Reason)
+	}
+	return b.String()
 }
 
 func expectedActions(events []compilerEvent, dep, sample string) error {

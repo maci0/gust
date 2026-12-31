@@ -85,7 +85,7 @@ Gust removes the incremental directory option for eligible distributed jobs when
 
 Use `--trace` to see the worker for each remote job and the reason a job runs locally. Crates can use compatible proc macros linked on either the client or a worker. The worker receives the macro libraries, the package files and the workspace manifest. Use `GUST_RUST_LOCAL_PACKAGES` for packages whose macros rely on extra files or inherited environment variables.
 
-Supported executables, build scripts and proc-macro libraries link on a worker using the client's GNU driver, startup files, libraries and selected linker. When the Rust toolchain selects its bundled LLD, Gust includes `rust-lld` and its `gcc-ld` wrapper by content hash. Other self-contained link components and links with unverified inputs run locally.
+Supported executables, build scripts and proc-macro libraries link on a worker using the client's GNU driver, startup files, libraries and selected linker. When the Rust toolchain selects its bundled LLD, Gust includes `rust-lld` and its `gcc-ld` wrapper by content hash. Other self-contained link components and links with unverified inputs run locally. This currently includes all links on an Ubuntu client, with GCC or clang. Libraries still compile on workers there.
 
 Rust jobs can transfer files over as many as four simultaneous Sortie connections to the same worker. Gust reuses idle connections, and all connections share the same cache and compiler slots. A failed Sortie connection affects its own jobs. See [the worker settings](../contracts/configuration.md#environment-variables).
 
