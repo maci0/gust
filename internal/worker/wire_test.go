@@ -503,6 +503,19 @@ func BenchmarkWorkerTransfer(b *testing.B) {
 	raw := transferFixture()
 	edited := bytes.Clone(raw)
 	edited[1024] ^= 0xff
+	if base, target := os.Getenv("GUST_BENCH_BASE"), os.Getenv("GUST_BENCH_TARGET"); base != "" || target != "" {
+		read := func(path string) []byte {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if len(data) == 0 || len(data) > delta.MaxBytes {
+				b.Fatalf("expected 1..%d bytes in %q", delta.MaxBytes, path)
+			}
+			return data
+		}
+		raw, edited = read(base), read(target)
+	}
 
 	b.Run("frame", func(b *testing.B) {
 		c := NewConn(nil, io.Discard)

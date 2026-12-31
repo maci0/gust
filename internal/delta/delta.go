@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 )
 
 const (
@@ -104,6 +105,9 @@ func buildIndex(base []byte) baseIndex {
 func matchPrefix(a, b []byte) int {
 	n := min(len(a), len(b))
 	i := 0
+	for n-i >= 512 && bytes.Equal(a[i:i+512], b[i:i+512]) {
+		i += 512
+	}
 	for i+8 <= n && binary.LittleEndian.Uint64(a[i:]) == binary.LittleEndian.Uint64(b[i:]) {
 		i += 8
 	}
@@ -177,20 +181,45 @@ func flateLevel(size int) int {
 	}
 }
 
+// Reset preserves the compression level. Keep levels separate and only
+// retain writers for small streams, since each holds its last destination.
+var bestWriters, defaultWriters sync.Pool
+
 func maybeCompress(src []byte, level int) ([]byte, bool, error) {
 	if len(src) <= 16 {
 		return src, false, nil
 	}
 	var buf bytes.Buffer
-	fw, err := flate.NewWriter(&buf, level)
-	if err != nil {
-		return nil, false, err
+	var fw *flate.Writer
+	var pool *sync.Pool
+	if len(src) <= 64<<10 {
+		switch level {
+		case flate.BestCompression:
+			pool = &bestWriters
+		case flate.DefaultCompression:
+			pool = &defaultWriters
+		}
+	}
+	if pool != nil {
+		fw, _ = pool.Get().(*flate.Writer)
+	}
+	if fw != nil {
+		fw.Reset(&buf)
+	} else {
+		var err error
+		fw, err = flate.NewWriter(&buf, level)
+		if err != nil {
+			return nil, false, err
+		}
 	}
 	if _, err := fw.Write(src); err != nil {
 		return nil, false, err
 	}
 	if err := fw.Close(); err != nil {
 		return nil, false, err
+	}
+	if pool != nil {
+		pool.Put(fw)
 	}
 	if buf.Len() < len(src) {
 		return buf.Bytes(), true, nil

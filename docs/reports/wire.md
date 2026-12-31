@@ -51,6 +51,22 @@ For larger patches the worker stops DEFLATE as soon as its output reaches the co
 scripts/headless.sh go test ./internal/worker -run '^$' -bench FlateBelow -cpu 1 -count 5 -benchtime 500ms
 ```
 
+### Zig executable edits
+
+Changing the Zig compass example from `east` to `sunrise` changes many regions of the executable. The encoder compares long matching runs in blocks and reuses compression writers for short delta streams at the same compression level. Here are median framing times over three alternating pairs on the same host against the same baseline with the file-input benchmark added.
+
+| Zig 0.17.1 mode | Before | After | Time saved | Frame bytes in both runs |
+| --- | ---: | ---: | ---: | ---: |
+| Debug | 62.885 ms | 4.863 ms | 92.27% | 2,400 |
+| Small | 7.643 ms | 0.091 ms | 98.81% | 122 |
+
+To measure your own pair, set both paths to nonempty files up to 64 MiB. The benchmark reads them before timing. For the table, build `examples/zig/src/east.zig` twice in a scratch copy with `zig build-exe src/east.zig -Odebug -femit-bin=out`, changing `src/east.txt` between builds. Save each output separately and repeat with `-Osmall`.
+
+```sh
+GUST_BENCH_BASE="$PWD/before" GUST_BENCH_TARGET="$PWD/after" \
+  scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer/frame -cpu 1 -benchtime 500ms
+```
+
 ## What changed on the wire
 
 1. **Pure-Go binary delta codec ([`internal/delta`](../../internal/delta/delta.go)).** A deterministic, standard-library hash-anchored `COPY`/`DIFF`/`EXTRA`/`SEEK` encoder with per-stream raw `flate` handles shifted addresses, relocations and DWARF offsets in ELF objects and executables without third-party dependencies.
