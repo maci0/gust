@@ -106,3 +106,15 @@ Start the check as a bounded background task. Supply an installed Rebrew, a buil
 scripts/headless.sh timeout -k 10s 180s uv run --offline --no-project scripts/rebrew-bench.py \
   --project "$project" --tree "$source_tree" --gust bin/gust --pairs 5 "$source"
 ```
+
+## Stock runtime boundary
+
+The stock Rebrew 6.195.0 OCI frontend is reachable from both `gust rebrew verify` and `gust cmake`. The synthetic probe gives stock Rebrew a private OCI frontend on PATH and selects its Docker backend in the fixture environment. The frontend compiles only generated C inputs with i686 MinGW-w64 GCC. Plain and Gust-prefixed commands each produced two exact Verify verdicts from one two-file OCI batch and a byte-identical CMake COFF object. The CMake check also asserts that the project's own compiler launcher ran.
+
+The fixture exercises OCI selection, batching, the Verify image ID and container receipt, and the generated CMake toolchain. Guild uses Rebrew's native `unshare` backend, which invokes its own helper and bypasses the OCI frontend. Production interception, equivalent local fallback, Wine and Sortie execution, and full Guild parity over stock Rebrew remain open.
+
+Install stock Rebrew 6.195.0, i686 MinGW-w64 GCC, CMake and Ninja to run the headless check. Set `REBREW` to the pinned executable if it is outside PATH.
+
+```sh
+make rebrew-stock-check
+```
