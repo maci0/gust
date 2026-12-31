@@ -2,7 +2,7 @@
 kind: design
 topic: native C and C++ workers
 audience: contributors
-status: planned
+status: in progress
 ---
 
 # Compile C and C++ on Gust workers
@@ -103,6 +103,18 @@ An explicitly configured ccache, sccache or distcc always wins.
 | The object differs from a local build in a test | The option or construct involved becomes ineligible |
 
 ## Implementation steps
+
+The first milestone is GCC on Linux x86-64 and is [in use](../cookbook/traditional.md#workers-for-c-and-c). It differs from the plan above:
+
+- The parser accepts options by family and refuses those with undeclared files. The private root catches the rest: a missing input or an extra output fails the job, and the original command runs on the client.
+- Each compilation is scanned with `-M`. File contents and their existence checks are remembered for one build. Names inside `__has_include`, also through macros, are resolved in every search directory. The missing places are not recorded across builds, because the scan runs again each time.
+- The worker writes the dependency file with GCC's own options.
+- `-march=native` is replaced on the worker through GCC's specs, so recorded options stay the same.
+- A source with a precompiled header is compiled from the header's text. The objects are the same. The dependency file then names every header.
+- Messages come from a pseudo-terminal if the client has a terminal. Silent compilations share one cache entry.
+- Enrolled workers select the route. There is no `GUST_CC` setting.
+
+The second milestone is `gust makepkg`. The steps below remain for local caching without workers and for Clang.
 
 1. Write the option parser, with a table of options and tests. It changes nothing yet.
 2. Add input discovery and action keys. Log what would have been a hit and compare it with ccache.

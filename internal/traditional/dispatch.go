@@ -122,7 +122,7 @@ func (c compiler) direct(cmd *exec.Cmd, exe, tool string, args []string, opts Op
 const cmakeFallback = `#!/bin/sh
 set -eu
 if [ -z "${GUST_INTERNAL_TRAD_C:-}" ]; then exec "$@"; fi
-case "${1##*/}" in ccache|sccache|distcc) exec "$@" ;; esac
+case "${1##*/}" in ccache|sccache|distcc|gust) exec "$@" ;; esac
 if [ -n "${GUST_INTERNAL_TRAD_C_TRACE:-}" ]; then
     printf 'gust: gust-cc  %s\n' "$GUST_INTERNAL_TRAD_C_TRACE" >&2
 fi

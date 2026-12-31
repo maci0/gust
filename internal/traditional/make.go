@@ -81,6 +81,25 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	return dir, nil
 }
 
+// packageEnv covers the CMake projects that a package build configures. Their
+// own command lines and environment settings still take precedence.
+func (c compiler) packageEnv(cmd *exec.Cmd, opts Options) {
+	launcher := opts.launcher("gust-cc")
+	if launcher == "" {
+		var err error
+		if launcher, err = fallbackLauncher(); err != nil {
+			opts.trace("makepkg", "cannot prepare launcher: "+err.Error())
+			return
+		}
+	}
+	cmd.Env = append(cmd.Env, routePrefix+"CMAKE=1")
+	for _, key := range []string{cmakeC, cmakeCXX} {
+		if _, explicit := os.LookupEnv(key); !explicit {
+			cmd.Env = append(cmd.Env, key+"="+launcher)
+		}
+	}
+}
+
 const shimHeader = `#!/bin/sh
 dir=${0%/*}
 case ":$PATH:" in

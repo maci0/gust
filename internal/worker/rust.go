@@ -31,7 +31,7 @@ func (c *Conn) serveRust(ctx context.Context, s *store.Store, h Hello) error {
 	if err := bundle.Check(); err != nil || bundle.Key() != h.ToolID {
 		return c.send(answer{Error: "invalid Rust toolchain manifest"})
 	}
-	staged, err := c.stageRustToolchain(ctx, s, bundle, h.ToolID)
+	staged, err := c.stageNativeToolchain(ctx, s, bundle.Files, "rust-tools", h.ToolID)
 	if err != nil {
 		return c.send(answer{Error: err.Error()})
 	}
@@ -58,12 +58,17 @@ func (c *Conn) processRust(ctx context.Context, s *store.Store, t rustcompile.To
 	if err != nil || a.CheckTool(t) != nil {
 		return c.send(answer{Error: "invalid Rust compile request"})
 	}
-	key := a.Key()
+	return c.processNative(ctx, s, a.Key(), a.Files, p.WorkerSlots(), failureRustCPU, rustcompile.ErrCPU,
+		func(result store.Result) error { _, err := a.CheckResult(result); return err },
+		func(duration *time.Duration) (store.Result, error) { return a.Compile(ctx, t, s, duration) })
+}
+
+func (c *Conn) processNative(ctx context.Context, s *store.Store, key string, inputs []store.File, weight int,
+	cpuFailure string, cpuError error, check func(store.Result) error, compile func(*time.Duration) (store.Result, error)) error {
 	result, hit := s.Lookup(key)
 	var reply answer
 	if hit {
-		_, err := a.CheckResult(result)
-		hit = err == nil
+		hit = check(result) == nil
 		for _, f := range result.Files {
 			if !validBlob(s, f) {
 				hit = false
@@ -72,21 +77,21 @@ func (c *Conn) processRust(ctx context.Context, s *store.Store, t rustcompile.To
 		}
 	}
 	if !hit {
-		if err := c.receiveInputs(ctx, s, a.Files); err != nil {
+		if err := c.receiveInputs(ctx, s, inputs); err != nil {
 			return err
 		}
 		var err error
 		queued := time.Now()
-		result, err = withCompileSlots(ctx, s, p.WorkerSlots(), func() (store.Result, error) {
+		result, err = withCompileSlots(ctx, s, weight, func() (store.Result, error) {
 			start := time.Now()
 			reply.Queue = start.Sub(queued)
-			result, err := a.Compile(ctx, t, s, &reply.Compile)
+			result, err := compile(&reply.Compile)
 			reply.Stage = time.Since(start) - reply.Compile
 			return result, err
 		})
 		if err != nil {
-			if errors.Is(err, rustcompile.ErrCPU) {
-				return c.send(answer{Error: err.Error(), Failure: failureRustCPU})
+			if errors.Is(err, cpuError) {
+				return c.send(answer{Error: err.Error(), Failure: cpuFailure})
 			}
 			return c.send(answer{Error: err.Error()})
 		}
@@ -100,8 +105,8 @@ func (c *Conn) processRust(ctx context.Context, s *store.Store, t rustcompile.To
 
 // Stage each verified runtime once. All connections mount the published tree
 // read-only. The per-tool lock also prevents simultaneous first uploads.
-func (c *Conn) stageRustToolchain(ctx context.Context, s *store.Store, b rustcompile.Bundle, key string) (string, error) {
-	base := filepath.Join(s.Dir, "rust-tools")
+func (c *Conn) stageNativeToolchain(ctx context.Context, s *store.Store, files []store.File, namespace, key string) (string, error) {
+	base := filepath.Join(s.Dir, namespace)
 	if err := os.MkdirAll(base, 0700); err != nil {
 		return "", err
 	}
@@ -126,7 +131,7 @@ func (c *Conn) stageRustToolchain(ctx context.Context, s *store.Store, b rustcom
 		}
 	}
 	if stamp, err := os.ReadFile(filepath.Join(dir, ".ready")); err == nil && string(stamp) == key {
-		for _, f := range b.Files {
+		for _, f := range files {
 			info, err := os.Lstat(filepath.Join(dir, f.Path))
 			if err != nil || !info.Mode().IsRegular() || info.Size() != f.Size {
 				return "", errors.New("installed Rust toolchain file changed")
@@ -134,7 +139,7 @@ func (c *Conn) stageRustToolchain(ctx context.Context, s *store.Store, b rustcom
 		}
 		return dir, nil
 	}
-	if err := c.receiveInputs(ctx, s, b.Files); err != nil {
+	if err := c.receiveInputs(ctx, s, files); err != nil {
 		return "", err
 	}
 	tmp, err := os.MkdirTemp(base, ".tool-")
@@ -143,7 +148,7 @@ func (c *Conn) stageRustToolchain(ctx context.Context, s *store.Store, b rustcom
 	}
 	defer os.RemoveAll(tmp)
 	root := filepath.Join(tmp, "root")
-	if err := s.Stage(b.Files, root); err != nil {
+	if err := s.Stage(files, root); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(root, ".ready"), []byte(key), 0400); err != nil {

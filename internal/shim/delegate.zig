@@ -102,6 +102,8 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
     var tail = args[1..];
     if (alias.original == null) {
         if (tail.len == 0 or tail[0].len == 0) return error.MissingCompiler;
+        // CC="gust cc" already routes its compiler.
+        if (std.mem.eql(u8, path.basename(tail[0]), "gust")) alias.role = .direct;
         // A project may already prepend its own cache. Preserve its argv,
         // resolving an explicit path to one of our aliases before cleanup.
         if (identify(tail[0])) |first| {
@@ -152,11 +154,17 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
         if (env.get(prefix ++ "SET_" ++ fallback)) |v| try result.set(a, env, fallback, v);
     }
     if (dir.len != 0) try cleanPath(a, env, dir);
+    // A package build configures CMake with Gust's launcher, so its build
+    // step still needs the route.
+    const nested = alias.role == .direct and std.mem.eql(u8, alias.name, "cmake") and env.contains(prefix ++ "CMAKE");
     var i: usize = env.keys().len;
     while (i != 0) {
         i -= 1;
         const key = env.keys()[i];
-        if (std.mem.startsWith(u8, key, prefix)) _ = env.swapRemove(key);
+        if (!std.mem.startsWith(u8, key, prefix)) continue;
+        const name = key[prefix.len..];
+        if (nested and (std.mem.eql(u8, name, "C") or std.mem.eql(u8, name, "C_TRACE") or std.mem.startsWith(u8, name, "SET_"))) continue;
+        _ = env.swapRemove(key);
     }
     return result;
 }
@@ -415,6 +423,20 @@ test "automatic ccache prefix respects recipe settings, local mode clears them" 
     }
 }
 
+test "a launcher leaves gust as a compiler to route itself" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ "gust", "/opt/gust" }) |gust| {
+        var env = Env.init(a);
+        try seed(&env);
+        const cmd = (try prepare(a, &env, &.{ "/cache/gust-cc", gust, "cc", "-c", "a.c" })).?;
+        try expectArgs(&.{ gust, "cc", "-c", "a.c" }, cmd.argv);
+        try testing.expect(!cmd.wrapped);
+        try expectClean(&env);
+    }
+}
+
 test "cmake called from a build sees only real compiler directories" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -430,6 +452,22 @@ test "cmake called from a build sees only real compiler directories" {
     try testing.expectEqualStrings("/custom", env.get("CMAKE_C_COMPILER_LAUNCHER").?);
     try testing.expect(cmd.label == null);
     try testing.expectError(error.FileNotFound, cmd.fallback(&env, error.FileNotFound));
+}
+
+test "cmake in a package build keeps the compiler route" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var env = Env.init(testing.allocator);
+    defer env.deinit();
+    try seed(&env);
+    try env.put(prefix ++ "TOOL_CMAKE", "/real/cmake");
+    try env.put(prefix ++ "CMAKE", "1");
+    _ = (try prepare(arena.allocator(), &env, &.{ "cmake", "--build", "." })).?;
+    try testing.expectEqualStrings(":/real::/shim-suffix:", env.get("PATH").?);
+    try testing.expect(!env.contains(prefix ++ "DIR") and !env.contains(prefix ++ "TOOL_CMAKE"));
+    const cc = (try prepare(arena.allocator(), &env, &.{ "gust-cc", "/usr/bin/cc", "-c" })).?;
+    try expectArgs(&.{ "/helpers/c wrapper", "/usr/bin/cc", "-c" }, cc.argv);
+    try expectClean(&env);
 }
 
 test "a missing automatic wrapper restores the caller environment and exact argv" {

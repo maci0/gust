@@ -7,10 +7,21 @@
 - Run `gust bash`, `gust zsh`, `gust sh`, `gust fish` and other shells (including `/etc/shells` entries) with automatic shims for installed Gust tools only. Non-compiler commands run directly from the original `PATH`, and temporary shims are cleaned up on exit.
 - Add pure-Go binary delta compression (`internal/delta`), Protocol v9 wire framing with sliding-dictionary control frames, content-addressed reply and output delta transfer, exact client blob deduplication, solid small-input batches, and delta worker-binary bootstrap (`gust __patch`), cutting wire bytes by >99% on incremental, sibling, cross-target, replay and upgrade transfers for Zig and Rust workers.
 - Report `wire_sent_bytes` and `wire_received_bytes` on Zig remote traces (matching Rust traces) and add `make wirecheck` (`scripts/wirebench`) plus [wire transfer measurements](docs/reports/wire.md).
+- Compile C and C++ with GCC on enrolled workers for `gust make`, `gust ninja` and `gust cmake`, on Linux x86-64. Workers need no compiler of their own. [gRPC, OpenCV and LLVM](docs/reports/cpp-workers.md) compile there, and all 596 sampled objects matched local builds.
+- Build Arch Linux packages with [`gust makepkg`](docs/cookbook/traditional.md#arch-linux-packages).
+- Limit C and C++ dependency scans with `GUST_CPP_SCAN_JOBS`.
 
 ### Changed
 
 - Omit LLVM intermediate `*_zcu.o` / `*_zcu.obj` scratch files beside primary outputs during Zig artifact capture.
+- Configure CMake projects that can use ccache optionally. Any mention of a compiler launcher used to switch Gust off.
+
+### Fixed
+
+- Use the outer build's workers when Gust runs inside Gust, as in `gust make CC='gust cc'`. The inner compiles stayed on the client.
+- Stop an endless loop when a `cc` on `PATH` is a script that runs `gust cc`.
+- Store every local result in Ninja builds. Ninja could delete the dependency file first.
+- Keep `gust cargo build` on the workers when a program started by `gust cargo run` calls it.
 
 ## 0.8.0 - 2026-12-31
 

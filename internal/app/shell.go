@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"gust/internal/traditional"
 )
 
 const shellDirEnv = "GUST_INTERNAL_SHELL_DIR"
@@ -241,20 +239,10 @@ func shellExec(ctx context.Context, args []string) int {
 	cleanShellEnv()
 	tool := args[i]
 	toolArgs := args[i+1:]
-	if tool == "zig" {
-		exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "gust:", err)
-			return 127
-		}
-		return runZig(ctx, opts, exe, toolArgs)
+	code, ok := runTool(ctx, opts, tool, toolArgs)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "gust: unknown tool in shell shim", tool)
+		return 2
 	}
-	if tool == "cargo" {
-		return runCargo(ctx, opts, toolArgs)
-	}
-	return traditional.Run(ctx, tool, toolArgs, traditional.Options{
-		Trace:   opts.trace,
-		Local:   opts.local,
-		NoCache: opts.bypass,
-	})
+	return code
 }

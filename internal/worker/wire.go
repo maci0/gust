@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"gust/internal/cppcompile"
 	"gust/internal/delta"
 	"gust/internal/rustcompile"
 	"gust/internal/store"
@@ -30,6 +31,7 @@ const Protocol = 9
 
 const (
 	failureRustCPU = "rust-cpu"
+	failureCPPCPU  = "cpp-cpu"
 
 	flagCompressed uint32 = 1 << 31
 	dictWindow            = 32 << 10
@@ -97,8 +99,10 @@ type Conn struct {
 	recvDict                []byte
 	scratch                 []byte
 	cpus                    int
-	rustID                  string
-	setup                   Outcome // the Rust compiler's setup, reported with the next action
+	nativeID                string
+	setup                   Outcome            // the native compiler's setup, reported with the next action
+	sentFiles               map[store.File]int // numbered by the client
+	knownFiles              []store.File       // numbered by the worker
 	ConnectTime             time.Duration
 	readBytes, writtenBytes int64
 }
@@ -564,7 +568,7 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 		if err != nil {
 			return err
 		}
-		if n == 0 || int64(n) > f.Size+64<<10 || int64(n) > delta.MaxBytes {
+		if n == 0 || n > delta.MaxBytes || int64(n) > f.Size+64<<10 {
 			return fmt.Errorf("invalid delta patch length for %q", f.Path)
 		}
 		patch := make([]byte, n)
@@ -591,15 +595,29 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 	}
 }
 
+// inputPath returns where to read an input. System compilers are often links,
+// such as cc or, on Debian, gcc and as. The hash still decides what is sent.
+func inputPath(root *os.Root, f store.File) (string, error) {
+	if root.Name() != "/" {
+		return f.Path, nil
+	}
+	real, err := filepath.EvalSymlinks("/" + f.Path)
+	return strings.TrimPrefix(real, "/"), err
+}
+
 func snapshotSmall(root *os.Root, f store.File) ([]byte, error) {
-	info, err := root.Lstat(f.Path)
+	path, err := inputPath(root, f)
+	if err != nil {
+		return nil, err
+	}
+	info, err := root.Lstat(path)
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() != f.Size {
 		return nil, fmt.Errorf("source changed: %q", f.Path)
 	}
-	in, err := root.Open(f.Path)
+	in, err := root.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -619,6 +637,10 @@ func snapshotSmall(root *os.Root, f store.File) ([]byte, error) {
 // sending any bytes of the file. Large embeds use an anonymous temporary file
 // so that the client never keeps an extra source cache or buffers gigabytes.
 func (c *Conn) upload(s *store.Store, root *os.Root, f store.File) error {
+	path, err := inputPath(root, f)
+	if err != nil {
+		return err
+	}
 	if f.Size <= 1<<20 {
 		data, err := snapshotSmall(root, f)
 		if err != nil {
@@ -626,14 +648,14 @@ func (c *Conn) upload(s *store.Store, root *os.Root, f store.File) error {
 		}
 		return c.writeBytesBest(data)
 	}
-	info, err := root.Lstat(f.Path)
+	info, err := root.Lstat(path)
 	if err != nil {
 		return err
 	}
 	if !info.Mode().IsRegular() || info.Size() != f.Size {
 		return fmt.Errorf("source changed: %q", f.Path)
 	}
-	in, err := root.Open(f.Path)
+	in, err := root.Open(path)
 	if err != nil {
 		return err
 	}
@@ -731,7 +753,7 @@ func (c *Conn) readInputBatch(s *store.Store, needed []store.File) error {
 		if err != nil {
 			return err
 		}
-		if n == 0 || int64(n) > total+64<<10 {
+		if n == 0 || n > uint64(total)+64<<10 {
 			return errors.New("invalid solid input batch length")
 		}
 		lr := &io.LimitedReader{R: c.in, N: int64(n)}
@@ -805,7 +827,10 @@ func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 }
 
 func (c *Conn) SubmitRust(s *store.Store, a rustcompile.Action) (Outcome, error) {
-	if err := c.PrepareRust(s, a.ToolID, a.Toolchain); err != nil {
+	if a.Toolchain == nil || a.Toolchain.Key() != a.ToolID {
+		return Outcome{}, errors.New("missing Rust toolchain manifest")
+	}
+	if err := c.PrepareNative(s, a.ToolID, a.Toolchain, a.Toolchain.Files); err != nil {
 		return Outcome{}, err
 	}
 	setup, connect := c.setup, c.ConnectTime
@@ -818,40 +843,48 @@ func (c *Conn) SubmitRust(s *store.Store, a rustcompile.Action) (Outcome, error)
 	return out, err
 }
 
-// PrepareRust gives the worker the client's Rust compiler, unless this
+// PrepareNative gives the worker the client's compiler, unless this
 // connection already did. The first time on a machine can take minutes.
-func (c *Conn) PrepareRust(s *store.Store, id string, t *rustcompile.Bundle) error {
-	if c.rustID == id {
+func (c *Conn) PrepareNative(s *store.Store, id string, t any, files []store.File) error {
+	if c.nativeID == id {
 		return nil
 	}
 	start, wireStart := time.Now(), c.outBytes()
-	sent, err := c.setupRust(s, id, t)
+	sent, err := c.setupNative(s, t, files)
 	if err != nil {
 		return err
 	}
 	c.setup = Outcome{ToolSetup: time.Since(start), ToolSent: sent, ToolWireSent: c.outBytes() - wireStart}
-	c.rustID = id
+	c.nativeID = id
 	return nil
 }
 
-func (c *Conn) setupRust(s *store.Store, id string, t *rustcompile.Bundle) (int64, error) {
-	if t == nil || t.Key() != id {
-		return 0, errors.New("missing Rust toolchain manifest")
+func (c *Conn) SubmitCPP(s *store.Store, t cppcompile.Bundle, p cppcompile.Invocation, a cppcompile.Action) (Outcome, error) {
+	if err := c.PrepareNative(s, a.ToolID, t, t.Files); err != nil {
+		return Outcome{}, err
 	}
+	setup, connect := c.setup, c.ConnectTime
+	c.setup, c.ConnectTime = Outcome{}, 0
+	out, err := c.submit(s, c.packCPP(a), "/", a.Files, func(r store.Result) error { _, err := p.CheckResult(r); return err })
+	out.ToolSetup, out.ToolSent, out.ToolWireSent, out.Connect = setup.ToolSetup, setup.ToolSent, setup.ToolWireSent, connect
+	return out, err
+}
+
+func (c *Conn) setupNative(s *store.Store, t any, files []store.File) (int64, error) {
 	if err := c.send(t); err != nil {
 		return 0, err
 	}
 	var transfer Outcome
-	response, err := c.receiveAnswer(s, "/", t.Files, &transfer)
+	response, err := c.receiveAnswer(s, "/", files, &transfer)
 	sent := transfer.Sent
 	if err != nil {
 		return sent, err
 	}
 	if response.Error != "" {
-		return sent, fmt.Errorf("Rust toolchain setup: %s", response.Error)
+		return sent, fmt.Errorf("compiler toolchain setup: %s", response.Error)
 	}
 	if response.Failure != "" || response.Hit || len(response.Result.Reply) != 0 || len(response.ReplyHash) != 0 || len(response.Result.Files) != 0 {
-		return sent, errors.New("unexpected Rust toolchain setup response")
+		return sent, errors.New("unexpected compiler toolchain setup response")
 	}
 	return sent, nil
 }
@@ -877,6 +910,9 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 	if response.Error != "" {
 		if response.Hit || len(response.Need) != 0 || len(response.Result.Reply) != 0 || len(response.ReplyHash) != 0 || len(response.Result.Files) != 0 {
 			return out, errors.New("contradictory worker response")
+		}
+		if response.Failure == failureCPPCPU {
+			return out, fmt.Errorf("%w: %w", ErrAction, cppcompile.ErrCPU)
 		}
 		if response.Failure == failureRustCPU {
 			return out, fmt.Errorf("%w: %w", ErrAction, rustcompile.ErrCPU)

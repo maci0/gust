@@ -26,10 +26,13 @@ OPTIONS
   --gxx PATH        GNU C++ driver (g++)
   --clang PATH      Clang C driver (clang)
   --clangxx PATH    Clang C++ driver (clang++)
+  --gust PATH       Run the offline worker checks with this Gust executable
+  --part NAME       With --gust, run all, projects or nested (default all)
 
 EXAMPLES
   scripts/headless.sh go run ./scripts/cppcheck                 All pairs
   scripts/headless.sh go run ./scripts/cppcheck --family clang  Clang only
+  scripts/headless.sh go run ./scripts/cppcheck --gust bin/gust   CMake projects on a local stand-in worker
 `
 
 type probe struct {
@@ -219,6 +222,8 @@ func run(args []string, out io.Writer) error {
 		"clang":   fs.String("clang", "clang", ""),
 		"clang++": fs.String("clangxx", "clang++", ""),
 	}
+	gust := fs.String("gust", "", "")
+	part := fs.String("part", "all", "")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -227,6 +232,14 @@ func run(args []string, out io.Writer) error {
 	}
 	if *family != "all" && *family != "gcc" && *family != "clang" {
 		return errors.New("expected --family all, gcc or clang (see --help)")
+	}
+	if *part != "all" && *part != "projects" && *part != "nested" {
+		return errors.New("expected --part all, projects or nested (see --help)")
+	}
+	if *gust != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		return checkWorkers(ctx, *gust, *part, out)
 	}
 	root, err := os.MkdirTemp("", "gust-cppcheck-")
 	if err != nil {

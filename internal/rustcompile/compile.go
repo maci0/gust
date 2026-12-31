@@ -12,9 +12,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
+
 	"time"
 
+	"gust/internal/compiler"
 	"gust/internal/store"
 )
 
@@ -28,15 +29,8 @@ type rustDiagnostic struct {
 }
 
 func illegalInstruction(err error, stderr string, nativeLink bool) bool {
-	var failure *exec.ExitError
-	if errors.As(err, &failure) {
-		if status, ok := failure.Sys().(syscall.WaitStatus); ok && status.Signal() == syscall.SIGILL {
-			return true
-		}
-		// Bubblewrap forwards a child's signal as an exit status.
-		if failure.ExitCode() == 128+int(syscall.SIGILL) {
-			return true
-		}
+	if compiler.SignalILL(err) {
+		return true
 	}
 	if !nativeLink {
 		return false
@@ -116,12 +110,12 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 	}
 	if a.Link != nil {
 		for _, alias := range a.Link.Aliases {
-			if err := installAlias(root, alias.Path, alias.Target); err != nil {
+			if err := compiler.InstallAlias(root, alias.Path, alias.Target); err != nil {
 				return result, err
 			}
 		}
 		for _, lib := range a.Link.Runtime {
-			if err := installAlias(root, filepath.Join("/gust-runtime", lib.Name), lib.Path); err != nil {
+			if err := compiler.InstallAlias(root, filepath.Join("/gust-runtime", lib.Name), lib.Path); err != nil {
 				return result, err
 			}
 		}
@@ -131,7 +125,7 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 		if !linked[lib.Path] {
 			path := filepath.Join(root, lib.Path)
 			if _, err := os.Lstat(path); os.IsNotExist(err) {
-				if err := installAlias(root, lib.Path, filepath.Join("/gust-toolchain", lib.Path)); err != nil {
+				if err := compiler.InstallAlias(root, lib.Path, filepath.Join("/gust-toolchain", lib.Path)); err != nil {
 					return result, err
 				}
 			} else if err != nil {
@@ -139,11 +133,11 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 			}
 			linked[lib.Path] = true
 		}
-		if err := installAlias(root, filepath.Join("/gust-runtime", lib.Name), lib.Path); err != nil {
+		if err := compiler.InstallAlias(root, filepath.Join("/gust-runtime", lib.Name), lib.Path); err != nil {
 			return result, err
 		}
 		if lib.Name == "ld-linux-x86-64.so.2" && lib.Path != a.Interpreter {
-			if err := installAlias(root, a.Interpreter, lib.Path); err != nil {
+			if err := compiler.InstallAlias(root, a.Interpreter, lib.Path); err != nil {
 				return result, err
 			}
 		}
@@ -152,7 +146,16 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 		"--proc", "/proc", "--dev", "/dev", "--tmpfs", "/gust-runtime/tmp",
 		"--ro-bind", t.Staged, "/gust-toolchain", "--ro-bind", filepath.Join(t.Staged, a.Compiler), a.Compiler,
 		"--bind", out, p.OutDir, "--chdir", a.Dir}
-	envFile, err := sandboxEnvironment(work, a.Env, a.Link != nil)
+	var env []string
+	for _, v := range a.Env {
+		if v.Value != nil {
+			env = append(env, v.Name+"="+*v.Value)
+		}
+	}
+	if a.Link != nil {
+		env = append(env, "PATH=/usr/bin:/bin")
+	}
+	envFile, err := compiler.Environment(work, env)
 	if err != nil {
 		return result, err
 	}
@@ -249,50 +252,4 @@ func (a Action) collect(s *store.Store, p Invocation, out string, reply Reply) (
 	}
 	_, err = a.CheckResult(result)
 	return result, err
-}
-
-// The launcher needs its ordinary system loader. Bubblewrap reads the
-// compiler environment from an anonymous descriptor instead of exposing
-// compile-time data in the launcher command line.
-func sandboxEnvironment(work string, env []Variable, link bool) (*os.File, error) {
-	args := []string{"--clearenv", "--setenv", "LD_LIBRARY_PATH", "/gust-runtime",
-		"--setenv", "LC_ALL", "C", "--setenv", "TMPDIR", "/gust-runtime/tmp"}
-	for _, v := range env {
-		if v.Value != nil {
-			args = append(args, "--setenv", v.Name, *v.Value)
-		}
-	}
-	if link {
-		args = append(args, "--setenv", "PATH", "/usr/bin:/bin")
-	}
-	f, err := os.CreateTemp(work, "env-")
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Remove(f.Name()); err != nil {
-		f.Close()
-		return nil, err
-	}
-	if _, err := f.WriteString(strings.Join(args, "\x00") + "\x00"); err != nil {
-		f.Close()
-		return nil, err
-	}
-	if _, err := f.Seek(0, 0); err != nil {
-		f.Close()
-		return nil, err
-	}
-	return f, nil
-}
-
-func installAlias(root, path, target string) error {
-	dest := filepath.Join(root, path)
-	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
-		return err
-	}
-	if err := os.Symlink(target, dest); err != nil {
-		if got, readErr := os.Readlink(dest); readErr != nil || got != target {
-			return err
-		}
-	}
-	return nil
 }

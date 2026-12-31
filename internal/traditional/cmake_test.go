@@ -267,6 +267,10 @@ func TestCMakeIncludeBoundaries(t *testing.T) {
 set(CMAKE_C_COMPILER_LAUNCHER project CACHE STRING "")`)
 	put("dynamic.cmake", `set(CMAKE_${lang}_COMPILER_LAUNCHER project CACHE STRING "")`)
 	put("unused.cmake", `set(CMAKE_CXX_COMPILER_LAUNCHER unreferenced)`)
+	put("optional.cmake", `if(USE_CCACHE)
+set(CMAKE_C_COMPILER_LAUNCHER ccache)
+set(CMAKE_CXX_COMPILER_LAUNCHER ccache)
+endif()`)
 	put("too-big.cmake", strings.Repeat(" ", 1<<20))
 	for _, tc := range []struct {
 		name, body     string
@@ -278,6 +282,7 @@ set(CMAKE_C_COMPILER_LAUNCHER project CACHE STRING "")`)
 		{"nested-cycle", `INCLUDE (
   "${CMAKE_CURRENT_SOURCE_DIR}/module/a.cmake"
 )`, true, false},
+		{"optional", `include(optional.cmake)`, false, false},
 		{"dynamic-launcher", `include(dynamic.cmake)`, true, true},
 		{"bounded", `include(too-big.cmake)`, true, true},
 		{"many", strings.Repeat("include(a.cmake)\n", 65), true, true},

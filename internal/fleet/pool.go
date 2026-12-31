@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"gust/internal/cppcompile"
 	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/worker"
@@ -70,11 +71,19 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 }
 
 func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {
-	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: rustcompile.Version, ToolID: t.ID, Compiler: "rustc"})
+	return newNative(ctx, c, s, t.ID, "rustc", rustcompile.Version, &t.Bundle, t.Files, slots, links)
+}
+
+func NewCPP(ctx context.Context, c Config, s *store.Store, t cppcompile.Bundle, slots *LocalSlots, links *RustLinks) *Pool {
+	return newNative(ctx, c, s, t.Key(), "gcc", cppcompile.Version, t, t.Files, slots, links)
+}
+
+func newNative(ctx context.Context, c Config, s *store.Store, id, name, version string, tool any, files []store.File, slots *LocalSlots, links *RustLinks) *Pool {
+	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: version, ToolID: id, Compiler: name})
 	p.local = &slots.limit
 	// ponytail: fixed, use this build's own compile times if it proves too long or short.
 	p.patience = time.Minute
-	p.prepare = func(c *worker.Conn) error { return c.PrepareRust(s, t.ID, &t.Bundle) }
+	p.prepare = func(c *worker.Conn) error { return c.PrepareNative(s, id, tool, files) }
 	if c.provider() == sortieProvider {
 		links.mu.Lock()
 		links.config = c
@@ -258,7 +267,7 @@ func (p *Pool) submit(ctx context.Context, s *slot, inputs []store.File, submit 
 		return zero, err
 	}
 	timeout := 20 * time.Minute
-	if p.hello.Compiler == "rustc" {
+	if p.hello.Compiler != "" {
 		for _, f := range inputs {
 			timeout += time.Duration(f.Size/(512<<10)) * time.Second
 		}

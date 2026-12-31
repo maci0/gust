@@ -47,7 +47,7 @@ audience: users, operators, contributors
 | Compare one shared connection with many | [Relay measurements](reports/relay.md) |
 | Compare cached builds with Zig alone | [Warm build measurements](reports/warm-builds.md) |
 | See what caching C code in Zig projects saves | [C code measurements](reports/zig-c-code.md) |
-| Decide whether workers will speed up a build | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) · [repeated Cargo builds](reports/rust-rebuilds.md) |
+| Decide whether workers will speed up a build | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) · [C and C++](reports/cpp-workers.md) · [repeated Cargo builds](reports/rust-rebuilds.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
 | Measure Protocol v9 wire byte reduction (99%+) | [Wire transfer measurements](reports/wire.md) |
@@ -89,7 +89,7 @@ A design explains how a feature works before and after it is built. The list is 
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |
 | [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
-| [Compile C and C++ on Gust workers](designs/cpp-workers.md) | Planned |
+| [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 
 ## Research

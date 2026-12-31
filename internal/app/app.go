@@ -33,6 +33,7 @@ USAGE
   gust [options] make [arguments...]
   gust [options] cmake [arguments...]
   gust [options] ninja [arguments...]
+  gust [options] makepkg [arguments...]
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
   gust [options] shell [arguments...]
@@ -47,9 +48,10 @@ USAGE
 
 TOOLS
   zig            Cache Zig artifacts and distribute to enrolled workers
-  make           Wrap C and C++ compilers during the build
+  make           Compile C and C++ on workers or with installed wrappers
   cmake          Configure compiler launchers or build an existing tree
   ninja          Wrap C and C++ drivers found on PATH
+  makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
   compiler       cc, c++, gcc, g++, clang, clang++ or rustc
   shell          sh, bash, zsh, fish or another installed shell with tool shims
@@ -78,6 +80,7 @@ ENVIRONMENT
   GUST_ZIG          Zig executable to use
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 for traces or json for compiler events
+  GUST_CPP_SCAN_JOBS    Maximum simultaneous C and C++ dependency scans
   GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
   GUST_RUSTC        Absolute Rust compiler path for Cargo
   GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
@@ -97,6 +100,7 @@ EXAMPLES
   gust cmake -S . -B build           Configure a CMake build tree
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
+  gust makepkg -s                    Build an Arch Linux package
   gust cargo build --release         Build a release with Cargo
   gust bash                          Start bash with automatic Gust tool shims
   gust doctor                        Check this installation
@@ -129,6 +133,32 @@ func getenv(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// runTool runs a build tool or compiler. It reports false for any other name.
+func runTool(ctx context.Context, opts options, name string, args []string) (int, bool) {
+	if slices.Contains([]string{"cargo", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
+		if err := traditional.Enter(name); err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 126, true
+		}
+	}
+	switch name {
+	case "cargo":
+		return runCargo(ctx, opts, args), true
+	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++":
+		return runCPP(ctx, opts, name, args), true
+	case "rustc":
+		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}), true
+	case "zig":
+		exe, err := traditional.Lookup(getenv("GUST_ZIG", "zig"))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 127, true
+		}
+		return runZig(ctx, opts, exe, args), true
+	}
+	return 0, false
 }
 
 func Main(ctx context.Context, args []string, version, revision string) int {
@@ -206,22 +236,8 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	if args[0] == "help" {
 		args = []string{args[1], "--help"}
 	}
-	switch args[0] {
-	case "cargo":
-		return runCargo(ctx, opts, args[1:])
-	case "make", "cmake", "ninja", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":
-		if opts.names != "" || opts.via != "" {
-			fmt.Fprintln(os.Stderr, "gust: --workers and --via select Zig workers. Configure DISTCC_HOSTS or sccache for other compilers.")
-			return 2
-		}
-		return traditional.Run(ctx, args[0], args[1:], traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass})
-	case "zig":
-		exe, err := exec.LookPath(getenv("GUST_ZIG", "zig"))
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "gust:", err)
-			return 127
-		}
-		return runZig(ctx, opts, exe, args[1:])
+	if code, ok := runTool(ctx, opts, args[0], args[1:]); ok {
+		return code
 	}
 	if isShell(args[0]) {
 		return runShell(opts, args[0], args[1:])
