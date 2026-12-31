@@ -75,7 +75,7 @@ gust cmake -S . -B build -G Ninja
 gust cmake --build build --parallel 48
 ```
 
-Your machine compiles first and workers take the overflow, so ask for more jobs than you have CPUs. `GUST_ROUTE=remote` offers every job to the workers first.
+Your machine compiles first and workers take the overflow. Ordinary top-level Make and supported CMake builds use the configured worker capacity when parallelism is left at its default. For other invocation styles, choose enough jobs for both the client and workers. `GUST_ROUTE=remote` offers every eligible job to workers first.
 
 For each compilation, Gust asks the local GCC which files it reads, adds the headers that a source only tests for, and sends the missing ones by hash. The worker compiles the original source at its original path in a private root without network access. Objects, debug information, dependency files and messages match a local compilation, including colors in a terminal. `-march=native` means the client's CPU. Results are cached, also those compiled on the client.
 
