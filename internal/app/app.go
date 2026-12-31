@@ -354,6 +354,7 @@ func (b *build) start(exe string, args []string) (int, error) {
 		}
 		defer b.pool.Close()
 	}
+	b.sources.Cache = b.store.Dir
 	if runner != nil {
 		return b.runGraph(runner)
 	}
@@ -373,8 +374,16 @@ func (b *build) start(exe string, args []string) (int, error) {
 
 func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	start := time.Now()
-	key := p.Key()
-	if hit, ok := b.store.Lookup(key); ok {
+	key, recorded := p.Key(), true
+	if p.Foreign != nil {
+		request := key
+		if key, recorded = p.Recall(b.store); !recorded {
+			key = request
+		} else {
+			b.store.Touch(request)
+		}
+	}
+	if hit, ok := b.store.Lookup(key); ok && recorded {
 		reply, path, err := b.restore(p, hit, true, true)
 		if err == nil {
 			b.store.Touch(key)
@@ -383,7 +392,15 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		}
 		b.trace("discard   %.12s   %v", key, err)
 	}
+	var facts []zig.Fact
+	var doubt error
 	local := func(ctx context.Context) (store.Result, error) {
+		if p.Foreign != nil {
+			var result store.Result
+			var err error
+			result, facts, doubt, err = p.CompileForeign(ctx, b.tool, b.store)
+			return result, err
+		}
 		return p.Compile(ctx, b.tool, b.dir, p.Cache, b.store)
 	}
 	retry := func(host string, err error) {
@@ -394,7 +411,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	switch {
 	case b.pool == nil:
 		done.Result, err = local(b.ctx)
-	case p.Script:
+	case p.Local():
 		done, err = b.pool.Local(local)
 	default:
 		done, err = b.pool.Do(p, local, retry)
@@ -420,10 +437,18 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 			}
 			continue
 		}
-		if err := b.store.Save(key, done.Result); err != nil {
+		kind, reason := "local", ""
+		switch {
+		case p.Foreign == nil:
+			err = b.store.Save(key, done.Result)
+		case doubt != nil:
+			reason = "not cached: " + doubt.Error()
+		default:
+			err = p.Remember(b.store, facts, done.Result)
+		}
+		if err != nil {
 			b.trace("cache write failed: %v", err)
 		}
-		kind, reason := "local", ""
 		if remote {
 			kind = "remote"
 		}

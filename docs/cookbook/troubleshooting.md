@@ -46,6 +46,15 @@ Common reasons on a `pass` line:
 | `unsupported argument` | Gust does not know how this option affects the result |
 | `input changed during compilation` | A file was edited while it was compiling |
 
+A program with C code can also show `local` with a reason that begins with `not cached`. Its result was used but not stored:
+
+| Reason | What to do |
+| --- | --- |
+| `Zig took this result from its own cache` | Nothing. The next real compilation is stored |
+| `… changed around the time of the build` | Nothing, unless a tool rewrites the file before every build |
+| `the result contains the time of the build` | Remove `__DATE__`, `__TIME__` or `__TIMESTAMP__` from the source |
+| `… includes files through the assembler` or `… uses a macro in __has_include` | Gust cannot know which files these read |
+
 A `pass` is safe. You get Zig's ordinary result at ordinary speed. The [eligibility rules](../contracts/cli.md#eligibility) list what can be cached.
 
 ## Nothing runs on the workers

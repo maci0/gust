@@ -48,7 +48,7 @@ Your `build.zig` stays as it is. Everything below is detail.
 | **CMake** | `gust cmake -S . -B build`, then `gust cmake --build build` | The same as for Make |
 | **Ninja** | `gust ninja` | The same as for Make |
 
-Zig needs nothing else. For the other tools, Gust finds the cache programs you have installed and connects them for you. Without one, the build runs as usual.
+Zig needs nothing else. On Linux, its cache also covers Zig programs that contain C code or link system libraries. For the other tools, Gust finds the cache programs you have installed and connects them for you. Without one, the build runs as usual.
 
 **Your build stays your build.** Compiler flags, error messages and exit codes are preserved, and so is any compiler wrapper you already configured. If Gust cannot cache something safely, the original compiler handles it.
 
@@ -119,6 +119,7 @@ Median build times on a 32-thread workstation, when nothing in the source change
 | Build | Zig alone | With Gust |
 | --- | ---: | ---: |
 | The [example](examples/zig) in a fresh checkout | 748 ms | **59 ms** |
+| The C library [zstd](docs/reports/zig-c-code.md), packaged for Zig, in a fresh checkout | 2,473 ms | **129 ms** |
 | 64 objects, already built | 96.4 ms | **26.9 ms** |
 | 4 small programs, already built | 13.4 ms | **8.5 ms** |
 
@@ -143,6 +144,7 @@ New code compiles at the speed of your compiler, or faster if other machines tak
 | | Linux x86-64 | Linux ARM64 | macOS 13 or newer |
 | --- | :---: | :---: | :---: |
 | Local builds and cache | ✓ | ✓ | ✓ |
+| Caches C code in Zig projects | ✓ | ✓ | |
 | Sends Zig and Rust work to workers | ✓ | | |
 | Can be a worker | ✓ | | |
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Cache Zig programs that compile C, C++ or assembler files, link the C library or link system libraries, on Linux clients. One C file used to send the whole program back to Zig. A new checkout of the C library zstd, packaged for Zig, now builds in [0.13 instead of 2.5 seconds](docs/reports/zig-c-code.md). Gust remembers every header and library that a result used, and every place where another one would have been found first.
+- Check that cache with `make ccodecheck`. It changes headers, libraries and options, and compares the files the compiler opens with Gust's notes.
+
 ## 0.7.0 - 2026-12-31
 
 ### Added

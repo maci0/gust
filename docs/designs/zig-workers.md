@@ -27,7 +27,8 @@ status: in progress
 | Parallel jobs on one worker | [Implemented](worker-slots.md) |
 | Modules, generated Zig files, embedded files and fetched packages | Works |
 | The compiled `build.zig`, with its imports and packages | [Cached on the client](../architecture/build.md#the-build-script) with Zig 0.17 on Linux |
-| C sources, `@cImport` and system libraries | Zig handles these locally, without caching |
+| C sources, the C library and system libraries | [Cached on Linux clients](zig-c-code.md), never sent to a worker |
+| `@cImport` in Zig 0.16 and `translate-c` steps | Zig handles these locally, without caching |
 | Clients other than Linux x86-64 | Local cache only |
 
 A local test on 2026-12-31 fetched a package with `zig fetch`, built the project and deleted Zig's outputs. The second build was a full cache hit. Zig 0.16 and later unpack packages into `zig-pkg` inside the project, so Gust sees them as ordinary project files.
@@ -63,7 +64,7 @@ In order of expected value for real projects:
 
 The [design for C code](zig-c-code.md) covers the first step, a cache on the client. The points below remain for workers.
 
-Many Zig projects include some C code. One C file currently sends the whole compilation back to Zig.
+Only programs for an explicit target can travel. A native one uses the client's own C library.
 
 - Treat C files listed on the command line as inputs, along with their flags.
 - Find their headers with the method from the [C and C++ design](cpp-workers.md#finding-inputs), using the project's own Zig as the compiler.

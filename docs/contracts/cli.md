@@ -74,7 +74,7 @@ The `key` identifies a compile action. A remote event carries `worker`, `cached`
 
 Tested with Zig 0.17.1 and 0.16.0. A `hit` restores a previous successful action. A `local` line means Gust drove the local compiler. A `pass` line gives the reason Gust returned the original request to Zig.
 
-Pure Zig files, declared modules, generated Zig sources inside the project, fetched packages in `zig-pkg`, and literal imports and embedded files are eligible. Computed paths, symlinks, files outside the project, C sources and imports, native system libraries and unsupported flags stay with the original tool. Watching, incremental and interactive build-server modes use ordinary Zig. When a compiler reply cannot be verified, Gust reruns the original command so the normal error is visible.
+Pure Zig files, declared modules, generated Zig sources inside the project, fetched packages in `zig-pkg`, and literal imports and embedded files are eligible. On Linux clients, so are programs that compile C, C++ or assembler files, link the C library or link system libraries. Those always [compile on the client](../designs/zig-c-code.md). Computed paths, symlinks, Zig files outside the project, `@cImport`, `translate-c` and unsupported flags stay with the original tool. Watching, incremental and interactive build-server modes use ordinary Zig. When a compiler reply cannot be verified, Gust reruns the original command so the normal error is visible.
 
 Gust keeps compiled output in the user's cache. Assume debug binaries can contain paths and data embedded by your build. The cache has no automatic size limit. Use [`gust cache prune`](#cache-maintenance) to set one yourself.
 

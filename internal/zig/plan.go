@@ -39,6 +39,8 @@ type Plan struct {
 	// Script marks the program Zig builds from build.zig. It only ever runs
 	// on this machine, so it is never sent to a worker.
 	Script bool
+	// Foreign is set if the program uses C code or native libraries.
+	Foreign *Foreign
 }
 
 // ErrScript leaves the build script to Zig, as on every system but Linux.
@@ -110,11 +112,22 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 	if p.Cache == "" {
 		p.Cache = ".zig-cache"
 	}
+	if isForeign(args[1:]) {
+		if runtime.GOOS != "linux" {
+			return p, errors.New("C code and native libraries are cached on Linux only")
+		}
+		p.Foreign = &Foreign{native: !slices.Contains(args, "-target")}
+	}
 	src := newSources(dir, shared)
 	aliases := make(map[string]bool)
 	p.Args = []string{args[0]}
 	var hasTarget, nativeTarget, hasCPU, hasModule bool
 	addTarget := func() {
+		if p.Foreign != nil && (!hasTarget || nativeTarget) {
+			// An explicit target would select Zig's own C library.
+			p.Foreign.native = true
+			return
+		}
 		if !hasTarget {
 			p.Args = append(p.Args, "-target", t.Target)
 		}
@@ -129,6 +142,20 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 		arg := args[i]
 		if !utf8.ValidString(arg) {
 			return p, errors.New("non-UTF-8 argument")
+		}
+		if p.Foreign != nil {
+			n, err := p.foreignArg(args[i:])
+			if err != nil {
+				return p, err
+			}
+			if n > 0 {
+				if p.Name == "" && foreignFile(arg) {
+					p.Name = strings.TrimSuffix(filepath.Base(arg), filepath.Ext(arg))
+				}
+				p.Args = append(p.Args, args[i:i+n]...)
+				i += n - 1
+				continue
+			}
 		}
 		switch arg {
 		case "--cache-dir", "--global-cache-dir", "--zig-lib-dir", "--build-root", "--name", "--dep", "-O", "-target", "-mcpu", "--test-filter", "--test-runner", "--error-limit", "--color", "--version", "-mcmodel", "--subsystem", "--entry", "--export", "--stack", "--image-base", "--section-start":
@@ -168,15 +195,19 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 				p.Name = val
 			case "-target":
 				nativeTarget = val == "native"
-				if nativeTarget {
+				if p.Foreign != nil {
+					nativeTarget = strings.Contains(val, "native")
+				} else if nativeTarget {
 					val = t.Target
 				}
-				if strings.Contains(val, "native") {
+				if p.Foreign == nil && strings.Contains(val, "native") {
 					return p, errors.New("partially native target")
 				}
 				hasTarget = true
 			case "-mcpu":
-				if val == "native" {
+				if p.Foreign != nil && strings.HasPrefix(val, "native") {
+					p.Foreign.native = true
+				} else if val == "native" {
 					val = t.CPU
 				} else if strings.HasPrefix(val, "native") {
 					return p, errors.New("relative native CPU features")
@@ -212,6 +243,17 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 		switch {
 		case strings.HasPrefix(arg, "-M"):
 			name, path, ok := strings.Cut(arg, "=")
+			if !ok && p.Foreign != nil && !strings.ContainsAny(name, "/\\") {
+				// A module of a C library has no Zig file.
+				clear(aliases)
+				if p.Name == "" {
+					p.Name = strings.TrimPrefix(name, "-M")
+				}
+				addTarget()
+				hasModule, hasTarget, nativeTarget, hasCPU = true, false, false, false
+				p.Args = append(p.Args, arg)
+				continue
+			}
 			if !ok || path == "" || !strings.HasSuffix(path, ".zig") || (strings.ContainsAny(name, "/\\") && !p.Script) {
 				return p, errors.New("non-Zig module")
 			}
@@ -264,7 +306,9 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 			p.Args = append(p.Args, path)
 		case strings.HasPrefix(arg, "-mcpu="):
 			cpu := strings.TrimPrefix(arg, "-mcpu=")
-			if cpu == "native" {
+			if p.Foreign != nil && strings.HasPrefix(cpu, "native") {
+				p.Foreign.native = true
+			} else if cpu == "native" {
 				cpu = t.CPU
 			} else if strings.HasPrefix(cpu, "native") {
 				return p, errors.New("relative native CPU features")
@@ -291,7 +335,12 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 	}
 	p.Cache = abs(dir, p.Cache)
 	var err error
-	p.Files, err = src.manifest()
+	if p.Files, err = src.manifest(); p.Foreign != nil && len(src.files) == 0 {
+		err = nil // A library can consist of C code only.
+	}
+	if err == nil && p.Foreign != nil {
+		err = p.finishForeign(t, shared)
+	}
 	p.prepareOutput()
 	return p, err
 }

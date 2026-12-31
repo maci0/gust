@@ -15,6 +15,19 @@ import (
 type Sources struct {
 	mu   sync.Mutex
 	seen map[string]*scanned
+
+	// Cache is Gust's own directory. It remembers the library's fingerprint.
+	Cache string
+	full  sync.Once
+	id    string
+	idErr error
+}
+
+// library identifies the whole Zig library. Only programs with C code need
+// it, because it has more than ten times as many files as the Zig part.
+func (s *Sources) library(t Tool) (string, error) {
+	s.full.Do(func() { s.id, s.idErr = t.fingerprint(s.Cache, true) })
+	return s.id, s.idErr
 }
 
 type scanned struct {

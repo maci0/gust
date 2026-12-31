@@ -38,6 +38,12 @@ Running the script is still up to Zig, and its result is never cached by Gust. Z
 
 Zig 0.16 compiles the script inside its own process, where Gust cannot see it. On macOS, the script links files that the toolchain fingerprint leaves out, so Zig handles it.
 
+## C code and system libraries
+
+Gust cannot list the headers and libraries of a C program before compiling it. It learns them from the compiler's report and the linker's output, and [stores them as notes](../../internal/zig/foreign.go) beside the result. The notes also name every place where a header or library was searched and not found. A later build uses the result only if every noted file has the same content and every empty place is still empty. The key of the notes covers the arguments, the project's location, the native system and the C compiler that Zig asks for the C library.
+
+These programs compile on the client only. The [design](../designs/zig-c-code.md) explains what is not cached, and the [checker](../../scripts/ccodecheck/main.go) compares the notes with a system call trace of the compiler.
+
 ## Worker lifecycle
 
 [The pool](../../internal/fleet/pool.go) opens a connection only on a cache miss. One session per machine carries [all jobs there](../designs/worker-slots.md) as numbered streams. When a build ends, the [keeper](../../internal/fleet/keep.go) can [hold the session for the next one](../designs/sessions.md). [The transport](../../internal/fleet/transport.go) verifies the worker executable by SHA-256 and uploads it on the same stream if absent. The worker verifies its Zig distribution before requesting any project files.

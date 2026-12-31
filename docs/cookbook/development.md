@@ -49,6 +49,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | `make smoke` | Build the Zig example end to end |
 | `make fleetcheck` | Test distribution with simulated workers |
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
+| `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
 | `make shimcheck` | Test the embedded Zig shim |
@@ -66,7 +67,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | Change | Run |
 | --- | --- |
 | Any change | `make check` |
-| Zig discovery, planning or cache | `make smoke` with both [supported versions](verification.md) |
+| Zig discovery, planning or cache | `make smoke` and `make ccodecheck` with both [supported versions](verification.md) |
 | Worker, transport or protocol | `make fleetcheck`, then the [live check](fleet.md#check-enrolled-sortie-workers) |
 | Shim | `GUST_BUILD_SHIM=on make build`, then `make shimcheck` and `make enginecheck` |
 | Make, CMake, Ninja, Cargo or compiler wrappers | `make traditional-smoke` |

@@ -27,6 +27,14 @@ scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/zig
 GUST_ZIG=zig16 make smoke
 ```
 
+Check programs with C code in both versions. The checker edits, adds and shadows headers, replaces a library, and compares every file the compiler opens with Gust's notes if `strace` is installed. Zig 0.16 cannot link the C library of very new distributions in Debug mode, so use a release mode there.
+
+```sh
+make ccodecheck
+scripts/headless.sh go run ./scripts/ccodecheck --zig zig16 --optimize ReleaseFast
+scripts/headless.sh go run ./scripts/ccodecheck --target x86_64-linux-musl
+```
+
 Use traces when reviewing performance. A correct executable alone cannot establish whether the cache was used or the compiler ran locally.
 
 ## Compare two Gust revisions

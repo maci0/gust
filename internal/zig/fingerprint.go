@@ -34,6 +34,10 @@ func inToolchain(name string) bool {
 // WalkToolchain describes the compiler and the library tree that is eligible
 // for pure Zig actions. Empty directories do not affect the identity.
 func (t Tool) WalkToolchain(visit func(name, path string, info fs.FileInfo) error) error {
+	return t.walk(false, visit)
+}
+
+func (t Tool) walk(all bool, visit func(name, path string, info fs.FileInfo) error) error {
 	info, err := os.Stat(t.Exe)
 	if err != nil {
 		return err
@@ -44,7 +48,7 @@ func (t Tool) WalkToolchain(visit func(name, path string, info fs.FileInfo) erro
 	if err := visit("zig", t.Exe, info); err != nil {
 		return err
 	}
-	files, err := libraryFiles(t.Lib)
+	files, err := libraryFiles(t.Lib, all)
 	if err != nil {
 		return err
 	}
@@ -64,7 +68,7 @@ type libraryFile struct {
 
 // libraryFiles reads the directories in parallel, because asking the kernel
 // about each file is most of the work. The result has the order of WalkDir.
-func libraryFiles(lib string) ([]libraryFile, error) {
+func libraryFiles(lib string, all bool) ([]libraryFile, error) {
 	var (
 		mu    sync.Mutex
 		files []libraryFile
@@ -81,7 +85,7 @@ func libraryFiles(lib string) ([]libraryFile, error) {
 		for _, d := range entries {
 			name := path.Join(dir, d.Name())
 			if d.IsDir() {
-				if dir != "" || inToolchain(d.Name()) {
+				if all || dir != "" || inToolchain(d.Name()) {
 					work.Go(func() { walk(name) })
 				}
 				continue
@@ -115,10 +119,16 @@ func libraryFiles(lib string) ([]libraryFile, error) {
 // Fingerprint hashes the executable and eligible library files. Reuse the
 // result while every path, size, mode and change timestamp stays the same.
 // The fingerprint itself is content based so it also works on another host.
-func (t Tool) Fingerprint(cache string) (string, error) {
+func (t Tool) Fingerprint(cache string) (string, error) { return t.fingerprint(cache, false) }
+
+func (t Tool) fingerprint(cache string, all bool) (string, error) {
 	h := sha256.New()
-	fmt.Fprintf(h, "zig-only-v2\x00%s\x00%s\x00", t.Exe, t.Lib)
-	err := t.WalkToolchain(func(name, path string, info fs.FileInfo) error {
+	version := "zig-only-v2"
+	if all {
+		version = "zig-all-v1"
+	}
+	fmt.Fprintf(h, "%s\x00%s\x00%s\x00", version, t.Exe, t.Lib)
+	err := t.walk(all, func(name, path string, info fs.FileInfo) error {
 		fmt.Fprintf(h, "%s\x00%d/%d/%d/%d\n", name, info.Size(), info.Mode(), info.ModTime().UnixNano(), store.StampOf(info).Change)
 		return nil
 	})
@@ -131,7 +141,7 @@ func (t Tool) Fingerprint(cache string) (string, error) {
 	}
 	h.Reset()
 	buf := make([]byte, 128<<10)
-	err = t.WalkToolchain(func(name, path string, info fs.FileInfo) error {
+	err = t.walk(all, func(name, path string, info fs.FileInfo) error {
 		fmt.Fprintf(h, "%s\x00%d\x00", name, info.Size())
 		in, err := os.Open(path)
 		if err != nil {

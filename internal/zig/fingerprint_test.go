@@ -87,7 +87,7 @@ func TestLibraryOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 5 {
-		files, err := libraryFiles(lib)
+		files, err := libraryFiles(lib, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,10 +108,10 @@ func TestLibraryOrder(t *testing.T) {
 	if err := os.Symlink("z", filepath.Join(lib, "std", "link")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := libraryFiles(lib); err == nil {
+	if _, err := libraryFiles(lib, false); err == nil {
 		t.Fatal("accepted a symlink in the library")
 	}
-	if _, err := libraryFiles(filepath.Join(lib, "missing")); err == nil {
+	if _, err := libraryFiles(filepath.Join(lib, "missing"), false); err == nil {
 		t.Fatal("accepted a missing library")
 	}
 }

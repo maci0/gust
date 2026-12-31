@@ -26,7 +26,7 @@ fi
 # commit message or document does not match.
 start='("command"[[:space:]]*:[[:space:]]*"|\\n|[;&|(])[[:space:]]*'
 prefix='((time|env|exec|timeout [0-9]+[smh]?|[A-Za-z_]+=[^[:space:]"]*|(\./)?scripts/headless\.sh)[[:space:]]+)*'
-slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|smoke|fleetcheck|containercheck|distcccheck|traditional-smoke|shimcheck|shimbench|engines|enginecheck|enginebench|input-check|projectcheck)'
+slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|smoke|fleetcheck|containercheck|ccodecheck|distcccheck|traditional-smoke|shimcheck|shimbench|engines|enginecheck|enginebench|input-check|projectcheck)'
 slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-check)\.sh'
 slow="$slow"'|go[[:space:]]+run[[:space:]]+\./scripts/[a-z]+'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'

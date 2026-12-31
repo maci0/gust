@@ -9,11 +9,60 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"gust/internal/store"
 )
 
 func (a Action) Compile(ctx context.Context, t Tool, dir, cache string, s *store.Store) (store.Result, error) {
+	result, report, diagnostics, err := a.run(ctx, t, dir, cache, nil, nil)
+	if err == nil && len(diagnostics) != 0 {
+		err = fmt.Errorf("compiler diagnostics: %.300s", diagnostics)
+	}
+	if err == nil {
+		err = a.CheckInputs(report, dir, cache)
+	}
+	if err != nil {
+		return store.Result{}, err
+	}
+	result.Files, err = s.Capture(filepath.Join(cache, "o", report.Digest))
+	return result, err
+}
+
+// CompileForeign compiles a program with C code or native libraries. The
+// result is valid even if doubt is set. Then it must not be stored.
+func (p Plan) CompileForeign(ctx context.Context, t Tool, s *store.Store) (result store.Result, facts []Fact, doubt, err error) {
+	before := p.Before(s)
+	started := time.Now()
+	var env []string
+	if cc := os.Getenv("CC"); cc != "" {
+		env = append(env, "CC="+cc)
+	}
+	result, report, log, err := p.run(ctx, t, p.Dir, p.Cache, []string{"--verbose-link", "--verbose-cc"}, env)
+	if err != nil {
+		return result, nil, nil, err
+	}
+	for line := range strings.Lines(string(log)) {
+		if !commandLine(t, line) {
+			return result, nil, nil, fmt.Errorf("compiler diagnostics: %.300s", line)
+		}
+	}
+	facts, doubt = p.Observe(t, report, log, started, before)
+	result.Files, err = s.Capture(filepath.Join(p.Cache, "o", report.Digest))
+	return result, facts, doubt, err
+}
+
+// commandLine recognizes what Zig prints about the programs it calls.
+func commandLine(t Tool, line string) bool {
+	for _, prefix := range []string{t.Exe + " ", "zig ", "ld.lld ", "wasm-ld ", "lld-link ", "ld64.lld ", "ar rcs "} {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return strings.TrimSpace(line) == ""
+}
+
+func (a Action) run(ctx context.Context, t Tool, dir, cache string, extra, env []string) (store.Result, Report, []byte, error) {
 	args := append([]string(nil), a.Args...)
 	if i := slices.Index(args, scriptRoot); i >= 0 {
 		args[i] = "-Mroot=" + t.scriptRoot()
@@ -22,33 +71,18 @@ func (a Action) Compile(ctx context.Context, t Tool, dir, cache string, s *store
 	if strings.HasPrefix(t.Version, "0.17.") {
 		args = append(args, "--build-root", ".")
 	}
-	args = append(args, "--listen=-")
+	args = append(append(args, extra...), "--listen=-")
 	cmd := exec.CommandContext(ctx, t.Exe, args...)
 	cmd.Dir = dir
 	cmd.Stdin = bytes.NewReader(UpdateExit[:])
 	// Never forward worker or launcher credentials to the compiler.
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "LC_ALL=C"}
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "LC_ALL=C"}, env...)
 	var reply, diagnostics bytes.Buffer
 	cmd.Stdout = &reply
 	cmd.Stderr = &diagnostics
-	var result store.Result
 	if err := cmd.Run(); err != nil {
-		return result, fmt.Errorf("zig %s: %w: %.300s", args[0], err, diagnostics.String())
-	}
-	if diagnostics.Len() != 0 {
-		return result, fmt.Errorf("compiler diagnostics: %.300s", diagnostics.String())
+		return store.Result{}, Report{}, nil, fmt.Errorf("zig %s: %w: %.300s", args[0], err, diagnostics.String())
 	}
 	report, err := Parse(reply.Bytes(), a.Version)
-	if err != nil {
-		return result, err
-	}
-	if err := a.CheckInputs(report, dir, cache); err != nil {
-		return result, err
-	}
-	outputs, err := s.Capture(filepath.Join(cache, "o", report.Digest))
-	if err != nil {
-		return result, err
-	}
-	result = store.Result{Reply: reply.Bytes(), Files: outputs}
-	return result, nil
+	return store.Result{Reply: reply.Bytes()}, report, diagnostics.Bytes(), err
 }
