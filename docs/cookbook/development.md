@@ -26,6 +26,7 @@ You need Go 1.27.5, Git, Make and Bash. Zig 0.17.1 is needed for the embedded sh
 | `internal/store` | Verified blobs, action records and safe output staging |
 | `internal/fleet` | Worker enrollment, scheduling and Sortie transport |
 | `internal/relay` | Many worker streams over one connection, and the relay that runs on a gateway |
+| `internal/delta` | Deterministic pure-Go binary delta codec and base similarity matcher |
 | `internal/worker` | Worker process, wire protocol and toolchain verification |
 | `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |
@@ -48,6 +49,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | `make check` | Check formatting, modules, vet, race tests and documentation |
 | `make smoke` | Build the Zig example end to end |
 | `make fleetcheck` | Test distribution with simulated workers |
+| `make wirecheck` | Verify Protocol v9 wire byte reduction across edits, siblings, replays and upgrades |
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |

@@ -23,6 +23,7 @@ func (c *Conn) serveRust(ctx context.Context, s *store.Store, h Hello) error {
 	if err := c.send(Ready{ToolID: h.ToolID, CPUs: compileSlots()}); err != nil {
 		return err
 	}
+	c.enableDict = true
 	var bundle rustcompile.Bundle
 	if err := c.recv(&bundle); err != nil {
 		return err

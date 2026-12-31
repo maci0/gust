@@ -45,9 +45,12 @@ go-latest:
 smoke: build
 	scripts/zig-smoke.sh
 
-.PHONY: fleetcheck containercheck ccodecheck distcccheck shimbench
+.PHONY: fleetcheck containercheck ccodecheck distcccheck wirecheck shimbench
 fleetcheck: build
 	scripts/headless.sh go run ./scripts/fleetcheck
+
+wirecheck: build
+	scripts/headless.sh $(GO) run ./scripts/wirebench
 
 containercheck: build
 	scripts/headless.sh scripts/container-check.sh

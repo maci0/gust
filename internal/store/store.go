@@ -261,6 +261,10 @@ func (s *Store) Stage(files []File, dest string) error {
 }
 
 func (s *Store) Capture(dir string) ([]File, error) {
+	return s.CaptureFiltered(dir, nil)
+}
+
+func (s *Store) CaptureFiltered(dir string, skip func(rel string) bool) ([]File, error) {
 	var files []File
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -276,7 +280,11 @@ func (s *Store) Capture(dir string) ([]File, error) {
 		if err != nil {
 			return err
 		}
-		f, err := Describe(path, filepath.ToSlash(name))
+		rel := filepath.ToSlash(name)
+		if skip != nil && skip(rel) {
+			return nil
+		}
+		f, err := Describe(path, rel)
 		if err != nil {
 			return err
 		}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -295,5 +296,187 @@ func TestWorkerRealCompiler(t *testing.T) {
 	defer obj.Close()
 	if obj.Type != elf.ET_REL || obj.Machine != elf.EM_AARCH64 {
 		t.Fatalf("wrong object: %v %v", obj.Type, obj.Machine)
+	}
+}
+
+func TestWorkerDeltaAndExactDedupWireReduction(t *testing.T) {
+	client, server := testStore(t), testStore(t)
+	h, _ := fakeTool(t, server)
+
+	baseDir := t.TempDir()
+	art1 := make([]byte, 2<<20)
+	var state uint64 = 0x123456789abcdef0
+	for i := range art1 {
+		state ^= state << 13
+		state ^= state >> 7
+		state ^= state << 17
+		art1[i] = byte(state)
+	}
+	art2 := bytes.Clone(art1)
+	copy(art2[100_000:], []byte("edited-symbol-payload"))
+	art1Path := filepath.Join(baseDir, "art1.o")
+	art2Path := filepath.Join(baseDir, "art2.o")
+	if err := os.WriteFile(art1Path, art1, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(art2Path, art2, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	compiler := `#!/bin/sh
+set -eu
+if test "$1" = version; then echo 0.17.1; exit 0; fi
+test "$1" = build-obj
+while test "$1" != --cache-dir; do shift; done
+out="$2/o/00000000000000000000000000000000"
+mkdir -p "$out"
+cat >/dev/null
+if grep -q v2 main.zig; then
+  cp "` + art2Path + `" "$out/unit.o"
+else
+  cp "` + art1Path + `" "$out/unit.o"
+fi
+cat "${0%/*}/reply"
+`
+	base := filepath.Join(server.Dir, "tools", h.Version)
+	exe := filepath.Join(base, "zig")
+	if err := os.WriteFile(exe, []byte(compiler), 0700); err != nil {
+		t.Fatal(err)
+	}
+	tool := zig.Tool{Exe: exe, Lib: filepath.Join(base, "lib"), Version: h.Version}
+	id, err := tool.Fingerprint(server.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ToolID = id
+	conn := pair(t, server, h)
+
+	p1 := plan(t)
+	p1.ToolID = h.ToolID
+	out1, err := conn.Submit(client, p1)
+	if err != nil {
+		t.Fatalf("v1 submit: %v", err)
+	}
+	got1, err := os.ReadFile(client.Blob(out1.Result.Files[0].Hash))
+	if err != nil || !bytes.Equal(got1, art1) {
+		t.Fatalf("v1 output mismatch: %v", err)
+	}
+
+	p1Dup := p1
+	p1Dup.Args = append(slices.Clone(p1.Args), "-Odebug")
+	outDup, err := conn.Submit(client, p1Dup)
+	if err != nil {
+		t.Fatalf("dup submit: %v", err)
+	}
+	if outDup.WireReceived == 0 || outDup.WireReceived >= 2048 {
+		t.Fatalf("exact output blob dedup failed: WireReceived=%d for %d-byte blob", outDup.WireReceived, len(art1))
+	}
+
+	p2 := plan(t)
+	p2.ToolID = h.ToolID
+	if err := os.WriteFile(filepath.Join(p2.Dir, "main.zig"), []byte("source v2"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p2.Files = []store.File{artifact("main.zig", "source v2")}
+	out2, err := conn.Submit(client, p2)
+	if err != nil {
+		t.Fatalf("v2 submit: %v", err)
+	}
+	got2, err := os.ReadFile(client.Blob(out2.Result.Files[0].Hash))
+	if err != nil || !bytes.Equal(got2, art2) {
+		t.Fatalf("v2 output mismatch: %v", err)
+	}
+	if out2.WireSent == 0 || out2.WireReceived == 0 || out2.WireReceived > int64(len(art2))/100 {
+		t.Fatalf("expected >99%% wire reduction on delta edit: WireSent=%d WireReceived=%d, raw=%d (v1 WireReceived=%d)", out2.WireSent, out2.WireReceived, len(art2), out1.WireReceived)
+	}
+}
+
+func TestLargeReplyDeltaAndInvalidRejection(t *testing.T) {
+	client, server := testStore(t), testStore(t)
+	h, _ := fakeTool(t, server)
+
+	var inputs []string
+	inputs = append(inputs, "\x05main.zig")
+	for i := range 400 {
+		inputs = append(inputs, "\x02std/module_"+strings.Repeat("x", 16)+string(rune('a'+(i%26)))+string(rune('0'+(i/26)))+".zig")
+	}
+	reply1 := zigReply(h.Version, inputs...)
+	reply2 := bytes.Clone(reply1)
+	reply2[len(reply2)-18] ^= 0x55
+	badReply := zigReply(h.Version, append(slices.Clone(inputs), "\x05undeclared.zig")...)
+
+	base := filepath.Join(server.Dir, "tools", h.Version)
+	if err := os.WriteFile(filepath.Join(base, "reply1"), reply1, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "reply2"), reply2, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const compiler = `#!/bin/sh
+set -eu
+if test "$1" = version; then echo 0.17.1; exit 0; fi
+test "$1" = build-obj
+while test "$1" != --cache-dir; do shift; done
+cat >/dev/null
+if grep -q v2 main.zig; then
+  out="$2/o/00000000000000000000000000005500"
+  mkdir -p "$out"
+  printf 'object' > "$out/unit.o"
+  cat "${0%/*}/reply2"
+else
+  out="$2/o/00000000000000000000000000000000"
+  mkdir -p "$out"
+  printf 'object' > "$out/unit.o"
+  cat "${0%/*}/reply1"
+fi
+`
+	exe := filepath.Join(base, "zig")
+	if err := os.WriteFile(exe, []byte(compiler), 0700); err != nil {
+		t.Fatal(err)
+	}
+	tool := zig.Tool{Exe: exe, Lib: filepath.Join(base, "lib"), Version: h.Version}
+	id, err := tool.Fingerprint(server.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ToolID = id
+	conn := pair(t, server, h)
+
+	p1 := plan(t)
+	p1.ToolID = h.ToolID
+	out1, err := conn.Submit(client, p1)
+	if err != nil || !bytes.Equal(out1.Result.Reply, reply1) {
+		t.Fatalf("large reply 1 failed: %v", err)
+	}
+
+	p2 := plan(t)
+	p2.ToolID = h.ToolID
+	if err := os.WriteFile(filepath.Join(p2.Dir, "main.zig"), []byte("source v2"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p2.Files = []store.File{artifact("main.zig", "source v2")}
+	out2, err := conn.Submit(client, p2)
+	if err != nil || !bytes.Equal(out2.Result.Reply, reply2) {
+		t.Fatalf("large reply 2 failed: %v", err)
+	}
+	if out2.WireReceived >= int64(len(reply2))/10 {
+		t.Fatalf("expected large reply delta compression: WireReceived=%d for %d-byte reply", out2.WireReceived, len(reply2))
+	}
+
+	badClient := testStore(t)
+	outFile := artifact("unit.o", "never-store-me")
+	ans := answer{
+		Hit:       true,
+		ReplyHash: rawHash(t, store.Sum(badReply)),
+		ReplySize: int64(len(badReply)),
+		Result:    store.Result{Files: []store.File{outFile}},
+	}
+	wire := bytes.Join([][]byte{
+		packet(t, ans),
+		compressed(t, string(badReply)),
+		compressed(t, "never-store-me"),
+	}, nil)
+	if _, err := NewConn(bytes.NewReader(wire), io.Discard).Submit(badClient, p1); err == nil || badClient.Has(outFile) {
+		t.Fatalf("invalid large reply accepted or leaked output blob: err=%v has=%v", err, badClient.Has(outFile))
 	}
 }

@@ -6,7 +6,7 @@ package worker
 import (
 	"bufio"
 	"bytes"
-	"compress/gzip"
+	"compress/flate"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -20,14 +20,29 @@ import (
 	"strings"
 	"time"
 
+	"gust/internal/delta"
 	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/zig"
 )
 
-const Protocol = 8
+const Protocol = 9
 
-const failureRustCPU = "rust-cpu"
+const (
+	failureRustCPU = "rust-cpu"
+
+	flagCompressed uint32 = 1 << 31
+	dictWindow            = 32 << 10
+	solidBatchCap         = 4 << 20
+	streamChunk           = 64 << 10
+	inlineReplyCap        = 256
+
+	blobRaw         byte = 0
+	blobFlate       byte = 1
+	blobDelta       byte = 2
+	blobFlateStream byte = 3
+	blobSolid       byte = 4
+)
 
 // ErrAction marks a complete worker rejection. The next action can safely
 // reuse this connection. Other errors can leave a partially consumed frame.
@@ -43,7 +58,7 @@ type Hello struct {
 // before the worker executable starts. It contains no build or source data.
 func (h Hello) Frame() ([]byte, error) {
 	var buf bytes.Buffer
-	c := Conn{out: bufio.NewWriter(&buf)}
+	c := NewConn(nil, &buf)
 	if err := c.send(h); err != nil {
 		return nil, err
 	}
@@ -62,16 +77,24 @@ type answer struct {
 	Need                  []string
 	Hit                   bool
 	Result                store.Result
+	ReplyHash             []byte        `json:",omitempty"`
+	ReplySize             int64         `json:",omitempty"`
 	Queue, Compile, Stage time.Duration `json:",omitempty"`
 }
 
+type fetchReq struct {
+	Need       []int  `json:"n,omitempty"`
+	Bases      []byte `json:"b,omitempty"`
+	NeedReply  bool   `json:"r,omitempty"`
+	ReplyBases []byte `json:"rb,omitempty"`
+}
+
 type Conn struct {
-	in  *bufio.Reader
-	out *bufio.Writer
-	// Each direction processes exactly one gzip member at a time. Reset
-	// the codec between files to avoid allocating its tables for every input.
-	encoder                 *gzip.Writer
-	decoder                 *gzip.Reader
+	in                      *bufio.Reader
+	out                     *bufio.Writer
+	enableDict              bool
+	sendDict                []byte
+	recvDict                []byte
 	scratch                 []byte
 	cpus                    int
 	rustID                  string
@@ -82,9 +105,27 @@ type Conn struct {
 
 func NewConn(in io.Reader, out io.Writer) *Conn {
 	c := &Conn{}
-	c.in = bufio.NewReaderSize(countReader{in, &c.readBytes}, 128<<10)
-	c.out = bufio.NewWriterSize(countWriter{out, &c.writtenBytes}, 128<<10)
+	if in != nil {
+		c.in = bufio.NewReaderSize(countReader{in, &c.readBytes}, 128<<10)
+	}
+	if out != nil {
+		c.out = bufio.NewWriterSize(countWriter{out, &c.writtenBytes}, 128<<10)
+	}
 	return c
+}
+
+func (c *Conn) inBytes() int64 {
+	if c.in == nil {
+		return c.readBytes
+	}
+	return c.readBytes - int64(c.in.Buffered())
+}
+
+func (c *Conn) outBytes() int64 {
+	if c.out == nil {
+		return c.writtenBytes
+	}
+	return c.writtenBytes + int64(c.out.Buffered())
 }
 
 type countReader struct {
@@ -109,21 +150,50 @@ func (w countWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+func tailDict(data []byte) []byte {
+	if len(data) > dictWindow {
+		data = data[len(data)-dictWindow:]
+	}
+	return bytes.Clone(data)
+}
+
 func (c *Conn) send(value any) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	if len(data) > store.MaxRecord {
+	if len(data) == 0 || len(data) > store.MaxRecord {
 		return errors.New("control message too large")
 	}
+	payload := data
+	var flags uint32
+	if c.enableDict && len(data) > 48 {
+		var buf bytes.Buffer
+		fw, err := flate.NewWriterDict(&buf, flate.DefaultCompression, c.sendDict)
+		if err != nil {
+			return err
+		}
+		if _, err := fw.Write(data); err != nil {
+			return err
+		}
+		if err := fw.Close(); err != nil {
+			return err
+		}
+		if buf.Len() < len(data) {
+			payload = buf.Bytes()
+			flags = flagCompressed
+		}
+	}
 	var hdr [4]byte
-	binary.BigEndian.PutUint32(hdr[:], uint32(len(data)))
+	binary.BigEndian.PutUint32(hdr[:], uint32(len(payload))|flags)
 	if _, err = c.out.Write(hdr[:]); err != nil {
 		return err
 	}
-	if _, err = c.out.Write(data); err != nil {
+	if _, err = c.out.Write(payload); err != nil {
 		return err
+	}
+	if c.enableDict {
+		c.sendDict = tailDict(data)
 	}
 	return c.out.Flush()
 }
@@ -133,56 +203,429 @@ func (c *Conn) recv(value any) error {
 	if _, err := io.ReadFull(c.in, hdr[:]); err != nil {
 		return err
 	}
-	n := binary.BigEndian.Uint32(hdr[:])
-	if n == 0 || n > store.MaxRecord {
+	rawHdr := binary.BigEndian.Uint32(hdr[:])
+	compressed := rawHdr&flagCompressed != 0
+	n := rawHdr &^ flagCompressed
+	if n == 0 || n > store.MaxRecord || (compressed && !c.enableDict) {
 		return errors.New("invalid control message length")
 	}
-	data := make([]byte, n)
-	if _, err := io.ReadFull(c.in, data); err != nil {
+	wire := make([]byte, n)
+	if _, err := io.ReadFull(c.in, wire); err != nil {
 		if err == io.EOF {
 			return io.ErrUnexpectedEOF
 		}
 		return err
 	}
-	return json.Unmarshal(data, value)
-}
-
-// Upload a single gzip member per distinct hash. The receiving reader stops
-// exactly at the member boundary, leaving the next frame intact.
-func (c *Conn) writeFile(path string, f store.File) error {
-	in, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	return c.compress(in, f)
-}
-
-func (c *Conn) compress(in io.Reader, f store.File) error {
-	if c.encoder == nil {
-		gz, err := gzip.NewWriterLevel(c.out, gzip.BestSpeed)
+	data := wire
+	if compressed {
+		fr := flate.NewReaderDict(bytes.NewReader(wire), c.recvDict)
+		var err error
+		data, err = io.ReadAll(io.LimitReader(fr, store.MaxRecord+1))
+		closeErr := fr.Close()
 		if err != nil {
 			return err
 		}
-		c.encoder = gz
-		c.scratch = make([]byte, 32<<10)
-	} else {
-		c.encoder.Reset(c.out)
+		if closeErr != nil {
+			return closeErr
+		}
+		if len(data) == 0 || len(data) > store.MaxRecord {
+			return errors.New("invalid compressed control message")
+		}
 	}
-	n, err := io.CopyBuffer(c.encoder, io.LimitReader(in, f.Size+1), c.scratch)
+	if err := json.Unmarshal(data, value); err != nil {
+		return err
+	}
+	if c.enableDict {
+		c.recvDict = tailDict(data)
+	}
+	return nil
+}
+
+func (c *Conn) writeUvarint(v uint64) error {
+	var buf [binary.MaxVarintLen64]byte
+	n := binary.PutUvarint(buf[:], v)
+	_, err := c.out.Write(buf[:n])
+	return err
+}
+
+func (c *Conn) readUvarint() (uint64, error) {
+	v, err := binary.ReadUvarint(c.in)
+	if err == io.EOF {
+		return 0, io.ErrUnexpectedEOF
+	}
+	return v, err
+}
+
+func flateCompress(data []byte) ([]byte, error) {
+	level := flate.DefaultCompression
+	if len(data) <= 512<<10 {
+		level = flate.BestCompression
+	}
+	var buf bytes.Buffer
+	fw, err := flate.NewWriter(&buf, level)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return nil, err
+	}
+	if err := fw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (c *Conn) writeBytesBest(data []byte) error {
+	if len(data) <= 32 {
+		if err := c.out.WriteByte(blobRaw); err != nil {
+			return err
+		}
+		if err := c.writeUvarint(uint64(len(data))); err != nil {
+			return err
+		}
+		_, err := c.out.Write(data)
+		return err
+	}
+	comp, err := flateCompress(data)
 	if err != nil {
 		return err
 	}
-	if n != f.Size {
-		return fmt.Errorf("size changed for %q", f.Path)
+	if len(comp) < len(data) {
+		if err := c.out.WriteByte(blobFlate); err != nil {
+			return err
+		}
+		if err := c.writeUvarint(uint64(len(comp))); err != nil {
+			return err
+		}
+		_, err := c.out.Write(comp)
+		return err
 	}
-	return c.encoder.Close()
+	if err := c.out.WriteByte(blobRaw); err != nil {
+		return err
+	}
+	if err := c.writeUvarint(uint64(len(data))); err != nil {
+		return err
+	}
+	_, err = c.out.Write(data)
+	return err
+}
+
+type chunkedWriter struct{ c *Conn }
+
+func (cw chunkedWriter) Write(p []byte) (int, error) {
+	total := 0
+	for len(p) > 0 {
+		n := min(len(p), streamChunk)
+		if err := cw.c.writeUvarint(uint64(n)); err != nil {
+			return total, err
+		}
+		if _, err := cw.c.out.Write(p[:n]); err != nil {
+			return total, err
+		}
+		p = p[n:]
+		total += n
+	}
+	return total, nil
+}
+
+type chunkedReader struct {
+	c    *Conn
+	rem  int64
+	done bool
+}
+
+func (cr *chunkedReader) Read(p []byte) (int, error) {
+	if cr.done {
+		return 0, io.EOF
+	}
+	if cr.rem == 0 {
+		n, err := cr.c.readUvarint()
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			cr.done = true
+			return 0, io.EOF
+		}
+		if n > store.MaxRecord {
+			return 0, errors.New("oversized stream chunk")
+		}
+		cr.rem = int64(n)
+	}
+	if int64(len(p)) > cr.rem {
+		p = p[:cr.rem]
+	}
+	k, err := cr.c.in.Read(p)
+	cr.rem -= int64(k)
+	if err == io.EOF && cr.rem > 0 {
+		return k, io.ErrUnexpectedEOF
+	}
+	return k, err
+}
+
+func (c *Conn) writeStream(in io.Reader, size int64) error {
+	if err := c.out.WriteByte(blobFlateStream); err != nil {
+		return err
+	}
+	if c.scratch == nil {
+		c.scratch = make([]byte, 32<<10)
+	}
+	fw, err := flate.NewWriter(chunkedWriter{c: c}, flate.DefaultCompression)
+	if err != nil {
+		return err
+	}
+	n, err := io.CopyBuffer(fw, io.LimitReader(in, size+1), c.scratch)
+	if err != nil {
+		return err
+	}
+	if n != size {
+		return errors.New("size changed while streaming")
+	}
+	if err := fw.Close(); err != nil {
+		return err
+	}
+	return c.writeUvarint(0)
+}
+
+func (c *Conn) writeFile(path string, f store.File) error {
+	return c.writeOutputBlob(nil, path, f, nil)
+}
+
+// writeOutputBlob sends f using the smallest representation among raw, flate,
+// and binary delta against the best matching candidate base present in s.
+func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCandidates []string) error {
+	if f.Size > delta.MaxBytes {
+		in, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		return c.writeStream(in, f.Size)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if int64(len(data)) != f.Size || store.Sum(data) != f.Hash {
+		return fmt.Errorf("blob changed for %q", f.Path)
+	}
+	if f.Size == 0 {
+		if err := c.out.WriteByte(blobRaw); err != nil {
+			return err
+		}
+		return c.writeUvarint(0)
+	}
+
+	bestMode := blobRaw
+	bestPayload := data
+	var bestBase []byte
+
+	if len(data) > 32 {
+		comp, err := flateCompress(data)
+		if err != nil {
+			return err
+		}
+		if len(comp) < len(bestPayload) {
+			bestMode = blobFlate
+			bestPayload = comp
+		}
+	}
+
+	if s != nil && len(baseCandidates) > 0 && f.Size >= 32 {
+		var paths []string
+		var hashes []string
+		for _, bh := range baseCandidates {
+			p := s.Blob(bh)
+			st, err := os.Lstat(p)
+			if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > delta.MaxBytes {
+				continue
+			}
+			if f.Size > 8192 && (st.Size()*8 < f.Size || st.Size() > f.Size*8) {
+				continue
+			}
+			paths = append(paths, p)
+			hashes = append(hashes, bh)
+			if len(paths) >= 4 {
+				break
+			}
+		}
+		if idx := delta.PickBestBase(data, paths); idx >= 0 {
+			baseBytes, err := os.ReadFile(paths[idx])
+			if err == nil && store.Sum(baseBytes) == hashes[idx] {
+				if patch, err := delta.Encode(baseBytes, data); err == nil {
+					if sha256.Size+len(patch) < len(bestPayload) {
+						rawBase, err := hex.DecodeString(hashes[idx])
+						if err == nil && len(rawBase) == sha256.Size {
+							bestMode = blobDelta
+							bestBase = rawBase
+							bestPayload = patch
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if err := c.out.WriteByte(bestMode); err != nil {
+		return err
+	}
+	if bestMode == blobDelta {
+		if _, err := c.out.Write(bestBase); err != nil {
+			return err
+		}
+	}
+	if err := c.writeUvarint(uint64(len(bestPayload))); err != nil {
+		return err
+	}
+	_, err = c.out.Write(bestPayload)
+	return err
+}
+
+func (c *Conn) readFile(s *store.Store, f store.File) error {
+	return c.readBlob(s, f, nil)
+}
+
+func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]store.File) error {
+	mode, err := c.in.ReadByte()
+	if err != nil {
+		if err == io.EOF {
+			return io.ErrUnexpectedEOF
+		}
+		return err
+	}
+	switch mode {
+	case blobRaw:
+		n, err := c.readUvarint()
+		if err != nil {
+			return err
+		}
+		if int64(n) != f.Size {
+			return fmt.Errorf("raw blob size mismatch for %q", f.Path)
+		}
+		return s.Put(f, io.LimitReader(c.in, f.Size))
+	case blobFlate:
+		n, err := c.readUvarint()
+		if err != nil {
+			return err
+		}
+		if n == 0 || n > uint64(store.MaxBytes) || (f.Size > 0 && int64(n) > f.Size+64<<10) {
+			return fmt.Errorf("invalid compressed blob length for %q", f.Path)
+		}
+		lr := &io.LimitedReader{R: c.in, N: int64(n)}
+		fr := flate.NewReader(lr)
+		putErr := s.Put(f, fr)
+		var extra [1]byte
+		trail, trailErr := fr.Read(extra[:])
+		closeErr := fr.Close()
+		if putErr != nil {
+			return putErr
+		}
+		if trail != 0 || trailErr != io.EOF || closeErr != nil || lr.N != 0 {
+			return fmt.Errorf("corrupt flate boundary for %q", f.Path)
+		}
+		return nil
+	case blobFlateStream:
+		cr := &chunkedReader{c: c}
+		fr := flate.NewReader(cr)
+		putErr := s.Put(f, fr)
+		var extra [1]byte
+		trail, trailErr := fr.Read(extra[:])
+		closeErr := fr.Close()
+		for !cr.done && putErr == nil {
+			var sink [1]byte
+			if k, rerr := cr.Read(sink[:]); k != 0 || (rerr != nil && rerr != io.EOF) {
+				return fmt.Errorf("trailing stream data for %q", f.Path)
+			}
+		}
+		if putErr != nil {
+			return putErr
+		}
+		if trail != 0 || trailErr != io.EOF || closeErr != nil || !cr.done {
+			return fmt.Errorf("corrupt stream boundary for %q", f.Path)
+		}
+		return nil
+	case blobDelta:
+		if allowedBases == nil || f.Size > delta.MaxBytes {
+			return fmt.Errorf("unexpected delta blob for %q", f.Path)
+		}
+		var rawBase [sha256.Size]byte
+		if _, err := io.ReadFull(c.in, rawBase[:]); err != nil {
+			if err == io.EOF {
+				return io.ErrUnexpectedEOF
+			}
+			return err
+		}
+		baseHash := hex.EncodeToString(rawBase[:])
+		baseFile, ok := allowedBases[baseHash]
+		if !ok {
+			return fmt.Errorf("worker selected unadvertised delta base for %q", f.Path)
+		}
+		n, err := c.readUvarint()
+		if err != nil {
+			return err
+		}
+		if n == 0 || int64(n) > f.Size+64<<10 || int64(n) > delta.MaxBytes {
+			return fmt.Errorf("invalid delta patch length for %q", f.Path)
+		}
+		patch := make([]byte, n)
+		if _, err := io.ReadFull(c.in, patch); err != nil {
+			if err == io.EOF {
+				return io.ErrUnexpectedEOF
+			}
+			return err
+		}
+		baseBytes, err := os.ReadFile(s.Blob(baseHash))
+		if err != nil {
+			return err
+		}
+		if int64(len(baseBytes)) != baseFile.Size || store.Sum(baseBytes) != baseHash {
+			return fmt.Errorf("corrupt local delta base %s", baseHash)
+		}
+		decoded, err := delta.Decode(baseBytes, patch, f.Size)
+		if err != nil {
+			return fmt.Errorf("decode delta for %q: %w", f.Path, err)
+		}
+		return s.Put(f, bytes.NewReader(decoded))
+	default:
+		return fmt.Errorf("unknown blob mode %d for %q", mode, f.Path)
+	}
+}
+
+func snapshotSmall(root *os.Root, f store.File) ([]byte, error) {
+	info, err := root.Lstat(f.Path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != f.Size {
+		return nil, fmt.Errorf("source changed: %q", f.Path)
+	}
+	in, err := root.Open(f.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
+	data := make([]byte, f.Size+1)
+	n, err := io.ReadFull(in, data)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return nil, err
+	}
+	if int64(n) != f.Size || store.Sum(data[:n]) != f.Hash {
+		return nil, fmt.Errorf("source changed: %q", f.Path)
+	}
+	return data[:n], nil
 }
 
 // The checkout may change while a VM boots. Verify a stable snapshot before
 // sending any bytes of the file. Large embeds use an anonymous temporary file
 // so that the client never keeps an extra source cache or buffers gigabytes.
 func (c *Conn) upload(s *store.Store, root *os.Root, f store.File) error {
+	if f.Size <= 1<<20 {
+		data, err := snapshotSmall(root, f)
+		if err != nil {
+			return err
+		}
+		return c.writeBytesBest(data)
+	}
 	info, err := root.Lstat(f.Path)
 	if err != nil {
 		return err
@@ -195,17 +638,6 @@ func (c *Conn) upload(s *store.Store, root *os.Root, f store.File) error {
 		return err
 	}
 	defer in.Close()
-	if f.Size <= 1<<20 {
-		data := make([]byte, f.Size+1)
-		n, err := io.ReadFull(in, data)
-		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-			return err
-		}
-		if int64(n) != f.Size || store.Sum(data[:n]) != f.Hash {
-			return fmt.Errorf("source changed: %q", f.Path)
-		}
-		return c.compress(bytes.NewReader(data[:n]), f)
-	}
 	snapshot, err := os.CreateTemp(filepath.Join(s.Dir, "tmp"), "upload-*")
 	if err != nil {
 		return err
@@ -225,19 +657,105 @@ func (c *Conn) upload(s *store.Store, root *os.Root, f store.File) error {
 	if _, err := snapshot.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	return c.compress(snapshot, f)
+	return c.writeStream(snapshot, f.Size)
 }
 
-func (c *Conn) readFile(s *store.Store, f store.File) error {
-	if c.decoder == nil {
-		c.decoder = new(gzip.Reader)
+func (c *Conn) uploadBatch(s *store.Store, root *os.Root, needed []store.File) error {
+	if len(needed) > 1 {
+		var total int64
+		allSmall := true
+		for _, f := range needed {
+			if f.Size > 1<<20 || total+f.Size > solidBatchCap {
+				allSmall = false
+				break
+			}
+			total += f.Size
+		}
+		if allSmall && total > 32 {
+			joined := bytes.NewBuffer(make([]byte, 0, total))
+			for _, f := range needed {
+				data, err := snapshotSmall(root, f)
+				if err != nil {
+					return err
+				}
+				joined.Write(data)
+			}
+			comp, err := flateCompress(joined.Bytes())
+			if err != nil {
+				return err
+			}
+			if int64(len(comp)) < total {
+				if err := c.out.WriteByte(blobSolid); err != nil {
+					return err
+				}
+				if err := c.writeUvarint(uint64(len(comp))); err != nil {
+					return err
+				}
+				_, err = c.out.Write(comp)
+				return err
+			}
+		}
 	}
-	if err := c.decoder.Reset(c.in); err != nil {
+	for _, f := range needed {
+		if err := c.upload(s, root, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Conn) readInputBatch(s *store.Store, needed []store.File) error {
+	if len(needed) == 0 {
+		return nil
+	}
+	first, err := c.in.Peek(1)
+	if err != nil {
+		if err == io.EOF {
+			return io.ErrUnexpectedEOF
+		}
 		return err
 	}
-	defer c.decoder.Close()
-	c.decoder.Multistream(false)
-	return s.Put(f, c.decoder)
+	if first[0] == blobSolid {
+		if len(needed) <= 1 {
+			return errors.New("unexpected solid input batch")
+		}
+		var total int64
+		for _, f := range needed {
+			total += f.Size
+			if total > solidBatchCap {
+				return errors.New("oversized solid input batch")
+			}
+		}
+		_, _ = c.in.ReadByte()
+		n, err := c.readUvarint()
+		if err != nil {
+			return err
+		}
+		if n == 0 || int64(n) > total+64<<10 {
+			return errors.New("invalid solid input batch length")
+		}
+		lr := &io.LimitedReader{R: c.in, N: int64(n)}
+		fr := flate.NewReader(lr)
+		for _, f := range needed {
+			if err := s.Put(f, io.LimitReader(fr, f.Size)); err != nil {
+				_ = fr.Close()
+				return err
+			}
+		}
+		var extra [1]byte
+		trail, trailErr := fr.Read(extra[:])
+		closeErr := fr.Close()
+		if trail != 0 || trailErr != io.EOF || closeErr != nil || lr.N != 0 {
+			return errors.New("corrupt solid input batch boundary")
+		}
+		return nil
+	}
+	for _, f := range needed {
+		if err := c.readBlob(s, f, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Conn) Start(h Hello) error {
@@ -261,6 +779,7 @@ func (c *Conn) AwaitReady(h Hello) error {
 		return errors.New("worker toolchain differs")
 	}
 	c.cpus = ready.CPUs
+	c.enableDict = true
 	return nil
 }
 
@@ -305,12 +824,12 @@ func (c *Conn) PrepareRust(s *store.Store, id string, t *rustcompile.Bundle) err
 	if c.rustID == id {
 		return nil
 	}
-	start, wireStart := time.Now(), c.writtenBytes
+	start, wireStart := time.Now(), c.outBytes()
 	sent, err := c.setupRust(s, id, t)
 	if err != nil {
 		return err
 	}
-	c.setup = Outcome{ToolSetup: time.Since(start), ToolSent: sent, ToolWireSent: c.writtenBytes - wireStart}
+	c.setup = Outcome{ToolSetup: time.Since(start), ToolSent: sent, ToolWireSent: c.outBytes() - wireStart}
 	c.rustID = id
 	return nil
 }
@@ -331,18 +850,21 @@ func (c *Conn) setupRust(s *store.Store, id string, t *rustcompile.Bundle) (int6
 	if response.Error != "" {
 		return sent, fmt.Errorf("Rust toolchain setup: %s", response.Error)
 	}
-	if response.Failure != "" || response.Hit || len(response.Result.Reply) != 0 || len(response.Result.Files) != 0 {
+	if response.Failure != "" || response.Hit || len(response.Result.Reply) != 0 || len(response.ReplyHash) != 0 || len(response.Result.Files) != 0 {
 		return sent, errors.New("unexpected Rust toolchain setup response")
 	}
 	return sent, nil
 }
 
-func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File, check func(store.Result) error) (Outcome, error) {
-	var out Outcome
+func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File, check func(store.Result) error) (out Outcome, err error) {
 	if err := store.Validate(files); err != nil {
 		return out, err
 	}
-	wireIn, wireOut := c.readBytes, c.writtenBytes
+	wireIn, wireOut := c.inBytes(), c.outBytes()
+	defer func() {
+		out.WireReceived = c.inBytes() - wireIn
+		out.WireSent = c.outBytes() - wireOut
+	}()
 	start := time.Now()
 	if err := c.send(action); err != nil {
 		return out, err
@@ -353,7 +875,7 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 		return out, err
 	}
 	if response.Error != "" {
-		if response.Hit || len(response.Need) != 0 || len(response.Result.Reply) != 0 || len(response.Result.Files) != 0 {
+		if response.Hit || len(response.Need) != 0 || len(response.Result.Reply) != 0 || len(response.ReplyHash) != 0 || len(response.Result.Files) != 0 {
 			return out, errors.New("contradictory worker response")
 		}
 		if response.Failure == failureRustCPU {
@@ -364,24 +886,99 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 	if response.Failure != "" {
 		return out, errors.New("worker failure without an error")
 	}
-	if err := check(response.Result); err != nil {
-		return out, err
-	}
 	if err := store.Validate(response.Result.Files); err != nil {
 		return out, err
 	}
-	start = time.Now()
-	for _, f := range response.Result.Files {
-		if err := c.readFile(s, f); err != nil {
+
+	reply := response.Result.Reply
+	var replyFile store.File
+	needReply := false
+	if len(response.ReplyHash) > 0 {
+		if len(reply) > 0 || len(response.ReplyHash) != sha256.Size || response.ReplySize <= 0 || response.ReplySize > store.MaxRecord {
+			return out, errors.New("invalid worker reply metadata")
+		}
+		replyFile = store.File{Path: "reply" + replyBasisExt, Hash: hex.EncodeToString(response.ReplyHash), Size: response.ReplySize}
+		if validBlob(s, replyFile) {
+			data, err := os.ReadFile(s.Blob(replyFile.Hash))
+			if err == nil && int64(len(data)) == replyFile.Size && store.Sum(data) == replyFile.Hash {
+				reply = data
+				if err := check(store.Result{Reply: reply, Files: response.Result.Files}); err != nil {
+					return out, err
+				}
+			} else {
+				needReply = true
+			}
+		} else {
+			needReply = true
+		}
+	} else {
+		if response.ReplySize != 0 {
+			return out, errors.New("contradictory worker reply")
+		}
+		if err := check(response.Result); err != nil {
 			return out, err
 		}
-		out.Received += f.Size
+	}
+
+	meta := extractActionMeta(action)
+	seenHash := make(map[string]bool, len(response.Result.Files))
+	var needIdx []int
+	var needFiles []store.File
+	for i, f := range response.Result.Files {
+		if seenHash[f.Hash] {
+			continue
+		}
+		seenHash[f.Hash] = true
+		if validBlob(s, f) {
+			continue
+		}
+		needIdx = append(needIdx, i)
+		needFiles = append(needFiles, f)
+	}
+
+	var fetch fetchReq
+	var allowedBases, allowedReplyBases map[string]store.File
+	if needReply {
+		fetch.NeedReply = true
+		fetch.ReplyBases, allowedReplyBases = basisFor(s).candidates(s, meta, []store.File{replyFile}, maxReplyHints)
+	}
+	if len(needIdx) > 0 {
+		fetch.Need = needIdx
+		fetch.Bases, allowedBases = basisFor(s).candidates(s, meta, needFiles, maxBasisHints)
+	}
+	start = time.Now()
+	if err := c.send(fetch); err != nil {
+		return out, err
+	}
+	if needReply {
+		if err := c.readBlob(s, replyFile, allowedReplyBases); err != nil {
+			return out, err
+		}
+		data, err := os.ReadFile(s.Blob(replyFile.Hash))
+		if err != nil {
+			return out, err
+		}
+		reply = data
+		if err := check(store.Result{Reply: reply, Files: response.Result.Files}); err != nil {
+			return out, err
+		}
+		basisFor(s).record(meta, []store.File{replyFile})
+	} else if replyFile.Hash != "" {
+		basisFor(s).record(meta, []store.File{replyFile})
+	}
+	for _, f := range needFiles {
+		if err := c.readBlob(s, f, allowedBases); err != nil {
+			return out, err
+		}
 	}
 	out.Receive = time.Since(start)
+	for _, f := range response.Result.Files {
+		out.Received += f.Size
+	}
+	basisFor(s).record(meta, response.Result.Files)
 	out.Queue, out.Compile, out.Stage = response.Queue, response.Compile, response.Stage
-	out.WireReceived, out.WireSent = c.readBytes-wireIn, c.writtenBytes-wireOut
 	out.Cached = response.Hit
-	out.Result = response.Result
+	out.Result = store.Result{Reply: reply, Files: response.Result.Files}
 	return out, nil
 }
 
@@ -392,7 +989,7 @@ func (c *Conn) receiveAnswer(s *store.Store, dir string, files []store.File, out
 	}
 	if len(response.Need) > 0 {
 		if response.Error != "" || response.Failure != "" || response.Hit || len(response.Result.Reply) != 0 ||
-			len(response.Result.Files) != 0 || len(response.Need) > len(files) {
+			len(response.ReplyHash) != 0 || len(response.Result.Files) != 0 || len(response.Need) > len(files) {
 			return response, errors.New("contradictory worker input request")
 		}
 		inputs := make(map[string]store.File, len(files))
@@ -414,14 +1011,14 @@ func (c *Conn) receiveAnswer(s *store.Store, dir string, files []store.File, out
 		}
 		defer root.Close()
 		start := time.Now()
-		for _, f := range needed {
-			if err := c.upload(s, root, f); err != nil {
-				return response, err
-			}
-			out.Sent += f.Size
+		if err := c.uploadBatch(s, root, needed); err != nil {
+			return response, err
 		}
 		if err := c.out.Flush(); err != nil {
 			return response, err
+		}
+		for _, f := range needed {
+			out.Sent += f.Size
 		}
 		out.Send += time.Since(start)
 		response = answer{}

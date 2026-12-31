@@ -17,6 +17,8 @@ type event struct {
 	Cached                            bool
 	Sent                              int64 `json:"sent_bytes"`
 	Received                          int64 `json:"received_bytes"`
+	WireSent                          int64 `json:"wire_sent_bytes"`
+	WireReceived                      int64 `json:"wire_received_bytes"`
 	Duration                          int64 `json:"duration_ms"`
 	Hits, Remote, Local, Pass         int
 }

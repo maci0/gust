@@ -5,6 +5,12 @@
 ### Added
 
 - Run `gust bash`, `gust zsh`, `gust sh`, `gust fish` and other shells (including `/etc/shells` entries) with automatic shims for installed Gust tools only. Non-compiler commands run directly from the original `PATH`, and temporary shims are cleaned up on exit.
+- Add pure-Go binary delta compression (`internal/delta`), Protocol v9 wire framing with sliding-dictionary control frames, content-addressed reply and output delta transfer, exact client blob deduplication, solid small-input batches, and delta worker-binary bootstrap (`gust __patch`), cutting wire bytes by >99% on incremental, sibling, cross-target, replay and upgrade transfers for Zig and Rust workers.
+- Report `wire_sent_bytes` and `wire_received_bytes` on Zig remote traces (matching Rust traces) and add `make wirecheck` (`scripts/wirebench`) plus [wire transfer measurements](docs/reports/wire.md).
+
+### Changed
+
+- Omit LLVM intermediate `*_zcu.o` / `*_zcu.obj` scratch files beside primary outputs during Zig artifact capture.
 
 ## 0.8.0 - 2026-12-31
 

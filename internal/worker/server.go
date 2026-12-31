@@ -1,7 +1,9 @@
 package worker
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -38,6 +40,7 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 	if err := c.send(Ready{ToolID: h.ToolID, CPUs: compileSlots()}); err != nil {
 		return err
 	}
+	c.enableDict = true
 	for {
 		var a zig.Action
 		if err := c.recv(&a); err != nil {
@@ -103,12 +106,72 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 }
 
 func (c *Conn) sendResult(s *store.Store, reply answer) error {
+	var replyFile store.File
+	if len(reply.Result.Reply) > inlineReplyCap {
+		replyHash := store.Sum(reply.Result.Reply)
+		replyFile = store.File{Path: "reply" + replyBasisExt, Hash: replyHash, Size: int64(len(reply.Result.Reply))}
+		if !validBlob(s, replyFile) {
+			if err := s.Put(replyFile, bytes.NewReader(reply.Result.Reply)); err != nil {
+				return c.send(answer{Error: err.Error()})
+			}
+		}
+		rawReplyHash, err := hex.DecodeString(replyHash)
+		if err != nil {
+			return c.send(answer{Error: err.Error()})
+		}
+		reply.Result.Reply = nil
+		reply.ReplyHash = rawReplyHash
+		reply.ReplySize = replyFile.Size
+	}
 	if err := c.send(reply); err != nil {
 		return err
 	}
-	for _, f := range reply.Result.Files {
-		if err := c.writeFile(s.Blob(f.Hash), f); err != nil {
+
+	var fetch fetchReq
+	if err := c.recv(&fetch); err != nil {
+		return err
+	}
+	if len(fetch.Need) > len(reply.Result.Files) || len(fetch.Bases)%prefixBytes != 0 || len(fetch.Bases) > maxBasisHints*prefixBytes ||
+		len(fetch.ReplyBases)%prefixBytes != 0 || len(fetch.ReplyBases) > maxReplyHints*prefixBytes ||
+		(fetch.NeedReply && replyFile.Hash == "") {
+		return errors.New("invalid client fetch request")
+	}
+	if !fetch.NeedReply && len(fetch.Need) == 0 {
+		return nil
+	}
+	seenIdx := make(map[int]bool, len(fetch.Need))
+	for _, idx := range fetch.Need {
+		if idx < 0 || idx >= len(reply.Result.Files) || seenIdx[idx] {
+			return errors.New("invalid client fetch index")
+		}
+		seenIdx[idx] = true
+	}
+
+	resolveBases := func(packed []byte) []string {
+		var out []string
+		seen := make(map[string]bool)
+		for off := 0; off+prefixBytes <= len(packed); off += prefixBytes {
+			if hash, _, ok := resolvePrefix(s, packed[off:off+prefixBytes]); ok && !seen[hash] {
+				seen[hash] = true
+				out = append(out, hash)
+			}
+		}
+		return out
+	}
+
+	if fetch.NeedReply {
+		replyBases := resolveBases(fetch.ReplyBases)
+		if err := c.writeOutputBlob(s, s.Blob(replyFile.Hash), replyFile, replyBases); err != nil {
 			return err
+		}
+	}
+	if len(fetch.Need) > 0 {
+		bases := resolveBases(fetch.Bases)
+		for _, idx := range fetch.Need {
+			f := reply.Result.Files[idx]
+			if err := c.writeOutputBlob(s, s.Blob(f.Hash), f, bases); err != nil {
+				return err
+			}
 		}
 	}
 	return c.out.Flush()

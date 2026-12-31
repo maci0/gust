@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"gust/internal/delta"
 	"gust/internal/store"
 )
 
@@ -137,5 +138,48 @@ func TestBoundedDiagnostic(t *testing.T) {
 	detail := tr.detail(sentinel)
 	if !errors.Is(detail, sentinel) || strings.Count(detail.Error(), "x") != 4096 {
 		t.Fatalf("sentinel lost or diagnostics not bounded, length %d", len(detail.Error()))
+	}
+}
+
+func TestBootstrapDeltaPatchUpgrade(t *testing.T) {
+	dir := isolatedConfig(t)
+	if _, err := exec.LookPath("sha256sum"); err != nil {
+		t.Skip("Linux worker bootstrap requires sha256sum")
+	}
+	v1Body := strings.Repeat("#!/bin/sh\n# payload-block-0123456789abcdef\n", 1024)
+	v2Body := strings.Replace(v1Body, "0123456789abcdef", "fedcba9876543210", 1)
+	v1Path := filepath.Join(dir, "gust-v1")
+	v2Path := filepath.Join(dir, "gust-v2")
+	if err := os.WriteFile(v1Path, []byte(v1Body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(v2Path, []byte(v2Body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	v1File, err := store.Describe(v1Path, "gust")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2File, err := store.Describe(v2Path, "gust")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cacheDir := filepath.Join(dir, "client-cache")
+	cacheBootstrapBinary(cacheDir, binary{id: v1File.Hash, path: v1Path, size: v1File.Size})
+
+	patch, ok := deltaBinary(cacheDir, v1File.Hash, binary{id: v2File.Hash, path: v2Path, size: v2File.Size})
+	if !ok {
+		t.Fatal("deltaBinary failed to encode cached predecessor")
+	}
+	got, err := delta.Decode([]byte(v1Body), patch, v2File.Size)
+	if err != nil || string(got) != v2Body {
+		t.Fatalf("delta bootstrap decode mismatch: %v", err)
+	}
+	gz, err := compressBinary(v2Path, v2File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(patch) >= len(gz) {
+		t.Fatalf("expected delta patch (%d) < gzip (%d)", len(patch), len(gz))
 	}
 }

@@ -114,8 +114,7 @@ between phases unless a row below requests a fresh client.
 **C-HIT** counts client hits. **PASS** counts requests handed back to the
 original compiler. Live workers can already hold earlier
 results, including on the first build. The action list records worker
-assignments, which can change with scheduling. Transfer totals count
-uncompressed file bytes for accepted actions and exclude the handshake and worker bootstrap.
+assignments, which can change with scheduling. Transfer totals count uncompressed file bytes (`SENT`, `RECEIVED`) alongside total actual stream bytes (`WIRE`) for accepted actions and exclude the handshake and worker bootstrap.
 
 Time is elapsed wall time per Gust invocation. There is no speed threshold.
 The entire check has a 15-minute limit. Use `--timeout` with a Go duration

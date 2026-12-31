@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"gust/internal/delta"
 	"gust/internal/fleet"
 	"gust/internal/relay"
 	"gust/internal/report"
@@ -61,6 +62,43 @@ func serve(ctx context.Context) int {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust worker:", err)
+		return 1
+	}
+	return 0
+}
+
+// patchBinary reconstructs a new worker executable from a local predecessor
+// and a binary delta streamed on stdin. The bootstrap shell still verifies the
+// final output SHA-256 before moving it into place.
+func patchBinary(args []string) int {
+	if len(args) == 1 && args[0] == "--probe" {
+		return 0
+	}
+	if len(args) != 2 {
+		fmt.Fprintln(os.Stderr, "gust patch: expected <base> <out>")
+		return 2
+	}
+	base, err := os.ReadFile(args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust patch:", err)
+		return 1
+	}
+	patch, err := io.ReadAll(io.LimitReader(os.Stdin, delta.MaxBytes+1))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust patch:", err)
+		return 1
+	}
+	if len(patch) > delta.MaxBytes {
+		fmt.Fprintln(os.Stderr, "gust patch: patch exceeds size limit")
+		return 1
+	}
+	out, err := delta.Decode(base, patch, -1)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gust patch:", err)
+		return 1
+	}
+	if err := os.WriteFile(args[1], out, 0700); err != nil {
+		fmt.Fprintln(os.Stderr, "gust patch:", err)
 		return 1
 	}
 	return 0

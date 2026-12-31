@@ -1,7 +1,6 @@
 package worker
 
 import (
-	"bytes"
 	"context"
 	"net"
 	"sync"
@@ -60,7 +59,7 @@ func TestSharedUpload(t *testing.T) {
 			}
 			upload := func(c *Conn) {
 				t.Helper()
-				if err := c.compress(bytes.NewReader(data), file); err != nil {
+				if err := c.writeBytesBest(data); err != nil {
 					t.Fatal(err)
 				}
 				if err := c.out.Flush(); err != nil {
@@ -188,7 +187,7 @@ func TestDisjointUploadsShareFormerShard(t *testing.T) {
 	var uploads sync.WaitGroup
 	for p, data := range map[pending][]byte{a: first, b: second} {
 		uploads.Go(func() {
-			if err := p.c.compress(bytes.NewReader(data), p.file); err != nil {
+			if err := p.c.writeBytesBest(data); err != nil {
 				t.Error(err)
 				return
 			}

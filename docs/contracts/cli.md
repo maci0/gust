@@ -69,7 +69,7 @@ Each JSON line has an `event` field.
 | `cache` | A cache entry was discarded or could not be saved, for the given `reason` |
 | `summary` | Totals for the invocation |
 
-The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes` and `duration_ms`. Fields without a value may be missing. Compiler messages share stderr, so parse only lines that begin with `{`. Byte counts cover uncompressed content. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
+The `key` identifies a compile action. A remote event carries `worker`, `cached`, `sent_bytes`, `received_bytes`, `wire_sent_bytes`, `wire_received_bytes` and `duration_ms`. Fields without a value may be missing. Compiler messages share stderr, so parse only lines that begin with `{`. `sent_bytes` and `received_bytes` cover uncompressed content, while `wire_sent_bytes` and `wire_received_bytes` record actual bytes transferred over the worker stream. Only `remote` with `cached=true` denotes a worker-side hit. The `summary` event totals hits on the client, local compilations, remote submissions and pass-throughs.
 
 ## Eligibility
 

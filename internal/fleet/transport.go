@@ -14,19 +14,25 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"gust/internal/delta"
 	"gust/internal/relay"
 	"gust/internal/store"
 	"gust/internal/worker"
 )
 
 type binary struct {
-	id      string
-	payload func() ([]byte, error)
+	id       string
+	path     string
+	size     int64
+	cacheDir string
+	payload  func() ([]byte, error)
 }
 
 func loadBinary() (binary, error) {
@@ -53,11 +59,18 @@ func loadBinary() (binary, error) {
 	if err != nil {
 		return binary{}, err
 	}
+	cacheDir, _ := store.UserDir()
 	// Most sessions already have this binary. Hash once to identify it,
 	// then compress at most once, only if a remote cache actually misses.
-	return binary{id: file.Hash, payload: sync.OnceValues(func() ([]byte, error) {
-		return compressBinary(path, file)
-	})}, nil
+	return binary{
+		id:       file.Hash,
+		path:     path,
+		size:     file.Size,
+		cacheDir: cacheDir,
+		payload: sync.OnceValues(func() ([]byte, error) {
+			return compressBinary(path, file)
+		}),
+	}, nil
 }
 
 func compressBinary(path string, file store.File) ([]byte, error) {
@@ -67,7 +80,7 @@ func compressBinary(path string, file store.File) ([]byte, error) {
 	}
 	defer f.Close()
 	var compressed bytes.Buffer
-	gz, _ := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
+	gz, _ := gzip.NewWriterLevel(&compressed, gzip.DefaultCompression)
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(gz, h), io.LimitReader(f, file.Size+1))
 	if err != nil {
@@ -82,11 +95,84 @@ func compressBinary(path string, file store.File) ([]byte, error) {
 	return compressed.Bytes(), nil
 }
 
+func deltaBinary(cacheDir, oldID string, bin binary) ([]byte, bool) {
+	if cacheDir == "" || !store.ValidHash(oldID) || bin.path == "" || bin.size <= 0 || bin.size > delta.MaxBytes {
+		return nil, false
+	}
+	oldPath := filepath.Join(cacheDir, "bootstrap", oldID)
+	oldBytes, err := os.ReadFile(oldPath)
+	if err != nil || store.Sum(oldBytes) != oldID || len(oldBytes) > delta.MaxBytes {
+		return nil, false
+	}
+	newBytes, err := os.ReadFile(bin.path)
+	if err != nil || int64(len(newBytes)) != bin.size || store.Sum(newBytes) != bin.id {
+		return nil, false
+	}
+	patch, err := delta.Encode(oldBytes, newBytes)
+	if err != nil {
+		return nil, false
+	}
+	return patch, true
+}
+
+func cacheBootstrapBinary(cacheDir string, bin binary) {
+	if cacheDir == "" || bin.path == "" || !store.ValidHash(bin.id) {
+		return
+	}
+	dir := filepath.Join(cacheDir, "bootstrap")
+	dest := filepath.Join(dir, bin.id)
+	if st, err := os.Lstat(dest); err == nil && st.Mode().IsRegular() && st.Size() == bin.size {
+		return
+	}
+	data, err := os.ReadFile(bin.path)
+	if err != nil || int64(len(data)) != bin.size || store.Sum(data) != bin.id {
+		return
+	}
+	if err := store.Atomic(dest, 0600, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	}); err != nil {
+		return
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) <= 2 {
+		return
+	}
+	type item struct {
+		name string
+		mod  time.Time
+	}
+	var items []item
+	for _, e := range entries {
+		if !store.ValidHash(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		items = append(items, item{name: e.Name(), mod: info.ModTime()})
+	}
+	slices.SortFunc(items, func(a, b item) int {
+		if a.name == bin.id {
+			return -1
+		}
+		if b.name == bin.id {
+			return 1
+		}
+		return b.mod.Compare(a.mod)
+	})
+	for i := 2; i < len(items); i++ {
+		_ = os.Remove(filepath.Join(dir, items[i].name))
+	}
+}
+
 // This script is constant except for a lowercase SHA-256 and decimal sizes.
 // It shares the same binary-safe stdin/stdout as the worker that replaces it.
 // The client queues the ordinary Hello while the command starts. A cached
-// executable reads it directly. On a miss discard exactly that frame and
-// accept a fresh one after the verified executable upload.
+// executable reads it directly. On a miss discard exactly that frame, advertise
+// a patch-capable predecessor if present, and accept either a delta patch or a
+// full gzipped upload before passing a fresh Hello to the verified executable.
 func bootstrap(bin binary, helloSize int, mode string) string {
 	return fmt.Sprintf(`set -eu
 umask 077
@@ -98,12 +184,36 @@ if test -x "$bin" && check "$bin"; then
   echo GUST-HAVE
 else
   head -c %[2]d >/dev/null
-  echo GUST-SEND
-  IFS= read -r size
+  prev=""
+  for cand in "$base/bin/"*; do
+    test -x "$cand" || continue
+    name="${cand##*/}"
+    case "$name" in %[1]s|.*) continue ;; esac
+    if test "${#name}" -eq 64 && "$cand" __patch --probe >/dev/null 2>&1; then
+      prev="$name"
+      break
+    fi
+  done
+  if test -n "$prev"; then
+    echo "GUST-SEND $prev"
+  else
+    echo GUST-SEND
+  fi
+  IFS= read -r header
+  mode=G
+  size="$header"
+  case "$header" in
+    "P "*) mode=P; size="${header#P }" ;;
+    "G "*) mode=G; size="${header#G }" ;;
+  esac
   case "$size" in *[!0-9]*|"") exit 1 ;; esac
   tmp=$(mktemp "$base/bin/.upload.XXXXXXXX")
   trap "rm -f \"$tmp\"" EXIT
-  head -c "$size" | gzip -d > "$tmp"
+  if test "$mode" = P && test -n "$prev"; then
+    head -c "$size" | "$base/bin/$prev" __patch "$base/bin/$prev" "$tmp"
+  else
+    head -c "$size" | gzip -d > "$tmp"
+  fi
   check "$tmp"
   chmod 700 "$tmp"
   mv -f "$tmp" "$bin"

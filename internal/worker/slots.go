@@ -152,10 +152,5 @@ func (c *Conn) receiveInputs(ctx context.Context, s *store.Store, files []store.
 	if err := c.send(request); err != nil {
 		return err
 	}
-	for _, f := range needed {
-		if err := c.readFile(s, f); err != nil {
-			return err
-		}
-	}
-	return nil
+	return c.readInputBatch(s, needed)
 }

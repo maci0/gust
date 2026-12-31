@@ -50,6 +50,7 @@ audience: users, operators, contributors
 | Decide whether workers will speed up a build | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) · [repeated Cargo builds](reports/rust-rebuilds.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
+| Measure Protocol v9 wire byte reduction (99%+) | [Wire transfer measurements](reports/wire.md) |
 | Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
 | Review the Go toolchain and performance checks | [Go 1.27 adoption](roadmaps/go.md) |
 | Rehearse a tagged build or install an asset | [Release guide](../RELEASES.md) |
