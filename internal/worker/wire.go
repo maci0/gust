@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -432,10 +433,26 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 	if err != nil {
 		return err
 	}
-	if int64(len(data)) != f.Size || store.Sum(data) != f.Hash {
+	if int64(len(data)) != f.Size {
+		return fmt.Errorf("blob changed for %q", f.Path)
+	}
+	if s != nil && len(baseCandidates) > 0 && parallelCheck(len(data)) {
+		done := make(chan bool, 1)
+		go func() { done <- store.Sum(data) == f.Hash }()
+		base, hash := outputBase(s, data, f, baseCandidates)
+		if !<-done {
+			return fmt.Errorf("blob changed for %q", f.Path)
+		}
+		return c.writeVerifiedOutput(data, base, hash)
+	}
+	if store.Sum(data) != f.Hash {
 		return fmt.Errorf("blob changed for %q", f.Path)
 	}
 	return c.writeOutputData(s, data, f, baseCandidates)
+}
+
+func parallelCheck(n int) bool {
+	return n >= 128<<10 && runtime.GOMAXPROCS(0) > 1
 }
 
 func (c *Conn) writeOutputData(s *store.Store, data []byte, f store.File, baseCandidates []string) error {
@@ -446,6 +463,11 @@ func (c *Conn) writeOutputData(s *store.Store, data []byte, f store.File, baseCa
 		return c.writeUvarint(0)
 	}
 
+	base, hash := outputBase(s, data, f, baseCandidates)
+	return c.writeVerifiedOutput(data, base, hash)
+}
+
+func outputBase(s *store.Store, data []byte, f store.File, baseCandidates []string) ([]byte, string) {
 	if s != nil && len(baseCandidates) > 0 && f.Size >= 32 {
 		var paths []string
 		var hashes []string
@@ -467,12 +489,12 @@ func (c *Conn) writeOutputData(s *store.Store, data []byte, f store.File, baseCa
 		if idx := delta.PickBestBase(data, paths); idx >= 0 {
 			baseBytes, err := os.ReadFile(paths[idx])
 			if err == nil && store.Sum(baseBytes) == hashes[idx] {
-				return c.writeVerifiedOutput(data, baseBytes, hashes[idx])
+				return baseBytes, hashes[idx]
 			}
 		}
 	}
 
-	return c.writeVerifiedOutput(data, nil, "")
+	return nil, ""
 }
 
 // writeVerifiedOutput encodes and frames an output after the store checks.
@@ -614,14 +636,31 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 		if err != nil {
 			return err
 		}
-		if int64(len(baseBytes)) != baseFile.Size || store.Sum(baseBytes) != baseHash {
+		if int64(len(baseBytes)) != baseFile.Size {
 			return fmt.Errorf("corrupt local delta base %s", baseHash)
+		}
+		verifyBase := func() error {
+			if store.Sum(baseBytes) != baseHash {
+				return fmt.Errorf("corrupt local delta base %s", baseHash)
+			}
+			return nil
+		}
+		var check func() error
+		if parallelCheck(len(baseBytes)) {
+			// Decode only into private staging until both hashes match.
+			done := make(chan struct{})
+			var baseErr error
+			go func() { baseErr = verifyBase(); close(done) }()
+			defer func() { <-done }()
+			check = func() error { <-done; return baseErr }
+		} else if err := verifyBase(); err != nil {
+			return err
 		}
 		decoded, err := delta.Decode(baseBytes, patch, f.Size)
 		if err != nil {
 			return fmt.Errorf("decode delta for %q: %w", f.Path, err)
 		}
-		return s.Put(f, bytes.NewReader(decoded))
+		return s.PutChecked(f, bytes.NewReader(decoded), check)
 	default:
 		return fmt.Errorf("unknown blob mode %d for %q", mode, f.Path)
 	}

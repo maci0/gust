@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -203,6 +204,69 @@ func TestRejectUnadvertisedAndCorruptDelta(t *testing.T) {
 	}
 	if err := NewConn(bytes.NewReader(frame), nil).readBlob(s, target, allowed); err != nil || !s.Has(target) {
 		t.Fatalf("rejected valid delta: %v", err)
+	}
+}
+
+func TestParallelDeltaVerification(t *testing.T) {
+	old := runtime.GOMAXPROCS(2)
+	defer runtime.GOMAXPROCS(old)
+	source, dest := testStore(t), testStore(t)
+	base := transferFixture()
+	data := bytes.Clone(base)
+	data[4096]++
+	baseFile, target := artifact("base", string(base)), artifact("target", string(data))
+	for _, s := range []*store.Store{source, dest} {
+		if err := s.Put(baseFile, bytes.NewReader(base)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := source.Blob(target.Hash)
+	if err := source.Put(target, bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	var wire bytes.Buffer
+	tx := NewConn(nil, &wire)
+	send := func() error { return tx.writeOutputBlob(source, path, target, []string{baseFile.Hash}) }
+	if err := send(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.out.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if wire.Bytes()[0] != blobDelta {
+		t.Fatal("expected delta frame")
+	}
+	// A changed byte in an unused region must invalidate the base even
+	// when the reconstructed target still has the expected hash.
+	var patch bytes.Buffer
+	patch.WriteByte(blobDelta)
+	patch.Write(rawHash(t, baseFile.Hash))
+	extra, err := delta.Encode(nil, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch.Write(binary.AppendUvarint(nil, uint64(len(extra))))
+	patch.Write(extra)
+	allowed := map[string]store.File{baseFile.Hash: baseFile}
+	if err := os.WriteFile(dest.Blob(baseFile.Hash), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = NewConn(&patch, nil).readBlob(dest, target, allowed)
+	if err == nil || !strings.Contains(err.Error(), "corrupt local delta base") || dest.Has(target) {
+		t.Fatalf("failed base check: %v", err)
+	}
+	if err := dest.Put(baseFile, bytes.NewReader(base)); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewConn(&wire, nil).readBlob(dest, target, allowed); err != nil || !validBlob(dest, target) {
+		t.Fatalf("verified round trip: %v", err)
+	}
+	if err := os.WriteFile(path, base, 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := tx.outBytes()
+	if err := send(); err == nil || tx.outBytes() != before {
+		t.Fatal("sent a corrupt output")
 	}
 }
 

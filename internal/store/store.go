@@ -191,10 +191,21 @@ func Atomic(path string, mode fs.FileMode, write func(io.Writer) error) error {
 }
 
 func (s *Store) Put(f File, in io.Reader) error {
+	return s.PutChecked(f, in, nil)
+}
+
+// PutChecked runs check after verifying the staged blob and before publishing
+// it. Callers must handle earlier failures where check never runs.
+func (s *Store) PutChecked(f File, in io.Reader, check func() error) error {
 	if err := Validate([]File{f}); err != nil {
 		return err
 	}
-	return Atomic(s.Blob(f.Hash), 0600, func(w io.Writer) error { return verifiedCopy(w, in, f) })
+	return Atomic(s.Blob(f.Hash), 0600, func(w io.Writer) error {
+		if err := verifiedCopy(w, in, f); err != nil || check == nil {
+			return err
+		}
+		return check()
+	})
 }
 
 func (s *Store) Import(f File, path string) error {
