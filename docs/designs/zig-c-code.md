@@ -33,7 +33,7 @@ Gust keeps the notes of the last eight different results, so switching between b
 | C sources and headers | The compiler's report |
 | Objects and libraries named in the arguments | The arguments |
 | System libraries and start files | The linker's output, including files named inside linker scripts |
-| Places where a header was not found | Every `#include`, `#embed` and `__has_include` in every file read, tried in every search directory |
+| Places where a header was not found | Every name in quotes or angle brackets on a preprocessor line of every file read, tried in every search directory. This includes names that reach `__has_include` through a macro |
 | Places where a library was not found | Each library name in every library directory |
 
 The last two are a superset of what the compiler tried. A file that appears in an irrelevant place costs one compilation, never a wrong result.
@@ -41,7 +41,7 @@ The last two are a superset of what the compiler tried. A file that appears in a
 ### What stays with Zig
 
 - Sources that use `__DATE__`, `__TIME__`, `__TIMESTAMP__` or the assembler's `.incbin` and `.include`
-- `__has_include` with a macro instead of a name
+- `__has_include` with a macro instead of a name, in files outside the system's header directories
 - Compiler options outside a list of known ones, such as `-include` and plugins
 - Clients other than Linux, and environment variables that change the C toolchain, except `CC`
 

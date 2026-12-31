@@ -79,8 +79,8 @@ Use `make plan` at the start of work, after each checkpoint and after restoring 
 - [x] **Verified input and output cache**. Key compiler identity, target, options, imports and embedded files. Stage complete outputs, validate hashes, discard overlapping edits and pass unsupported work to Zig. See [architecture](../architecture/build.md) and [the fleet fixture](../cookbook/fleet.md).
 - [ ] **Project coverage**. [Design](../designs/project-coverage.md). Exercise a larger multi-module Zig project with generated sources, tests, a library and consumer, and independent artifacts. Compare with a direct build. Track exact accelerated and deferred actions, edits, deleted outputs, diagnostics, paths with spaces, concurrency and foreign object formats.
 
-- [ ] **Zig with C sources**. [Design](../designs/zig-workers.md#2-c-sources-and-cimport). Cache Zig compilations that include project C files or `@cImport`, then run them on workers. Key every header, flag and bundled C library source. Test changed, added, removed and shadowed headers.
-- [ ] **Zig with system libraries**. [Design](../designs/zig-workers.md#3-system-libraries). Cache compilations that link system libraries on the client only. Hash the libraries Zig reports. Test an upgraded library, a changed search path and a missing file.
+- [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). Cache Zig compilations that include C files on the client, then [run them on workers](../designs/zig-workers.md#2-c-sources-and-cimport). Key every header, flag and bundled C library source. Test changed, added, removed and shadowed headers.
+- [ ] **Zig with system libraries**. [Design](../designs/zig-c-code.md). Cache compilations that link system libraries on the client only. Hash the libraries the linker names. Test an upgraded library, a changed search path and a missing file.
 
 ### 2. Sortie distribution
 
