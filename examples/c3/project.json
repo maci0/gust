@@ -1,0 +1,26 @@
+{
+  "langrev": "1",
+  "version": "0.1.0",
+  "warnings": [ "no-unused" ],
+  "dependency-search-paths": [],
+  "dependencies": [],
+  "output": "build",
+  "targets": {
+    "north": {
+      "type": "executable",
+      "sources": [ "src/compass/**", "src/north/**" ]
+    },
+    "east": {
+      "type": "executable",
+      "sources": [ "src/compass/**", "src/east/**" ]
+    },
+    "south": {
+      "type": "executable",
+      "sources": [ "src/compass/**", "src/south/**" ]
+    },
+    "west": {
+      "type": "executable",
+      "sources": [ "src/compass/**", "src/west/**" ]
+    }
+  }
+}
