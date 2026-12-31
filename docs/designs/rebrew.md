@@ -33,7 +33,7 @@ This step prepares the launcher side for a Rebrew producer. It leaves the curren
 
 ## Upstream action transport
 
-The [upstream draft](https://github.com/maci0/rebrew/blob/compile-action-socket/docs/COMPILE_ACTIONS.md) defines `REBREW_ACTION_SOCKET` for a private process tree. Keep the draft benchmark protocol available on its existing socket environment variable. Recognize the upstream frame by its protocol tag and send a decline when no slot is free or the action exceeds the admitted limits. Closing the Rebrew connection cancels the worker attempt.
+[Rebrew PR #153](https://github.com/maci0/rebrew/pull/153) defines `REBREW_ACTION_SOCKET` for a private process tree. The draft benchmark socket remains compatible. Gust recognizes the upstream frame by its protocol tag and declines when no slot is free or the action exceeds the admitted limits. Closing the Rebrew connection cancels the worker attempt.
 
 Start with Verify's `/work` layout. A worker receives declared guest paths, the exact compiler command and sandbox environment, and digest-verified input bytes. Host locator paths remain on the client. Decline unrecognized environments, invalid worksets, other runner kinds, and incomplete or failed worker results. Rebrew runs declined actions natively. Keep other working directories local until the worker can stage absolute CMake guest paths without creating client-chosen paths on the host.
 

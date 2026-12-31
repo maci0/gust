@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Pass the experimental Rebrew worker socket to CMake builds for compatible compiler producers.
+- Accept upstream Rebrew's draft compile-action protocol with bounded input snapshots, nonblocking worker selection and native fallback.
 
 ### Added
 

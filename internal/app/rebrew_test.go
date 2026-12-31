@@ -1,14 +1,19 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"gust/internal/fleet"
 	"gust/internal/rebrewcompile"
@@ -196,5 +201,162 @@ printf 'ran driver\n' >&2
 		write(name, name+"-modified\n")
 		want = strings.Replace(want, name+"-original\n", name+"-modified\n", 1)
 		check()
+	}
+}
+
+func TestRebrewUpstreamOffer(t *testing.T) {
+	root := t.TempDir()
+	stage := filepath.Join(root, "rebrew_batch_fixture")
+	if err := os.Mkdir(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(stage, "sample.c")
+	input := []byte("int sample;\n")
+	if err := os.WriteFile(source, input, 0600); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(input)
+	image := "sha256:" + strings.Repeat("a", 64)
+	offer := rebrewcompile.Offer{
+		Protocol: rebrewcompile.OfferProtocol, Version: 1, Toolchain: "msvc-6.0-sp5",
+		Image: image, Runner: "wine", CWD: "/work", TimeoutMS: 5_000,
+		Args: []string{"/usr/local/bin/cl", "/c", "sample.c"},
+		Env:  map[string]string{"HOME": "/home/rebrew", "WINEPREFIX": "/opt/wineprefix"},
+		Inputs: map[string]rebrewcompile.OfferInput{
+			"/work/sample.c": {Host: source, SHA256: hex.EncodeToString(digest[:]), Size: len(input)},
+		},
+		Directories: []string{"/work"}, Outputs: []string{"/work/sample.obj"},
+	}
+	obj := make([]byte, 128)
+	binary.LittleEndian.PutUint16(obj[0:2], 0x14c)
+	binary.LittleEndian.PutUint16(obj[2:4], 1)
+	copy(obj[20:], ".text")
+	binary.LittleEndian.PutUint32(obj[36:40], 1)
+	binary.LittleEndian.PutUint32(obj[40:44], 60)
+	sum := sha256.Sum256(obj)
+	reply := rebrewcompile.OfferResult{
+		Version: 1, Decision: "executed", Image: image, Stdout: "sample.c\r\n", Stderr: "diagnostic\r\n",
+		Outputs: map[string]rebrewcompile.Output{
+			"/work/sample.obj": {Data: obj, SHA256: hex.EncodeToString(sum[:])},
+		},
+	}
+	peer := filepath.Join(root, "sortie")
+	requestLog := filepath.Join(root, "request.log")
+	workers := rebrewWorkers{
+		config: fleet.Config{Sortie: peer, Workers: []string{"gust-fixture"}},
+		ready:  make(chan string, 1), project: root, tempRoots: []string{root},
+	}
+	workers.ready <- "gust-fixture"
+	preparePeer := func(reply rebrewcompile.OfferResult) {
+		t.Helper()
+		data, err := json.Marshal(reply)
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := "#!/bin/sh\nset -eu\n" +
+			"test \"$*\" = 'exec gust-fixture -- " + rebrewActionWorkerCommand + "'\n" +
+			"cat > '" + requestLog + "'\n" +
+			"printf '%s\\n' '" + string(data) + "'\n"
+		if err := os.WriteFile(peer, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exchange := func(offer rebrewcompile.Offer) rebrewcompile.OfferResult {
+		t.Helper()
+		client, server := net.Pipe()
+		defer client.Close()
+		_ = client.SetDeadline(time.Now().Add(6 * time.Second))
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			workers.serve(t.Context(), server)
+		}()
+		if err := json.NewEncoder(client).Encode(offer); err != nil {
+			t.Fatal(err)
+		}
+		var got rebrewcompile.OfferResult
+		if err := rebrewcompile.ReadFrame(client, &got, rebrewcompile.MaxOfferWire); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		return got
+	}
+
+	preparePeer(reply)
+	got := exchange(offer)
+	if got.Validate(offer) != nil || got.Stdout != reply.Stdout || got.Stderr != reply.Stderr {
+		t.Fatalf("valid worker result lost: %+v", got)
+	}
+	raw, err := os.ReadFile(requestLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent rebrewcompile.Offer
+	if err := json.Unmarshal(raw, &sent); err != nil {
+		t.Fatal(err)
+	}
+	transferred := sent.Inputs["/work/sample.c"]
+	if transferred.Host != "" || transferred.Data == nil || string(*transferred.Data) != string(input) {
+		t.Fatalf("worker did not receive only the declared bytes: %+v", transferred)
+	}
+	if err := os.Remove(requestLog); err != nil {
+		t.Fatal(err)
+	}
+	<-workers.ready
+	if exchange(offer).Decision != "local" {
+		t.Fatal("busy worker did not decline")
+	}
+	workers.ready <- "gust-fixture"
+	if err := os.WriteFile(source, []byte("int change;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if exchange(offer).Decision != "local" {
+		t.Fatal("changed input did not decline")
+	}
+	if _, err := os.Stat(requestLog); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("busy or stale offer reached worker: %v", err)
+	}
+	if err := os.WriteFile(source, input, 0600); err != nil {
+		t.Fatal(err)
+	}
+	reply.Image = "sha256:" + strings.Repeat("b", 64)
+	preparePeer(reply)
+	if exchange(offer).Decision != "local" {
+		t.Fatal("wrong worker image did not decline")
+	}
+	if err := os.Remove(requestLog); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\nset -eu\ncat > '" + requestLog + "'\nexec sleep 30\n"
+	if err := os.WriteFile(peer, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, server := net.Pipe()
+	defer client.Close()
+	_ = client.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		workers.serve(t.Context(), server)
+	}()
+	offer.TimeoutMS = 30_000
+	if err := json.NewEncoder(client).Encode(offer); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if info, err := os.Stat(requestLog); err == nil && info.Size() > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("worker did not receive the action")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_ = client.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("closing the producer connection did not cancel the worker")
 	}
 }

@@ -170,8 +170,12 @@ func (r Result) Validate(a Action) error {
 // ReadMessage reads exactly one newline-delimited value without admitting
 // unknown fields or an unbounded allocation from a peer.
 func ReadMessage(reader io.Reader, value any) error {
-	line, err := bufio.NewReader(io.LimitReader(reader, MaxMessage+1)).ReadBytes('\n')
-	if err != nil || len(line) > MaxMessage {
+	return ReadFrame(reader, value, MaxMessage)
+}
+
+func ReadFrame(reader io.Reader, value any, limit int64) error {
+	line, err := bufio.NewReader(io.LimitReader(reader, limit+1)).ReadBytes('\n')
+	if err != nil || int64(len(line)) > limit {
 		return errors.New("incomplete or oversized Rebrew message")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(line))

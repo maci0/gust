@@ -23,7 +23,7 @@ func runRebrew(ctx context.Context, opts options, args []string) int {
 			cmd := exec.CommandContext(ctx, path, args...)
 			cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 			cmd.WaitDelay = 5 * time.Second
-			cmd.Env = append(os.Environ(), rebrewSocketEnv+"="+socket)
+			cmd.Env = append(os.Environ(), rebrewSocketEnv+"="+socket, rebrewActionSocketEnv+"="+socket)
 			return run(cmd)
 		}); ok {
 			return code
@@ -37,7 +37,9 @@ func runRebrew(ctx context.Context, opts options, args []string) int {
 		}
 		env := os.Environ()
 		if rebrewWorkersDisabled(opts) {
-			env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, rebrewSocketEnv+"=") })
+			env = slices.DeleteFunc(env, func(entry string) bool {
+				return strings.HasPrefix(entry, rebrewSocketEnv+"=") || strings.HasPrefix(entry, rebrewActionSocketEnv+"=")
+			})
 		}
 		err = syscall.Exec(path, append([]string{path}, args...), env)
 	}

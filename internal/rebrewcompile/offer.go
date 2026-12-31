@@ -1,0 +1,212 @@
+package rebrewcompile
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"gust/internal/repro"
+)
+
+const OfferProtocol = "rebrew-compile-action"
+
+const (
+	MaxOffer     = 4 << 20
+	MaxOfferWire = 64 << 20
+	maxOfferData = 24 << 20
+	maxOfferFile = 8 << 20
+)
+
+type Offer struct {
+	Protocol    string                `json:"protocol"`
+	Version     int                   `json:"version"`
+	Toolchain   string                `json:"toolchain"`
+	Image       string                `json:"image"`
+	Runner      string                `json:"runner"`
+	Args        []string              `json:"argv"`
+	Env         map[string]string     `json:"env"`
+	CWD         string                `json:"cwd"`
+	TimeoutMS   int                   `json:"timeout_ms"`
+	Inputs      map[string]OfferInput `json:"inputs"`
+	Directories []string              `json:"directories"`
+	Outputs     []string              `json:"outputs"`
+}
+
+type OfferInput struct {
+	Host   string  `json:"host,omitempty"`
+	SHA256 string  `json:"sha256"`
+	Size   int     `json:"size"`
+	Data   *[]byte `json:"data,omitempty"`
+}
+
+type OfferResult struct {
+	Version  int               `json:"version"`
+	Decision string            `json:"decision"`
+	Image    string            `json:"image,omitempty"`
+	ExitCode int               `json:"exit_code"`
+	Stdout   string            `json:"stdout"`
+	Stderr   string            `json:"stderr"`
+	Outputs  map[string]Output `json:"outputs,omitempty"`
+}
+
+var sandboxEnv = map[string]string{
+	"HOME": "/home/rebrew", "WINEPREFIX": "/opt/wineprefix",
+	"PATH":      "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+	"WINEDEBUG": "-all", "SDL_VIDEODRIVER": "dummy", "WINEDLLOVERRIDES": "msvcrt=n,b",
+	"XDG_CACHE_HOME": "/tmp", "LC_ALL": "C", "TZ": "UTC0", "ZERO_AR_DATE": "1",
+	"REBREW_RUNNER": "wine",
+}
+
+func (a Offer) validateEnvironment() bool {
+	if a.Env["HOME"] != "/home/rebrew" || a.Env["WINEPREFIX"] != "/opt/wineprefix" {
+		return false
+	}
+	for name, value := range a.Env {
+		switch name {
+		case "INCLUDE", "LIB":
+			for item := range strings.SplitSeq(value, ";") {
+				item = strings.ReplaceAll(strings.TrimPrefix(item, "Z:"), `\`, "/")
+				if !strings.HasPrefix(item, "/opt/") || !workPath(strings.TrimPrefix(item, "/")) {
+					return false
+				}
+			}
+		case "SOURCE_DATE_EPOCH":
+			if repro.ValidateSourceDateEpoch(value) != nil {
+				return false
+			}
+		default:
+			if allowed, ok := sandboxEnv[name]; !ok || allowed != value {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func guestPath(name string) bool {
+	return strings.HasPrefix(name, "/") && workPath(strings.TrimPrefix(name, "/"))
+}
+
+// Prepare snapshots only declared sources, headers and response files. The
+// worker request carries no client file locators.
+func (a Offer) Prepare(project string, tempRoots []string) (Offer, error) {
+	if a.Protocol != OfferProtocol || a.Version != 1 || a.Runner != "wine" ||
+		a.CWD != "/work" || !imagePattern.MatchString(a.Image) ||
+		a.TimeoutMS < 1 || a.TimeoutMS > 3_600_000 || len(a.Args) < 2 ||
+		a.Args[0] != "/usr/local/bin/cl" ||
+		len(a.Inputs) == 0 || len(a.Inputs) > 512 || len(a.Outputs) == 0 || len(a.Outputs) > 512 ||
+		len(a.Directories) > 1024 || !a.validateEnvironment() {
+		return Offer{}, errors.New("unsupported Rebrew action")
+	}
+	switch a.Toolchain {
+	case "msvc-6.0-sp5", "msvc-6.0-sp5-pp", "msvc-6.0-sp5-crt":
+	default:
+		return Offer{}, errors.New("unsupported Rebrew toolchain")
+	}
+	seen := make(map[string]bool)
+	for _, output := range a.Outputs {
+		folded := strings.ToLower(output)
+		if !guestPath(output) || !strings.HasPrefix(output, "/work/") ||
+			path.Ext(folded) != ".obj" || seen[folded] {
+			return Offer{}, errors.New("unsupported Rebrew output")
+		}
+		seen[folded] = true
+	}
+	for _, name := range a.Directories {
+		if !guestPath(name) || name != "/work" && !strings.HasPrefix(name, "/work/") &&
+			!under(project, name) && name != project {
+			return Offer{}, errors.New("unsupported Rebrew directory")
+		}
+	}
+	total := 0
+	prepared := a
+	prepared.Inputs = make(map[string]OfferInput, len(a.Inputs))
+	for name, input := range a.Inputs {
+		folded := strings.ToLower(name)
+		if !guestPath(name) || seen[folded] || input.Data != nil || input.Size < 0 ||
+			input.Size > maxOfferFile || total+input.Size > maxOfferData {
+			return Offer{}, errors.New("unsupported Rebrew input")
+		}
+		switch path.Ext(folded) {
+		case ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".inc", ".rsp":
+		default:
+			return Offer{}, errors.New("unsupported Rebrew file type")
+		}
+		data, err := readOfferInput(name, input, project, tempRoots)
+		if err != nil {
+			return Offer{}, err
+		}
+		input.Host, input.Data = "", &data
+		prepared.Inputs[name] = input
+		seen[folded] = true
+		total += len(data)
+	}
+	return prepared, nil
+}
+
+func under(root, name string) bool {
+	return root != "" && strings.HasPrefix(name, root+string(filepath.Separator))
+}
+
+func readOfferInput(name string, input OfferInput, project string, tempRoots []string) ([]byte, error) {
+	if !filepath.IsAbs(input.Host) || filepath.Clean(input.Host) != input.Host {
+		return nil, errors.New("invalid Rebrew host locator")
+	}
+	var root, relative string
+	if suffix, staged := strings.CutPrefix(name, "/work/"); staged {
+		stage, ok := strings.CutSuffix(input.Host, string(filepath.Separator)+filepath.FromSlash(suffix))
+		if ok {
+			base := filepath.Base(stage)
+			if strings.HasPrefix(base, "rebrew_batch_") || strings.HasPrefix(base, "rebrew_cmp_") {
+				for _, parent := range tempRoots {
+					if parent == filepath.Dir(stage) {
+						root, relative = stage, filepath.FromSlash(suffix)
+						break
+					}
+				}
+			}
+		}
+	} else if input.Host == filepath.FromSlash(name) && under(project, input.Host) {
+		root, relative = project, strings.TrimPrefix(input.Host, project+string(filepath.Separator))
+	}
+	if root == "" {
+		return nil, errors.New("Rebrew input is outside the build and staging roots")
+	}
+	if real, err := filepath.EvalSymlinks(input.Host); err != nil || real != input.Host {
+		return nil, errors.New("unknown or symlinked Rebrew input")
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	file, err := dir.OpenFile(relative, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(input.Size) {
+		return nil, errors.New("Rebrew input size or type changed")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, int64(input.Size)+1))
+	sum := sha256.Sum256(data)
+	if err != nil || len(data) != input.Size || hex.EncodeToString(sum[:]) != input.SHA256 {
+		return nil, errors.New("Rebrew input digest changed")
+	}
+	return data, nil
+}
+
+func (r OfferResult) Validate(a Offer) error {
+	if r.Version != 1 || r.Decision != "executed" || r.ExitCode != 0 {
+		return errors.New("Rebrew worker did not return a successful action")
+	}
+	checked := Result{Decision: "compiled", Image: r.Image, Outputs: r.Outputs}
+	return checked.Validate(Action{Image: a.Image, Outputs: a.Outputs})
+}

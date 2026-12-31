@@ -17,13 +17,17 @@ import (
 )
 
 const rebrewSocketEnv = "GUST_REBREW_SOCKET"
+const rebrewActionSocketEnv = "REBREW_ACTION_SOCKET"
 const rebrewWorkerCommand = `PATH="$HOME/.local/bin:$PATH" exec rebrew-gust-worker`
+const rebrewActionWorkerCommand = `PATH="$HOME/.local/bin:$PATH" exec rebrew toolchain execute-action`
 
 type rebrewWorkers struct {
-	config fleet.Config
-	ready  chan string
-	opts   options
-	active atomic.Int64
+	config    fleet.Config
+	ready     chan string
+	opts      options
+	active    atomic.Int64
+	project   string
+	tempRoots []string
 }
 
 func rebrewWorkersDisabled(opts options) bool {
@@ -34,7 +38,7 @@ func withRebrewWorkers(ctx context.Context, opts options, runBuild func(string) 
 	if rebrewWorkersDisabled(opts) {
 		return 0, false
 	}
-	if os.Getenv(rebrewSocketEnv) != "" {
+	if os.Getenv(rebrewSocketEnv) != "" || os.Getenv(rebrewActionSocketEnv) != "" {
 		// A nested call already has an owning coordinator.
 		return 0, false
 	}
@@ -78,6 +82,16 @@ func withRebrewWorkers(ctx context.Context, opts options, runBuild func(string) 
 	}
 	slots := max(1, config.WorkerSlots)
 	workers := rebrewWorkers{config: config, ready: make(chan string, len(config.Workers)*slots), opts: opts}
+	if cwd, err := os.Getwd(); err == nil {
+		workers.project, _ = filepath.EvalSymlinks(cwd)
+	}
+	for _, root := range rebrewTempRoots() {
+		if real, err := filepath.EvalSymlinks(root); err == nil {
+			workers.tempRoots = append(workers.tempRoots, real)
+		} else {
+			workers.tempRoots = append(workers.tempRoots, root)
+		}
+	}
 	for range slots {
 		for _, name := range config.Workers {
 			workers.ready <- name
@@ -104,18 +118,103 @@ func withRebrewWorkers(ctx context.Context, opts options, runBuild func(string) 
 	return code, true
 }
 
+func rebrewTempRoots() []string {
+	roots := []string{os.TempDir()}
+	if cache, err := os.UserCacheDir(); err == nil {
+		roots = append(roots, filepath.Join(cache, "rebrew", "tmp"))
+	}
+	return roots
+}
+
 func (w *rebrewWorkers) serve(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	var raw json.RawMessage
+	if rebrewcompile.ReadMessage(conn, &raw) != nil {
+		return
+	}
+	var envelope struct{ Protocol string }
+	if json.Unmarshal(raw, &envelope) != nil {
+		return
+	}
+	if envelope.Protocol != "" {
+		w.serveOffer(ctx, conn, raw)
+		return
+	}
 	var action rebrewcompile.Action
 	result := rebrewcompile.Result{Decision: "local"}
-	if rebrewcompile.ReadMessage(conn, &action) == nil && action.Validate() == nil {
+	if rebrewcompile.ReadMessage(bytes.NewReader(append(raw, '\n')), &action) == nil && action.Validate() == nil {
 		result = w.compile(ctx, action)
 	}
 	_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	_ = json.NewEncoder(conn).Encode(result)
+}
+
+func (w *rebrewWorkers) serveOffer(ctx context.Context, conn net.Conn, raw json.RawMessage) {
+	local := rebrewcompile.OfferResult{Version: 1, Decision: "local"}
+	result := local
+	var offer rebrewcompile.Offer
+	if len(raw) < rebrewcompile.MaxOffer && json.Unmarshal(raw, &offer) == nil &&
+		offer.TimeoutMS > 0 && offer.TimeoutMS <= 3_600_000 {
+		_ = conn.SetReadDeadline(time.Time{})
+		ctx, cancel := context.WithTimeout(ctx, time.Duration(offer.TimeoutMS)*time.Millisecond)
+		defer cancel()
+		go func() {
+			var done [1]byte
+			_, _ = conn.Read(done[:])
+			cancel()
+		}()
+		result = w.compileOffer(ctx, offer, local)
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = json.NewEncoder(conn).Encode(result)
+}
+
+func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Offer, local rebrewcompile.OfferResult) rebrewcompile.OfferResult {
+	var name string
+	select {
+	case name = <-w.ready:
+		defer func() { w.ready <- name }()
+	default:
+		return local
+	}
+	if ctx.Err() != nil {
+		return local
+	}
+	action, err := offer.Prepare(w.project, w.tempRoots)
+	if err != nil {
+		return local
+	}
+	cmd, err := w.config.Exec(ctx, name, rebrewActionWorkerCommand)
+	if err != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	var request bytes.Buffer
+	if err := json.NewEncoder(&request).Encode(action); err != nil || request.Len() > rebrewcompile.MaxOfferWire {
+		return local
+	}
+	cmd.Stdin = &request
+	cmd.WaitDelay = 2 * time.Second
+	stdout, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	defer w.start(name)()
+	var result rebrewcompile.OfferResult
+	readErr := rebrewcompile.ReadFrame(stdout, &result, rebrewcompile.MaxOfferWire)
+	if readErr != nil {
+		_ = cmd.Process.Kill()
+	}
+	if err := cmd.Wait(); err != nil || readErr != nil || result.Validate(action) != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	w.trace("rebrew_remote", name)
+	return result
 }
 
 func (w *rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action) rebrewcompile.Result {
@@ -145,11 +244,7 @@ func (w *rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action
 		w.trace("rebrew_fallback", name)
 		return local
 	}
-	active := w.active.Add(1)
-	defer w.active.Add(-1)
-	if w.opts.json {
-		_ = json.NewEncoder(os.Stderr).Encode(map[string]any{"event": "rebrew_start", "worker": name, "inflight": active})
-	}
+	defer w.start(name)()
 	var result rebrewcompile.Result
 	readErr := rebrewcompile.ReadMessage(stdout, &result)
 	if readErr != nil {
@@ -161,6 +256,14 @@ func (w *rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action
 	}
 	w.trace("rebrew_remote", name)
 	return result
+}
+
+func (w *rebrewWorkers) start(name string) func() {
+	active := w.active.Add(1)
+	if w.opts.json {
+		_ = json.NewEncoder(os.Stderr).Encode(map[string]any{"event": "rebrew_start", "worker": name, "inflight": active})
+	}
+	return func() { w.active.Add(-1) }
 }
 
 func (w *rebrewWorkers) trace(event, name string) {

@@ -17,15 +17,15 @@ import (
 )
 
 type Options struct {
-	Trace                     bool
-	TraceJSON                 bool
-	Local                     bool
-	NoCache                   bool
-	CargoWrapper, CargoSocket string
-	CargoRustc                string
-	CPPLauncher, CPPSocket    string
-	CosmoWrapper              string
-	RebrewSocket              string
+	Trace                            bool
+	TraceJSON                        bool
+	Local                            bool
+	NoCache                          bool
+	CargoWrapper, CargoSocket        string
+	CargoRustc                       string
+	CPPLauncher, CPPSocket           string
+	CosmoWrapper                     string
+	RebrewSocket, RebrewActionSocket string
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
@@ -56,12 +56,14 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = buildEnv()
 	if tool == "cmake" {
+		cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+			return strings.HasPrefix(kv, "GUST_REBREW_SOCKET=") || strings.HasPrefix(kv, "REBREW_ACTION_SOCKET=")
+		})
 		if opts.RebrewSocket != "" {
 			cmd.Env = append(cmd.Env, "GUST_REBREW_SOCKET="+opts.RebrewSocket)
-		} else {
-			cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
-				return strings.HasPrefix(kv, "GUST_REBREW_SOCKET=")
-			})
+		}
+		if opts.RebrewActionSocket != "" {
+			cmd.Env = append(cmd.Env, "REBREW_ACTION_SOCKET="+opts.RebrewActionSocket)
 		}
 	}
 	if tool == "cargo" && opts.CargoRustc != "" {
