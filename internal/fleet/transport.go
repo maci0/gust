@@ -95,7 +95,20 @@ func compressBinary(path string, file store.File) ([]byte, error) {
 	return compressed.Bytes(), nil
 }
 
+// patches holds one result per old version. After an upgrade, every machine of
+// a large fleet asks for the same patch.
+var patches sync.Map // string -> func() []byte
+
 func deltaBinary(cacheDir, oldID string, bin binary) ([]byte, bool) {
+	compute, _ := patches.LoadOrStore(cacheDir+"\x00"+oldID+"\x00"+bin.id, sync.OnceValue(func() []byte {
+		patch, _ := encodeBinary(cacheDir, oldID, bin)
+		return patch
+	}))
+	patch := compute.(func() []byte)()
+	return patch, patch != nil
+}
+
+func encodeBinary(cacheDir, oldID string, bin binary) ([]byte, bool) {
 	if cacheDir == "" || !store.ValidHash(oldID) || bin.path == "" || bin.size <= 0 || bin.size > delta.MaxBytes {
 		return nil, false
 	}

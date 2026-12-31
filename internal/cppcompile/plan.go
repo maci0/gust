@@ -62,7 +62,8 @@ func Environment(env []string) ([]string, error) {
 		values[name] = value
 		if name == "LD_PRELOAD" || name == "LD_AUDIT" || name == "FAKEROOTKEY" ||
 			name == "GCC_EXEC_PREFIX" || name == "COMPILER_PATH" || name == "GLIBC_TUNABLES" ||
-			name == "DEPENDENCIES_OUTPUT" || name == "SUNPRO_DEPENDENCIES" || name == "GCC_COMPARE_DEBUG" {
+			name == "DEPENDENCIES_OUTPUT" || name == "SUNPRO_DEPENDENCIES" || name == "GCC_COMPARE_DEBUG" ||
+			name == "LD_LIBRARY_PATH" || name == "GCC_EXTRA_DIAGNOSTIC_OUTPUT" {
 			if value != "" {
 				return nil, fmt.Errorf("compiler environment override %s", name)
 			}
@@ -82,6 +83,10 @@ func Environment(env []string) ([]string, error) {
 		}
 	}
 	language, charset, _ := strings.Cut(locale, ".")
+	if _, other, _ := strings.Cut(values["LC_CTYPE"], "."); values["LC_ALL"] == "" && values["LC_CTYPE"] != "" &&
+		normalized(other) != normalized(charset) {
+		return nil, errors.New("compiler messages use two character sets")
+	}
 	switch {
 	case locale == "" || locale == "C" || locale == "POSIX":
 		out = append(out, "LC_ALL=C")
@@ -95,6 +100,34 @@ func Environment(env []string) ([]string, error) {
 	return out, nil
 }
 
+func normalized(charset string) string {
+	return strings.ReplaceAll(strings.ToLower(charset), "-", "")
+}
+
+// SystemAssembler checks which assembler GCC would find for a command. The
+// build can have another search path than Gust.
+func SystemAssembler(env []string) error {
+	path := ""
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			path = v
+		}
+	}
+	for _, name := range []string{"as", "objcopy"} {
+		for _, dir := range filepath.SplitList(path) {
+			info, err := os.Stat(filepath.Join(dir, name))
+			if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+				continue
+			}
+			if dir = filepath.Clean(dir); dir != "/usr/bin" && dir != "/bin" {
+				return errors.New("non-system assembler in compiler search path")
+			}
+			break
+		}
+	}
+	return nil
+}
+
 // fact is what one version of a file contributes to every plan that reads it.
 type fact struct {
 	stamp    store.Stamp
@@ -103,6 +136,8 @@ type fact struct {
 	clock    bool // __DATE__ or __TIME__
 	mtime    bool // __TIMESTAMP__
 	once     bool
+	hidden   bool     // a pragma can silence the warning about the clock
+	unsure   bool     // reads files in a way that the scan cannot follow
 	tests    []string // literal names in __has_include and similar queries
 	computed []string // identifiers used as names in such queries
 	wrappers []string // macros that expand to such a query
@@ -128,15 +163,52 @@ func lineStart(data []byte, at int) int {
 	}
 }
 
+// commented reports whether the text after this part of a line is a comment.
+// A line that starts with an asterisk usually continues one.
 func commented(before []byte) bool {
-	return bytes.HasPrefix(bytes.TrimSpace(before), []byte("*")) || bytes.Contains(before, []byte("//")) ||
-		bytes.LastIndex(before, []byte("/*")) > bytes.LastIndex(before, []byte("*/"))
+	if bytes.HasPrefix(bytes.TrimSpace(before), []byte("*")) {
+		_, rest, closed := bytes.Cut(before, []byte("*/"))
+		if !closed {
+			return true
+		}
+		before = rest
+	}
+	for {
+		i := bytes.IndexByte(before, '/')
+		if i < 0 || i+1 == len(before) {
+			return false
+		}
+		switch before[i+1] {
+		case '/':
+			return true
+		case '*':
+			_, rest, closed := bytes.Cut(before[i+2:], []byte("*/"))
+			if !closed {
+				return true
+			}
+			before = rest
+		default:
+			before = before[i+1:]
+		}
+	}
 }
+
+// mentioned matches the places where a query's name is no query.
+var mentioned = regexp.MustCompile(`(?:\bdefined[ \t]*\(?[ \t]*|#[ \t]*(?:ifdef|ifndef|undef|define)[ \t]+)$`)
+
+// directive reports whether a line can be a preprocessor directive. Nothing
+// else evaluates a query.
+func directive(before []byte) bool { return bytes.ContainsAny(before, "#%") }
+
+// opaque matches inputs that only the assembler or the compiler knows about.
+var opaque = regexp.MustCompile(`incbin|\.include\b|#[ \t]*pragma[ \t]+GCC[ \t]+dependency`)
 
 func inspect(data []byte) fact {
 	var f fact
 	f.clock, f.mtime = clock.Match(data), mtime.Match(data)
 	f.once = once.Match(data)
+	f.hidden = bytes.Contains(data, []byte("date-time"))
+	f.unsure = opaque.Match(data)
 	for _, m := range query.FindAllSubmatchIndex(data, -1) {
 		before := data[lineStart(data, m[0]):m[0]]
 		if commented(before) || definition.Match(before) {
@@ -155,9 +227,26 @@ func inspect(data []byte) fact {
 			f.wrappers = append(f.wrappers, string(macro[1]))
 		case name != "" && m[3] != m[2]:
 			f.computed = append(f.computed, name)
+		case directive(before) && !mentioned.Match(before):
+			f.unsure = true // for example a comment inside the query
 		}
 	}
 	return f
+}
+
+// traceable checks macros from the command line like the text of a file.
+func traceable(args []string) error {
+	for i, arg := range args {
+		value, ok := strings.CutPrefix(arg, "-D")
+		if ok && value == "" && i+1 < len(args) {
+			value = args[i+1]
+		}
+		_, value, _ = strings.Cut(value, "=")
+		if ok && (clock.MatchString(value) || mtime.MatchString(value) || strings.Contains(value, "__has_") || opaque.MatchString(value)) {
+			return errors.New("macro reads the clock or a file")
+		}
+	}
+	return nil
 }
 
 // Planner remembers file contents for one build. Headers are read once and
@@ -338,6 +427,9 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		}
 		a.Native = &n
 	}
+	if err := traceable(args); err != nil {
+		return a, nil, err
+	}
 	started := time.Now()
 	preprocess := func(options ...string) *exec.Cmd {
 		cmd := compilerCommand(ctx, t.Exe, append(slices.Clone(p.scan), options...)...)
@@ -408,17 +500,24 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	var read []origin
 	for _, path := range append(inputs, p.Extra...) {
 		if strings.HasSuffix(path, ".gch") {
+			// A worker compiles the header itself. GCC on the client uses this
+			// file, even if it is older than the header.
+			a.Precompiled = true
 			continue
 		}
 		f, err := add(path)
 		if err != nil {
 			return a, nil, err
 		}
+		if f.unsure {
+			return a, nil, fmt.Errorf("%s reads files that GCC does not report", filepath.Base(path))
+		}
 		read = append(read, origin{filepath.Dir(at(path)), f})
 	}
+	a.Precompiled = a.Precompiled || precompiled(at, dirs, slices.Concat(inputs, p.Extra))
 	dated := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SOURCE_DATE_EPOCH=") })
 	if slices.ContainsFunc(read, func(o origin) bool { return o.mtime || o.clock && !dated }) &&
-		readsClock(preprocess, p.scan, dated) {
+		(slices.ContainsFunc(read, func(o origin) bool { return o.hidden }) || readsClock(preprocess, p.scan, dated)) {
 		return a, nil, errors.New("source uses the clock")
 	}
 	if err := pl.queries(args, dirs, read, add); err != nil {
@@ -475,6 +574,37 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	return a, check, nil
 }
 
+// precompiled looks for a compiled form of any header where GCC looks for it:
+// beside the header, and under the same name in the other search directories.
+// GCC does not mention it while it only lists dependencies.
+func precompiled(at func(string) string, dirs, headers []string) bool {
+	exists := func(path string) bool { _, err := os.Stat(path + ".gch"); return err == nil }
+	var own []string // Nobody puts one into the system's directories.
+	for _, d := range dirs {
+		if d = filepath.Clean(at(d)); !within(d, "/usr") {
+			own = append(own, d)
+		}
+	}
+	for _, header := range headers {
+		path := filepath.Clean(at(header))
+		if !within(path, "/usr") && exists(path) {
+			return true
+		}
+		for _, d := range dirs {
+			name, err := filepath.Rel(filepath.Clean(at(d)), path)
+			if err != nil || !filepath.IsLocal(name) {
+				continue
+			}
+			for _, other := range own {
+				if exists(filepath.Join(other, name)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // readsClock asks GCC whether a macro for the date or time is really
 // expanded. Many headers only mention one.
 func readsClock(preprocess func(...string) *exec.Cmd, scan []string, dated bool) bool {
@@ -487,7 +617,8 @@ func readsClock(preprocess func(...string) *exec.Cmd, scan []string, dated bool)
 	if cmd.Run() != nil {
 		return true
 	}
-	return strings.Contains(log.String(), "macro '__TIMESTAMP__'") ||
+	// The quotation marks around the name differ between GCC versions.
+	return strings.Contains(log.String(), "__TIMESTAMP__") ||
 		!dated && strings.Contains(log.String(), "[-Wdate-time]")
 }
 
@@ -630,6 +761,8 @@ func (pl *Planner) uses(o origin, macro string) (use, error) {
 				found.wrappers = append(found.wrappers, string(outer[1]))
 			case name != "":
 				found.names = append(found.names, name)
+			case directive(before) && !mentioned.Match(before):
+				return found, errors.New("existence query in an unknown form")
 			}
 		}
 	}

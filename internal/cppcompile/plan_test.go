@@ -34,6 +34,13 @@ func fixture(t *testing.T, files map[string]string) string {
 	return dir
 }
 
+func makeExecutable(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func gcc(t *testing.T) *Tool {
 	t.Helper()
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {

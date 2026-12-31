@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -66,7 +65,7 @@ type cppTool struct {
 func runCPP(ctx context.Context, opts options, name string, args []string) int {
 	o := traditional.Options{Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass}
 	run := func() int { return traditional.Run(ctx, name, args, o) }
-	if !opts.bypass && slices.Contains([]string{"make", "cmake", "ninja", "makepkg"}, name) {
+	if !opts.bypass && slices.Contains([]string{"make", "cmake", "ninja", "makepkg"}, name) && usesCosmo(args) {
 		// Cosmopolitan's compilers have their own cache beside any other route.
 		if wrapper, cleanup, err := prepareCosmoWrapper(); err == nil {
 			defer cleanup()
@@ -234,8 +233,8 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 	if err != nil {
 		return local(err)
 	}
-	if as, err := exec.LookPath("as"); err != nil || (as != "/usr/bin/as" && as != "/bin/as") {
-		return local(errors.New("non-system assembler in compiler search path"))
+	if err := cppcompile.SystemAssembler(req.Env); err != nil {
+		return local(err)
 	}
 	t, err := b.tool(req.Compiler, p.Language)
 	if err != nil {
@@ -255,7 +254,7 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 		return local(err)
 	}
 	run := func(ctx context.Context) (*rustcompile.Reply, error) {
-		if req.Terminal != nil {
+		if req.Terminal != nil || action.Precompiled {
 			// Recording needs a pipe, which would change the messages.
 			_, err := executeLocal(ctx)
 			return nil, err

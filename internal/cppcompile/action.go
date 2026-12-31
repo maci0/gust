@@ -292,6 +292,9 @@ type Action struct {
 	Native *Native `json:",omitempty"`
 	// Columns is the width of the terminal for messages, or 0 for a pipe.
 	Columns int `json:",omitempty"`
+	// Precompiled is set if GCC on the client reads a precompiled header. Its
+	// result can then differ from a worker's and is not stored.
+	Precompiled bool `json:"-"`
 }
 
 func (a Action) Key() string {
