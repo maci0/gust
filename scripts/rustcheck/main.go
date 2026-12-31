@@ -23,6 +23,8 @@ const usage = `USAGE
 OPTIONS
   -rustc PATH   Installed compiler executable (default rustc on PATH)
   -tmp DIR      Parent of the disposable fixture (default system temp)
+  -gust PATH    Run the offline worker checks with this Gust executable
+  -cargo PATH   Cargo for the worker checks (default cargo on PATH)
 
 EXAMPLES
   scripts/headless.sh go run ./scripts/rustcheck         Use system temp
@@ -237,13 +239,20 @@ func main() {
 	flag.Usage = func() { fmt.Fprint(flag.CommandLine.Output(), usage) }
 	rustc := flag.String("rustc", "rustc", "")
 	tmp := flag.String("tmp", "", "")
+	gust := flag.String("gust", "", "")
+	cargo := flag.String("cargo", "cargo", "")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	err := check(ctx, *rustc, *tmp, os.Stdout)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	var err error
+	if *gust == "" {
+		err = check(ctx, *rustc, *tmp, os.Stdout)
+	} else {
+		err = checkWorkers(ctx, *gust, *rustc, *cargo, *tmp, os.Stdout)
+	}
 	cancel()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "rustcheck:", err)

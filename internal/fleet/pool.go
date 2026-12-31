@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/worker"
 	"gust/internal/zig"
@@ -64,6 +65,17 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 	return newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id})
 }
 
+func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots) *Pool {
+	if c.Route == "" {
+		c.Route = "remote"
+	}
+	// The Rust toolchain exchange is scoped to this build.
+	c.Idle = 0
+	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: rustcompile.Version, ToolID: t.ID, Compiler: "rustc"})
+	p.local = &slots.limit
+	return p
+}
+
 func newPool(ctx context.Context, c Config, s *store.Store, hello worker.Hello) *Pool {
 	spare, cancel := context.WithCancel(ctx)
 	p := &Pool{
@@ -109,9 +121,13 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 	if openError != nil {
 		return openError
 	}
+	start := time.Now()
 	client, err := p.open(ctx, s.host)
 	if err == nil {
 		s.conn, err = converse(ctx, client, s.host.name, p.hello)
+		if err == nil {
+			s.conn.conn.ConnectTime = time.Since(start)
+		}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

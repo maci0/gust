@@ -41,7 +41,7 @@ gust --trace zig build
 gust --trace zig build test
 ```
 
-Your own machine compiles first. Workers join once it has more compilations waiting than it has CPUs, so **a small build may never contact one**. When your machine runs out of new work, it also finishes whatever a slow worker still holds. To send every compilation away, for example on battery, set `GUST_ROUTE=remote`.
+Zig uses the client first. Workers join once local compiler slots fill, so a small build may never contact one. When the client runs out of new work, it can finish an action a slow worker still holds. To send every eligible compilation to a worker, set `GUST_ROUTE=remote`. Enrolled workers already get first choice of eligible Cargo jobs when `GUST_ROUTE` is unset.
 
 ```sh
 GUST_ROUTE=remote gust --trace zig build

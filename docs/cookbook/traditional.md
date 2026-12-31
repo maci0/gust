@@ -63,13 +63,21 @@ The first eligible row wins. An existing `CCACHE_PREFIX`, even an empty one, tak
 
 ## Cargo and rustc
 
-From a Rust project, use the usual Cargo command. With sccache installed, the trace shows the selected route.
+From a Rust project, use the usual Cargo command. With workers enrolled, Gust tries direct Rust compilation. With an empty worker configuration, Gust selects installed sccache when eligible.
 
 ```sh
 gust --trace cargo build
 ```
 
-Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to sccache. Direct `gust rustc` also delegates to sccache when eligible.
+Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to the selected backend. Direct `gust rustc` delegates to sccache when eligible.
+
+Direct workers accept supported native library compilations on Linux x86-64. Install Bubblewrap on each worker. Gust fingerprints the selected compiler, its runtime and native sysroot on the client. The worker receives the compiler runtime by hash and reuses its verified installation across connections. The compiler's dependency scan selects the Rust source files, generated files, externs and sysroot files needed by each job.
+
+Gust removes the incremental directory option for eligible distributed jobs when Cargo enabled it through a profile. Set `CARGO_INCREMENTAL=1` to keep those jobs local and incremental. A local fallback uses the original invocation. Adjust `GUST_RUST_SCAN_JOBS` and `GUST_RUST_LOCAL_JOBS` independently. Build scripts execute under Cargo on the client.
+
+Use `--trace` to see the worker for each remote job and the reason a job runs locally. Crates can use compatible proc macros linked on the client. The worker receives the macro libraries, the package files and the workspace manifest. Use `GUST_RUST_LOCAL_PACKAGES` for packages whose macros rely on extra files or inherited environment variables. Building the macros and final linking currently run locally.
+
+Direct Rust events identify the command as `rustc`. JSON events include delay before planning in `scan_wait_ms`, planning time in `scan_ms`, time spent inside the dependency compiler in `probe_ms` and, on the first job per connection, `connect_ms`, `tool_setup_ms` and `tool_sent_bytes`. Transfer counts record uncompressed contents.
 
 Incremental Rust compilations cannot use the sccache result cache. Gust sets `CARGO_INCREMENTAL=0` only when it detects no explicit incremental setting. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache selection because sccache 0.19.0 rejects even the compiler version probe in that environment.
 
@@ -142,4 +150,4 @@ With ccache, distcc and sccache installed, verify actual cache hits using tempor
 scripts/traditional-smoke.sh --installed --require-shim
 ```
 
-Source builds without a native payload retain shell wrappers for Make, Ninja and CMake, and direct sccache selection for Cargo. Omit `--require-shim` to verify those routes.
+Source builds without a native payload retain shell wrappers for Make, Ninja and CMake and use the Go paths for Cargo. Omit `--require-shim` to verify those routes.

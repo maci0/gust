@@ -1,0 +1,188 @@
+package rustcompile
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"gust/internal/store"
+)
+
+// Compile uses the original absolute paths in an otherwise empty mount
+// namespace. Only the declared files, verified toolchain and output
+// directory are visible to rustc.
+func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Result, error) {
+	var result store.Result
+	p, err := a.Validate()
+	if err != nil {
+		return result, err
+	}
+	if err := a.CheckTool(t); err != nil {
+		return result, err
+	}
+	work, err := os.MkdirTemp(filepath.Join(s.Dir, "tmp"), "rust-job-")
+	if err != nil {
+		return result, err
+	}
+	defer os.RemoveAll(work)
+	root := filepath.Join(work, "root")
+	out := filepath.Join(work, "out")
+	if err := s.Stage(a.Files, root); err != nil {
+		return result, err
+	}
+	originalOut := filepath.Join(root, p.OutDir)
+	if err := os.Rename(originalOut, out); err != nil && !os.IsNotExist(err) {
+		return result, err
+	}
+	for _, dir := range []string{out, filepath.Join(root, p.OutDir), filepath.Join(root, "gust-toolchain"),
+		filepath.Join(root, "proc"), filepath.Join(root, "dev"), filepath.Join(root, "gust-runtime", "tmp"),
+		filepath.Join(root, filepath.Dir(a.Interpreter)), filepath.Join(root, filepath.Dir(a.Compiler))} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return result, err
+		}
+	}
+	dirs := append(slices.Clone(p.deps), p.native...)
+	dirs = append(dirs, a.PathDirs...)
+	for _, dir := range append(dirs, a.GeneratedDir) {
+		if dir == "" {
+			continue
+		}
+		path := filepath.Join(root, dir)
+		if below(dir, p.OutDir) {
+			path = filepath.Join(out, strings.TrimPrefix(dir, p.OutDir))
+		}
+		if err := os.MkdirAll(path, 0700); err != nil {
+			return result, err
+		}
+	}
+	names := p.outputNames()
+	for _, name := range names {
+		if _, err := os.Lstat(filepath.Join(out, name)); !os.IsNotExist(err) {
+			return result, errors.New("Rust input overlaps an output")
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, a.Compiler), nil, 0700); err != nil {
+		return result, err
+	}
+	linked := make(map[string]bool, len(t.Runtime))
+	for _, lib := range t.Runtime {
+		if !linked[lib.Path] {
+			path := filepath.Join(root, lib.Path)
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				return result, err
+			}
+			if err := os.Symlink(filepath.Join("/gust-toolchain", lib.Path), path); err != nil {
+				return result, err
+			}
+			linked[lib.Path] = true
+		}
+		if err := os.Symlink(lib.Path, filepath.Join(root, "gust-runtime", lib.Name)); err != nil {
+			return result, err
+		}
+		if lib.Name == "ld-linux-x86-64.so.2" && lib.Path != a.Interpreter {
+			if err := os.Symlink(lib.Path, filepath.Join(root, a.Interpreter)); err != nil {
+				return result, err
+			}
+		}
+	}
+	args := []string{"--unshare-all", "--die-with-parent", "--ro-bind", root, "/",
+		"--proc", "/proc", "--dev", "/dev", "--tmpfs", "/gust-runtime/tmp",
+		"--ro-bind", t.Staged, "/gust-toolchain", "--ro-bind", filepath.Join(t.Staged, a.Compiler), a.Compiler,
+		"--bind", out, p.OutDir, "--chdir", a.Dir}
+	envFile, err := sandboxEnvironment(work, a.Env)
+	if err != nil {
+		return result, err
+	}
+	defer envFile.Close()
+	args = append(args, "--args", "3", "--", a.Compiler)
+	// The loader finds rustc_driver through the runtime mount. Use the
+	// client's resolved sysroot even when rustc would infer a different
+	// directory from the mounted driver's physical location.
+	args = append(args, "--sysroot", t.Root)
+	args = append(args, p.Args...)
+	cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)
+	cmd.Env = []string{"LC_ALL=C"}
+	cmd.ExtraFiles = []*os.File{envFile}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		if line, _, _ := strings.Cut(stderr.String(), "\n"); strings.HasPrefix(line, "bwrap:") {
+			return result, fmt.Errorf("Rust isolation: %.240s", line)
+		}
+		for line := range strings.SplitSeq(stderr.String(), "\n") {
+			var diagnostic struct {
+				Level, Message string
+			}
+			if json.Unmarshal([]byte(line), &diagnostic) == nil && diagnostic.Level == "error" {
+				message, _, _ := strings.Cut(diagnostic.Message, "\n")
+				return result, fmt.Errorf("worker Rust compile: %.240s", message)
+			}
+			if strings.Contains(line, "error while loading shared libraries") {
+				return result, fmt.Errorf("worker Rust runtime: %.240s", line)
+			}
+		}
+		return result, fmt.Errorf("worker Rust compile or isolation: %w", err)
+	}
+	if err := a.checkDependencies(filepath.Join(out, names[0])); err != nil {
+		return result, err
+	}
+	result.Reply, err = json.Marshal(Reply{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()})
+	if err != nil {
+		return result, err
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		path := filepath.Join(out, name)
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return result, errors.New("missing or invalid Rust output")
+		}
+		f, err := store.Describe(path, name)
+		if err != nil {
+			return result, err
+		}
+		if err := s.Import(f, path); err != nil {
+			return result, err
+		}
+		result.Files = append(result.Files, f)
+	}
+	_, err = a.CheckResult(result)
+	return result, err
+}
+
+// The launcher needs its ordinary system loader. Bubblewrap reads the
+// compiler environment from an anonymous descriptor instead of exposing
+// compile-time data in the launcher command line.
+func sandboxEnvironment(work string, env []Variable) (*os.File, error) {
+	args := []string{"--clearenv", "--setenv", "LD_LIBRARY_PATH", "/gust-runtime",
+		"--setenv", "LC_ALL", "C", "--setenv", "TMPDIR", "/gust-runtime/tmp"}
+	for _, v := range env {
+		if v.Value != nil {
+			args = append(args, "--setenv", v.Name, *v.Value)
+		}
+	}
+	f, err := os.CreateTemp(work, "env-")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(f.Name()); err != nil {
+		f.Close()
+		return nil, err
+	}
+	if _, err := f.WriteString(strings.Join(args, "\x00") + "\x00"); err != nil {
+		f.Close()
+		return nil, err
+	}
+	if _, err := f.Seek(0, 0); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}

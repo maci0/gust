@@ -11,20 +11,27 @@ import (
 )
 
 type event struct {
-	Event    string `json:"event"`
-	Key      string `json:"key,omitempty"`
-	Command  string `json:"command,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Worker   string `json:"worker,omitempty"`
-	Cached   bool   `json:"cached"`
-	Sent     int64  `json:"sent_bytes"`
-	Received int64  `json:"received_bytes"`
-	Duration int64  `json:"duration_ms"`
-	Reason   string `json:"reason,omitempty"`
-	Hits     int64  `json:"hits,omitempty"`
-	Local    int64  `json:"local,omitempty"`
-	Remote   int64  `json:"remote,omitempty"`
-	Pass     int64  `json:"pass,omitempty"`
+	Event               string `json:"event"`
+	Key                 string `json:"key,omitempty"`
+	Command             string `json:"command,omitempty"`
+	Name                string `json:"name,omitempty"`
+	Worker              string `json:"worker,omitempty"`
+	Cached              bool   `json:"cached"`
+	Sent                int64  `json:"sent_bytes"`
+	Received            int64  `json:"received_bytes"`
+	Duration            int64  `json:"duration_ms"`
+	Scan                int64  `json:"scan_ms,omitempty"`
+	ScanWait            int64  `json:"scan_wait_ms,omitempty"`
+	Probe               int64  `json:"probe_ms,omitempty"`
+	ToolSetup           int64  `json:"tool_setup_ms,omitempty"`
+	ToolSent            int64  `json:"tool_sent_bytes,omitempty"`
+	Connect             int64  `json:"connect_ms,omitempty"`
+	IncrementalDisabled bool   `json:"incremental_disabled,omitempty"`
+	Reason              string `json:"reason,omitempty"`
+	Hits                int64  `json:"hits,omitempty"`
+	Local               int64  `json:"local,omitempty"`
+	Remote              int64  `json:"remote,omitempty"`
+	Pass                int64  `json:"pass,omitempty"`
 }
 
 func (b *build) report(e event) {
@@ -39,6 +46,9 @@ func (b *build) report(e event) {
 		return
 	}
 	d := time.Duration(e.Duration) * time.Millisecond
+	if e.IncrementalDisabled && b.opts.trace {
+		fmt.Fprintf(os.Stderr, "gust: rustc      %s   remote incremental disabled\n", e.Name)
+	}
 	switch e.Event {
 	case "summary":
 		fmt.Fprintf(os.Stderr, "gust: summary   %d hits   %d local   %d remote   %d pass-through   %s\n", e.Hits, e.Local, e.Remote, e.Pass, d)

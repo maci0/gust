@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/worker"
 	"gust/internal/zig"
@@ -65,6 +66,18 @@ type limit struct {
 	mu          sync.Mutex
 	free        int
 	first, idle []chan struct{}
+}
+
+// LocalSlots shares the scheduler's local capacity with calls Cargo runs
+// itself, including invocations that have no verified worker action.
+type LocalSlots struct{ limit }
+
+func NewLocalSlots(jobs int) *LocalSlots {
+	return &LocalSlots{limit: limit{free: jobs}}
+}
+
+func (s *LocalSlots) Run(ctx context.Context, local func(context.Context) (store.Result, error)) (Done, error) {
+	return s.limit.run(ctx, local)
 }
 
 // request returns a channel that is closed once the caller owns a slot.
@@ -125,10 +138,19 @@ type Done struct {
 func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
 	return p.do(plan.Files, func(c *worker.Conn) (worker.Outcome, error) {
 		return c.Submit(p.s, plan)
-	}, local, retry)
+	}, local, retry, true)
 }
 
-func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome, error), local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
+func (p *Pool) DoRust(action rustcompile.Action, local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
+	return p.do(action.Files, func(c *worker.Conn) (worker.Outcome, error) {
+		return c.SubmitRust(p.s, action)
+	}, local, retry, false)
+}
+
+func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome, error), local func(context.Context) (store.Result, error), retry func(worker string, err error), overtake bool) (Done, error) {
+	if p.config.Route == "local" {
+		return p.Local(local)
+	}
 	inputs := uniqueInputs(files)
 	w, err := p.take(inputs)
 	if errors.Is(err, ErrLocal) {
@@ -154,7 +176,7 @@ func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome,
 		remote <- reply{done, err}
 	})
 	var idle chan struct{}
-	if p.auto {
+	if p.auto && overtake {
 		idle = p.local.request(true)
 	}
 	select {
@@ -200,13 +222,19 @@ func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome,
 
 // Local waits for a local slot and compiles there.
 func (p *Pool) Local(local func(context.Context) (store.Result, error)) (Done, error) {
-	ready := p.local.request(false)
+	return p.local.run(p.ctx, local)
+}
+
+func (l *limit) run(ctx context.Context, local func(context.Context) (store.Result, error)) (Done, error) {
+	ready := l.request(false)
 	select {
 	case <-ready:
-		return p.compile(p.ctx, local)
-	case <-p.ctx.Done():
-		p.local.withdraw(ready)
-		return Done{}, p.ctx.Err()
+		defer l.release()
+		result, err := local(ctx)
+		return Done{Outcome: worker.Outcome{Result: result}}, err
+	case <-ctx.Done():
+		l.withdraw(ready)
+		return Done{}, ctx.Err()
 	}
 }
 

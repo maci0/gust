@@ -49,12 +49,12 @@ TOOLS
   make           Wrap C and C++ compilers during the build
   cmake          Configure compiler launchers or build an existing tree
   ninja          Wrap C and C++ drivers found on PATH
-  cargo          Select sccache when Cargo has no explicit wrapper
+  cargo          Use enrolled Rust workers or select installed sccache
   compiler       cc, c++, gcc, g++, clang, clang++ or rustc
 
 OPTIONS
   -v, --trace          Show each compiler decision on stderr
-      --trace=json     Write Zig action events to stderr
+      --trace=json     Write Zig and direct Rust action events to stderr
       --workers=NAMES  Use comma-separated gust- sessions
       --via=HOST       Reach workers through an SSH host
       --local          Skip automatic remote builds
@@ -66,7 +66,7 @@ ENVIRONMENT
   GUST_VIA          SSH alias of the host that reaches the workers
   GUST_PROVIDER     sortie, ssh or a command with {name} and {script}
   GUST_SORTIE       Sortie executable path on that host
-  GUST_ROUTE        Where Zig compiles: auto, remote or local
+  GUST_ROUTE        Compiler placement: auto, remote or local
   GUST_LOCAL_JOBS   Limit for client compilers while workers are enrolled
   GUST_KEEPALIVE    Idle time for open sessions (default 10m), or off
   GUST_WORKER_SLOTS Streams per worker (0 selects automatically)
@@ -75,7 +75,10 @@ ENVIRONMENT
   GUST_CACHE_DIR    Directory for verified compiler outputs
   GUST_ZIG          Zig executable to use
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
-  GUST_TRACE        Set to 1 for traces or json for Zig events
+  GUST_TRACE        Set to 1 for traces or json for compiler events
+  GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
+  GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
+  GUST_RUST_LOCAL_PACKAGES   Cargo package names to keep local
   DISTCC_HOSTS      Trusted distcc hosts for C and C++
   GUST_DISTCC       Set to sortie to use enrolled distcc workers
   GUST_DISTCCD      Absolute distccd path on those workers
@@ -193,7 +196,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		args = []string{args[1], "--help"}
 	}
 	switch args[0] {
-	case "make", "cmake", "ninja", "cargo", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":
+	case "cargo":
+		return runCargo(ctx, opts, args[1:])
+	case "make", "cmake", "ninja", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc":
 		if opts.names != "" || opts.via != "" {
 			fmt.Fprintln(os.Stderr, "gust: --workers and --via select Zig workers. Configure DISTCC_HOSTS or sccache for other compilers.")
 			return 2

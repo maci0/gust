@@ -12,12 +12,15 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
+	"unsafe"
 )
 
 type Options struct {
-	Trace   bool
-	Local   bool
-	NoCache bool
+	Trace                     bool
+	Local                     bool
+	NoCache                   bool
+	CargoWrapper, CargoSocket string
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
@@ -52,6 +55,22 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		opts.trace(tool, "pass through")
 	case tool == "cargo":
 		configureCargo(cmd, args, opts)
+		if opts.CargoWrapper != "" && !terminalInput() {
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			cmd.WaitDelay = 2 * time.Second
+			cmd.Cancel = func() error {
+				err := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+				if errors.Is(err, syscall.ESRCH) {
+					return os.ErrProcessDone
+				}
+				return err
+			}
+			defer func() {
+				if ctx.Err() != nil && cmd.Process != nil {
+					_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				}
+			}()
+		}
 	case tool == "rustc":
 		c := selectRust(opts)
 		if c.program == "" || c.wrapped(exe) {
@@ -98,6 +117,14 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		return 126
 	}
 	return 0
+}
+
+func terminalInput() bool {
+	// A character-device check would also accept /dev/null. A terminal
+	// window-size ioctl works for real terminals and pseudo-terminals.
+	var size [4]uint16
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&size)))
+	return errno == 0
 }
 
 // Only use tools found by absolute PATH entries. A project-local ./ccache
