@@ -83,6 +83,12 @@ The pilot established parity. Its timings capture fresh worker-side Wine invocat
 
 A separate Guild snapshot at an ordinary checkout path used the `gust_guest_root` opt-in with `server.dll` as the selected target. Plain and Gust verification matched all 316 verdicts and exited 0. The trace recorded 62 remote compiler actions and four worker requests in flight at peak. The optional `GUST_REBREW_VERIFY_TARGET` input runs this narrower check with the same parity assertions as the all-target comparison.
 
+### Twenty-worker Guild result
+
+The cooperative Rebrew prototype matched all 19,840 verdicts across the six targets, with zero compile errors and exit 0 on both routes. Local Rebrew took 100.48 seconds at eight jobs; the 20 Sortie workers took 752.77 seconds at `-j80`. The trace recorded 2,174 admitted remote results across all 20 workers, between 105 and 117 per worker, and peaked at 80 in-flight requests. It recorded no worker failures. Rebrew declined 111 actions locally at the input boundary.
+
+The run used Rebrew 6.195.0 with the compiler hook and batch-job override at `76e6e1ce7`. The large job count split batches more aggressively and worker actions used fresh Wine namespaces. This experiment demonstrates worker placement and verdict parity. The local route completed about 7.5 times sooner. Rebrew's later batch-sizing change was outside this run. The benchmark script was edited during execution and its trailing comparison did not run. The standalone comparator then passed on the two complete reports with the original exit records.
+
 ## Installed CLI parity
 
 The pinned schema enumerated 242 commands. The [CLI checker](../../scripts/rebrew-cli-check.py) compared that schema, the root help page, 41 root command pages and 236 nested command pages. Stdout, stderr and exit status matched for all 278 help pages, version output and two root/nested parse failures. Only help and schema were used for commands that can mutate files, start servers or contact services.
