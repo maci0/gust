@@ -71,14 +71,15 @@ const workersHelp = `USAGE
   gust workers set --rustc=/absolute/path/to/rustc NAME...
 
 COMMANDS
-  list        Show enrolled sessions without connecting
-  set         Replace the selection with these gust- sessions
+  list        Show your workers without connecting
+  set         Replace the selection with these machines
   check       Connect and compare each worker's compiler with yours
   disconnect  Close sessions kept open between builds
   clear       Forget the selection and disconnect. The machines keep running
 
 EXAMPLES
   gust workers set gust-1 gust-2             Use two local Sortie sessions
+  GUST_PROVIDER=ssh gust workers set office  Use a machine you can reach over SSH
   gust --via=buildhost workers set gust-1    Reach Sortie over SSH
   gust workers check                         Verify before building
 `

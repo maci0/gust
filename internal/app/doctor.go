@@ -145,7 +145,7 @@ func (d *diagnosis) workers(opts options) {
 		return
 	}
 	if len(c.Workers) == 0 {
-		d.add("workers", "info", "none enrolled, compiling locally", "Add trusted Sortie sessions with gust workers set NAME...")
+		d.add("workers", "info", "none enrolled, compiling locally", "Add trusted machines with gust workers set NAME...")
 		return
 	}
 	detail := strings.Join(c.Workers, ", ")

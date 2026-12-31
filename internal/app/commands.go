@@ -60,7 +60,7 @@ var commands = []command{
 	{name: "clang", about: "Run Clang", tool: true},
 	{name: "clang++", about: "Run Clang++", tool: true},
 	{name: "rustc", about: "Run rustc with sccache", tool: true},
-	{name: "workers list", about: "Show enrolled sessions without connecting", effects: readOnly, options: []option{jsonOption}, result: workerReport{}, errors: []string{"config"}},
+	{name: "workers list", about: "Show your workers without connecting", effects: readOnly, options: []option{jsonOption}, result: workerReport{}, errors: []string{"config"}},
 	{name: "workers set", about: "Replace the selection of trusted sessions", effects: idempotent, options: []option{names,
 		{Name: "--rustc", Type: "path", Description: "Save an absolute Rust compiler executable for Cargo"}, jsonOption}, result: workerReport{}, errors: []string{"config", "internal"}},
 	{name: "workers check", about: "Connect and compare compilers", effects: idempotent, options: []option{jsonOption}, result: workerReport{}, errors: []string{"config", "not_found", "internal"}},

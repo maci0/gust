@@ -55,7 +55,7 @@ TOOLS
 OPTIONS
   -v, --trace          Show each compiler decision on stderr
       --trace=json     Write Zig and direct Rust action events to stderr
-      --workers=NAMES  Use comma-separated gust- sessions
+      --workers=NAMES  Use these machines, separated by commas
       --via=HOST       Reach workers through an SSH host
       --local          Skip automatic remote builds
       --no-cache       Run the underlying tool directly

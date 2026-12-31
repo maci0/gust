@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" role="img" aria-label="Gust, Give Us Spare Threads. The first build of four Zig programs takes 1.04 seconds. The second takes 11 milliseconds.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1726"/><stop offset="1" stop-color="#10263a"/></linearGradient>
+    <linearGradient id="wind" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8" stop-opacity="0.15"/><stop offset="1" stop-color="#5eead4"/></linearGradient>
+  </defs>
+  <rect width="600" height="400" rx="18" fill="url(#bg)"/>
+  <g fill="none" stroke="url(#wind)" stroke-width="9" stroke-linecap="round">
+    <path d="M40 66 H128 a17 17 0 1 0 -17 -17"/>
+    <path d="M58 88 H164 a19 19 0 1 1 -19 19"/>
+    <path d="M40 110 H104 a14 14 0 1 1 -14 14"/>
+  </g>
+  <text x="204" y="94" font-family="ui-sans-serif, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="62" font-weight="800" letter-spacing="-1.5" fill="#f1f5f9">gust</text>
+  <text x="206" y="131" font-family="ui-sans-serif, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#94a3b8">Give Us Spare Threads</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="15.5">
+    <text y="184" fill="#e2e8f0"><tspan x="40" fill="#5eead4">$</tspan><tspan x="58">gust --trace zig build</tspan></text>
+    <text y="210" fill="#94a3b8"><tspan x="40">gust:</tspan><tspan x="96" fill="#fbbf24">local</tspan><tspan x="190">build-exe north</tspan><tspan x="404" text-anchor="end">282ms</tspan></text>
+    <text y="232" fill="#94a3b8"><tspan x="40">gust:</tspan><tspan x="96" fill="#fbbf24">local</tspan><tspan x="190">build-exe west</tspan><tspan x="404" text-anchor="end">307ms</tspan></text>
+    <text y="254" fill="#94a3b8"><tspan x="40">gust:</tspan><tspan x="96">summary</tspan><tspan x="190">0 hits</tspan><tspan x="276">4 local</tspan><tspan x="370">0 remote</tspan><tspan x="560" text-anchor="end" fill="#fbbf24" font-weight="700">1.043s</tspan></text>
+    <text y="300" fill="#e2e8f0"><tspan x="40" fill="#5eead4">$</tspan><tspan x="58">gust --trace zig build</tspan></text>
+    <text y="326" fill="#94a3b8"><tspan x="40">gust:</tspan><tspan x="96" fill="#5eead4">hit</tspan><tspan x="190">build-exe north</tspan><tspan x="404" text-anchor="end">5ms</tspan></text>
+    <text y="348" fill="#94a3b8"><tspan x="40">gust:</tspan><tspan x="96" fill="#5eead4">hit</tspan><tspan x="190">build-exe west</tspan><tspan x="404" text-anchor="end">5ms</tspan></text>
+    <text y="370" fill="#94a3b8"><tspan x="40">gust:</tspan><tspan x="96">summary</tspan><tspan x="190">4 hits</tspan><tspan x="276">0 local</tspan><tspan x="370">0 remote</tspan><tspan x="560" text-anchor="end" fill="#5eead4" font-weight="700">11ms</tspan></text>
+  </g>
+</svg>
