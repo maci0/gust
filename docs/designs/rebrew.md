@@ -31,6 +31,14 @@ Give `gust cmake` the same private, per-invocation compiler socket as `gust rebr
 
 This step prepares the launcher side for a Rebrew producer. It leaves the current protocol and worker runner unchanged. The existing draft producer handles Verify's staged actions. CMake still needs a producer that admits the same-path sandbox and its exact input closure. Stock Rebrew 6.195.0 invokes its native helper directly. Its [warm session interface](https://github.com/maci0/rebrew/blob/v6.195.0/src/rebrew/compiler/unshare.py#L1056) is a CMake-only dispatch path and a connected server cannot decline an individual request back to the original runner. [Rebrew PR #152](https://github.com/maci0/rebrew/pull/152) removes the OCI Wine prefix lock bottleneck for eligible compiles, while the native helper bypasses OCI. Keep native parity and a stock Rebrew release with a usable dispatch interface as acceptance requirements.
 
+## Upstream action transport
+
+The [upstream draft](https://github.com/maci0/rebrew/blob/compile-action-socket/docs/COMPILE_ACTIONS.md) defines `REBREW_ACTION_SOCKET` for a private process tree. Keep the draft benchmark protocol available on its existing socket environment variable. Recognize the upstream frame by its protocol tag and send a decline when no slot is free or the action exceeds the admitted limits. Closing the Rebrew connection cancels the worker attempt.
+
+Start with Verify's `/work` layout. A worker receives declared guest paths, the exact compiler command and sandbox environment, and digest-verified input bytes. Host locator paths remain on the client. Decline unrecognized environments, invalid worksets, other runner kinds, and incomplete or failed worker results. Rebrew runs declined actions natively. Keep other working directories local until the worker can stage absolute CMake guest paths without creating client-chosen paths on the host.
+
+Check the Go adapter offline with a fake worker before enabling it on an enrolled worker. Compare exit-0 objects and streams, reject a changed input or wrong image, and verify cancellation. Live acceptance requires the upstream producer and worker command together.
+
 ## Verification
 
 Guild acceptance requires matched full function verification through the project-pinned CLI and the actual configured backend. Preflight every configured target and use only a permitted runner route. Compare binding counts, verdicts and exit statuses under equally prepared caches. Use a separate project copy and disable promotion. Exercise the full installed CLI command tree through its help surface.
