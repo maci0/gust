@@ -27,7 +27,7 @@ Gust means **Give Us Spare Threads**. distcc and ccache were the old way. A smal
 | One universal Zig shim for every compiler. Go for the coordinator, cache and workers. | [Decision 0002](decisions/0002-implementation.md) |
 | Few dependencies. One executable to install. | [Decision 0002](decisions/0002-implementation.md) |
 | Faster C and C++ linking | [Linking work](roadmaps/plan.md#4-make-cmake-ninja-c-and-c) |
-| Accelerate Guild's full Rebrew verification on Sortie. Keep the normal command and allow project configuration to select the compiler route. | [Rebrew compiler boundary](designs/rebrew.md#sortie-worker-route) |
+| Accelerate stock Guild Rebrew builds and full verification on Sortie through `gust cmake` and `gust rebrew verify`. Keep the normal Rebrew project and runner configuration. | [Rebrew compiler boundary](designs/rebrew.md#sortie-worker-route) |
 | Install, update and everyday conveniences on a par with [Gauntlet](https://github.com/maci0/gauntlet) | [Release readiness](roadmaps/plan.md#release-readiness) |
 | A beautiful README. Pleasant for people, and equally usable by agents. It opens with what Gust is for: the problem, what changes for the reader, and a picture of it. Lists of features come later. Model it on the READMEs of Gauntlet, Batoneer, NiimBench, Coppiz and Sortie. | [README](../README.md) · [Agent skill](../skills/gust/SKILL.md) |
 | The Sortie integration is explained well enough to use without asking | [Sortie guide](cookbook/sortie.md) |

@@ -25,6 +25,12 @@ Gust passes a private per-build Unix socket to Rebrew. Rebrew sends only exact, 
 
 First use a synthetic compile-only fixture with a single-file compile and a batch response file. Prove matching objects, diagnostic failures, edited-header invalidation and worker-loss fallback. Then run the actual Wine compiler on one authorized Sortie worker with matching images and run the six-target Guild verification pair. Compare every per-binding verdict with the local baseline and require traces of real remote actions. Once one worker passes, repeat on 20 workers at `-j80`, track concurrency and resource use, and report elapsed time separately from correctness.
 
+## CMake coordinator
+
+Give `gust cmake` the same private, per-invocation compiler socket as `gust rebrew` when the Gust worker configuration opts into the experimental route. Pass it through the child environment across CMake and Ninja. CMake keeps its real compiler and launcher, including absolute Rebrew driver paths saved in an existing build tree. Reuse an inherited session on nested Gust commands. Suppress it for explicit local or no-cache runs and clean it up when the parent command returns.
+
+This step prepares the launcher side for a Rebrew producer. It leaves the current protocol and worker runner unchanged. The existing draft producer handles Verify's staged actions. CMake still needs a producer that admits the same-path sandbox and its exact input closure. Stock Rebrew 6.195.0 invokes its native helper directly. Its [warm session interface](https://github.com/maci0/rebrew/blob/v6.195.0/src/rebrew/compiler/unshare.py#L1056) is a CMake-only dispatch path and a connected server cannot decline an individual request back to the original runner. [Rebrew PR #152](https://github.com/maci0/rebrew/pull/152) removes the OCI Wine prefix lock bottleneck for eligible compiles, while the native helper bypasses OCI. Keep native parity and a stock Rebrew release with a usable dispatch interface as acceptance requirements.
+
 ## Verification
 
 Guild acceptance requires matched full function verification through the project-pinned CLI and the actual configured backend. Preflight every configured target and use only a permitted runner route. Compare binding counts, verdicts and exit statuses under equally prepared caches. Use a separate project copy and disable promotion. Exercise the full installed CLI command tree through its help surface.
