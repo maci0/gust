@@ -23,6 +23,9 @@ func main() {
 	if app.IsCPPShim() {
 		os.Exit(app.CPPShim(os.Args[1:]))
 	}
+	if app.IsCosmoShim() {
+		os.Exit(app.CosmoShim(os.Args[1:]))
+	}
 	fleet.KeeperCommand, _ = os.Executable()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := app.Main(ctx, os.Args[1:], version, revision)

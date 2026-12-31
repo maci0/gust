@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"gust/internal/cosmo"
 )
 
 // Make expands CC and CXX differently across projects. PATH shims also cover
@@ -16,9 +18,18 @@ import (
 // route to the real launcher so it finds the original compiler on PATH.
 func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	var names []string
-	for _, name := range compilers {
-		if exe := optional(name); exe != "" && !c.wrapped(exe) {
-			names = append(names, name)
+	if c.program != "" {
+		for _, name := range compilers {
+			if exe := optional(name); exe != "" && !c.wrapped(exe) {
+				names = append(names, name)
+			}
+		}
+	}
+	if opts.CosmoWrapper != "" {
+		for _, name := range cosmo.Drivers {
+			if exe := optional(name); exe != "" && !c.wrapped(exe) {
+				names = append(names, name)
+			}
 		}
 	}
 	if len(names) == 0 {
@@ -51,7 +62,14 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 		}
 		var script strings.Builder
 		script.WriteString(shimHeader)
-		if slices.Contains(compilers, name) {
+		if cosmo.IsDriver(name) {
+			if opts.TraceJSON {
+				script.WriteString("export GUST_INTERNAL_COSMO_TRACE=json\n")
+			} else if opts.Trace {
+				script.WriteString("export GUST_INTERNAL_COSMO_TRACE=1\n")
+			}
+			fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(opts.CosmoWrapper), quote(target))
+		} else if slices.Contains(compilers, name) {
 			if opts.Trace {
 				fmt.Fprintf(&script, "printf 'gust: %-8s %s\\n' >&2\n", name, c.label)
 			}

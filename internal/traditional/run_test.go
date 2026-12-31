@@ -27,6 +27,7 @@ func TestRunHelper(t *testing.T) {
 	}
 	os.Exit(Run(t.Context(), os.Args[i+1], os.Args[i+2:], Options{
 		Trace: os.Getenv("TRACE") == "1", Local: os.Getenv("LOCAL") == "1", NoCache: os.Getenv("BYPASS") == "1",
+		CosmoWrapper: os.Getenv("COSMO_WRAPPER"),
 	}))
 }
 
@@ -302,5 +303,48 @@ func TestCargoIncremental(t *testing.T) {
 				t.Fatalf("want %q, got %q, stderr %q", tc.want, out, diag)
 			}
 		})
+	}
+}
+
+func TestMakeRoutesCosmopolitanWithoutCcache(t *testing.T) {
+	f := setup(t)
+	f.toolchain("cc", "ccache", "cosmocc", "cosmoc++", "x86_64-unknown-cosmo-cc")
+	f.script("gust-cosmo", `printf 'cosmo-wrap %s' "${1##*/}"
+shift
+for arg do printf ' <%s>' "$arg"; done
+printf '\n'`)
+	f.script("make", `
+cosmocc -c -o a.o a.c
+cosmoc++ -c -o b.o b.cc
+x86_64-unknown-cosmo-cc -c -o c.o c.c
+cc -c -o d.o d.c
+ccache cosmocc -c -o e.o e.c
+`)
+	f.env = append(f.env, "COSMO_WRAPPER="+filepath.Join(f.bin, "gust-cosmo"))
+	out, diag := f.run(0, "make")
+	want := `cosmo-wrap cosmocc <-c> <-o> <a.o> <a.c>
+cosmo-wrap cosmoc++ <-c> <-o> <b.o> <b.cc>
+cosmo-wrap x86_64-unknown-cosmo-cc <-c> <-o> <c.o> <c.c>
+ccache[unset] cc <-c> <-o> <d.o> <d.c>
+ccache[unset] cosmocc <-c> <-o> <e.o> <e.c>
+`
+	if out != want || diag != "" {
+		t.Fatalf("want %q, got %q, stderr %q", want, out, diag)
+	}
+}
+
+func TestMakeRoutesCosmopolitanOnlyWhenNoTraditionalLaunchers(t *testing.T) {
+	f := setup(t)
+	f.toolchain("cosmocc")
+	f.script("gust-cosmo", `printf 'cosmo-wrap %s' "${1##*/}"
+shift
+for arg do printf ' <%s>' "$arg"; done
+printf '\n'`)
+	f.script("make", `cosmocc -c -o a.o a.c`)
+	f.env = append(f.env, "COSMO_WRAPPER="+filepath.Join(f.bin, "gust-cosmo"))
+	out, diag := f.run(0, "make")
+	want := "cosmo-wrap cosmocc <-c> <-o> <a.o> <a.c>\n"
+	if out != want || diag != "" {
+		t.Fatalf("want %q, got %q, stderr %q", want, out, diag)
 	}
 }

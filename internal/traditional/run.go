@@ -18,11 +18,13 @@ import (
 
 type Options struct {
 	Trace                     bool
+	TraceJSON                 bool
 	Local                     bool
 	NoCache                   bool
 	CargoWrapper, CargoSocket string
 	CargoRustc                string
 	CPPLauncher, CPPSocket    string
+	CosmoWrapper              string
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
@@ -94,24 +96,29 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			c = selectCompiler(opts, opts.sortieDistcc(cmd))
 		}
 		switch {
-		case c.program == "":
-			opts.trace(tool, "no eligible compiler wrapper")
 		case tool == "cmake":
-			c.cmake(cmd, args, opts)
+			if c.program == "" && opts.CosmoWrapper == "" {
+				opts.trace(tool, "no eligible compiler wrapper")
+			} else {
+				c.cmake(cmd, args, opts)
+			}
 		case tool == "make" || tool == "ninja" || tool == "makepkg":
-			dir, err := c.shims(cmd, opts)
-			if err != nil {
+			if c.program == "" && opts.CosmoWrapper == "" {
+				opts.trace(tool, "no eligible compiler wrapper")
+			} else if dir, err := c.shims(cmd, opts); err != nil {
 				opts.trace(tool, "pass through: "+err.Error())
 			} else if dir != "" {
 				defer os.RemoveAll(dir)
 				cmd.Env = append(cmd.Env, "PATH="+dir+":"+cleanPath())
-				if tool == "makepkg" {
+				if tool == "makepkg" && c.program != "" {
 					c.packageEnv(cmd, opts)
 				}
 				opts.trace(tool, "compiler shims ready")
 			} else {
 				opts.trace(tool, "compilers absent or already wrapped")
 			}
+		case c.program == "":
+			opts.trace(tool, "no eligible compiler wrapper")
 		case c.wrapped(exe):
 			opts.trace(tool, "existing compiler wrapper")
 		default:

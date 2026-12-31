@@ -10,6 +10,8 @@
 - Compile C and C++ with GCC on enrolled workers for `gust make`, `gust ninja` and `gust cmake`, on Linux x86-64. Workers need no compiler of their own. [gRPC, OpenCV and LLVM](docs/reports/cpp-workers.md) compile there, and all 596 sampled objects matched local builds.
 - Build Arch Linux packages with [`gust makepkg`](docs/cookbook/traditional.md#arch-linux-packages).
 - Limit C and C++ dependency scans with `GUST_CPP_SCAN_JOBS`.
+- Support [Cosmopolitan](https://github.com/jart/cosmopolitan) (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-{cc,c++}`, `x86_64-unknown-cosmo-{cc,c++}` and `aarch64-unknown-cosmo-{cc,c++}`) directly and through `gust make`, `gust ninja` and `gust cmake`. Gust caches fat x86_64 + aarch64 objects, companion `.aarch64/` files and dependency outputs in its own verified local store with parallel two-leg header discovery, never routing `cosmocc` through `ccache`.
+- Add `examples/cosmopolitan` and the end-to-end verification checker `make cosmocheck`.
 
 ### Changed
 

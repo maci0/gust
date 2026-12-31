@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,8 +64,15 @@ type cppTool struct {
 }
 
 func runCPP(ctx context.Context, opts options, name string, args []string) int {
-	o := traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}
+	o := traditional.Options{Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass}
 	run := func() int { return traditional.Run(ctx, name, args, o) }
+	if !opts.bypass && slices.Contains([]string{"make", "cmake", "ninja", "makepkg"}, name) {
+		// Cosmopolitan's compilers have their own cache beside any other route.
+		if wrapper, cleanup, err := prepareCosmoWrapper(); err == nil {
+			defer cleanup()
+			o.CosmoWrapper = wrapper
+		}
+	}
 	if launcher, sock := outerCPP(); launcher != "" {
 		// This Gust runs inside another one's build. Its settings are not the
 		// user's, and its workers, slots and session serve this command too.

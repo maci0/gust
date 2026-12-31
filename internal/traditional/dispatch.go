@@ -19,7 +19,20 @@ import (
 const routePrefix = "GUST_INTERNAL_TRAD_"
 
 func toolKey(name string) string {
-	return routePrefix + "TOOL_" + strings.ToUpper(strings.ReplaceAll(name, "++", "XX"))
+	s := strings.ReplaceAll(name, "++", "XX")
+	s = strings.ReplaceAll(s, "-", "_")
+	return routePrefix + "TOOL_" + strings.ToUpper(s)
+}
+
+// LookupClean resolves name on PATH while ignoring any enclosing Gust shim directory.
+func LookupClean(name string) (string, error) {
+	return lookup(name)
+}
+
+// CleanEnv returns the current process environment with Gust internal shim
+// routing variables removed and PATH restored.
+func CleanEnv() []string {
+	return buildEnv()
 }
 
 // A nested gust invocation has its own options. The enclosing Make process
@@ -48,7 +61,9 @@ func cleanPath() string {
 }
 
 func buildEnv() []string {
-	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, routePrefix) })
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, routePrefix) || strings.HasPrefix(kv, "GUST_INTERNAL_COSMO_TRACE=")
+	})
 	if os.Getenv(routePrefix+"DIR") != "" {
 		env = append(env, "PATH="+cleanPath())
 	}
@@ -91,12 +106,22 @@ func (o Options) launcher(alias string) string {
 }
 
 func (c compiler) route(cmd *exec.Cmd, role string, opts Options) {
-	cmd.Env = append(cmd.Env, routePrefix+role+"="+c.program)
-	if opts.Trace {
-		cmd.Env = append(cmd.Env, routePrefix+role+"_TRACE="+c.label)
+	if c.program != "" {
+		cmd.Env = append(cmd.Env, routePrefix+role+"="+c.program)
+		if opts.Trace {
+			cmd.Env = append(cmd.Env, routePrefix+role+"_TRACE="+c.label)
+		}
+		for _, kv := range c.settings {
+			cmd.Env = append(cmd.Env, routePrefix+"SET_"+kv)
+		}
 	}
-	for _, kv := range c.settings {
-		cmd.Env = append(cmd.Env, routePrefix+"SET_"+kv)
+	if role == "C" && opts.CosmoWrapper != "" {
+		cmd.Env = append(cmd.Env, routePrefix+"COSMO="+opts.CosmoWrapper)
+		if opts.TraceJSON {
+			cmd.Env = append(cmd.Env, "GUST_INTERNAL_COSMO_TRACE=json")
+		} else if opts.Trace {
+			cmd.Env = append(cmd.Env, "GUST_INTERNAL_COSMO_TRACE=1")
+		}
 	}
 }
 
@@ -121,6 +146,12 @@ func (c compiler) direct(cmd *exec.Cmd, exe, tool string, args []string, opts Op
 // Outside Gust a configured tree always invokes its original compiler.
 const cmakeFallback = `#!/bin/sh
 set -eu
+case "${1##*/}" in
+    cosmocc|cosmoc++|unknown-unknown-cosmo-cc|unknown-unknown-cosmo-c++|x86_64-unknown-cosmo-cc|x86_64-unknown-cosmo-c++|aarch64-unknown-cosmo-cc|aarch64-unknown-cosmo-c++)
+        if [ -n "${GUST_INTERNAL_TRAD_COSMO:-}" ]; then exec "$GUST_INTERNAL_TRAD_COSMO" "$@"; fi
+        exec "$@"
+        ;;
+esac
 if [ -z "${GUST_INTERNAL_TRAD_C:-}" ]; then exec "$@"; fi
 case "${1##*/}" in ccache|sccache|distcc|gust) exec "$@" ;; esac
 if [ -n "${GUST_INTERNAL_TRAD_C_TRACE:-}" ]; then

@@ -53,7 +53,10 @@ TOOLS
   ninja          Wrap C and C++ drivers found on PATH
   makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
-  compiler       cc, c++, gcc, g++, clang, clang++ or rustc
+  compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
+                 unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
+                 x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
+                 aarch64-unknown-cosmo-cc or aarch64-unknown-cosmo-c++
   shell          sh, bash, zsh, fish or another installed shell with tool shims
 
 OPTIONS
@@ -148,6 +151,10 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runCargo(ctx, opts, args), true
 	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++":
 		return runCPP(ctx, opts, name, args), true
+	case "cosmocc", "cosmoc++", "unknown-unknown-cosmo-cc", "unknown-unknown-cosmo-c++",
+		"x86_64-unknown-cosmo-cc", "x86_64-unknown-cosmo-c++",
+		"aarch64-unknown-cosmo-cc", "aarch64-unknown-cosmo-c++":
+		return runCosmo(ctx, opts, name, args), true
 	case "rustc":
 		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}), true
 	case "zig":

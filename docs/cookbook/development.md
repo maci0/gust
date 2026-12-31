@@ -31,6 +31,7 @@ You need Go 1.27.5, Git, Make and Bash. Zig 0.17.1 is needed for the embedded sh
 | `internal/delta` | Deterministic pure-Go binary delta codec and base similarity matcher |
 | `internal/worker` | Worker process, wire protocol and toolchain verification |
 | `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
+| `internal/cosmo` | Cosmopolitan (`cosmocc` / `cosmocross`) driver parsing, two-leg dependency discovery and verified multi-output caching |
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |
 | `internal/upgrade` | Verified self-update |
 | `internal/report` | Error kinds, hints and exit codes of Gust's own commands |
@@ -54,6 +55,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | `make wirecheck` | Verify Protocol v9 wire byte reduction across edits, siblings, replays and upgrades |
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
+| `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
 | `make shimcheck` | Test the embedded Zig shim |
@@ -76,6 +78,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | Shim | `GUST_BUILD_SHIM=on make build`, then `make shimcheck` and `make enginecheck` |
 | Make, CMake, Ninja, Cargo or compiler wrappers | `make traditional-smoke` |
 | C and C++ workers | The offline check below |
+| Cosmopolitan (`internal/cosmo`) | `make check`, `make shimcheck` and `make cosmocheck` |
 | distcc | `make distcccheck` |
 | Performance | A [paired comparison](verification.md#compare-two-gust-revisions) |
 | Release tooling | The [release rehearsal](../../RELEASES.md) |

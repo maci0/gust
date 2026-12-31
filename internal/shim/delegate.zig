@@ -9,7 +9,7 @@ const prefix = "GUST_INTERNAL_TRAD_";
 const Alias = struct {
     name: []const u8,
     original: ?[]const u8 = null,
-    role: enum { c, rust, direct } = .c,
+    role: enum { c, rust, cosmo, direct } = .c,
 };
 
 const aliases = [_]Alias{
@@ -19,6 +19,14 @@ const aliases = [_]Alias{
     .{ .name = "g++", .original = prefix ++ "TOOL_GXX" },
     .{ .name = "clang", .original = prefix ++ "TOOL_CLANG" },
     .{ .name = "clang++", .original = prefix ++ "TOOL_CLANGXX" },
+    .{ .name = "cosmocc", .original = prefix ++ "TOOL_COSMOCC", .role = .cosmo },
+    .{ .name = "cosmoc++", .original = prefix ++ "TOOL_COSMOCXX", .role = .cosmo },
+    .{ .name = "unknown-unknown-cosmo-cc", .original = prefix ++ "TOOL_UNKNOWN_UNKNOWN_COSMO_CC", .role = .cosmo },
+    .{ .name = "unknown-unknown-cosmo-c++", .original = prefix ++ "TOOL_UNKNOWN_UNKNOWN_COSMO_CXX", .role = .cosmo },
+    .{ .name = "x86_64-unknown-cosmo-cc", .original = prefix ++ "TOOL_X86_64_UNKNOWN_COSMO_CC", .role = .cosmo },
+    .{ .name = "x86_64-unknown-cosmo-c++", .original = prefix ++ "TOOL_X86_64_UNKNOWN_COSMO_CXX", .role = .cosmo },
+    .{ .name = "aarch64-unknown-cosmo-cc", .original = prefix ++ "TOOL_AARCH64_UNKNOWN_COSMO_CC", .role = .cosmo },
+    .{ .name = "aarch64-unknown-cosmo-c++", .original = prefix ++ "TOOL_AARCH64_UNKNOWN_COSMO_CXX", .role = .cosmo },
     .{ .name = "ccache", .original = prefix ++ "TOOL_CCACHE", .role = .direct },
     .{ .name = "sccache", .original = prefix ++ "TOOL_SCCACHE", .role = .direct },
     .{ .name = "distcc", .original = prefix ++ "TOOL_DISTCC", .role = .direct },
@@ -108,8 +116,8 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
         // resolving an explicit path to one of our aliases before cleanup.
         if (identify(tail[0])) |first| {
             if (first.original == null) return error.RecursiveTool;
-            if (first.role == .direct) {
-                alias.role = .direct;
+            if (first.role == .direct or first.role == .cosmo) {
+                alias.role = first.role;
                 if (dir.len != 0 and std.mem.eql(u8, path.dirname(tail[0]) orelse "", dir)) {
                     alias = first;
                     tail = tail[1..];
@@ -121,6 +129,7 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
     const wrapper = switch (alias.role) {
         .c => env.get(prefix ++ "C"),
         .rust => env.get(prefix ++ "RUST"),
+        .cosmo => env.get(prefix ++ "COSMO"),
         .direct => null,
     } orelse "";
     const wrapped = wrapper.len != 0;
@@ -137,21 +146,23 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
     var result = Command{ .argv = argv, .wrapped = wrapped };
     if (wrapped) {
         argv[0] = try toolPath(a, wrapper, dir);
-        const trace = if (alias.role == .rust) prefix ++ "RUST_TRACE" else prefix ++ "C_TRACE";
-        if (env.get(trace)) |label| {
-            if (label.len != 0) result.label = try a.dupe(u8, label);
-        }
-        if (alias.role == .c) {
-            inline for (.{ "CCACHE_PREFIX", "CCACHE_PREFIX_CPP", "CCACHE_REMOTE_STORAGE" }) |key| {
-                // Recipe overrides win over automatic defaults. An empty
-                // setting explicitly clears the variable for local mode.
-                if (env.get(prefix ++ "SET_" ++ key)) |v| {
-                    if (v.len == 0 or !env.contains(key)) try result.set(a, env, key, v);
+        if (alias.role != .cosmo) {
+            const trace = if (alias.role == .rust) prefix ++ "RUST_TRACE" else prefix ++ "C_TRACE";
+            if (env.get(trace)) |label| {
+                if (label.len != 0) result.label = try a.dupe(u8, label);
+            }
+            if (alias.role == .c) {
+                inline for (.{ "CCACHE_PREFIX", "CCACHE_PREFIX_CPP", "CCACHE_REMOTE_STORAGE" }) |key| {
+                    // Recipe overrides win over automatic defaults. An empty
+                    // setting explicitly clears the variable for local mode.
+                    if (env.get(prefix ++ "SET_" ++ key)) |v| {
+                        if (v.len == 0 or !env.contains(key)) try result.set(a, env, key, v);
+                    }
                 }
             }
+            const fallback = "SCCACHE_IGNORE_SERVER_IO_ERROR";
+            if (env.get(prefix ++ "SET_" ++ fallback)) |v| try result.set(a, env, fallback, v);
         }
-        const fallback = "SCCACHE_IGNORE_SERVER_IO_ERROR";
-        if (env.get(prefix ++ "SET_" ++ fallback)) |v| try result.set(a, env, fallback, v);
     }
     if (dir.len != 0) try cleanPath(a, env, dir);
     // A package build configures CMake with Gust's launcher, so its build
@@ -499,4 +510,51 @@ test "missing explicit launchers preserve the failure" {
     const cmd = (try prepare(arena.allocator(), &env, &.{ "gust-cc", "/elsewhere/ccache", "/real/cc", "-c" })).?;
     try testing.expectError(error.FileNotFound, cmd.fallback(&env, error.FileNotFound));
     try expectSettings(&env, false, false);
+}
+
+test "cosmopolitan aliases and gust-cc route to COSMO without ccache settings" {
+    inline for (.{
+        .{ "cosmocc", "COSMOCC" },
+        .{ "cosmoc++", "COSMOCXX" },
+        .{ "unknown-unknown-cosmo-cc", "UNKNOWN_UNKNOWN_COSMO_CC" },
+        .{ "unknown-unknown-cosmo-c++", "UNKNOWN_UNKNOWN_COSMO_CXX" },
+        .{ "x86_64-unknown-cosmo-cc", "X86_64_UNKNOWN_COSMO_CC" },
+        .{ "x86_64-unknown-cosmo-c++", "X86_64_UNKNOWN_COSMO_CXX" },
+        .{ "aarch64-unknown-cosmo-cc", "AARCH64_UNKNOWN_COSMO_CC" },
+        .{ "aarch64-unknown-cosmo-c++", "AARCH64_UNKNOWN_COSMO_CXX" },
+    }) |pair| {
+        var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena.deinit();
+        var env = Env.init(testing.allocator);
+        defer env.deinit();
+        try seed(&env);
+        const tool = "/cosmo/bin/" ++ pair[0];
+        try env.put(prefix ++ "TOOL_" ++ pair[1], tool);
+        try env.put(prefix ++ "COSMO", "/tmp/gust-cosmo");
+        const plan = (try prepare(arena.allocator(), &env, &.{ "/shim/" ++ pair[0], "-c", "main.c", "-o", "main.o" })).?;
+        try expectArgs(&.{ "/tmp/gust-cosmo", tool, "-c", "main.c", "-o", "main.o" }, plan.argv);
+        try testing.expect(plan.label == null);
+        try expectSettings(&env, false, false);
+        try expectClean(&env);
+    }
+
+    // CMake gust-cc with cosmocc routes to COSMO, never ccache, and passes
+    // through directly when COSMO is unset (outside Gust).
+    for ([_]bool{ true, false }) |active| {
+        var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena.deinit();
+        var env = Env.init(testing.allocator);
+        defer env.deinit();
+        try seed(&env);
+        if (active) try env.put(prefix ++ "COSMO", "/tmp/gust-cosmo");
+        const plan = (try prepare(arena.allocator(), &env, &.{ "gust-cc", "/cosmo/bin/cosmocc", "-c", "a.c" })).?;
+        if (active) {
+            try expectArgs(&.{ "/tmp/gust-cosmo", "/cosmo/bin/cosmocc", "-c", "a.c" }, plan.argv);
+        } else {
+            try expectArgs(&.{ "/cosmo/bin/cosmocc", "-c", "a.c" }, plan.argv);
+        }
+        try testing.expect(plan.label == null);
+        try expectSettings(&env, false, false);
+        try expectClean(&env);
+    }
 }

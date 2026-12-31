@@ -21,6 +21,7 @@ The exit status, compiler errors and test results are those of the original tool
 | Make | `gust make -j8` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
+| Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat and cross objects) |
 | Cargo | `gust cargo build` |
 
 For Gust's own commands, `gust schema` lists every option, result field and error as JSON. With `--json`, a failure prints an error object with a `hint` as the last line of stderr.
