@@ -53,18 +53,48 @@ scripts/headless.sh go test ./internal/worker -run '^$' -bench FlateBelow -cpu 1
 
 ### Zig executable edits
 
-Changing the Zig compass example from `east` to `sunrise` changes many regions of the executable. The encoder compares long matching runs in blocks and reuses compression writers for short delta streams at the same compression level. Here are median framing times over three alternating pairs on the same host against the same baseline with the file-input benchmark added.
+Changing the Zig compass example from `east` to `sunrise` changes many regions of the executable. The encoder compares matching runs in blocks, commits long copies without rescanning them and reuses one anchor index per connection. The index contains at most 6 MiB of offsets. Each send still verifies the base.
 
-| Zig 0.17.1 mode | Before | After | Time saved | Frame bytes in both runs |
-| --- | ---: | ---: | ---: | ---: |
-| Debug | 62.885 ms | 4.863 ms | 92.27% | 2,400 |
-| Small | 7.643 ms | 0.091 ms | 98.81% | 122 |
+These are medians from five alternating pairs of the same baseline with file inputs and `de39e89`. The host was also running checks, so compare within this series. The first frame builds an index. Subsequent frames reuse it when the same base is advertised. Sending includes store reads and SHA-256.
+
+| Zig 0.17.1 mode | Stage | Before | After | Time saved |
+| --- | --- | ---: | ---: | ---: |
+| Debug | First frame | 91.304 ms | 10.391 ms | 88.62% |
+| Debug | Reused index | 91.304 ms | 2.675 ms | 97.07% |
+| Debug | Send with reused index | 103.728 ms | 18.583 ms | 82.08% |
+| Small | First frame | 9.933 ms | 0.113 ms | 98.86% |
+| Small | Reused index | 9.933 ms | 0.044 ms | 99.56% |
+| Small | Send with reused index | 10.048 ms | 0.202 ms | 97.98% |
+
+Debug frames grew from 2,400 to 2,403 bytes. Both small frames took 122 bytes. The 99% target remains open for full sends.
+
+On a worker cache hit, `0625b42` keeps up to 16 MiB of verified output data for that request. In three runs comparing the two hit paths with the same encoder, median time to verify and send dropped from 17.310 to 12.381 ms for debug and from 0.236 to 0.172 ms for small. When the client requests no outputs, the snapshot still costs memory until the fetch arrives.
 
 To measure your own pair, set both paths to nonempty files up to 64 MiB. The benchmark reads them before timing. For the table, build `examples/zig/src/east.zig` twice in a scratch copy with `zig build-exe src/east.zig -Odebug -femit-bin=out`, changing `src/east.txt` between builds. Save each output separately and repeat with `-Osmall`.
 
 ```sh
 GUST_BENCH_BASE="$PWD/before" GUST_BENCH_TARGET="$PWD/after" \
-  scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer/frame -cpu 1 -benchtime 500ms
+  scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1 -benchtime 500ms
+```
+
+### Sender and receiver together
+
+`BenchmarkWorkerRoundTrip` forces a fetch over an in-memory stream between two stores. It times reading the output and base, generating a frame, reconstructing the result, verifying the hashes and publishing the destination blob. It checks complete frame consumption and compares the installed output with the original after timing. It excludes compilation, SSH, control messages and the decision to skip an existing blob.
+
+Five alternating pairs on the same Zig files compared the baseline codec and worker at `ec4116f` with `0625b42`, using the same benchmark harness. All values are medians. The last column measures one SHA-256 pass over the target in memory, separately from the round trip.
+
+| Mode | Baseline | Candidate | Time saved | One digest |
+| --- | ---: | ---: | ---: | ---: |
+| Debug | 89.859 ms | 22.835 ms | 74.59% | 4.008 ms |
+| Small | 6.492 ms | 0.358 ms | 94.49% | 0.053 ms |
+
+The 99% target allows 0.899 ms for debug and 0.065 ms for small. One debug digest alone exceeds that budget on this host. A fresh transfer verifies both the base and the result. Any further change must preserve those integrity checks.
+
+Use the same input pair for both benchmarks. Compare the same harness across revisions by building each with the corresponding production files.
+
+```sh
+GUST_BENCH_BASE="$PWD/before" GUST_BENCH_TARGET="$PWD/after" \
+  scripts/headless.sh go test ./internal/worker -run '^$' -bench 'WorkerRoundTrip|OutputDigest' -cpu 1 -benchtime 500ms -count 5
 ```
 
 ## What changed on the wire

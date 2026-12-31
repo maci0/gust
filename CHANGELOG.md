@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Reuse a verified base index for sibling outputs and send up to 16 MiB of verified worker cache hits per request without a second disk read.
 - Skip the delta index for localized edits and avoid whole-file compression when it cannot beat the patch. See [incremental output timings](docs/reports/wire.md#incremental-output-processing).
 
 ## 0.9.0 - 2026-12-31

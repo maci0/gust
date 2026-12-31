@@ -548,8 +548,7 @@ func BenchmarkFlateBelow(b *testing.B) {
 	}
 }
 
-// BenchmarkWorkerTransfer measures an incremental binary edit without SSH or Zig.
-func BenchmarkWorkerTransfer(b *testing.B) {
+func transferPair(b *testing.B) ([]byte, []byte) {
 	raw := transferFixture()
 	edited := bytes.Clone(raw)
 	edited[1024] ^= 0xff
@@ -566,7 +565,12 @@ func BenchmarkWorkerTransfer(b *testing.B) {
 		}
 		raw, edited = read(base), read(target)
 	}
+	return raw, edited
+}
 
+// BenchmarkWorkerTransfer measures an incremental binary edit without SSH or Zig.
+func BenchmarkWorkerTransfer(b *testing.B) {
+	raw, edited := transferPair(b)
 	for _, stage := range []string{"frame", "first-frame"} {
 		b.Run(stage, func(b *testing.B) {
 			c := NewConn(nil, io.Discard)
