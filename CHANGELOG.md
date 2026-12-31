@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-31
+
 ### Added
 
 - Run concurrent Zig jobs on each enrolled worker, all over one session per machine. Only the first job waits for the session to open. Limit compiles by worker CPU capacity, avoid duplicate shared uploads and set the number of jobs with `GUST_WORKER_SLOTS`.
