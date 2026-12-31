@@ -437,6 +437,56 @@ func TestFlateBelow(t *testing.T) {
 	}
 }
 
+func TestVerifiedOutputSnapshots(t *testing.T) {
+	s := testStore(t)
+	a, b := artifact("a", "first"), artifact("b", "second")
+	for f, content := range map[store.File]string{a: "first", b: "second"} {
+		if err := s.Put(f, strings.NewReader(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alias := a
+	alias.Path = "alias"
+	files := []store.File{a, alias, b}
+	snapshots, ok := verifyOutputs(s, files)
+	if !ok || len(snapshots) != 2 {
+		t.Fatal("expected two verified digests")
+	}
+	if err := os.WriteFile(s.Blob(b.Hash), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if string(snapshots[b.Hash]) != "second" {
+		t.Fatal("snapshot changed after verification")
+	}
+	if stale, ok := verifyOutputs(s, files); ok || stale != nil {
+		t.Fatal("reused a partially corrupt result")
+	}
+}
+
+func TestSnapshotBudget(t *testing.T) {
+	s := testStore(t)
+	data := make([]byte, 9<<20)
+	files := make([]store.File, 2)
+	for i, name := range []string{"a", "b"} {
+		data[0] = byte(i)
+		files[i] = store.File{Path: name, Size: int64(len(data)), Hash: store.Sum(data)}
+		if err := s.Put(files[i], bytes.NewReader(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshots, ok := verifyOutputs(s, files)
+	if !ok || len(snapshots) != 1 || snapshots[files[0].Hash] == nil {
+		t.Fatal("snapshot budget exceeded or wrong output retained")
+	}
+	data[0]++
+	if err := os.WriteFile(s.Blob(files[1].Hash), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := verifyOutputs(s, files); ok {
+		t.Fatal("unchecked output beyond snapshot budget")
+	}
+}
+
 func TestVerifiedOutput(t *testing.T) {
 	base := bytes.Repeat([]byte("abcd"), 65536)
 	edited := bytes.Clone(base)
@@ -537,32 +587,48 @@ func BenchmarkWorkerTransfer(b *testing.B) {
 		})
 	}
 
-	b.Run("send", func(b *testing.B) {
-		s, err := store.Open(b.TempDir())
-		if err != nil {
-			b.Fatal(err)
-		}
-		put := func(data []byte) store.File {
-			f := store.File{Path: "out", Hash: store.Sum(data), Size: int64(len(data))}
-			if err := s.Put(f, bytes.NewReader(data)); err != nil {
+	for _, stage := range []string{"send", "hit-reread", "hit-snapshot"} {
+		b.Run(stage, func(b *testing.B) {
+			s, err := store.Open(b.TempDir())
+			if err != nil {
 				b.Fatal(err)
 			}
-			return f
-		}
-		base, f := put(raw), put(edited)
-		path := s.Blob(f.Hash)
-		c := NewConn(nil, io.Discard)
-		b.ReportAllocs()
-		for b.Loop() {
-			if err := c.writeOutputBlob(s, path, f, []string{base.Hash}); err != nil {
-				b.Fatal(err)
+			put := func(data []byte) store.File {
+				f := store.File{Path: "out", Hash: store.Sum(data), Size: int64(len(data))}
+				if err := s.Put(f, bytes.NewReader(data)); err != nil {
+					b.Fatal(err)
+				}
+				return f
 			}
-			if err := c.out.Flush(); err != nil {
-				b.Fatal(err)
+			base, f := put(raw), put(edited)
+			path := s.Blob(f.Hash)
+			c := NewConn(nil, io.Discard)
+			b.ReportAllocs()
+			for b.Loop() {
+				if stage == "hit-reread" && !validBlob(s, f) {
+					b.Fatal("invalid cached output")
+				}
+				if stage == "hit-snapshot" {
+					data, ok := verifyOutputs(s, []store.File{f})
+					if !ok {
+						b.Fatal("invalid cached output")
+					}
+					if data[f.Hash] == nil {
+						b.Skip("output exceeds snapshot budget")
+					}
+					if err := c.writeOutputData(s, data[f.Hash], f, []string{base.Hash}); err != nil {
+						b.Fatal(err)
+					}
+				} else if err := c.writeOutputBlob(s, path, f, []string{base.Hash}); err != nil {
+					b.Fatal(err)
+				}
+				if err := c.out.Flush(); err != nil {
+					b.Fatal(err)
+				}
 			}
-		}
-		b.ReportMetric(float64(c.outBytes())/float64(b.N), "wire-B/op")
-	})
+			b.ReportMetric(float64(c.outBytes())/float64(b.N), "wire-B/op")
+		})
+	}
 
 	b.Run("delta", func(b *testing.B) {
 		b.SetBytes(int64(len(edited)))

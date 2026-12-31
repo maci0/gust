@@ -63,15 +63,13 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 	}
 	key := a.Key()
 	result, hit := s.Lookup(key)
+	var snapshots map[string][]byte
 	if hit {
 		// Lookup verifies the action record and blob sizes. A same-size
 		// damaged blob would otherwise poison every retry from every client.
 		hit = checkReply(a, result.Reply) == nil
-		for _, f := range result.Files {
-			if !validBlob(s, f) {
-				hit = false
-				break
-			}
+		if hit {
+			snapshots, hit = verifyOutputs(s, result.Files)
 		}
 	}
 	if !hit {
@@ -104,11 +102,52 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 			return c.send(answer{Error: err.Error()})
 		}
 	}
-	return c.sendResult(s, answer{Result: result, Hit: hit})
+	return c.sendResult(s, answer{Result: result, Hit: hit}, snapshots)
 }
 
-func (c *Conn) sendResult(s *store.Store, reply answer) error {
+// Keep verified bytes only until the fetch for this action. A damaged file
+// invalidates the entire hit, including any snapshots already collected.
+func verifyOutputs(s *store.Store, files []store.File) (map[string][]byte, bool) {
+	remaining := int64(16 << 20)
+	var snapshots map[string][]byte
+	for _, f := range files {
+		if data, ok := snapshots[f.Hash]; ok {
+			if int64(len(data)) != f.Size {
+				return nil, false
+			}
+			continue
+		}
+		if f.Size <= 0 || f.Size > remaining {
+			if !validBlob(s, f) {
+				return nil, false
+			}
+			continue
+		}
+		if !s.Has(f) {
+			return nil, false
+		}
+		in, err := os.Open(s.Blob(f.Hash))
+		if err != nil {
+			return nil, false
+		}
+		data := make([]byte, f.Size+1)
+		n, err := io.ReadFull(in, data)
+		in.Close()
+		if err != io.ErrUnexpectedEOF || int64(n) != f.Size || store.Sum(data[:n]) != f.Hash {
+			return nil, false
+		}
+		if snapshots == nil {
+			snapshots = make(map[string][]byte)
+		}
+		snapshots[f.Hash] = data[:n:n]
+		remaining -= f.Size
+	}
+	return snapshots, true
+}
+
+func (c *Conn) sendResult(s *store.Store, reply answer, snapshots map[string][]byte) error {
 	var replyFile store.File
+	replyData := reply.Result.Reply
 	if len(reply.Result.Reply) > inlineReplyCap {
 		replyHash := store.Sum(reply.Result.Reply)
 		replyFile = store.File{Path: "reply" + replyBasisExt, Hash: replyHash, Size: int64(len(reply.Result.Reply))}
@@ -163,7 +202,7 @@ func (c *Conn) sendResult(s *store.Store, reply answer) error {
 
 	if fetch.NeedReply {
 		replyBases := resolveBases(fetch.ReplyBases)
-		if err := c.writeOutputBlob(s, s.Blob(replyFile.Hash), replyFile, replyBases); err != nil {
+		if err := c.writeOutputData(s, replyData, replyFile, replyBases); err != nil {
 			return err
 		}
 	}
@@ -171,7 +210,11 @@ func (c *Conn) sendResult(s *store.Store, reply answer) error {
 		bases := resolveBases(fetch.Bases)
 		for _, idx := range fetch.Need {
 			f := reply.Result.Files[idx]
-			if err := c.writeOutputBlob(s, s.Blob(f.Hash), f, bases); err != nil {
+			if data, ok := snapshots[f.Hash]; ok {
+				if err := c.writeOutputData(s, data, f, bases); err != nil {
+					return err
+				}
+			} else if err := c.writeOutputBlob(s, s.Blob(f.Hash), f, bases); err != nil {
 				return err
 			}
 		}

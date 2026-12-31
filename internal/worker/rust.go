@@ -67,13 +67,11 @@ func (c *Conn) processNative(ctx context.Context, s *store.Store, key string, in
 	cpuFailure string, cpuError error, check func(store.Result) error, compile func(*time.Duration) (store.Result, error)) error {
 	result, hit := s.Lookup(key)
 	var reply answer
+	var snapshots map[string][]byte
 	if hit {
 		hit = check(result) == nil
-		for _, f := range result.Files {
-			if !validBlob(s, f) {
-				hit = false
-				break
-			}
+		if hit {
+			snapshots, hit = verifyOutputs(s, result.Files)
 		}
 	}
 	if !hit {
@@ -100,7 +98,7 @@ func (c *Conn) processNative(ctx context.Context, s *store.Store, key string, in
 		}
 	}
 	reply.Result, reply.Hit = result, hit
-	return c.sendResult(s, reply)
+	return c.sendResult(s, reply, snapshots)
 }
 
 // Stage each verified runtime once. All connections mount the published tree

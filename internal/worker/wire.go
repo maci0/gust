@@ -435,6 +435,10 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 	if int64(len(data)) != f.Size || store.Sum(data) != f.Hash {
 		return fmt.Errorf("blob changed for %q", f.Path)
 	}
+	return c.writeOutputData(s, data, f, baseCandidates)
+}
+
+func (c *Conn) writeOutputData(s *store.Store, data []byte, f store.File, baseCandidates []string) error {
 	if f.Size == 0 {
 		if err := c.out.WriteByte(blobRaw); err != nil {
 			return err
