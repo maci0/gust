@@ -45,6 +45,12 @@ On Linux amd64 with a Ryzen 9 9950X and Go 1.27.5, run the following at baseline
 scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1 -benchtime 500ms
 ```
 
+For larger patches the worker stops DEFLATE as soon as its output reaches the competing size. With a 1 KiB limit on the same 256 KiB input, the median compression attempt took 198,715 ns instead of 1,168,164 ns for unrestricted compression. This isolates the compression attempt and excludes delta generation.
+
+```sh
+scripts/headless.sh go test ./internal/worker -run '^$' -bench FlateBelow -cpu 1 -count 5 -benchtime 500ms
+```
+
 ## What changed on the wire
 
 1. **Pure-Go binary delta codec ([`internal/delta`](../../internal/delta/delta.go)).** A deterministic, standard-library hash-anchored `COPY`/`DIFF`/`EXTRA`/`SEEK` encoder with per-stream raw `flate` handles shifted addresses, relocations and DWARF offsets in ELF objects and executables without third-party dependencies.

@@ -419,6 +419,24 @@ func TestWorkerOutputChecks(t *testing.T) {
 	}
 }
 
+func TestFlateBelow(t *testing.T) {
+	for _, data := range [][]byte{[]byte("short"), transferFixture()} {
+		full, err := flateCompress(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, limit := range []int{1, len(full) - 1, len(full), len(full) + 1} {
+			got, err := flateBelow(data, limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if limit <= len(full) && got != nil || limit > len(full) && !bytes.Equal(got, full) {
+				t.Fatalf("limit %d, full size %d, got %d bytes", limit, len(full), len(got))
+			}
+		}
+	}
+}
+
 func TestVerifiedOutput(t *testing.T) {
 	base := bytes.Repeat([]byte("abcd"), 65536)
 	edited := bytes.Clone(base)
@@ -454,13 +472,35 @@ func TestVerifiedOutput(t *testing.T) {
 	}
 }
 
-// BenchmarkWorkerTransfer measures an incremental binary edit without SSH or Zig.
-func BenchmarkWorkerTransfer(b *testing.B) {
+func transferFixture() []byte {
 	rng := rand.New(rand.NewPCG(1, 2))
 	raw := make([]byte, 1<<18)
 	for i := range raw {
 		raw[i] = byte(rng.Uint32())
 	}
+	return raw
+}
+
+func BenchmarkFlateBelow(b *testing.B) {
+	data := transferFixture()
+	for _, tc := range []struct {
+		name  string
+		limit int
+	}{{"full", 0}, {"patch", 1024}} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := flateBelow(data, tc.limit); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkWorkerTransfer measures an incremental binary edit without SSH or Zig.
+func BenchmarkWorkerTransfer(b *testing.B) {
+	raw := transferFixture()
 	edited := bytes.Clone(raw)
 	edited[1024] ^= 0xff
 

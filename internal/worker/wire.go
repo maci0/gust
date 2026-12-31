@@ -261,22 +261,43 @@ func (c *Conn) readUvarint() (uint64, error) {
 }
 
 func flateCompress(data []byte) ([]byte, error) {
+	return flateBelow(data, 0)
+}
+
+type limitedFrame struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (f *limitedFrame) Write(p []byte) (int, error) {
+	if f.limit > 0 && len(p) >= f.limit-f.buf.Len() {
+		return 0, io.ErrShortWrite
+	}
+	return f.buf.Write(p)
+}
+
+// A positive limit excludes ties. Once the encoder reaches it, the
+// competing representation has won and the rest of the input can be skipped.
+func flateBelow(data []byte, limit int) ([]byte, error) {
 	level := flate.DefaultCompression
 	if len(data) <= 512<<10 {
 		level = flate.BestCompression
 	}
-	var buf bytes.Buffer
-	fw, err := flate.NewWriter(&buf, level)
+	frame := limitedFrame{limit: limit}
+	fw, err := flate.NewWriter(&frame, level)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := fw.Write(data); err != nil {
+	if _, err = fw.Write(data); err == nil {
+		err = fw.Close()
+	}
+	if err == io.ErrShortWrite {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
-	if err := fw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return frame.buf.Bytes(), nil
 }
 
 func (c *Conn) writeBytesBest(data []byte) error {
@@ -467,11 +488,11 @@ func (c *Conn) writeVerifiedOutput(data, base []byte, baseHash string) error {
 	// and distance). Below this bound a full compression cannot win.
 	bestSize := len(bestBase) + len(bestPayload)
 	if len(data) > 32 && bestSize > len(data)/(258*4) {
-		comp, err := flateCompress(data)
+		comp, err := flateBelow(data, bestSize)
 		if err != nil {
 			return err
 		}
-		if len(comp) < bestSize {
+		if comp != nil {
 			bestMode = blobFlate
 			bestPayload = comp
 		}
