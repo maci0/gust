@@ -17,12 +17,13 @@ Work through these in order. Each one ends in a verified release. The version nu
 | **0.6.0** Everyday use | Update, doctor, cache care, completion, fast repeat connections and automatic routing | **Self-describing command line**, **Operational path**, **Install and update**, **Human and agent experience**, **Release checks**, **Local and remote scheduling** | [Command line](../designs/cli.md) · [Scheduling](../designs/scheduling.md) · [Sessions](../designs/sessions.md) · [Install](../designs/install.md) | A new user can install, build, connect workers and update by following the README alone |
 | **0.7.0** Less overhead | Warm builds start faster, transfers shrink and workers run multiple jobs | **Efficient transfers and routing**, **Parallel worker streams**, **Zig startup**, **Hot cache**, **Coordinator overhead** | [Zig workers](../designs/zig-workers.md) · [Worker slots](../designs/worker-slots.md) · [Hot path](../designs/hot-path.md) | Warm builds use less time and CPU than 0.6.0 |
 | **0.8.0** C code in Zig projects | Zig projects with C code and system libraries are cached too | **Zig with C sources**, **Zig with system libraries** | [C code](../designs/zig-c-code.md) | Public packages with C code are restored byte for byte, and the checker finds every file the compiler reads |
-| **0.9.0** Larger Zig projects | Evidence for large projects, and the cases that still fall back to Zig | **Project coverage**, **Go 1.27**, **SIMD**, **Resource evidence**, **Worker cache care**, **Reproducible releases**, **Reproducible builds**, **Large fleets**, **Providers** | [Zig workers](../designs/zig-workers.md) · [Large fleets](../designs/large-fleets.md) · [Providers](../designs/providers.md) · [Project coverage](../designs/project-coverage.md) | The generated project passes on both Zig versions with fixed coverage counts and published resource figures |
-| **0.10.0** Faster links | Opt-in fast linking for native C, C++ and Rust | **Faster C and C++ linking** | [Linking](../designs/linking.md) | Linked programs pass the behavior and symbol checks for every supported linker |
-| **0.11.0** C and C++ workers | Enrolled machines compile C and C++ without distcc | **Direct C and C++ workers**, **Arch Linux packages**, **Linux kernel builds**, **Cross-compiling C and C++** | [C and C++ workers](../designs/cpp-workers.md) | Remote objects match local ones across the listed header, option and target cases, and a kernel builds with GCC and LLVM |
-| **0.12.0** Rust workers | Enrolled machines compile Rust crates | **Direct Rust workers**, **Procedural macros and Rust links**, **Large Cargo workspaces**, **Parallel Rust transfers** | [Rust workers](../designs/rust-workers.md) | A multi-crate workspace matches plain Cargo through edits, failures and lost workers |
-| **0.13.0** More compilers | Go, C3, Fil-C and Hare projects use the same workers | **Go builds**, **C3 builds**, **Fil-C builds**, **Hare builds** | [C and C++ workers](../designs/cpp-workers.md) | A public project in each language matches its plain build and compiles on workers |
-| **0.14.0** Twenty build tools | `gust TOOL` works for the build tools most projects use | **Twenty build tools** | [Wrapper guide](../cookbook/traditional.md) | Each supported tool builds a public project with the same outputs and exit status as without Gust |
+| **0.9.0** C and C++ workers | Enrolled machines compile C and C++ with GCC, Cosmopolitan builds are cached, repeated transfers shrink and builds are reproducible | **Direct C and C++ workers**, **Arch Linux packages**, **Efficient transfers and routing**, **Reproducible builds** | [C and C++ workers](../designs/cpp-workers.md) · [Cosmopolitan](../designs/cosmopolitan.md) | Objects from workers match local ones, no known edit returns an old object, and the reproducibility check passes |
+| **0.10.0** Larger Zig projects | Evidence for large projects, and the cases that still fall back to Zig | **Project coverage**, **Go 1.27**, **SIMD**, **Resource evidence**, **Worker cache care**, **Reproducible releases**, **Reproducible builds**, **Large fleets**, **Providers** | [Zig workers](../designs/zig-workers.md) · [Large fleets](../designs/large-fleets.md) · [Providers](../designs/providers.md) · [Project coverage](../designs/project-coverage.md) | The generated project passes on both Zig versions with fixed coverage counts and published resource figures |
+| **0.11.0** Faster links | Opt-in fast linking for native C, C++ and Rust | **Faster C and C++ linking** | [Linking](../designs/linking.md) | Linked programs pass the behavior and symbol checks for every supported linker |
+| **0.12.0** More C and C++ | Clang, cross compilers and kernel builds on workers | **Direct C and C++ workers**, **Linux kernel builds**, **Cross-compiling C and C++** | [C and C++ workers](../designs/cpp-workers.md) | Remote objects match local ones across the listed header, option and target cases, and a kernel builds with GCC and LLVM |
+| **0.13.0** Rust workers | Enrolled machines compile Rust crates | **Direct Rust workers**, **Procedural macros and Rust links**, **Large Cargo workspaces**, **Parallel Rust transfers** | [Rust workers](../designs/rust-workers.md) | A multi-crate workspace matches plain Cargo through edits, failures and lost workers |
+| **0.14.0** More compilers | Go, C3, Fil-C and Hare projects use the same workers | **Go builds**, **C3 builds**, **Fil-C builds**, **Hare builds** | [C and C++ workers](../designs/cpp-workers.md) | A public project in each language matches its plain build and compiles on workers |
+| **0.15.0** Twenty build tools | `gust TOOL` works for the build tools most projects use | **Twenty build tools** | [Wrapper guide](../cookbook/traditional.md) | Each supported tool builds a public project with the same outputs and exit status as without Gust |
 | **1.0.0** Stable | A settled command line, cache and worker protocol | **Target projects**, **Linux From Scratch** and everything above | | No open task here, and a full release rehearsal passes on all platforms |
 
 ### Next steps
@@ -48,7 +49,7 @@ For 0.7.0, in this order:
 5. ~~Bring the Rust workers forward, with a default that never makes Cargo slower.~~ Done.
 6. ~~Compare cached builds with Zig alone again.~~ Done. See the [measurements](../reports/warm-builds.md).
 7. ~~Free workers whose client was killed.~~ Done with a [heartbeat](../designs/large-fleets.md).
-8. Record CPU, memory and I/O against 0.6.0 and publish the report. This moves to 0.9.0 as **Resource evidence**.
+8. Record CPU, memory and I/O against 0.6.0 and publish the report. This moves to 0.10.0 as **Resource evidence**.
 
 For 0.8.0, in this order:
 
@@ -58,13 +59,21 @@ For 0.8.0, in this order:
 
 For 0.9.0, in this order:
 
+1. ~~Compile C and C++ with GCC on workers.~~ Done. See the [measurements](../reports/cpp-workers.md).
+2. ~~Cache Cosmopolitan builds.~~ Done.
+3. ~~Send only what changed.~~ Done. See the [measurements](../reports/wire.md).
+4. ~~Check that builds are reproducible, and run that check for every push.~~ Done.
+5. ~~Review the contributed changes for stale results, and fix what the review finds.~~ Done, with a test for each case.
+
+For 0.10.0, in this order:
+
 1. Write the generated Zig project and its coverage table.
 2. Survey more public Zig projects, and rank what still falls back to Zig by lost time. The first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed).
 3. Send Zig compilations with C files for an explicit target to workers.
 4. Cache `translate-c` steps, which replace `@cImport` in Zig 0.17.
 5. Add cache limits for workers.
 
-C, C++ and Rust workers follow after that. **Zig stays first.**
+More work on C, C++ and Rust follows after that. **Zig stays first.**
 
 ### Risks
 
