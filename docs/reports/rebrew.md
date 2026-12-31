@@ -91,13 +91,15 @@ The run used Rebrew 6.195.0 with the compiler hook and batch-job override at `76
 
 ## Upstream action loopback
 
-The upstream draft producer and executor completed a headless, single-host Verify pair on a synthetic two-source project. Both bindings matched exactly. The sources read a header through the project's read-only guest mount. Gust recorded one dispatch and one accepted executor result, and Rebrew reported accepting both objects. The runs used isolated caches, the prepared MSVC 6.0 SP5 image, Wine and a fixed build clock. The executor ran through a local Sortie stand-in. Live Sortie placement, full Guild coverage and native CMake guest-path replay remain open.
+The upstream draft producer and executor completed headless, single-host Verify and CMake comparisons on [Rebrew PR #155](https://github.com/maci0/rebrew/pull/155) at `5546a0c8f`, with the same Rebrew code on both sides. Verify matched two exact bindings in one executor batch. The sources read a header through the project's read-only guest mount. A CMake/Ninja Release rebuild submitted three object-only compiles through Gust. The generated graph kept the project's launcher and passed `/Zm1000`. Rebrew reported accepting all three outputs and each object matched its native build byte for byte.
 
-Run the check as a bounded background task. Supply matching Rebrew producer and executor code in one executable and the path to a prepared Rebrew `experimental-unshare` cache. The script copies the selected image into temporary caches and uses local transport.
+The runs used isolated caches, the prepared MSVC 6.0 SP5 image, Wine and a fixed build clock. The executor ran through a local Sortie stand-in. This check covers native `unshare` CMake guest-path replay on one host. Live Sortie placement and full Guild coverage remain open.
+
+Run the check as a bounded background task. Supply matching Rebrew producer and executor code in one executable and the path to a prepared Rebrew `experimental-unshare` cache. The script copies the selected image into temporary caches and uses local transport. The `--cmake` check requires CMake and Ninja.
 
 ```sh
-scripts/headless.sh timeout -k 10s 180s uv run --offline --no-project scripts/rebrew-action-check.py \
-  --gust bin/gust --rebrew "$rebrew" --prepared "$prepared_cache"
+scripts/headless.sh timeout -k 10s 220s uv run --offline --no-project scripts/rebrew-action-check.py \
+  --gust bin/gust --rebrew "$rebrew" --prepared "$prepared_cache" --cmake
 ```
 
 ## Installed CLI parity
