@@ -31,6 +31,8 @@ The first flagship probe configured the unmodified [Zig source at `c621b773a4`](
 
 The trace records worker builds for `zig_llvm-ar.cpp` and `wasi.c`. Both objects matched direct GCC compiles byte for byte. Several other C++ objects stayed local because the LLVM SDK header `MCTargetOptions.h` tripped the scanner's assembler-include check. Generated `zig2.c` also stayed local under the opaque-input rule. CMake invokes the stage-three `zig2 build` step by absolute path. The C/C++ wrapper does not intercept that Zig build step.
 
+Stage two linked during the seven-minute probe. The first run and the five-minute resume both reached their time limits during the local stage-three compile. The probe yielded no installed compiler or bootstrap speed comparison.
+
 Configure and build a disposable checkout of that revision with the stock CMake bootstrap, an installed LLVM/Clang/LLD 23 toolchain and enrolled Gust workers. Use a fixed install prefix for the plain and Gust runs. For an initial object comparison, replay the final compile command printed by `ninja -t commands OBJECT` from the build directory with the original compiler and temporary object and dependency output paths, then compare SHA-256. A flagship pass still requires full artifact checks, edited-input verification and live worker traces.
 
 ## Arch Linux packages
