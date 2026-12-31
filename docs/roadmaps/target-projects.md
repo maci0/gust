@@ -30,6 +30,12 @@ These ten projects are required headline targets for Gust's compatibility and sp
 
 Use each project's ordinary build command with a Gust prefix and the existing trusted worker pool. Gust exposes independent compile actions to its workers and keeps each build driver in charge of dependency ordering. Acceptance requires proof of actual worker execution for representative eligible work. Start with the Zig compiler with LLVM, then prioritize compiler and build-driver gaps shared by the remaining projects.
 
+Partial evidence is available for three flagships.
+
+- **Zig.** The [bootstrap probe](../reports/cpp-workers.md#zig-compiler-bootstrap-probe) matched two worker objects against direct GCC compiles with a local Sortie stand-in. The LLVM header scanner, generated C and the direct stage-three compiler invocation still limit coverage.
+- **LLVM, Clang and LLD.** The [CMake report](../reports/cpp-workers.md#cmake-projects) records worker execution and 200 matching sampled objects. The flagship configuration also requires MLIR and full artifact checks.
+- **Linux.** The [kernel transfer check](https://github.com/ywy50/gust/pull/14) records 2,974 accepted simulated worker actions and a matching full object inventory for a stock x86-64 `defconfig` kernel. The `allyesconfig` and live worker checks are still open.
+
 | # | Project | Languages | Build system | Compilation bottleneck / Gust stress test |
 | --- | --- | --- | --- | --- |
 | 1 | LibreOffice | C++, C | Autotools, GNU Make (`gbuild`) | Massive template-heavy C++ codebase, precompiled headers, generated headers, huge link step |
