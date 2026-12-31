@@ -76,6 +76,7 @@ A design explains how a feature works before and after it is built. The list is 
 | Design | Status |
 | --- | --- |
 | [Compile Zig on Gust workers](designs/zig-workers.md) | In progress |
+| [Cache Zig programs that use C](designs/zig-c-code.md) | In progress |
 | [One connection for any number of machines](designs/large-fleets.md) | In progress |
 | [Build on anything that can run a command](designs/providers.md) | In progress |
 | [Run several jobs per worker](designs/worker-slots.md) | Implemented |
@@ -98,6 +99,7 @@ Research notes record what outside sources say, when they were read and what fol
 | [Go 1.27](research/go-1.27.md) | Which language, runtime and library changes should Gust use? |
 | [Reaching machines](research/reaching-machines.md) | How do distcc, icecream, sccache and Remote Execution connect to their machines? |
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
+| [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |

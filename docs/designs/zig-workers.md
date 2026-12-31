@@ -61,6 +61,8 @@ In order of expected value for real projects:
 
 ### 2. C sources and `@cImport`
 
+The [design for C code](zig-c-code.md) covers the first step, a cache on the client. The points below remain for workers.
+
 Many Zig projects include some C code. One C file currently sends the whole compilation back to Zig.
 
 - Treat C files listed on the command line as inputs, along with their flags.
