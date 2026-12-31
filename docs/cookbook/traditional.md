@@ -86,6 +86,8 @@ These steps stay local, with a reason in the trace:
 - configure probes
 - profiles, coverage, compiler plugins, saved temporary files and other options with extra files
 - sources that use `__DATE__` or `__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
+- sources whose files Gust cannot list for certain, such as the assembler's `.incbin` and `.include`, or `__has_include` in an unusual form
+- builds with another assembler than the system's first on `PATH`
 - Clang, cross compilers, translated compiler messages and assembler files in CMake projects
 
 If a worker fails or reports an error, the original command runs locally and shows its own messages. A project that calls ccache itself keeps its cache, and Gust compiles the misses. Configured distcc hosts or `CCACHE_PREFIX` switch this route off.

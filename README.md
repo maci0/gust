@@ -144,13 +144,16 @@ For these, Gust finds the cache programs you have installed and connects them, w
 | **Arch Linux packages** | `gust makepkg` | The same |
 | **Cosmopolitan** | `gust cosmocc …`, or any of the above | Gust's own cache |
 
-Cargo projects can also compile on your other machines. Cargo starts only one compiler per CPU, so ask it for more.
+Rust, C and C++ can also compile on your other machines. Your machine goes first here too, so ask for more jobs than you have CPUs.
 
 ```sh
 gust cargo build -j 32
+gust make -j 32
 ```
 
-Gust then has its own cache for Rust: 32 crates built again after a clean in [0.8 instead of 32 seconds](docs/reports/rust-rebuilds.md). This needs Linux x86-64 on both sides and [Bubblewrap](https://github.com/containers/bubblewrap) on the workers. See the [guide](docs/cookbook/traditional.md#cargo-and-rustc). C and C++ projects built with GCC [use the same workers](docs/cookbook/traditional.md) from `gust cmake`, `gust make`, `gust ninja` and `gust makepkg`. [All sampled objects matched local builds](docs/reports/cpp-workers.md). Other compilers can [use them through distcc](docs/cookbook/distcc.md).
+Gust then uses its own cache instead: 32 Rust crates built again after a clean in [0.8 instead of 32 seconds](docs/reports/rust-rebuilds.md), and thousands of files of gRPC, OpenCV and LLVM [compiled on workers](docs/reports/cpp-workers.md). This needs Linux x86-64 on both sides and [Bubblewrap](https://github.com/containers/bubblewrap) on the workers, but no compiler there. It works with [rustc](docs/cookbook/traditional.md#cargo-and-rustc) and [GCC](docs/cookbook/traditional.md#workers-for-c-and-c). Other C compilers can [use Sortie workers through distcc](docs/cookbook/distcc.md).
+
+To have all of this in every command of a session, start a shell with `gust bash` or `gust zsh`.
 
 ## Everyday commands
 
@@ -172,7 +175,7 @@ Gust then has its own cache for Rust: 32 crates built again after a clean in [0.
 | --- | :---: | :---: | :---: |
 | Local builds and cache | ✓ | ✓ | ✓ |
 | Caches C code in Zig projects | ✓ | ✓ | |
-| Sends Zig and Rust work to workers | ✓ | | |
+| Sends Zig, Rust, C and C++ work to workers | ✓ | | |
 | Can be a worker | ✓ | | |
 
 Gust is tested with **Zig 0.17.1 and 0.16.0** and accepts every 0.16 and 0.17 release. Any other version runs without the cache. Cross-compilation works, including on workers. Programs with C code compile only on your machine and are restored only in the same folder, because their debug information names it.
