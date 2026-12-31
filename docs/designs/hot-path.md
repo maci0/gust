@@ -92,6 +92,8 @@ Go's standard library already uses hardware SHA-256 and vector code for byte sea
 
 Sibling outputs can share one base. Keep at most one anchor index per connection, keyed by the verified base digest and size. Keep no file contents in the index. Read and verify both files on each send, including after a cache change. Measure first-use and reused-index framing separately.
 
+On a worker hit, keep up to 16 MiB of verified output bytes until the client chooses which files to fetch. Send the same bytes that passed verification. Release them when the request ends. A miss or corrupt hit must discard every snapshot before compilation. Larger files keep the existing streaming and verification paths.
+
 For incremental outputs, compare aligned spans before indexing the base. Try the verified base before whole-file compression. Skip compression when the patch including its SHA-256 header beats the minimum possible DEFLATE size. Otherwise stop compressing once the compressed bytes reach the competing size. Keep the same decoder, frame format and integrity checks. Measure sender framing and reconstruction separately.
 
 A debug object can be ten times larger than the source that produced it, so the download dominates remote builds.
