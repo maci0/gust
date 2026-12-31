@@ -17,10 +17,12 @@ import (
 const OfferProtocol = "rebrew-compile-action"
 
 const (
-	MaxOffer     = 4 << 20
-	MaxOfferWire = 64 << 20
-	maxOfferData = 24 << 20
-	maxOfferFile = 8 << 20
+	MaxOffer         = 4 << 20
+	MaxOfferRequest  = 32 << 20
+	MaxOfferResponse = 64 << 20
+	maxOfferData     = 24 << 20
+	maxOfferFile     = 8 << 20
+	maxOfferObjects  = 40 << 20
 )
 
 type Offer struct {
@@ -68,6 +70,9 @@ func (a Offer) validateEnvironment() bool {
 		return false
 	}
 	for name, value := range a.Env {
+		if len(value) > 32768 {
+			return false
+		}
 		switch name {
 		case "INCLUDE", "LIB":
 			for item := range strings.SplitSeq(value, ";") {
@@ -90,7 +95,15 @@ func (a Offer) validateEnvironment() bool {
 }
 
 func guestPath(name string) bool {
-	return strings.HasPrefix(name, "/") && workPath(strings.TrimPrefix(name, "/"))
+	if len(name) > 4096 || !strings.HasPrefix(name, "/") || !workPath(strings.TrimPrefix(name, "/")) {
+		return false
+	}
+	for part := range strings.SplitSeq(name, "/") {
+		if len(part) > 255 {
+			return false
+		}
+	}
+	return true
 }
 
 // Prepare snapshots only declared sources, headers and response files. The
@@ -98,11 +111,16 @@ func guestPath(name string) bool {
 func (a Offer) Prepare(project string, tempRoots []string) (Offer, error) {
 	if a.Protocol != OfferProtocol || a.Version != 1 || a.Runner != "wine" ||
 		a.CWD != "/work" || !imagePattern.MatchString(a.Image) ||
-		a.TimeoutMS < 1 || a.TimeoutMS > 3_600_000 || len(a.Args) < 2 ||
+		a.TimeoutMS < 1 || a.TimeoutMS > 3_600_000 || len(a.Args) < 2 || len(a.Args) > 4096 ||
 		a.Args[0] != "/usr/local/bin/cl" ||
-		len(a.Inputs) == 0 || len(a.Inputs) > 512 || len(a.Outputs) == 0 || len(a.Outputs) > 512 ||
-		len(a.Directories) > 1024 || !a.validateEnvironment() {
+		len(a.Inputs) == 0 || len(a.Inputs) > 4096 || len(a.Outputs) == 0 || len(a.Outputs) > 64 ||
+		len(a.Directories) > 4096 || len(a.Env) > 64 || !a.validateEnvironment() {
 		return Offer{}, errors.New("unsupported Rebrew action")
+	}
+	for _, arg := range a.Args {
+		if len(arg) > 32768 {
+			return Offer{}, errors.New("oversized Rebrew argument")
+		}
 	}
 	switch a.Toolchain {
 	case "msvc-6.0-sp5", "msvc-6.0-sp5-pp", "msvc-6.0-sp5-crt":
@@ -112,7 +130,7 @@ func (a Offer) Prepare(project string, tempRoots []string) (Offer, error) {
 	seen := make(map[string]bool)
 	for _, output := range a.Outputs {
 		folded := strings.ToLower(output)
-		if !guestPath(output) || !strings.HasPrefix(output, "/work/") ||
+		if !guestPath(output) || path.Dir(output) != "/work" ||
 			path.Ext(folded) != ".obj" || seen[folded] {
 			return Offer{}, errors.New("unsupported Rebrew output")
 		}
@@ -206,6 +224,13 @@ func readOfferInput(name string, input OfferInput, project string, tempRoots []s
 func (r OfferResult) Validate(a Offer) error {
 	if r.Version != 1 || r.Decision != "executed" || r.ExitCode != 0 {
 		return errors.New("Rebrew worker did not return a successful action")
+	}
+	total := 0
+	for _, output := range r.Outputs {
+		total += len(output.Data)
+		if total > maxOfferObjects {
+			return errors.New("oversized Rebrew objects")
+		}
 	}
 	checked := Result{Decision: "compiled", Image: r.Image, Outputs: r.Outputs}
 	return checked.Validate(Action{Image: a.Image, Outputs: a.Outputs})

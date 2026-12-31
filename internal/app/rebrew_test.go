@@ -275,7 +275,7 @@ func TestRebrewUpstreamOffer(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got rebrewcompile.OfferResult
-		if err := rebrewcompile.ReadFrame(client, &got, rebrewcompile.MaxOfferWire); err != nil {
+		if err := rebrewcompile.ReadFrame(client, &got, rebrewcompile.MaxOfferResponse); err != nil {
 			t.Fatal(err)
 		}
 		<-done

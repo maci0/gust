@@ -193,7 +193,7 @@ func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Of
 		return local
 	}
 	var request bytes.Buffer
-	if err := json.NewEncoder(&request).Encode(action); err != nil || request.Len() > rebrewcompile.MaxOfferWire {
+	if err := json.NewEncoder(&request).Encode(action); err != nil || request.Len() > rebrewcompile.MaxOfferRequest {
 		return local
 	}
 	cmd.Stdin = &request
@@ -205,7 +205,7 @@ func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Of
 	}
 	defer w.start(name)()
 	var result rebrewcompile.OfferResult
-	readErr := rebrewcompile.ReadFrame(stdout, &result, rebrewcompile.MaxOfferWire)
+	readErr := rebrewcompile.ReadFrame(stdout, &result, rebrewcompile.MaxOfferResponse)
 	if readErr != nil {
 		_ = cmd.Process.Kill()
 	}
