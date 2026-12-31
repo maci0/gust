@@ -577,6 +577,12 @@ func inflateBounded(src []byte, compressed bool, limit int64) ([]byte, error) {
 // Decode applies patch to base and verifies that the reconstructed output
 // length matches wantSize (when wantSize >= 0) and does not exceed MaxBytes.
 func Decode(base, patch []byte, wantSize int64) ([]byte, error) {
+	return DecodeInto(nil, base, patch, wantSize)
+}
+
+// DecodeInto may reuse dst's backing array. It must not overlap base or patch.
+// On failure, discard any partially written output.
+func DecodeInto(dst, base, patch []byte, wantSize int64) ([]byte, error) {
 	if len(base) > MaxBytes || wantSize > MaxBytes {
 		return nil, ErrTooLarge
 	}
@@ -632,7 +638,12 @@ func Decode(base, patch []byte, wantSize int64) ([]byte, error) {
 		return nil, err
 	}
 
-	out := make([]byte, targetLen)
+	var out []byte
+	if uint64(cap(dst)) >= targetLen {
+		out = dst[:targetLen]
+	} else {
+		out = make([]byte, targetLen)
+	}
 	cr := bytes.NewReader(ctrl)
 	tPos, bPos, dPos, ePos := 0, 0, 0, 0
 	tEnd := int(targetLen)

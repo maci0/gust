@@ -429,17 +429,16 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 		defer in.Close()
 		return c.writeStream(in, f.Size)
 	}
-	data, err := os.ReadFile(path)
+	data, err := readTransfer(path, f.Size)
 	if err != nil {
 		return err
 	}
-	if int64(len(data)) != f.Size {
-		return fmt.Errorf("blob changed for %q", f.Path)
-	}
+	defer releaseBuffer(data)
 	if s != nil && len(baseCandidates) > 0 && parallelCheck(len(data)) {
 		done := make(chan bool, 1)
 		go func() { done <- store.Sum(data) == f.Hash }()
 		base, hash := outputBase(s, data, f, baseCandidates)
+		defer releaseBuffer(base)
 		if !<-done {
 			return fmt.Errorf("blob changed for %q", f.Path)
 		}
@@ -464,6 +463,7 @@ func (c *Conn) writeOutputData(s *store.Store, data []byte, f store.File, baseCa
 	}
 
 	base, hash := outputBase(s, data, f, baseCandidates)
+	defer releaseBuffer(base)
 	return c.writeVerifiedOutput(data, base, hash)
 }
 
@@ -471,6 +471,7 @@ func outputBase(s *store.Store, data []byte, f store.File, baseCandidates []stri
 	if s != nil && len(baseCandidates) > 0 && f.Size >= 32 {
 		var paths []string
 		var hashes []string
+		var sizes [4]int64
 		for _, bh := range baseCandidates {
 			p := s.Blob(bh)
 			st, err := os.Lstat(p)
@@ -480,17 +481,19 @@ func outputBase(s *store.Store, data []byte, f store.File, baseCandidates []stri
 			if f.Size > 8192 && (st.Size()*8 < f.Size || st.Size() > f.Size*8) {
 				continue
 			}
+			sizes[len(paths)] = st.Size()
 			paths = append(paths, p)
 			hashes = append(hashes, bh)
-			if len(paths) >= 4 {
+			if len(paths) >= len(sizes) {
 				break
 			}
 		}
 		if idx := delta.PickBestBase(data, paths); idx >= 0 {
-			baseBytes, err := os.ReadFile(paths[idx])
+			baseBytes, err := readTransfer(paths[idx], sizes[idx])
 			if err == nil && store.Sum(baseBytes) == hashes[idx] {
 				return baseBytes, hashes[idx]
 			}
+			releaseBuffer(baseBytes)
 		}
 	}
 
@@ -603,7 +606,7 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 		}
 		return nil
 	case blobDelta:
-		if allowedBases == nil || f.Size > delta.MaxBytes {
+		if allowedBases == nil || f.Size < 0 || f.Size > delta.MaxBytes {
 			return fmt.Errorf("unexpected delta blob for %q", f.Path)
 		}
 		var rawBase [sha256.Size]byte
@@ -632,13 +635,11 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 			}
 			return err
 		}
-		baseBytes, err := os.ReadFile(s.Blob(baseHash))
+		baseBytes, err := readTransfer(s.Blob(baseHash), baseFile.Size)
 		if err != nil {
 			return err
 		}
-		if int64(len(baseBytes)) != baseFile.Size {
-			return fmt.Errorf("corrupt local delta base %s", baseHash)
-		}
+		defer releaseBuffer(baseBytes)
 		verifyBase := func() error {
 			if store.Sum(baseBytes) != baseHash {
 				return fmt.Errorf("corrupt local delta base %s", baseHash)
@@ -656,10 +657,13 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 		} else if err := verifyBase(); err != nil {
 			return err
 		}
-		decoded, err := delta.Decode(baseBytes, patch, f.Size)
+		dst := takeBuffer(int(f.Size))
+		decoded, err := delta.DecodeInto(dst, baseBytes, patch, f.Size)
 		if err != nil {
+			releaseBuffer(dst)
 			return fmt.Errorf("decode delta for %q: %w", f.Path, err)
 		}
+		defer releaseBuffer(decoded)
 		return s.PutChecked(f, bytes.NewReader(decoded), check)
 	default:
 		return fmt.Errorf("unknown blob mode %d for %q", mode, f.Path)

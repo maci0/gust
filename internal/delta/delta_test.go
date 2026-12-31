@@ -44,6 +44,11 @@ func TestEncoderSiblingOutputs(t *testing.T) {
 			if err != nil || !bytes.Equal(got, target) {
 				t.Fatalf("sibling %d failed round trip: %v", i, err)
 			}
+			dst := bytes.Repeat([]byte{0xfe}, len(target)+1)
+			reused, err := DecodeInto(dst, base, patch, int64(len(target)))
+			if err != nil || !bytes.Equal(reused, target) || &reused[0] != &dst[0] || dst[len(target)] != 0xfe {
+				t.Fatalf("sibling %d failed destination reuse: %v", i, err)
+			}
 		}
 	}
 }
