@@ -25,8 +25,47 @@ func (a Action) Compile(ctx context.Context, t Tool, dir, cache string, s *store
 	if err != nil {
 		return store.Result{}, err
 	}
-	result.Files, err = s.Capture(filepath.Join(cache, "o", report.Digest))
+	result.Files, err = captureOutputs(s, filepath.Join(cache, "o", report.Digest))
 	return result, err
+}
+
+// captureOutputs captures compiler artifacts from a digest directory while
+// omitting LLVM's intermediate <stem>_zcu.o / <stem>_zcu.obj scratch objects
+// whenever the corresponding primary artifact is present alongside them.
+func captureOutputs(s *store.Store, dir string) ([]store.File, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	stems := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if strings.HasSuffix(name, "_zcu.o") || strings.HasSuffix(name, "_zcu.obj") {
+			continue
+		}
+		stems[name] = true
+		if ext := filepath.Ext(name); ext != "" {
+			stem := strings.TrimSuffix(name, ext)
+			stems[stem] = true
+			if after, ok := strings.CutPrefix(stem, "lib"); ok && after != "" {
+				stems[after] = true
+			}
+		}
+	}
+	return s.CaptureFiltered(dir, func(rel string) bool {
+		if strings.Contains(rel, "/") {
+			return false
+		}
+		for _, suffix := range []string{"_zcu.o", "_zcu.obj"} {
+			if stem, ok := strings.CutSuffix(rel, suffix); ok && stems[stem] {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // CompileForeign compiles a program with C code or native libraries. The
