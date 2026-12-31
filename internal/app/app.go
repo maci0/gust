@@ -35,6 +35,7 @@ USAGE
   gust [options] ninja [arguments...]
   gust [options] cargo [arguments...]
   gust [options] compiler [arguments...]
+  gust [options] shell [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
   gust cache [stats | verify | prune --max-size SIZE | clear] [--json]
   gust doctor [--json]
@@ -51,6 +52,7 @@ TOOLS
   ninja          Wrap C and C++ drivers found on PATH
   cargo          Use enrolled Rust workers or select installed sccache
   compiler       cc, c++, gcc, g++, clang, clang++ or rustc
+  shell          sh, bash, zsh, fish or another installed shell with tool shims
 
 OPTIONS
   -v, --trace          Show each compiler decision on stderr
@@ -96,6 +98,7 @@ EXAMPLES
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
   gust cargo build --release         Build a release with Cargo
+  gust bash                          Start bash with automatic Gust tool shims
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
@@ -148,6 +151,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	if len(args) > 0 && strings.HasPrefix(args[0], "gust-") && os.Getenv("GUST_DISTCC") == "sortie" {
 		return serveDistcc(ctx, args)
 	}
+	if len(args) > 0 && args[0] == "__shell-exec" {
+		return shellExec(ctx, args[1:])
+	}
 	trace, _ := strconv.ParseBool(os.Getenv("GUST_TRACE"))
 	opts := options{trace: trace, json: os.Getenv("GUST_TRACE") == "json"}
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
@@ -192,6 +198,7 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		fmt.Print(help)
 		return 0
 	}
+	cleanShellEnv()
 	// A page exists only for Gust's own commands. Tools explain themselves.
 	if args[0] == "help" {
 		args = []string{args[1], "--help"}
@@ -212,6 +219,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 			return 127
 		}
 		return runZig(ctx, opts, exe, args[1:])
+	}
+	if isShell(args[0]) {
+		return runShell(opts, args[0], args[1:])
 	}
 	code, err := own(ctx, opts, args, version, revision)
 	if err != nil {
