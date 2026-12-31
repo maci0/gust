@@ -2,12 +2,17 @@
 set -euo pipefail
 
 if (( $# != 2 )); then
-    echo 'Usage: rebrew-image-pack.sh PREPARED_UNSHARE_CACHE OUTPUT.tar.gz' >&2
+    echo 'Usage: rebrew-image-pack.sh PREPARED_UNSHARE_CACHE OUTPUT.tar.gz|OUTPUT.tar.zst' >&2
     exit 2
 fi
 
 cache=$(realpath "$1")
 output=$(realpath -m "$2")
+case $output in
+    *.tar.gz) compressor=(gzip -1) ;;
+    *.tar.zst) compressor=(zstd -q -3 --long=27 -T2) ;;
+    *) echo 'Choose .tar.gz or .tar.zst for the output archive' >&2; exit 2 ;;
+esac
 scratch=$(mktemp -d)
 archive=$(mktemp "${output}.XXXXXX")
 trap 'rm -rf -- "$scratch"; rm -f -- "$archive"' EXIT
@@ -28,7 +33,15 @@ while IFS= read -r image; do
     flock --shared "$lock"
 done <"$scratch/images"
 
+if [[ $output == *.tar.zst ]]; then
+    # Put matching image paths together so shared layers compress together.
+    (cd "$cache"; while IFS= read -r image; do find "$image" -print0; done <"$scratch/images") \
+        | LC_ALL=C sort -z -t/ -k3 >"$scratch/entries"
+    entries=(--null --no-recursion --files-from "$scratch/entries")
+else
+    entries=(--files-from "$scratch/images")
+fi
 tar --sort=name --numeric-owner -C "$scratch" -cf - image-tags.json \
-    -C "$cache" --files-from "$scratch/images" | gzip -1 >"$archive"
+    -C "$cache" "${entries[@]}" | "${compressor[@]}" >"$archive"
 ln -T -- "$archive" "$output"
 (cd "$(dirname "$output")" && sha256sum -- "$(basename "$output")")

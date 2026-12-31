@@ -55,6 +55,8 @@ scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
 
 For the experimental worker route, use a private Guild snapshot at `/var/tmp/gust-rebrew-project` and a Rebrew build that implements the cooperative socket. The reserved guest path keeps MSVC include paths identical across the plain and worker sandboxes. Keep reference binaries in that local snapshot. Prepare matching compiler images on the enrolled workers and run the synthetic worker smoke before attempting a full comparison.
 
+For repeated worker setup, use `scripts/rebrew-image-pack.sh` to archive the prepared images as `wine-images.tar.zst`. Stage it in a private directory on each machine together with `uv`, the Rebrew compiler module overlay `rebrew-helper.tar`, and `SHA256SUMS` for those three files. `scripts/rebrew-worker-setup.sh` checks the artifact digests, installs the pinned Rebrew and Python versions, restores the images and exposes the private worker entry point in `$HOME/.local/bin`. Only compiler tooling and the prepared images go in this archive.
+
 Pass a sixth argument for the Gust run's job count. The pair compares every binding and exit status, verifies unchanged metadata and requires each explicitly listed worker to return an admitted result. The worker counts and elapsed times are reported separately.
 
 ```sh
