@@ -23,4 +23,6 @@ For ordinary `gust zig build`, use configured local slots plus the sum of explic
 
 Use the same capacity estimate for `gust cmake --build PATH` when native C/C++ worker routing starts. Supply a CMake child environment default for supported Ninja and Unix Makefiles graphs. Keep Ninja's normal estimated width as the floor. Respect explicit job flags, build presets, native options, the environment's CMake parallelism setting and an inherited GNU Make jobserver. A plain configuration run and a local-only build get no new job setting.
 
+For a top-level `gust make` with an active native C/C++ worker route, offer the same budget with Make's normal `-j` flag. Apply it only to ordinary build invocations with no existing choice. Respect explicit jobs, inherited flags and jobservers, and keep diagnostic and dry runs as requested. Make still decides which targets can run concurrently.
+
 Verify placement and stream failures with the [local protocol peer](../../internal/fleet/pool_test.go), shared transfers and compilation limits with the [worker tests](../../internal/worker/slots_test.go), and the end-to-end route with the [fleet checker](../cookbook/fleet.md).

@@ -31,6 +31,8 @@ For the flagship Zig compiler, the [upstream source build](https://github.com/zi
 
 The [CMake build driver](https://cmake.org/cmake/help/latest/manual/cmake.1.html#build-a-project) uses the native tool's job count by default and supports the `CMAKE_BUILD_PARALLEL_LEVEL` environment default. Build presets and native options can supply their own choices. A CMake child environment default is sufficient to offer more work without editing the generated graph.
 
+The [GNU Make maintainer's jobserver description](https://make.mad-scientist.net/papers/jobserver-implementation/) explains how a top-level `-j` grant is shared with recursive Make. Give Make that budget only at the top level when the caller has left its job count at the default. Keep inherited flags and jobservers in charge.
+
 | Tool | Behavior | Lesson |
 | --- | --- | --- |
 | [Bazel](https://bazel.build/remote/dynamic) | Can run both and keep the first result. Local work starts after a delay. The documentation warns about overload | Do not run everything twice |
