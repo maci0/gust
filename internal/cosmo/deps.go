@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 // Discover finds every source and header file read by inv. For fat drivers it
@@ -47,10 +48,19 @@ func Discover(ctx context.Context, exe string, inv Invocation, env []string) ([]
 	for i, l := range legs {
 		wg.Go(func() {
 			cc, args := probeCommand(bin, root, inv, l.arch, l.depFile)
-			cmd := exec.CommandContext(ctx, cc, args...)
-			cmd.Dir = inv.Dir
-			cmd.Env = env
-			if out, err := cmd.CombinedOutput(); err != nil {
+			run := func(program string, args ...string) ([]byte, error) {
+				cmd := exec.CommandContext(ctx, program, args...)
+				cmd.Dir = inv.Dir
+				cmd.Env = env
+				return cmd.CombinedOutput()
+			}
+			out, err := run(cc, args...)
+			if errors.Is(err, syscall.ENOEXEC) {
+				// These programs are also shell scripts. Without the ape loader,
+				// the kernel refuses them and only a shell can start them.
+				out, err = run("/bin/sh", append([]string{cc}, args...)...)
+			}
+			if err != nil {
 				errs[i] = fmt.Errorf("dependency scan (%s) failed: %w: %s", l.arch, err, strings.TrimSpace(string(out)))
 				return
 			}

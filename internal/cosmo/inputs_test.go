@@ -177,6 +177,23 @@ func TestCacheNeverServesAnotherInput(t *testing.T) {
 		p.remove("i1/h.h")
 		p.expect("after it is gone", "local", "FIRST", "-Ii1", "-Ii2")
 	})
+	t.Run("program that only a shell can start", func(t *testing.T) {
+		p := newProject(t)
+		p.put("a.c", "#include \"h.h\"\n")
+		p.put("h.h", first)
+		for _, name := range []string{"bin/x86_64-linux-cosmo-gcc", "bin/aarch64-linux-cosmo-gcc"} {
+			path := filepath.Join(p.root, name)
+			text, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.put(path, strings.TrimPrefix(string(text), "#!/bin/sh\n"))
+		}
+		p.expect("before", "local", "FIRST")
+		p.expect("again", "hit", "FIRST")
+		p.put("h.h", second)
+		p.expect("after", "local", "SECOND")
+	})
 	t.Run("C++ compiler behind a C driver", func(t *testing.T) {
 		p := newProject(t)
 		p.put("a.c", first)

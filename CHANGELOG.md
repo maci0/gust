@@ -5,7 +5,7 @@
 ### Added
 
 - Run `gust bash`, `gust zsh`, `gust sh`, `gust fish` and other shells (including `/etc/shells` entries) with automatic shims for installed Gust tools only. Non-compiler commands run directly from the original `PATH`, and temporary shims are cleaned up on exit.
-- Add pure-Go binary delta compression (`internal/delta`), Protocol v9 wire framing with sliding-dictionary control frames, content-addressed reply and output delta transfer, exact client blob deduplication, solid small-input batches, and delta worker-binary bootstrap (`gust __patch`), cutting wire bytes by >99% on incremental, sibling, cross-target, replay and upgrade transfers for Zig and Rust workers.
+- Add pure-Go binary delta compression (`internal/delta`), Protocol v9 wire framing with sliding-dictionary control frames, content-addressed reply and output delta transfer, exact client blob deduplication, solid small-input batches, and delta worker-binary bootstrap (`gust __patch`), cutting wire bytes by [96 to 99.9%](docs/reports/wire.md) for small edits, similar programs and outputs that the client already has, and by about two thirds for worker upgrades.
 - Report `wire_sent_bytes` and `wire_received_bytes` on Zig remote traces (matching Rust traces) and add `make wirecheck` (`scripts/wirebench`) plus [wire transfer measurements](docs/reports/wire.md).
 - Compile C and C++ with GCC on enrolled workers for `gust make`, `gust ninja` and `gust cmake`, on Linux x86-64. Workers need no compiler of their own. [gRPC, OpenCV and LLVM](docs/reports/cpp-workers.md) compile there, and all 596 sampled objects matched local builds.
 - Build Arch Linux packages with [`gust makepkg`](docs/cookbook/traditional.md#arch-linux-packages).

@@ -7,7 +7,7 @@ date: 2026-12-31
 
 # Protocol v9 wire transfer measurements
 
-**Protocol v9 cuts wire bytes by over 99% against the Protocol v8 baseline (and >99.9% against raw bytes) across incremental edits, multi-target siblings, cross-compiles, exact output hits, large manifests and worker upgrades.** Every reconstructed artifact is verified against its exact SHA-256 hash and length before publication.
+**Protocol v9 cuts wire bytes by 96 to 99.9% against the Protocol v8 baseline for small edits, similar programs and outputs that the client already has. The first transfer of a new program gains little, and a real worker upgrade needs about a third of the bytes.** Every reconstructed artifact is verified against its exact SHA-256 hash and length before publication.
 
 ## Verified results
 
@@ -15,16 +15,17 @@ Measured headlessly on Linux x86-64 with Zig 0.17.1 and Go 1.27.5 using `make wi
 
 | Scenario | Raw bytes | Baseline wire | Protocol v9 wire | Reduction vs baseline | Reduction vs raw |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `debug-edit` (`-Odebug` 1-line edit) | 10,465,130 | 2,521,287 | 4,011 | 99.84% | 99.96% |
+| `debug-edit` (`-Odebug` 1-line edit) | 10,465,130 | 2,520,713 | 4,011 to 101,988 | 95.95 to 99.84% | 99.03 to 99.96% |
 | `small-edit` (`-Osmall` 1-line edit) | 325,208 | 142,604 | 957 | 99.33% | 99.71% |
 | `small-siblings` (3 `-Osmall` targets) | 975,600 | 427,683 | 3,749 | 99.12% | 99.62% |
 | `cross-siblings` (3 AArch64 targets) | 920,256 | 464,281 | 3,087 | 99.34% | 99.66% |
 | `exact-dedup` (client already holds blob) | 10,465,122 | 2,521,254 | 587 | 99.98% | 99.99% |
 | `manifest-dict` (200-file repeated manifest) | 27,019 | 27,023 | 276 | 98.98% | 98.98% |
-| `bootstrap-upgrade` (6.28 MB Gust upgrade) | 6,275,232 | 3,037,329 | 98 | 100.00% | 100.00% |
-| **Total** | **29,453,567** | **9,141,461** | **12,765** | **99.86%** | **99.96%** |
+| `bootstrap-upgrade` (the same Gust source, built with another version label) | 6,725,792 | 3,248,658 | 98 to 78,011 | 97.60 to 100.00% | 98.84 to 100.00% |
 
-Exact byte counts on unstripped `-Odebug` outputs vary slightly with temporary build path length.
+Two debug builds of the same source always differ, because [Zig numbers symbols in parallel](../cookbook/reproducible-builds.md#known-upstream-compiler-limitations). That is why the first row is a range.
+
+The last row checks the mechanism, not an upgrade between releases. From the released 0.8.0 to the code of this report, the patch had 920,080 bytes, compared with 2,833,240 for a complete compressed upload. That is 68% less.
 
 ## What changed on the wire
 

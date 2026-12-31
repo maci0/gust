@@ -161,7 +161,9 @@ func (r *runner) runAPE(dir, bin string) string {
 		name = r.ape
 		args = []string{bin}
 	} else {
-		name = bin
+		// Without the ape loader, only a shell can start these programs.
+		name = "/bin/sh"
+		args = []string{bin}
 	}
 	code, out, errStr := r.runCmd(dir, r.env(), name, args...)
 	if code != 0 {
