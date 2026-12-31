@@ -20,7 +20,9 @@ type Invocation struct {
 	Args                  []string
 	Name, Source, OutDir  string
 	externs, deps, native []string
-	static                []string
+	dynamic, static       []string
+	kind, linker          string
+	lto                   bool
 	incremental           bool
 	emissions             []string
 	suffix                string
@@ -60,7 +62,7 @@ func sandboxPath(path string) bool {
 	return true
 }
 
-// Parse accepts Cargo's library invocations. Reject
+// Parse accepts Cargo's supported compiler invocations. Reject
 // unknown options so a new flag cannot silently add an undeclared input.
 func Parse(args []string) (Invocation, error) {
 	p := Invocation{Args: args, emit: -1}
@@ -71,8 +73,6 @@ func Parse(args []string) (Invocation, error) {
 			return p, errors.New("compiler query")
 		}
 	}
-	// Build script and proc-macro paths can be relative. Classify these
-	// before interpreting any of their other arguments.
 	var artifacts bool
 	for i := 0; i < len(args); i++ {
 		key, value, inline := strings.Cut(args[i], "=")
@@ -82,19 +82,15 @@ func Parse(args []string) (Invocation, error) {
 		switch {
 		case key == "--crate-name":
 			p.Name = value
-		case key == "--crate-type" && value == "proc-macro":
-			return p, errors.New("procedural macro")
 		case key == "--json":
 			artifacts = slices.Contains(strings.Split(value, ","), "artifacts")
 		}
 	}
-	if p.Name == "build_script_build" {
-		return p, errors.New("build script")
-	}
 	if !artifacts {
 		return p, errors.New("compiler probe without Cargo artifact messages")
 	}
-	var library, jsonErrors bool
+	var jsonErrors bool
+	var preferDynamic bool
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -123,7 +119,7 @@ func Parse(args []string) (Invocation, error) {
 		case "--crate-name":
 			p.Name = value
 		case "--crate-type":
-			library = value == "lib" || value == "rlib"
+			p.kind = value
 		case "--edition":
 			if !slices.Contains([]string{"2015", "2018", "2021", "2024"}, value) {
 				return p, errors.New("unsupported edition")
@@ -136,7 +132,7 @@ func Parse(args []string) (Invocation, error) {
 			p.OutDir = value
 		case "--emit":
 			p.emissions = strings.Split(value, ",")
-			if !inline || !slices.Contains(p.emissions, "dep-info") || len(p.emissions) < 2 {
+			if !inline || len(p.emissions) == 0 {
 				return p, errors.New("unsupported emission")
 			}
 			for i, emit := range p.emissions {
@@ -150,6 +146,11 @@ func Parse(args []string) (Invocation, error) {
 		case "--json":
 			artifacts = slices.Contains(strings.Split(value, ","), "artifacts")
 		case "--extern":
+			// Cargo asks rustc to resolve its own proc_macro crate from the
+			// sysroot. Binary dependency reporting records the selected file.
+			if value == "proc_macro" {
+				continue
+			}
 			name, path, ok := strings.Cut(value, "=")
 			if !ok || !identifier.MatchString(name) || !sandboxPath(path) {
 				return p, errors.New("unsupported external crate")
@@ -174,7 +175,8 @@ func Parse(args []string) (Invocation, error) {
 			}
 			continue
 		case "-l":
-			if _, ok := dynamicLibrary(value); ok {
+			if name, ok := dynamicLibrary(value); ok {
+				p.dynamic = append(p.dynamic, name)
 				continue
 			}
 			kind, name, _ := strings.Cut(value, "=")
@@ -189,9 +191,15 @@ func Parse(args []string) (Invocation, error) {
 			case "extra-filename":
 				p.suffix = value
 			case "metadata", "opt-level", "panic", "embed-bitcode", "strip", "debuginfo",
-				"debug-assertions", "overflow-checks", "codegen-units", "lto", "linker-plugin-lto":
+				"debug-assertions", "overflow-checks", "codegen-units", "linker-plugin-lto":
+			case "lto":
+				p.lto = value != "off" && value != "no"
 			case "incremental":
 				p.incremental = true
+			case "prefer-dynamic":
+				preferDynamic = true
+			case "linker":
+				p.linker = value
 			default:
 				return p, errors.New("unsupported code generation option")
 			}
@@ -205,14 +213,32 @@ func Parse(args []string) (Invocation, error) {
 		}
 		seen[key] = true
 	}
-	if !library {
+	if !slices.Contains([]string{"lib", "rlib", "bin", "proc-macro"}, p.kind) {
 		return p, errors.New("linking or unsupported crate type")
 	}
+	if p.linker != "" && !p.isNativeLink() {
+		return p, errors.New("unsupported code generation option")
+	}
+	if preferDynamic && p.kind != "proc-macro" {
+		return p, errors.New("dynamic Rust program linking")
+	}
 	if !identifier.MatchString(p.Name) || p.Source == "" || !absolute(p.OutDir) || p.emit < 0 ||
-		!jsonErrors || !artifacts || !suffix.MatchString(p.suffix) {
+		!jsonErrors || !artifacts || !slices.Contains(p.emissions, "dep-info") || len(p.emissions) < 2 ||
+		!suffix.MatchString(p.suffix) && !(p.kind == "bin" && p.suffix == "") {
 		return p, errors.New("unsupported Cargo compiler invocation")
 	}
 	return p, nil
+}
+
+func (p Invocation) isNativeLink() bool {
+	return (p.kind == "bin" || p.kind == "proc-macro") && slices.Contains(p.emissions, "link")
+}
+
+func (p Invocation) WorkerSlots() int {
+	if p.isNativeLink() && p.lto {
+		return 2
+	}
+	return 1
 }
 
 func rustArtifact(path string) bool {
@@ -274,15 +300,17 @@ type Action struct {
 	PathDirs                           []string
 	GeneratedDir                       string
 	PackageDir                         string
+	WorkspaceDir                       string `json:",omitempty"`
 	PackageFiles                       []string
 	WorkspaceManifest                  string
+	Link                               *NativeLink
 	Toolchain                          *Bundle       `json:"-"`
 	ProbeTime                          time.Duration `json:"-"`
 }
 
 func (a Action) Key() string {
 	b, _ := json.Marshal(a)
-	return store.Sum(append([]byte("gust-rust-v5\x00"), b...))
+	return store.Sum(append([]byte("gust-rust-v6\x00"), b...))
 }
 
 // Validate is also called by the worker before staging any data.
@@ -294,7 +322,7 @@ func (a Action) Validate() (Invocation, error) {
 	root := filepath.Dir(filepath.Dir(a.Compiler))
 	source := sourceAt(a.Dir, p.Source)
 	if !sandboxPath(a.Dir) || !sandboxPath(root) || !strings.HasSuffix(a.Compiler, "/bin/rustc") ||
-		p.incremental || !sandboxPath(a.PackageDir) || !sandboxPath(p.OutDir) || !below(source, a.PackageDir) ||
+		p.incremental || !sandboxPath(a.PackageDir) || !sandboxPath(p.OutDir) || !a.sourceInput(source) ||
 		below(a.Dir, p.OutDir) || a.Dir == p.OutDir ||
 		below(a.Compiler, p.OutDir) || p.OutDir == root ||
 		!slices.Contains([]string{"/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-x86-64.so.2"}, a.Interpreter) ||
@@ -304,15 +332,29 @@ func (a Action) Validate() (Invocation, error) {
 	if a.GeneratedDir != "" && (!sandboxPath(a.GeneratedDir) || filepath.Base(a.GeneratedDir) != "out") {
 		return p, errors.New("invalid Rust generated directory")
 	}
+	if a.WorkspaceDir != "" && !a.insideWorkspace(a.PackageDir) {
+		return p, errors.New("invalid Rust workspace directory")
+	}
+	linkFiles := map[string]bool{}
+	if p.isNativeLink() {
+		if a.Link == nil || a.Link.validate(a.Files, Bundle{Exe: a.Compiler}) != nil {
+			return p, errors.New("invalid Rust native link manifest")
+		}
+		for _, f := range a.Link.Files {
+			linkFiles["/"+f.Path] = true
+		}
+	} else if a.Link != nil {
+		return p, errors.New("unexpected native link inputs")
+	}
 	for _, path := range a.PathDirs {
-		if !sourcePath(path, a.PackageDir, a.GeneratedDir) {
+		if !a.sourceInput(path) {
 			return p, errors.New("invalid Rust dependency directory")
 		}
 	}
 	std := (Bundle{Exe: a.Compiler}).StdDir()
 	sources := make(map[string]bool, len(a.SourceFiles))
 	for _, path := range a.SourceFiles {
-		if !sourcePath(path, a.PackageDir, a.GeneratedDir) || sources[path] {
+		if !a.sourceInput(path) || sources[path] {
 			return p, errors.New("invalid Rust source manifest")
 		}
 		sources[path] = true
@@ -343,6 +385,7 @@ func (a Action) Validate() (Invocation, error) {
 		case p.binaryInput(path):
 			delete(externs, path)
 		case p.nativeInput(path, a.PackageDir, a.GeneratedDir):
+		case linkFiles[path]:
 		default:
 			return p, errors.New("undeclared Rust input path")
 		}
@@ -366,6 +409,14 @@ func sourcePath(path, dir, generated string) bool {
 	return sandboxPath(path) && (below(path, dir) || generated != "" && below(path, generated))
 }
 
+func (a Action) insideWorkspace(path string) bool {
+	return sandboxPath(a.WorkspaceDir) && sourcePath(path, a.WorkspaceDir, "")
+}
+
+func (a Action) sourceInput(path string) bool {
+	return sourcePath(path, a.PackageDir, a.GeneratedDir) || a.insideWorkspace(path)
+}
+
 func (p Invocation) binaryInput(path string) bool {
 	return sandboxPath(path) && rustArtifact(path) &&
 		(slices.Contains(p.externs, path) || slices.Contains(p.deps, filepath.Dir(path)))
@@ -378,14 +429,18 @@ func (p Invocation) nativeInput(path, dir, generated string) bool {
 }
 
 func (p Invocation) cargoArchive(path string) bool {
+	build := p.cargoBuildDir()
+	return build != "" && below(path, build) && filepath.Base(filepath.Dir(path)) == "out"
+}
+
+func (p Invocation) cargoBuildDir() string {
 	for parent := p.OutDir; parent != "/"; parent = filepath.Dir(parent) {
 		switch filepath.Base(parent) {
 		case "deps", "build":
-			build := filepath.Join(filepath.Dir(parent), "build")
-			return below(path, build) && filepath.Base(filepath.Dir(path)) == "out"
+			return filepath.Join(filepath.Dir(parent), "build")
 		}
 	}
-	return false
+	return ""
 }
 
 func (a Action) CheckTool(t Tool) error {
@@ -393,9 +448,19 @@ func (a Action) CheckTool(t Tool) error {
 		return errors.New("different Rust toolchain")
 	}
 	std := t.StdDir()
+	linkerPaths := t.bundledLinkerPaths()
 	for _, f := range a.Files {
-		if below("/"+f.Path, std) && !slices.Contains(t.Standard, f) {
+		path := "/" + f.Path
+		if below(path, std) && !slices.Contains(t.Standard, f) {
 			return errors.New("Rust sysroot input differs from compiler manifest")
+		}
+		if slices.Contains(linkerPaths[:], path) && !slices.Contains(t.LinkTools, f) {
+			return errors.New("Rust linker input differs from compiler manifest")
+		}
+		for _, runtime := range t.Files {
+			if runtime.Path == f.Path && runtime != f {
+				return errors.New("Rust runtime input differs from compiler manifest")
+			}
 		}
 	}
 	return nil
@@ -418,12 +483,24 @@ func validVariable(v Variable) bool {
 func (p Invocation) outputNames() []string {
 	names := []string{p.Name + p.suffix + ".d"}
 	if slices.Contains(p.emissions, "link") {
-		names = append(names, "lib"+p.Name+p.suffix+".rlib")
+		switch p.kind {
+		case "bin":
+			names = append(names, p.Name+p.suffix)
+		case "proc-macro":
+			names = append(names, "lib"+p.Name+p.suffix+".so")
+		default:
+			names = append(names, "lib"+p.Name+p.suffix+".rlib")
+		}
 	}
 	if slices.Contains(p.emissions, "metadata") {
 		names = append(names, "lib"+p.Name+p.suffix+".rmeta")
 	}
 	return names
+}
+
+func (p Invocation) executableOutput(name string) bool {
+	return p.kind == "bin" && name == p.Name+p.suffix ||
+		p.kind == "proc-macro" && name == "lib"+p.Name+p.suffix+".so"
 }
 
 type Reply struct {
@@ -444,7 +521,8 @@ func (a Action) CheckResult(result store.Result) (Reply, error) {
 	}
 	names := p.outputNames()
 	for _, f := range result.Files {
-		if !fs.ValidPath(f.Path) || !slices.Contains(names, f.Path) || f.Exec || f.Size == 0 {
+		if !fs.ValidPath(f.Path) || !slices.Contains(names, f.Path) ||
+			f.Exec != p.executableOutput(f.Path) || f.Size == 0 && !(p.kind == "bin" && strings.HasSuffix(f.Path, ".rmeta")) {
 			return reply, errors.New("unexpected Rust output")
 		}
 	}

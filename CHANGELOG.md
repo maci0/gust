@@ -11,6 +11,12 @@
 - Use enrolled Sortie workers to compile eligible Rust libraries on Linux x86-64 with the client's compiler. Keep Cargo's graph and build scripts local, send reachable crate inputs by hash and restore verified outputs and Cargo artifact messages from the client cache.
 - Distribute Rust libraries that consume compatible proc macros linked on the client. Include package files and the workspace manifest as worker inputs.
 - Distribute Rust libraries with compiler-reported package data and common native library search paths. Identify compiler probes in the trace.
+- Link supported Rust executables on workers using the client's native linker files. Trace compressed transfer sizes, connection and runtime setup, scheduling, and compilation separately.
+- Compile supported Cargo build scripts and proc macros on workers using the same verified linker inputs. Cargo still runs build scripts on the client.
+- Explain Rust compiler or linker CPU mismatches once per Cargo build and compile the affected jobs locally.
+- Use the selected Rust toolchain’s bundled LLD for supported GNU links when rustc selects it.
+- Allow Rust sources and data reported by rustc under the Cargo workspace root.
+- Save an optional Rust compiler with `gust workers set --rustc` and use it across Cargo routes. `GUST_RUSTC` overrides the saved path and Cargo compiler choices take precedence.
 
 ### Changed
 

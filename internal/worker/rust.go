@@ -53,11 +53,13 @@ func (c *Conn) serveRust(ctx context.Context, s *store.Store, h Hello) error {
 }
 
 func (c *Conn) processRust(ctx context.Context, s *store.Store, t rustcompile.Tool, a rustcompile.Action) error {
-	if _, err := a.Validate(); err != nil || a.CheckTool(t) != nil {
+	p, err := a.Validate()
+	if err != nil || a.CheckTool(t) != nil {
 		return c.send(answer{Error: "invalid Rust compile request"})
 	}
 	key := a.Key()
 	result, hit := s.Lookup(key)
+	var reply answer
 	if hit {
 		_, err := a.CheckResult(result)
 		hit = err == nil
@@ -73,17 +75,26 @@ func (c *Conn) processRust(ctx context.Context, s *store.Store, t rustcompile.To
 			return err
 		}
 		var err error
-		result, err = withCompileSlot(ctx, s, func() (store.Result, error) {
-			return a.Compile(ctx, t, s)
+		queued := time.Now()
+		result, err = withCompileSlots(ctx, s, p.WorkerSlots(), func() (store.Result, error) {
+			start := time.Now()
+			reply.Queue = start.Sub(queued)
+			result, err := a.Compile(ctx, t, s, &reply.Compile)
+			reply.Stage = time.Since(start) - reply.Compile
+			return result, err
 		})
 		if err != nil {
+			if errors.Is(err, rustcompile.ErrCPU) {
+				return c.send(answer{Error: err.Error(), Failure: failureRustCPU})
+			}
 			return c.send(answer{Error: err.Error()})
 		}
 		if err := s.Save(key, result); err != nil {
 			return c.send(answer{Error: err.Error()})
 		}
 	}
-	return c.sendResult(s, result, hit)
+	reply.Result, reply.Hit = result, hit
+	return c.sendResult(s, reply)
 }
 
 // Stage each verified runtime once. All connections mount the published tree

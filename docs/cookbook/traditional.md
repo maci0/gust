@@ -71,13 +71,17 @@ gust --trace cargo build
 
 Gust points `RUSTC_WRAPPER` at the Rust entry point of the same shim. Cargo passes the real rustc command as the first argument. The shim forwards that command and the original arguments to the selected backend. Direct `gust rustc` delegates to sccache when eligible.
 
-Direct workers accept supported native library compilations on Linux x86-64. Install Bubblewrap on each worker. Gust fingerprints the selected compiler, its runtime and native sysroot on the client. The worker receives the compiler runtime by hash and reuses its verified installation across connections. The compiler's dependency scan selects the Rust source files, generated files, externs and sysroot files needed by each job.
+Direct workers accept supported native compilations on Linux x86-64. Install Bubblewrap on each worker. Gust fingerprints the selected compiler, its runtime and native sysroot on the client. The worker receives the compiler runtime by hash and reuses its verified installation across connections. The compiler's dependency scan selects the declared files within the package, the Cargo workspace root or `OUT_DIR`, along with needed externs and sysroot files.
 
 Gust removes the incremental directory option for eligible distributed jobs when Cargo enabled it through a profile. Set `CARGO_INCREMENTAL=1` to keep those jobs local and incremental. A local fallback uses the original invocation. Adjust `GUST_RUST_SCAN_JOBS` and `GUST_RUST_LOCAL_JOBS` independently. Build scripts execute under Cargo on the client.
 
-Use `--trace` to see the worker for each remote job and the reason a job runs locally. Crates can use compatible proc macros linked on the client. The worker receives the macro libraries, the package files and the workspace manifest. Use `GUST_RUST_LOCAL_PACKAGES` for packages whose macros rely on extra files or inherited environment variables. Building the macros and final linking currently run locally.
+Use `--trace` to see the worker for each remote job and the reason a job runs locally. Crates can use compatible proc macros linked on either the client or a worker. The worker receives the macro libraries, the package files and the workspace manifest. Use `GUST_RUST_LOCAL_PACKAGES` for packages whose macros rely on extra files or inherited environment variables.
 
-Direct Rust events identify the command as `rustc`. JSON events include delay before planning in `scan_wait_ms`, planning time in `scan_ms`, time spent inside the dependency compiler in `probe_ms` and, on the first job per connection, `connect_ms`, `tool_setup_ms` and `tool_sent_bytes`. Transfer counts record uncompressed contents.
+Supported executables, build scripts and proc-macro libraries link on a worker using the client's GNU driver, startup files, libraries and selected linker. When the Rust toolchain selects its bundled LLD, Gust includes `rust-lld` and its `gcc-ld` wrapper by content hash. Other self-contained link components and links with unverified inputs run locally.
+
+Direct Rust events identify the command as `rustc`. JSON events record planning and probe time, the client scheduling delay, worker queue, staging and compiler time, and send and receive time. `sent_bytes` and `received_bytes` count uncompressed action files. `wire_sent_bytes` and `wire_received_bytes` count stream bytes including control messages and compressed files, before SSH overhead. `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` and `tool_wire_sent_bytes` describe the separate connection and runtime setup. A verified runtime already on a worker yields zero `tool_sent_bytes`.
+
+A Rust compiler or linker that encounters an unsupported CPU instruction on a worker triggers a `warning` once per build. The failed action runs locally. See [CPU compatibility troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction).
 
 Incremental Rust compilations cannot use the sccache result cache. Gust sets `CARGO_INCREMENTAL=0` only when it detects no explicit incremental setting. An explicit `CARGO_INCREMENTAL=1` disables automatic sccache selection because sccache 0.19.0 rejects even the compiler version probe in that environment.
 

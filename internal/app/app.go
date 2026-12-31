@@ -77,6 +77,7 @@ ENVIRONMENT
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 for traces or json for compiler events
   GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
+  GUST_RUSTC        Absolute Rust compiler path for Cargo
   GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
   GUST_RUST_LOCAL_PACKAGES   Cargo package names to keep local
   DISTCC_HOSTS      Trusted distcc hosts for C and C++

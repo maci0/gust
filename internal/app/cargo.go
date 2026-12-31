@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -120,6 +121,8 @@ type rustBuild struct {
 	scanSlots     chan struct{}
 	localPackages []string
 	parentEnv     map[string]string
+	cpuWarning    sync.Once
+	workspace     func() string
 }
 
 type rustPool struct {
@@ -130,15 +133,19 @@ type rustPool struct {
 func runCargo(ctx context.Context, opts options, args []string) int {
 	o := traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}
 	native := func() int { return traditional.Run(ctx, "cargo", args, o) }
-	if opts.local || opts.bypass {
-		return native()
-	}
 	cfg, err := fleet.Load(opts.names, opts.via)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return 2
 	}
-	if len(cfg.Workers) == 0 || !traditional.CargoAllowsWrapper(args) {
+	if rustc := getenv("GUST_RUSTC", cfg.Rustc); rustc != "" && traditional.CargoAllowsRustc(args) {
+		if err := fleet.ValidateRustc(rustc); err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 2
+		}
+		o.CargoRustc = rustc
+	}
+	if opts.local || opts.bypass || len(cfg.Workers) == 0 || !traditional.CargoAllowsWrapper(args) {
 		return native()
 	}
 	localJobs := 2
@@ -192,7 +199,11 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 	buildCtx, cancel := context.WithCancel(ctx)
 	b := rustBuild{Context: buildCtx, cfg: cfg, store: s, opts: opts, localSlots: fleet.NewLocalSlots(localJobs),
 		scanSlots: make(chan struct{}, scanJobs), parentEnv: rustcompile.Environment(os.Environ()),
+		workspace:     sync.OnceValue(func() string { return locateCargoWorkspace(buildCtx, args) }),
 		localPackages: strings.FieldsFunc(os.Getenv("GUST_RUST_LOCAL_PACKAGES"), func(c rune) bool { return c == ',' || c == ' ' })}
+	if o.CargoRustc != "" {
+		b.parentEnv["RUSTC"] = o.CargoRustc
+	}
 	done := make(chan struct{})
 	var handlers sync.WaitGroup
 	go func() {
@@ -217,6 +228,35 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 		return true
 	})
 	return code
+}
+
+func locateCargoWorkspace(ctx context.Context, args []string) string {
+	var locate []string
+	if len(args) != 0 && strings.HasPrefix(args[0], "+") {
+		locate = append(locate, args[0])
+	}
+	locate = append(locate, "locate-project", "--workspace", "--message-format", "plain")
+	for i, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "--manifest-path" && i+1 < len(args) {
+			locate = append(locate, arg, args[i+1])
+		} else if strings.HasPrefix(arg, "--manifest-path=") {
+			locate = append(locate, arg)
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	data, err := exec.CommandContext(ctx, "cargo", locate...).Output()
+	manifest := strings.TrimSuffix(string(data), "\n")
+	if err != nil || !filepath.IsAbs(manifest) || filepath.Base(manifest) != "Cargo.toml" {
+		return ""
+	}
+	if actual, err := filepath.EvalSymlinks(manifest); err != nil || actual != manifest {
+		return ""
+	}
+	return filepath.Dir(manifest)
 }
 
 func (b *rustBuild) handle(conn net.Conn) {
@@ -259,22 +299,22 @@ func (b *rustBuild) report(e event) {
 
 func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) (store.Result, error)) *rustcompile.Reply {
 	start := time.Now()
+	pkg := rustcompile.Environment(req.Env)["CARGO_PKG_NAME"]
 	args, removed := rustcompile.ForRemote(req.Args)
 	p, err := rustcompile.Parse(args)
 	if err != nil {
 		if err.Error() != "compiler query" {
-			b.report(event{Event: "local", Name: p.Name, Reason: err.Error()})
+			b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: err.Error()})
 		}
 		_, _ = b.localSlots.Run(b.Context, executeLocal)
 		return nil
 	}
 	var scan, scanWait, probe int64
 	local := func(err error) *rustcompile.Reply {
-		b.report(event{Event: "local", Name: p.Name, Reason: err.Error(), Scan: scan, ScanWait: scanWait, Probe: probe})
+		b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: err.Error(), Scan: scan, ScanWait: scanWait, Probe: probe})
 		_, _ = b.localSlots.Run(b.Context, executeLocal)
 		return nil
 	}
-	pkg := rustcompile.Environment(req.Env)["CARGO_PKG_NAME"]
 	if slices.Contains(b.localPackages, pkg) {
 		return local(fmt.Errorf("package selected by GUST_RUST_LOCAL_PACKAGES"))
 	}
@@ -298,7 +338,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	}
 	scanStart := time.Now()
 	scanWait = scanStart.Sub(waitStart).Milliseconds()
-	a, err := rustcompile.Plan(b.Context, tools.tool, req.Dir, p, req.Env, b.parentEnv)
+	a, err := rustcompile.Plan(b.Context, tools.tool, req.Dir, p, req.Env, b.parentEnv, b.workspace())
 	scan = time.Since(scanStart).Milliseconds()
 	probe = a.ProbeTime.Milliseconds()
 	<-b.scanSlots
@@ -321,7 +361,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	}
 	if result, ok := b.store.Lookup(key); ok {
 		if reply, err := restore(result); err == nil {
-			b.report(event{Event: "hit", Key: key, Name: p.Name, Cached: true, Duration: time.Since(start).Milliseconds(),
+			b.report(event{Event: "hit", Key: key, Name: p.Name, Package: pkg, Cached: true, Duration: time.Since(start).Milliseconds(),
 				Scan: scan, ScanWait: scanWait, Probe: probe, IncrementalDisabled: removed})
 			return &reply
 		}
@@ -334,9 +374,16 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 		reason = "automatic route selected the client"
 	}
 	done, err := tools.pool.DoRust(a, func(ctx context.Context) (store.Result, error) {
-		b.report(event{Event: "local", Name: p.Name, Reason: reason, Scan: scan, ScanWait: scanWait, Probe: probe})
+		b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: reason, Scan: scan, ScanWait: scanWait, Probe: probe})
 		return executeLocal(ctx)
 	}, func(host string, err error) {
+		if errors.Is(err, rustcompile.ErrCPU) {
+			b.cpuWarning.Do(func() {
+				b.report(event{Event: "warning", Reason: "a worker CPU lacks an instruction used by the Rust compiler or linker. Select a generic Rust compiler with gust workers set --rustc=/absolute/path/to/rustc NAME... or GUST_RUSTC, and use compatible native linker tools"})
+			})
+			reason = "worker CPU instruction mismatch"
+			return
+		}
 		reason = fmt.Sprintf("worker %s: %v", host, err)
 	})
 	if done.Worker == "" {
@@ -353,9 +400,13 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	if err := b.store.Save(key, out.Result); err != nil {
 		b.report(event{Event: "cache", Reason: "could not record Rust result"})
 	}
-	b.report(event{Event: "remote", Name: p.Name, Key: key, Worker: host, Cached: out.Cached,
+	b.report(event{Event: "remote", Name: p.Name, Package: pkg, Key: key, Worker: host, Cached: out.Cached,
 		Sent: out.Sent, Received: out.Received, Duration: time.Since(start).Milliseconds(), Scan: scan, ScanWait: scanWait,
-		Probe: probe, IncrementalDisabled: removed,
-		ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds()})
+		Probe: probe, IncrementalDisabled: removed, rustRemoteMetrics: &rustRemoteMetrics{
+			ToolSetup: out.ToolSetup.Milliseconds(), ToolSent: out.ToolSent, Connect: out.Connect.Milliseconds(),
+			ToolWireSent: out.ToolWireSent, WireSent: out.WireSent, WireReceived: out.WireReceived,
+			Send: out.Send.Milliseconds(), Receive: out.Receive.Milliseconds(), Schedule: out.Schedule.Milliseconds(),
+			Queue: out.Queue.Milliseconds(), Compile: out.Compile.Milliseconds(), Stage: out.Stage.Milliseconds(),
+		}})
 	return &reply
 }

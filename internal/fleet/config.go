@@ -23,6 +23,7 @@ type Config struct {
 	Workers     []string `json:"workers"`
 	Via         string   `json:"via,omitempty"`
 	Sortie      string   `json:"sortie,omitempty"`
+	Rustc       string   `json:"rustc,omitempty"`
 	Provider    string   `json:"provider,omitempty"`
 	WorkerSlots int      `json:"slots,omitempty"`
 	// Idle is how long an unused session stays open for the next build.
@@ -81,6 +82,9 @@ func (c Config) Save() error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
+	if err := ValidateRustc(c.Rustc); err != nil {
+		return err
+	}
 	path, err := configPath()
 	if err != nil {
 		return err
@@ -92,6 +96,41 @@ func (c Config) Save() error {
 	})
 }
 
+func ValidateRustc(path string) error {
+	if path == "" {
+		return nil
+	}
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("Rust compiler path %q must be absolute", path)
+	}
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("Rust compiler %q is missing or is not a regular file", path)
+	}
+	if _, err := exec.LookPath(path); err != nil {
+		return fmt.Errorf("Rust compiler %q is not executable: %w", path, err)
+	}
+	return nil
+}
+
+func enrollment() (Config, error) {
+	var c Config
+	path, err := configPath()
+	if err != nil {
+		return c, err
+	}
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	if err := json.Unmarshal(data, &c); err != nil {
+		return c, fmt.Errorf("worker config: %w", err)
+	}
+	return c, nil
+}
+
 // Load trusts only user configuration and explicit environment/CLI values.
 // A project checkout cannot silently add a destination for its sources.
 func Load(names, via string) (Config, error) {
@@ -99,21 +138,21 @@ func Load(names, via string) (Config, error) {
 	if names == "" {
 		names = os.Getenv("GUST_WORKERS")
 	}
+	saved, err := enrollment()
 	if names == "" {
-		path, err := configPath()
 		if err != nil {
 			return c, err
 		}
-		data, err := os.ReadFile(path)
+		c = saved
+	} else {
+		// A per-invocation worker selection changes the route, while the
+		// saved compiler remains the default for the build.
 		if err == nil {
-			if err := json.Unmarshal(data, &c); err != nil {
-				return c, fmt.Errorf("worker config: %w", err)
-			}
-		} else if !os.IsNotExist(err) {
-			return c, err
+			c.Rustc = saved.Rustc
 		}
-	} else if names != "off" {
-		c.Workers = strings.Fields(strings.ReplaceAll(names, ",", " "))
+		if names != "off" {
+			c.Workers = strings.Fields(strings.ReplaceAll(names, ",", " "))
+		}
 	}
 	if via == "" {
 		via = os.Getenv("GUST_VIA")
@@ -129,7 +168,6 @@ func Load(names, via string) (Config, error) {
 			c.Sortie = "" // A saved path belongs to the saved provider.
 		}
 	}
-	var err error
 	if slots := os.Getenv("GUST_WORKER_SLOTS"); slots != "" {
 		c.WorkerSlots, err = strconv.Atoi(slots)
 		if err != nil {

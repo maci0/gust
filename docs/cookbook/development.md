@@ -74,11 +74,13 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | Performance | A [paired comparison](verification.md#compare-two-gust-revisions) |
 | Release tooling | The [release rehearsal](../../RELEASES.md) |
 
-Run the offline Rust worker checks on Linux x86-64 with Bubblewrap, a native Rust toolchain, the usual C compiler and archive tools, and util-linux `script`. Build Gust first. The fixtures check output bytes, clean replay, input edits, compiler errors, worker loss, dispatch with a full local queue, terminal input and interruption. Supply the installed compiler directly when your search path uses a toolchain dispatcher.
+Run the offline Rust worker checks on Linux x86-64 with Bubblewrap, a native Rust toolchain, the usual C compiler and archive tools, and util-linux `script`. Build Gust first. The fixtures check output bytes, clean replay, input edits, compiler errors, worker loss, dispatch with a full local queue, terminal input and interruption. Supply the installed compiler directly when your search path uses a toolchain dispatcher. Use `-rustc-on-path` with a different installed compiler to check that Cargo uses the enrolled compiler.
 
 ```sh
 scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/rustc -cargo /usr/bin/cargo
 ```
+
+On Linux x86-64 with a supported GNU driver and system or Rust-bundled linker, add `-native-link` to compare a thin-LTO executable, its build script and its proc macro byte for byte with direct Cargo links. Pass the official Cargo and rustc binaries to exercise Rust's bundled LLD. The fixture checks that Cargo executes the build script on the client and that rustc can load the worker-linked macro on the client and in the worker sandbox.
 
 ## Test settings
 

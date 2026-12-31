@@ -19,7 +19,7 @@ Place Gust options before the tool. Arguments after the tool name belong to that
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
-| `gust workers set`, `list`, `check`, `disconnect`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md). `list` and `check` accept `--json` |
+| `gust workers set`, `list`, `check`, `disconnect`, `clear` | [Manage trusted Sortie sessions](../cookbook/sortie.md). `set` accepts `--rustc=/absolute/path/to/rustc`. `list` and `check` show the saved compiler and accept `--json` |
 | `gust cache` | [Show, verify, prune or clear the local cache](#cache-maintenance) |
 | `gust doctor` | [Check the installation](#installation-check) without contacting a worker |
 | `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |
@@ -40,6 +40,7 @@ The [configuration reference](configuration.md) lists precedence, defaults and f
 | `--via=HOST`, `GUST_VIA` | SSH host that reaches the workers |
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
 | `GUST_ROUTE` | Where Zig and Cargo jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
+| `GUST_RUSTC` | Override the saved Rust compiler with an absolute executable path for this Cargo invocation |
 | `GUST_LOCAL_JOBS` | Limit for Zig compilers on the client while workers are enrolled |
 | `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |
 | `GUST_WORKER_SLOTS` | Override the maximum number of concurrent streams per enrolled worker. See [configuration](configuration.md#environment-variables) |

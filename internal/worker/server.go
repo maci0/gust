@@ -99,14 +99,14 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 			return c.send(answer{Error: err.Error()})
 		}
 	}
-	return c.sendResult(s, result, hit)
+	return c.sendResult(s, answer{Result: result, Hit: hit})
 }
 
-func (c *Conn) sendResult(s *store.Store, result store.Result, hit bool) error {
-	if err := c.send(answer{Result: result, Hit: hit}); err != nil {
+func (c *Conn) sendResult(s *store.Store, reply answer) error {
+	if err := c.send(reply); err != nil {
 		return err
 	}
-	for _, f := range result.Files {
+	for _, f := range reply.Result.Files {
 		if err := c.writeFile(s.Blob(f.Hash), f); err != nil {
 			return err
 		}

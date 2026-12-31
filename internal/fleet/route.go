@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"gust/internal/rustcompile"
 	"gust/internal/store"
@@ -152,7 +153,9 @@ func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome,
 		return p.Local(local)
 	}
 	inputs := uniqueInputs(files)
+	queued := time.Now()
 	w, err := p.take(inputs)
+	scheduled := time.Since(queued)
 	if errors.Is(err, ErrLocal) {
 		return p.compile(p.ctx, local)
 	}
@@ -173,6 +176,7 @@ func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome,
 	remote := make(chan reply, 1)
 	p.background.Go(func() {
 		done, err := p.runRemote(p.spare, w, inputs, submit)
+		done.Schedule = scheduled
 		remote <- reply{done, err}
 	})
 	var idle chan struct{}

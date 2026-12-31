@@ -15,6 +15,7 @@ type event struct {
 	Key                 string `json:"key,omitempty"`
 	Command             string `json:"command,omitempty"`
 	Name                string `json:"name,omitempty"`
+	Package             string `json:"package,omitempty"`
 	Worker              string `json:"worker,omitempty"`
 	Cached              bool   `json:"cached"`
 	Sent                int64  `json:"sent_bytes"`
@@ -23,15 +24,28 @@ type event struct {
 	Scan                int64  `json:"scan_ms,omitempty"`
 	ScanWait            int64  `json:"scan_wait_ms,omitempty"`
 	Probe               int64  `json:"probe_ms,omitempty"`
-	ToolSetup           int64  `json:"tool_setup_ms,omitempty"`
-	ToolSent            int64  `json:"tool_sent_bytes,omitempty"`
-	Connect             int64  `json:"connect_ms,omitempty"`
 	IncrementalDisabled bool   `json:"incremental_disabled,omitempty"`
 	Reason              string `json:"reason,omitempty"`
 	Hits                int64  `json:"hits,omitempty"`
 	Local               int64  `json:"local,omitempty"`
 	Remote              int64  `json:"remote,omitempty"`
 	Pass                int64  `json:"pass,omitempty"`
+	*rustRemoteMetrics
+}
+
+type rustRemoteMetrics struct {
+	ToolSetup    int64 `json:"tool_setup_ms"`
+	ToolSent     int64 `json:"tool_sent_bytes"`
+	ToolWireSent int64 `json:"tool_wire_sent_bytes"`
+	WireSent     int64 `json:"wire_sent_bytes"`
+	WireReceived int64 `json:"wire_received_bytes"`
+	Send         int64 `json:"send_ms"`
+	Receive      int64 `json:"receive_ms"`
+	Schedule     int64 `json:"schedule_ms"`
+	Queue        int64 `json:"queue_ms"`
+	Compile      int64 `json:"compile_ms"`
+	Stage        int64 `json:"stage_ms"`
+	Connect      int64 `json:"connect_ms"`
 }
 
 func (b *build) report(e event) {
@@ -42,7 +56,7 @@ func (b *build) report(e event) {
 		}
 		return
 	}
-	if !b.opts.trace && e.Event != "retry" && e.Event != "unavailable" {
+	if !b.opts.trace && e.Event != "retry" && e.Event != "unavailable" && e.Event != "warning" {
 		return
 	}
 	d := time.Duration(e.Duration) * time.Millisecond

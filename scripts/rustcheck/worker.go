@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gust/internal/store"
@@ -25,6 +26,9 @@ pub fn answer() -> usize {
 }
 const DATA: &[u8] = include_bytes!("fixture.data");
 `
+
+const dependency = `pub const VALUE: usize = include_bytes!("../../shared.data").len();`
+const editedDependency = dependency + "\npub const EXTRA: usize = 27;\n"
 
 const proceduralMacro = `
 #[proc_macro]
@@ -76,9 +80,6 @@ const directCompiler = `#!/usr/bin/bash
 set -euo pipefail
 compiler=$1
 shift
-case " $* " in
-    *" --crate-type proc-macro "*|*" --crate-name build_script_build "*) exec "$compiler" "$@" ;;
-esac
 args=()
 while (($#)); do
     if [[ $1 == -C && ${2:-} == incremental=* ]]; then
@@ -92,9 +93,9 @@ exec "$compiler" "${args[@]}"
 `
 
 type workerCheck struct {
-	root, gust, rustc, cargo string
-	ctx                      context.Context
-	settings                 []string
+	root, gust, rustc, cargo, pathRustc string
+	ctx                                 context.Context
+	settings                            []string
 }
 
 type compilerEvent struct {
@@ -102,7 +103,7 @@ type compilerEvent struct {
 	IncrementalDisabled          bool `json:"incremental_disabled"`
 }
 
-func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Writer) error {
+func checkWorkers(ctx context.Context, gust, rustc, cargo, pathRustc, tmp string, nativeLink bool, out io.Writer) error {
 	var err error
 	resolve := func(name string) string {
 		if err != nil {
@@ -117,6 +118,9 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 		return path
 	}
 	c := workerCheck{ctx: ctx, gust: resolve(gust), rustc: resolve(rustc), cargo: resolve(cargo)}
+	if pathRustc != "" {
+		c.pathRustc = resolve(pathRustc)
+	}
 	if err != nil {
 		return err
 	}
@@ -130,11 +134,11 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 		return err
 	}
 	fixture := []struct{ name, data string }{
-		{"Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndep={path='dep'}\nfixture_macro={path='macros'}\n[profile.release]\nincremental=true\n"},
+		{"Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[workspace]\nmembers=['dep','macros']\n[dependencies]\ndep={path='dep'}\nfixture_macro={path='macros'}\n[profile.release]\nincremental=true\n"},
 		{"src/lib.rs", consumer}, {"src/fixture.data", "cargo-data"}, {"build.rs", buildScript}, {"value.txt", "alpha"},
 		{"native.c", "unsigned long fixture_native(void) { return 1; }\n"},
 		{"dep/Cargo.toml", "[package]\nname='dep'\nversion='0.1.0'\nedition='2021'\n"},
-		{"dep/src/lib.rs", "pub const VALUE: usize = 10;\n"},
+		{"dep/src/lib.rs", dependency}, {"shared.data", "workspace-data"},
 		{"macros/Cargo.toml", "[package]\nname='fixture_macro'\nversion='0.1.0'\nedition='2021'\n[lib]\nproc-macro=true\n"},
 		{"macros/src/lib.rs", proceduralMacro},
 	}
@@ -146,6 +150,13 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 	for path, script := range map[string]string{"sortie": workerStandIn, "direct-rustc": directCompiler} {
 		if err := os.WriteFile(filepath.Join(c.root, path), []byte(script), 0700); err != nil {
 			return err
+		}
+	}
+	if c.pathRustc != "" {
+		cmd := exec.CommandContext(ctx, c.gust, "workers", "set", "--rustc="+c.rustc, "gust-rust-fixture")
+		cmd.Env = []string{"GUST_CONFIG=" + filepath.Join(c.root, "workers.json"), "GUST_KEEPALIVE=off"}
+		if log, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("enroll compiler: %w\n%s", err, log)
 		}
 	}
 	direct, _, err := c.build(false, true)
@@ -166,6 +177,18 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 	}
 	if err := expectedActions(events, "remote", "remote"); err != nil {
 		return err
+	}
+	if c.pathRustc != "" {
+		other := c
+		other.rustc = c.pathRustc
+		artifacts, _, err := other.build(false, true)
+		if err != nil {
+			return err
+		}
+		if maps.Equal(initial, artifacts) {
+			return errors.New("the enrolled and PATH compilers produced indistinguishable fixture artifacts")
+		}
+		fmt.Fprintln(out, "PASS  Cargo used the enrolled compiler while a different compiler was on PATH")
 	}
 	if err := c.write("down", "offline"); err != nil {
 		return err
@@ -190,7 +213,8 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 	}
 	for _, edit := range []struct{ path, value, dep string }{
 		{"src/lib.rs", consumer + "pub fn new_api() {}\n", "hit"},
-		{"dep/src/lib.rs", "pub const VALUE: usize = 27;\n", "remote"},
+		{"dep/src/lib.rs", editedDependency, "remote"},
+		{"shared.data", "changed-workspace-data", "remote"},
 		{"src/fixture.data", "changed-cargo-data", "hit"},
 		{"value.txt", "changed-variable", "hit"},
 	} {
@@ -208,6 +232,24 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 			return fmt.Errorf("edit %s kept stale outputs", edit.path)
 		}
 		initial = got
+	}
+	if err := os.WriteFile(filepath.Join(c.root, "outside.data"), []byte("outside workspace"), 0600); err != nil {
+		return err
+	}
+	if err := c.write("dep/src/lib.rs", strings.Replace(dependency, "../../shared.data", "../../../outside.data", 1)); err != nil {
+		return err
+	}
+	_, events, err = c.build(true, true)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(events, func(e compilerEvent) bool {
+		return e.Name == "dep" && e.Event == "local" && e.Reason == "unverified Rust dependency path (.data)"
+	}) {
+		return errors.New("Rust input outside the Cargo workspace did not stay local")
+	}
+	if err := c.write("dep/src/lib.rs", editedDependency); err != nil {
+		return err
 	}
 	c.settings = []string{"GUST_RUST_LOCAL_PACKAGES=sample", "FIXTURE_PRIVATE=local-only"}
 	private, events, err := c.build(true, true)
@@ -261,6 +303,12 @@ func checkWorkers(ctx context.Context, gust, rustc, cargo, tmp string, out io.Wr
 		return err
 	}
 	fmt.Fprintln(out, "PASS  Rust worker parity, replay, edits, private inputs, errors, outage, dispatch, terminal input and interruption")
+	if nativeLink {
+		if err := c.checkNativeLink(); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "PASS  Thin-LTO executable, build script and proc macro match direct links with a warm worker runtime")
+	}
 	return nil
 }
 
@@ -282,13 +330,20 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 	}
 	args := []string{"build", "--release", "--offline", "--lib", "-j", "2"}
 	env := []string{"HOME=" + c.root, "CARGO_HOME=" + filepath.Join(c.root, "cargo"),
-		"CARGO_TARGET_DIR=" + target, "RUSTC=" + c.rustc, "LC_ALL=C",
-		"PATH=" + filepath.Dir(c.cargo) + ":" + filepath.Dir(c.rustc) + ":/usr/bin:/bin"}
+		"CARGO_TARGET_DIR=" + target, "LC_ALL=C"}
+	if distributed && c.pathRustc != "" {
+		env = append(env, "PATH="+filepath.Dir(c.pathRustc)+":"+filepath.Dir(c.cargo)+":/usr/bin:/bin")
+	} else {
+		env = append(env, "RUSTC="+c.rustc, "PATH="+filepath.Dir(c.cargo)+":"+filepath.Dir(c.rustc)+":/usr/bin:/bin")
+	}
 	program := c.cargo
 	if distributed {
 		program = c.gust
 		args = append([]string{"--trace=json", "cargo"}, args...)
-		env = append(env, "GUST_WORKERS=gust-rust-fixture", "GUST_SORTIE="+filepath.Join(c.root, "sortie"),
+		if c.pathRustc == "" {
+			env = append(env, "GUST_WORKERS=gust-rust-fixture")
+		}
+		env = append(env, "GUST_SORTIE="+filepath.Join(c.root, "sortie"),
 			"GUST_CONFIG="+filepath.Join(c.root, "workers.json"), "GUST_CACHE_DIR="+filepath.Join(c.root, "cache"),
 			"FIXTURE_ROOT="+c.root)
 	} else {
@@ -342,8 +397,13 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 }
 
 func expectedActions(events []compilerEvent, dep, sample string) error {
-	want := map[string]string{"dep": dep, "sample": sample, "build_script_build": "local", "fixture_macro": "local"}
+	want := map[string]string{"dep": dep, "sample": sample}
+	producers := map[string]bool{"build_script_build": true, "fixture_macro": true}
 	for _, e := range events {
+		if producers[e.Name] && (e.Event == "local" || e.Event == "remote" || e.Event == "hit") {
+			delete(producers, e.Name)
+			continue
+		}
 		if want[e.Name] != e.Event {
 			return fmt.Errorf("unexpected %s event for %s, expected %s", e.Event, e.Name, want[e.Name])
 		}
@@ -352,8 +412,8 @@ func expectedActions(events []compilerEvent, dep, sample string) error {
 		}
 		delete(want, e.Name)
 	}
-	if len(want) > 0 {
-		return fmt.Errorf("missing Rust actions: %v", want)
+	if len(want) != 0 || len(producers) != 0 {
+		return fmt.Errorf("missing Rust actions: %v %v", want, producers)
 	}
 	return nil
 }

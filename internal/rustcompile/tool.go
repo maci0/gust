@@ -19,12 +19,13 @@ import (
 )
 
 // Version identifies the Rust toolchain exchange, independently of rustc's release.
-const Version = "bundle-v1"
+const Version = "bundle-v2"
 
 type Bundle struct {
 	Exe, Interpreter string
 	Runtime          []Library
 	Files, Standard  []store.File
+	LinkTools        []store.File `json:",omitempty"`
 }
 
 type Tool struct {
@@ -45,9 +46,14 @@ func (b Bundle) StdDir() string {
 	return filepath.Join(b.Root(), "lib", "rustlib", Host, "lib")
 }
 
-// Check constrains the manifest to the compiler and its dynamic libraries.
-// The native sysroot manifest is fingerprinted up front and its files are
-// selected for individual actions by the compiler's dependency scan.
+func (b Bundle) bundledLinkerPaths() [2]string {
+	dir := filepath.Join(filepath.Dir(b.StdDir()), "bin")
+	return [2]string{filepath.Join(dir, "gcc-ld", "ld.lld"), filepath.Join(dir, "rust-lld")}
+}
+
+// Check constrains the manifest to the toolchain's known paths. The runtime
+// is installed once, while individual actions select sysroot files and
+// bundled linker tools from their manifests.
 func (b Bundle) Check() error {
 	if !sandboxPath(b.Exe) || !strings.HasSuffix(b.Exe, "/bin/rustc") || !sandboxPath(b.Root()) ||
 		!slices.Contains([]string{"/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-x86-64.so.2"}, b.Interpreter) ||
@@ -79,6 +85,17 @@ func (b Bundle) Check() error {
 	for _, f := range b.Standard {
 		if !below("/"+f.Path, b.StdDir()) {
 			return errors.New("invalid Rust sysroot file")
+		}
+	}
+	if len(b.LinkTools) != 0 {
+		paths := b.bundledLinkerPaths()
+		if len(b.LinkTools) != len(paths) || store.Validate(b.LinkTools) != nil {
+			return errors.New("invalid bundled Rust linker manifest")
+		}
+		for i, f := range b.LinkTools {
+			if "/"+f.Path != paths[i] || !f.Exec {
+				return errors.New("unverified bundled Rust linker tool")
+			}
 		}
 	}
 	return nil
@@ -144,6 +161,23 @@ func Inspect(ctx context.Context, compiler string) (Tool, error) {
 			return t, err
 		}
 		t.Files = append(t.Files, f)
+	}
+	var linkTools []store.File
+	for _, path := range t.bundledLinkerPaths() {
+		if resolved, err := filepath.EvalSymlinks(path); err != nil || resolved != path {
+			break
+		}
+		f, err := describe(path)
+		if err != nil || !f.Exec {
+			break
+		}
+		linkTools = append(linkTools, f)
+	}
+	if len(linkTools) == len(t.bundledLinkerPaths()) {
+		t.LinkTools = linkTools
+		for _, f := range linkTools {
+			t.standard["/"+f.Path] = f
+		}
 	}
 	if err := filepath.WalkDir(t.StdDir(), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

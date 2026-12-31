@@ -9,16 +9,60 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"gust/internal/store"
 )
 
+var ErrCPU = errors.New("worker CPU is incompatible with this Rust toolchain")
+
+var linkerIllegalInstruction = regexp.MustCompile(`(?i)\bsignal\s*:?\s*4\b|\bSIGILL\b|\billegal instruction\b`)
+
+type rustDiagnostic struct {
+	Level, Message string
+	Children       []struct{ Message string }
+}
+
+func illegalInstruction(err error, stderr string, nativeLink bool) bool {
+	var failure *exec.ExitError
+	if errors.As(err, &failure) {
+		if status, ok := failure.Sys().(syscall.WaitStatus); ok && status.Signal() == syscall.SIGILL {
+			return true
+		}
+		// Bubblewrap forwards a child's signal as an exit status.
+		if failure.ExitCode() == 128+int(syscall.SIGILL) {
+			return true
+		}
+	}
+	if !nativeLink {
+		return false
+	}
+	for line := range strings.SplitSeq(stderr, "\n") {
+		var diagnostic rustDiagnostic
+		if json.Unmarshal([]byte(line), &diagnostic) != nil || diagnostic.Level != "error" ||
+			!strings.HasPrefix(diagnostic.Message, "linking with ") {
+			continue
+		}
+		if linkerIllegalInstruction.MatchString(diagnostic.Message) {
+			return true
+		}
+		for _, child := range diagnostic.Children {
+			if linkerIllegalInstruction.MatchString(child.Message) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Compile uses the original absolute paths in an otherwise empty mount
 // namespace. Only the declared files, verified toolchain and output
 // directory are visible to rustc.
-func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Result, error) {
+func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTime *time.Duration) (store.Result, error) {
 	var result store.Result
 	p, err := a.Validate()
 	if err != nil {
@@ -71,23 +115,36 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 	if err := os.WriteFile(filepath.Join(root, a.Compiler), nil, 0700); err != nil {
 		return result, err
 	}
+	if a.Link != nil {
+		for _, alias := range a.Link.Aliases {
+			if err := installAlias(root, alias.Path, alias.Target); err != nil {
+				return result, err
+			}
+		}
+		for _, lib := range a.Link.Runtime {
+			if err := installAlias(root, filepath.Join("/gust-runtime", lib.Name), lib.Path); err != nil {
+				return result, err
+			}
+		}
+	}
 	linked := make(map[string]bool, len(t.Runtime))
 	for _, lib := range t.Runtime {
 		if !linked[lib.Path] {
 			path := filepath.Join(root, lib.Path)
-			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-				return result, err
-			}
-			if err := os.Symlink(filepath.Join("/gust-toolchain", lib.Path), path); err != nil {
+			if _, err := os.Lstat(path); os.IsNotExist(err) {
+				if err := installAlias(root, lib.Path, filepath.Join("/gust-toolchain", lib.Path)); err != nil {
+					return result, err
+				}
+			} else if err != nil {
 				return result, err
 			}
 			linked[lib.Path] = true
 		}
-		if err := os.Symlink(lib.Path, filepath.Join(root, "gust-runtime", lib.Name)); err != nil {
+		if err := installAlias(root, filepath.Join("/gust-runtime", lib.Name), lib.Path); err != nil {
 			return result, err
 		}
 		if lib.Name == "ld-linux-x86-64.so.2" && lib.Path != a.Interpreter {
-			if err := os.Symlink(lib.Path, filepath.Join(root, a.Interpreter)); err != nil {
+			if err := installAlias(root, a.Interpreter, lib.Path); err != nil {
 				return result, err
 			}
 		}
@@ -96,7 +153,7 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 		"--proc", "/proc", "--dev", "/dev", "--tmpfs", "/gust-runtime/tmp",
 		"--ro-bind", t.Staged, "/gust-toolchain", "--ro-bind", filepath.Join(t.Staged, a.Compiler), a.Compiler,
 		"--bind", out, p.OutDir, "--chdir", a.Dir}
-	envFile, err := sandboxEnvironment(work, a.Env)
+	envFile, err := sandboxEnvironment(work, a.Env, a.Link != nil)
 	if err != nil {
 		return result, err
 	}
@@ -112,15 +169,28 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 	cmd.ExtraFiles = []*os.File{envFile}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		if line, _, _ := strings.Cut(stderr.String(), "\n"); strings.HasPrefix(line, "bwrap:") {
+	start := time.Now()
+	err = cmd.Run()
+	*compilerTime = time.Since(start)
+	if err != nil {
+		diagnostics := stderr.String()
+		if illegalInstruction(err, diagnostics, a.Link != nil) {
+			return result, ErrCPU
+		}
+		if line, _, _ := strings.Cut(diagnostics, "\n"); strings.HasPrefix(line, "bwrap:") {
 			return result, fmt.Errorf("Rust isolation: %.240s", line)
 		}
-		for line := range strings.SplitSeq(stderr.String(), "\n") {
-			var diagnostic struct {
-				Level, Message string
-			}
+		for line := range strings.SplitSeq(diagnostics, "\n") {
+			var diagnostic rustDiagnostic
 			if json.Unmarshal([]byte(line), &diagnostic) == nil && diagnostic.Level == "error" {
+				for _, child := range diagnostic.Children {
+					for detail := range strings.SplitSeq(child.Message, "\n") {
+						if strings.Contains(detail, "unable to find") || strings.Contains(detail, "cannot find") ||
+							strings.Contains(detail, "cannot execute") || strings.Contains(detail, "cannot open") {
+							return result, fmt.Errorf("worker Rust link: %.240s", strings.TrimSpace(detail))
+						}
+					}
+				}
 				message, _, _ := strings.Cut(diagnostic.Message, "\n")
 				return result, fmt.Errorf("worker Rust compile: %.240s", message)
 			}
@@ -160,13 +230,16 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store) (store.Resu
 // The launcher needs its ordinary system loader. Bubblewrap reads the
 // compiler environment from an anonymous descriptor instead of exposing
 // compile-time data in the launcher command line.
-func sandboxEnvironment(work string, env []Variable) (*os.File, error) {
+func sandboxEnvironment(work string, env []Variable, link bool) (*os.File, error) {
 	args := []string{"--clearenv", "--setenv", "LD_LIBRARY_PATH", "/gust-runtime",
 		"--setenv", "LC_ALL", "C", "--setenv", "TMPDIR", "/gust-runtime/tmp"}
 	for _, v := range env {
 		if v.Value != nil {
 			args = append(args, "--setenv", v.Name, *v.Value)
 		}
+	}
+	if link {
+		args = append(args, "--setenv", "PATH", "/usr/bin:/bin")
 	}
 	f, err := os.CreateTemp(work, "env-")
 	if err != nil {
@@ -185,4 +258,17 @@ func sandboxEnvironment(work string, env []Variable) (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+func installAlias(root, path, target string) error {
+	dest := filepath.Join(root, path)
+	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		return err
+	}
+	if err := os.Symlink(target, dest); err != nil {
+		if got, readErr := os.Readlink(dest); readErr != nil || got != target {
+			return err
+		}
+	}
+	return nil
 }

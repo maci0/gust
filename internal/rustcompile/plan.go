@@ -16,11 +16,15 @@ import (
 	"gust/internal/store"
 )
 
-func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, parent map[string]string) (Action, error) {
+func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, parent map[string]string, workspace string) (Action, error) {
 	a := Action{ToolID: t.ID, Dir: dir, Compiler: t.Exe, Interpreter: t.Interpreter, Args: p.Args, Toolchain: &t.Bundle}
 	request := Environment(env)
 	a.PackageDir = request["CARGO_MANIFEST_DIR"]
-	if !absolute(dir) || !sandboxPath(a.PackageDir) || !below(sourceAt(dir, p.Source), a.PackageDir) {
+	a.WorkspaceDir = workspace
+	if !a.insideWorkspace(a.PackageDir) {
+		a.WorkspaceDir = ""
+	}
+	if !absolute(dir) || !sandboxPath(a.PackageDir) || !a.sourceInput(sourceAt(dir, p.Source)) {
 		return a, errors.New("crate source outside working directory")
 	}
 	libs, err := t.libraries(ctx, env)
@@ -83,14 +87,39 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 			if strings.HasSuffix(path, ".so") {
 				macros = append(macros, path)
 			}
-		case sourcePath(path, a.PackageDir, a.GeneratedDir):
+		case a.sourceInput(path):
 			a.SourceFiles = append(a.SourceFiles, path)
 			files = append(files, path)
 		default:
 			return a, fmt.Errorf("unverified Rust dependency path (%s)", filepath.Ext(path))
 		}
 	}
+	outsidePackage := func(path string) bool { return !sourcePath(path, a.PackageDir, a.GeneratedDir) }
+	if !slices.ContainsFunc(a.SourceFiles, outsidePackage) && !slices.ContainsFunc(a.PathDirs, outsidePackage) {
+		a.WorkspaceDir = ""
+	}
 	files = append(files, p.externs...)
+	native := map[string]store.File{}
+	if p.isNativeLink() {
+		for _, path := range deps.paths {
+			if !strings.HasSuffix(path, ".rmeta") || !p.binaryInput(path) && !below(path, sysroot) {
+				continue
+			}
+			rlib := strings.TrimSuffix(path, ".rmeta") + ".rlib"
+			if info, err := os.Lstat(rlib); err == nil && info.Mode().IsRegular() {
+				files = append(files, rlib)
+			}
+		}
+		a.Link, err = planNativeLink(ctx, t, p, env, deps.paths)
+		if err != nil {
+			return a, err
+		}
+		for _, f := range a.Link.Files {
+			path := "/" + f.Path
+			native[path] = f
+			files = append(files, path)
+		}
+	}
 	for _, path := range p.externs {
 		if strings.HasSuffix(path, ".so") {
 			macros = append(macros, path)
@@ -119,6 +148,10 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 	}
 	defer root.Close()
 	for _, path := range slices.Compact(files) {
+		if f, ok := native[path]; ok {
+			a.Files = append(a.Files, f)
+			continue
+		}
 		if f, ok := t.standard[path]; ok {
 			if !t.unchanged(path) {
 				return a, errors.New("Rust standard library changed")
@@ -360,6 +393,14 @@ func (a Action) VerifyInputs(t Tool) error {
 			return strings.Compare(file.Path, path)
 		}); !found {
 			return errors.New("Rust native archive search changed")
+		}
+	}
+	if a.Link != nil {
+		for _, alias := range a.Link.Aliases {
+			path, err := filepath.EvalSymlinks(alias.Path)
+			if err != nil || path != alias.Target {
+				return errors.New("native linker input alias changed")
+			}
 		}
 	}
 	for _, path := range a.PathDirs {

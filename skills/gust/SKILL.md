@@ -49,6 +49,8 @@ Compiler messages also use stderr, so parse only lines that begin with `{`.
 
 Check for `remote` events to verify distribution. Direct Rust events use `command: "rustc"`; read each `local` reason for Cargo fallback. Use `GUST_ROUTE=remote` to test fixed remote placement and `--trace` to see wrapper selection.
 
+For Rust link measurements, use `--trace=json`. Compare `compile_ms` with `send_ms`, `receive_ms`, `queue_ms` and `tool_setup_ms`. Use `wire_sent_bytes` and `wire_received_bytes` for compressed stream traffic and `tool_sent_bytes` to check whether a worker already had the compiler runtime.
+
 ## Use Sortie workers
 
 Check the existing selection first.
@@ -65,7 +67,8 @@ gust workers set gust-1 gust-2
 ```
 
 - `gust workers check` also opens the sessions. Later commands reuse them for ten idle minutes. Run `gust workers disconnect` to close them.
-- Use `gust workers list --json` or `check --json` from a script.
+- Use `gust workers list --json` or `check --json` from a script. Both include the saved Rust compiler.
+- Save a generic Rust compiler for Cargo with `gust workers set --rustc=/absolute/path/to/rustc NAME...` when the system compiler requires CPU instructions the workers lack. `GUST_RUSTC` overrides the saved path for one build. Explicit Cargo compiler choices take precedence.
 - Use only sessions the user allocated, with names beginning with `gust-`.
 - Never start, stop or release a machine as part of a build.
 - Source files are sent to workers, and their output runs locally. Enroll trusted machines only.

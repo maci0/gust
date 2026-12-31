@@ -21,6 +21,7 @@ type Options struct {
 	Local                     bool
 	NoCache                   bool
 	CargoWrapper, CargoSocket string
+	CargoRustc                string
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
@@ -50,6 +51,9 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = buildEnv()
+	if tool == "cargo" && opts.CargoRustc != "" {
+		cmd.Env = append(cmd.Env, "RUSTC="+opts.CargoRustc)
+	}
 	switch {
 	case opts.NoCache:
 		opts.trace(tool, "pass through")
