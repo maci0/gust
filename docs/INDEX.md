@@ -26,7 +26,7 @@ audience: users, operators, contributors
 | Check the inputs and outputs a native Rust worker would need | [Rust dependency and artifact checks](reports/rust-inputs.md) |
 | Compare toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
 | Compare hashing and gzip for compiler inputs and outputs | [Transfer measurements](reports/codecs.md) |
-| Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Changelog](../CHANGELOG.md) |
+| Compare current behavior with the plan | [Roadmap](roadmaps/plan.md) · [Target projects](roadmaps/target-projects.md) · [Changelog](../CHANGELOG.md) |
 | Rehearse a tagged build or install an asset | [Release guide](../RELEASES.md) |
 | Change Gust or its documentation | [Contributor instructions](../AGENTS.md) |
 

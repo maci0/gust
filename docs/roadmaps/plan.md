@@ -44,6 +44,7 @@ Each milestone below needs a repeatable check. A release is a checkpoint. Keep w
 | Simplify installation and upgrades | Install from source or a verified asset, check for upgrades, update atomically and preserve the working executable on any verification failure. Test with an isolated install directory. |
 | Support people and coding agents | Provide an offline diagnostic, predictable machine-readable output, cache inspection and maintenance, command help and a short README path from install to a verified distributed build. |
 | Complete the compiler integrations | Use the checks for steps 5 and 6 above, including realistic projects, a disconnected worker and real Sortie runs. Publish the precise eligibility rules alongside the working commands. |
+| Verify and accelerate notorious real-world builds | Build and notably speed up LibreOffice, X11, the Linux kernel, WebRTC, Chromium, Firefox, and 50 additional targets tracked in [target projects](target-projects.md), proving correct outputs, cache invalidation, and trace-verified worker placement headlessly. |
 
 ## Rules for every task
 
