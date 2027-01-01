@@ -53,6 +53,7 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
 | `GUST_DISTCC=sortie` | Use the [opt-in Sortie transport](../cookbook/distcc.md) when distcc is available and no distcc host or SSH setting is explicit |
 | `GUST_DISTCCD` | Absolute path to a compatible distccd on each selected worker |
+| `GUST_LINKER` | Preserve the project default or request `auto`, `mold`, `lld` or `wild` for eligible native links |
 | `--local` | Disable automatic remote compilation. Explicit external wrappers keep their settings |
 | `--no-cache` | Invoke the underlying tool directly. Its own cache still applies |
 | `GUST_CACHE_DIR` | Override the `gust` directory under the OS user cache directory |
@@ -62,7 +63,9 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 
 Direct Zig, Cargo, GCC build and experimental Rebrew routes accept `--workers` and `--via`. Wrapped shells (`gust bash`, `gust zsh` and shells in `/etc/shells`) prepend a temporary shim directory for installed tools. Other commands use the original `PATH`. Shell shims forward worker selection flags only to Zig and Cargo. For Make, Ninja and CMake inside a shell, use saved enrollment or environment overrides. `--trace`, `--local` and `--no-cache` apply normally. Optional distcc uses saved enrollment or environment overrides. Lines ending in `[Zig shim]` come from the embedded binary.
 
-Each JSON trace line has an `event` field (filter stderr for lines starting with `{`):
+Each JSON trace line has an `event` field (filter stderr for lines starting with `{`).
+
+With `GUST_LINKER` enabled, `linker` events identify the compiler driver in `command`, the linker in `name` and the decision in `reason`. A `selected` event marks an attempted link. A later `default` with a retry reason means the project linker ran instead.
 
 | Event | Meaning |
 | --- | --- |

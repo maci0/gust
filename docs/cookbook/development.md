@@ -21,6 +21,7 @@ make check
 | `internal/app` | Command line, build coordination, traces and the shim's Go counterpart |
 | `internal/zig` | Zig discovery, fingerprints, input scanning, action keys and compiler protocol |
 | `internal/compiler` | ELF, library and sandbox helpers shared by the native compilers |
+| `internal/linker` | Native compiler checks, linker smoke probes and local fallback |
 | `internal/cppcompile` | GCC options, input discovery, action keys and isolated worker execution |
 | `internal/rustcompile` | Rust compiler identity, dependency scans, action keys and isolated worker execution |
 | `internal/store` | Verified blobs, action records and safe output staging |

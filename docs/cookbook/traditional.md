@@ -53,6 +53,40 @@ All six driver names also work directly after `gust`:
 printf 'int answer(void) { return 42; }\n' | gust --trace cc -x c -c -o /dev/null -
 ```
 
+## Native links
+
+Gust preserves the project linker by default. On Linux x86-64 or AArch64, opt into a local linker for eligible GCC and Clang executable or shared-library links. The linker must be installed on an absolute `PATH` entry. No worker needs it.
+
+Try the first verified candidate in the order mold, LLD, Wild. Check the [linker trace](../contracts/cli.md) for the choice and any retry.
+
+```sh
+GUST_LINKER=auto gust --trace make -j4
+```
+
+For CMake 3.21+ with Ninja or Makefiles, opt in at initial configuration and at build time. CMake caches separate C and C++ linker launchers. Existing project or user settings take precedence.
+
+```sh
+GUST_LINKER=lld gust cmake -S . -B build-fast
+GUST_LINKER=lld gust --trace cmake --build build-fast
+```
+
+CMake 3.27+ can request [linker-generated dependency files](https://cmake.org/cmake/help/latest/variable/CMAKE_LINK_DEPENDS_USE_LINKER.html). Gust keeps the original linker for `--dependency-file` because LLD and mold rewrote system paths and Wild converted relative input names to absolute paths in a GCC test. The trace reports `preserve linker dependency file`. Projects that use CMake's own dependency tracking can take the accelerated path.
+
+Direct compiler commands and bare Make or Ninja driver calls use the same policy. `GUST_LINKER=default` or `--no-cache` preserves the original route. Setting `mold`, `lld` or `wild` requests that linker only. On eligible links, a missing candidate or failed C or C++ smoke probe gives a diagnostic and status 2. `auto` tries the next candidate and eventually keeps the project linker. Changing this setting does not force a build system to relink up-to-date outputs.
+
+Explicit linker selections, driver wrappers, cross targets, LTO, linker scripts, stdin, unsupported options and non-link steps keep the project route. Gust checks direct ELF inputs and ordinary archives, including named libraries under `-L` or `LIBRARY_PATH`, for foreign objects and GCC or LLVM LTO sections. Thin archives stay with the project driver. Wild skips explicit libraries and repeated object paths. Mold skips `--gc-sections`. See [compatibility findings](../research/cpp-and-linkers.md#native-link-selection).
+
+If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
+
+After the LTO checks in `ddc5648`, four rotating rounds on Linux x86-64 gave these median times for a native C++ link with 512 extra debug objects. The baseline ran the driver directly with GNU ld 2.47. Accelerated runs included Gust. The fixture verified ELF metadata, symbols, execution and the constructor count.
+
+| Driver | Plain | LLD 23.1.7 | mold 3.0.0 | Wild 0.11.0 |
+| --- | ---: | ---: | ---: | ---: |
+| G++ 16.2.1 | 204.0 ms | 68.4 ms | 58.8 ms | 37.3 ms |
+| Clang++ 23.1.7 | 206.6 ms | 86.8 ms | 81.8 ms | 56.8 ms |
+
+The best ratio was 5.47×. G++ peak RSS fell from 79,688 to 15,778 KiB with Wild, about 80%. Neither reaches the 10,000× or 99% target. These are links of precompiled objects. A fresh compile still runs the compiler, and cache hits still validate inputs and restore verified outputs.
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):

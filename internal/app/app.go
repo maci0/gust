@@ -89,6 +89,7 @@ ENVIRONMENT
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 for traces or json for compiler events
   GUST_CPP_SCAN_JOBS    Maximum simultaneous C and C++ dependency scans
+  GUST_LINKER       Native linker: default, auto, mold, lld or wild
   GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
   GUST_RUSTC        Absolute Rust compiler path for Cargo
   GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
@@ -180,6 +181,9 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 }
 
 func Main(ctx context.Context, args []string, version, revision string) int {
+	if traditional.IsLinkShim() {
+		return traditional.LinkShim(ctx, args)
+	}
 	if len(args) == 2 && args[0] == "__keep" {
 		if fleet.Keep(args[1]) != nil {
 			return 1

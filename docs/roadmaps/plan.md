@@ -134,6 +134,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [x] **Native linker comparison**. [ELF checks](../../scripts/linkcheck/link_test.go) and [rotated GCC and Clang measurements](../reports/linkers.md) cover LLD, mold and Wild, including two Wild incompatibilities.
 - [ ] **Faster C and C++ linking**. [Design](../designs/linking.md). Measure installed linker options end to end. Preserve the project default and explicit selections. Offer verified opt-in acceleration where compatible, trace the choice, check native outputs, symbols, libraries and failure handling, and leave unsupported cross links untouched.
 
+#### Native C and C++ linker selection
+
+[`GUST_LINKER`](../cookbook/traditional.md#native-links) opts into local GCC and Clang links. [Probe tests](../../internal/linker/probe_test.go) and [driver tests](../../internal/traditional/linker_test.go) cover linker identity, project choices, Make, Ninja and CMake forwarding. [Failure tests](../../internal/linker/run_test.go) cover retry, cancellation and library exclusions. [Real GCC and Clang objects and archives](../../internal/linker/archive_test.go) keep implicit LTO on the project linker. Check [compile-only dispatch costs](../reports/delegation.md#compile-only-dispatch-with-native-linker-selection) separately from link time. Remaining work includes end-to-end ELF evidence and measurements, limiting concurrent links on low-memory clients and checking debug info with GDB and perf.
+
 ### 5. More compilers
 - [ ] **Stock Rebrew workers**. Preserve the existing Rebrew project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) covers both commands with a synthetic frontend and proves that Wine's shared prefix lock serializes CMake dispatch. Find an execution boundary that preserves native fallback and allows concurrent dispatch, then qualify real worker placement before a full Guild comparison.
 
