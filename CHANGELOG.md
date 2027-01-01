@@ -5,6 +5,7 @@
 ### Fixed
 
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
+- Before first use, local cache verification and cleanup now report zero damage or removable bytes. Previews retain `dry_run: true` and leave the directory absent.
 
 ### Changed
 

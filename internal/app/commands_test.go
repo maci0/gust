@@ -41,8 +41,22 @@ func TestCacheCommand(t *testing.T) {
 		}
 		return r
 	}
-	if r := run(0); r.Path != dir || r.Bytes != 0 {
+	if r := run(0); r.Path != dir || r.Bytes != 0 || r.Removed != nil || r.Damaged != nil || r.DryRun {
 		t.Fatalf("%+v", r)
+	}
+	if r := run(0, "verify"); r.Damaged == nil || *r.Damaged != 0 || r.Removed != nil || r.DryRun {
+		t.Errorf("verify on missing cache: %+v", r)
+	}
+	for _, action := range [][]string{{"clear"}, {"prune", "--max-size", "0"}} {
+		for _, dry := range []bool{false, true} {
+			args := action
+			if dry {
+				args = append(args, "--dry-run")
+			}
+			if r := run(0, args...); r.Removed == nil || *r.Removed != 0 || r.DryRun != dry || r.Damaged != nil {
+				t.Errorf("%v on missing cache: %+v", args, r)
+			}
+		}
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatal("inspection created a cache")

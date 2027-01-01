@@ -116,7 +116,7 @@ gust workers set gust-1 gust-2
 
 ## Check worker storage
 
-Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview a budget with `gust cache prune --worker gust-1 --max-size 10G --dry-run --json`. Check `worker`, `dry_run` and `removed_bytes`. Only omit `--dry-run` for an authorized eviction. After an interrupted request, inspect usage before retrying. `clear` and `verify` apply only to the client.
+Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview a budget with `gust cache prune --worker gust-1 --max-size 10G --dry-run --json`. Check `worker`, `dry_run` and `removed_bytes`. Only omit `--dry-run` for an authorized eviction. After an interrupted request, inspect usage before retrying. `clear` and `verify` apply only to the client. An absent local cache reports zero `removed_bytes` or `damaged` without creating it.
 
 ## When something goes wrong
 
