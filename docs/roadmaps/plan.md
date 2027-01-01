@@ -42,7 +42,7 @@ Target releases in priority order (push tested work immediately; intermediate re
   5. [Verified cache hits and restores](../reports/outputs.md#verification-allocations-after-0100) reuse bounded verification buffers.
 - **Cold builds after 0.10.1.** Use three new subagents for this batch only. Prepare independent tested pull requests against the release and leave them ready for review. Compare fresh builds, clean restores and edits with the same compiler and build graph. Use only the four allocated workers for live comparisons.
   1. Reduce [toolchain fingerprint](../../internal/zig/fingerprint.go) overhead while preserving every compiler and library identity check.
-  2. [Cold output capture](../designs/hot-path.md#7-capture-compiler-outputs-with-one-digest) compares staged and source bytes with one digest. [Tests](../../internal/store/capture_test.go) cover failures, concurrent publication and cross-mount staging. Performance comparison in progress.
+  2. [Cold output capture](../designs/hot-path.md#7-capture-compiler-outputs-with-one-digest) compares staged and source bytes with one digest. [Tests](../../internal/store/capture_test.go) cover failures, concurrent publication and cross-mount staging. [Measurements](../reports/capture.md) show 1.51× faster capture of a rewritten Zig executable on Btrfs and 1.04× faster fresh eight-program builds. Clean restores and edits were slower.
   3. Reduce [cold worker setup](../designs/hot-path.md#transfers) costs and verify actual placement, retries and wire traffic.
 
 ### Risks
