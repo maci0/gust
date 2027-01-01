@@ -64,6 +64,14 @@ On the 0.10.0 [output benchmark](../../internal/store/restore_test.go), copy plu
 - Go 1.27.5 uses `copy_file_range` only on direct copies (not while hashing).
 - macOS `clonefile` requires a new path and copies attributes (reset permissions after).
 
+### Cold output capture
+
+Checked 2027-01-01. In Gust 0.10.1, [CaptureFiltered](../../internal/store/store.go) opens and hashes each file twice. The second pass also copies to a private blob. [Fresh file stamps](../../internal/store/stamp.go) can coincide across edits. A single streaming hash with matching timestamps alone would lose the second content check.
+
+Linux [FICLONE](https://man7.org/linux/man-pages/man2/ioctl_ficlone.2.html) takes an atomic copy-on-write snapshot on supporting filesystems. A 64 KiB Btrfs probe produced separate inodes and changing the clone left the original intact. [Go's Linux file copy](https://go.dev/src/os/zero_copy_linux.go) can also invoke [copy_file_range](https://man7.org/linux/man-pages/man2/copy_file_range.2.html) for a limited file reader. That call can return short and offers no snapshot guarantee. Compare bytes even on the accelerated path.
+
+[CreateTemp](https://go.dev/src/os/tempfile.go) creates an exclusive read/write file with permissions 0600 before umask. [Rename](https://man7.org/linux/man-pages/man2/rename.2.html) can atomically replace a blob between directories on one mount. Different mounts require staging beside the destination. Gust's [cache maintenance](../../internal/store/maintain.go) already recognizes interrupted `.gust-*` writes in two-digit shards.
+
 ## Not verified
 
 Cross-host Zig byte determinism; whether cleaning Zig's cache removes the 0.17 runner; icecream's 70% threshold in source (README only).
