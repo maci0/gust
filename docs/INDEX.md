@@ -11,6 +11,7 @@ audience: users, operators, contributors
 | Run a complete example | [Quick start](../README.md#quick-start) |
 | Follow a Zig compile to a worker and back | [Distributed compilation diagram](../README.md#how-distributed-compilation-works) |
 | Check which languages and compilers Gust can cache or distribute | [Supported programming languages](contracts/languages.md) |
+| Build one Go executable on multiple workers | [Go packages](guides/go.md) |
 | Find out what was asked for and how to work | [The brief](brief.md) |
 | Use Gust from an agent | [Agent skill](../skills/gust/SKILL.md) |
 | Fix a problem | [Troubleshooting](cookbook/troubleshooting.md) |
