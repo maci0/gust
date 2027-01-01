@@ -59,9 +59,13 @@ Both step 3 builds on both versions received worker results. Both revisions also
 
 The publication check rejected the first ten pairs as a standalone comparison. The baseline had a new worker compilation on four out of ten step 1 builds. The candidate had one on nine out of ten. Each version needed at least five. The runner retained all ten pairs, including the six baseline builds that compiled only on the client. Continuing to 100 pairs was planned in advance. Every subsequent check includes the entire prefix. No pilot or measurement was repeated to replace a local-only outcome.
 
-**First 20 pairs, including all ten original pairs.** New worker compilations occurred in 11 of 20 initial builds before discovery and 16 of 20 with discovery. Seven and fourteen builds respectively used multiple VMs for new compilations. The [baseline](cache-discovery/natural-baseline.jsonl) and [candidate](cache-discovery/natural-candidate.jsonl) both passed the independent publication check at this point. These numbers are provisional.
+**[First 20 pairs](https://github.com/ywy50/gust/commit/331c26e), including all ten original pairs.** New worker compilations occurred in 11 of 20 initial builds before discovery and 16 of 20 with discovery. Seven and fourteen builds respectively used multiple VMs for new compilations. Both passed the independent publication check at this point.
 
 In step 3 the original route restored 2 of 3,320 actions (0.06%). With discovery it restored 80 (2.41%). The client still compiled 3,199 of those 3,320 actions on the new version. The median duration rose from 7.91 to 8.46 seconds. Keep this experiment separate from the forced remote and simulated results.
+
+**Halfway, all 50 pairs so far.** The [baseline](cache-discovery/natural-baseline.jsonl) completed new compilations on VMs in 32 initial builds, including 24 with at least two VMs compiling. The [candidate](cache-discovery/natural-candidate.jsonl) did so in 36, including 29 with multiple VMs. The client still handled most of each build.
+
+In the clean checkout, worker hits increased from 10 to 250 of 8,300 eligible actions (0.12% → 3.01%). The rate improved in all 50 pairs. Client compilations fell from 8,159 to 7,950 and worker compilations from 131 to 100. The worker protocol exchanged 430,867 → 3,210,645 bytes. Median elapsed time was 7.96 → 7.97 seconds. These are interim totals. The comparison will include all 100 pairs.
 
 ## What each build starts with
 
