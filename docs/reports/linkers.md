@@ -84,6 +84,15 @@ On 2027-01-01 two simultaneous C++ links used LLD 23.1.7 and an identical precom
 
 Each column is the median of the paired launches. Peak counts and RSS sample LLD processes every 2 ms, can miss short peaks and can double-count shared pages. They exclude drivers, file cache and other work. Under pressure, sampled peak RSS fell 49.0% for G++ and 48.9% for Clang++. Wall time grew 1.81× and 1.94×. After adding recursion protection, repeating the six rounds with the full test suite sharing the host reduced sampled RSS by 49.3% and 49.2%. Wall time grew 1.77× and 1.64×. The [admission rule](../designs/linking.md#memory-pressure-on-c-and-c-links) trades parallelism for lower concurrent memory use. Neither stretch target was reached.
 
+The [admission tests](../../internal/linker/memory_test.go) verified separate driver processes, cancellation, recursive calls, retry and unavailable locks. The ordinary project linker and compile-only routes created no admission file. Real GCC and LLD held an exclusive lock under 3 GiB and a shared lock under 6 GiB. Different cache directories do not coordinate. A single large link can still exhaust memory.
+
+Local checks for `6984a09` passed with `GUST_TEST_ZIG=zig make check`, Zig 0.17.1 smoke, traditional smoke and the GCC and Clang ELF fixture with LLD using Go-only and embedded builds. Both Darwin targets cross-compiled with Go and were inspected without execution. The updated race tests in `d7a2eeb` covered all 75 changed statements against `d266d59`. Repeat the pressure and lock checks on Linux with GCC and LLD installed.
+
+```sh
+GUST_HEADLESS_MEMORY=3G scripts/headless.sh go test -count=1 -race -v ./internal/linker
+GUST_HEADLESS_MEMORY=6G scripts/headless.sh go test -count=1 -v -run '^TestNativeLinkLease$' ./internal/linker
+```
+
 To repeat with a Go-only baseline at `.scratch/baseline` built from `d266d59`, use a host with cgroup v2, a systemd user session and CPUs 0 and 1 available.
 
 ```sh
