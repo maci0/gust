@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- [Verified cache restores](docs/reports/outputs.md#verification-allocations-after-0100) reuse bounded copy buffers. Existing cache entries and integrity checks stay unchanged.
+
 ## 0.10.0 - 2027-01-01
 
 ### Upgrade

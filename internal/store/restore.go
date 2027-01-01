@@ -26,22 +26,27 @@ func (s *Store) Restore(files []File, dest, notePath string) error {
 		known = nil
 	}
 	started := time.Now()
-	fresh, compared := map[string]verified{}, false
+	var fresh map[string]verified
+	compared := false
 	for _, f := range files {
 		stamp, ok := inPlace(f, dest)
 		if !ok {
 			return s.Stage(files, dest)
 		}
-		full := filepath.Join(dest, f.Path)
 		if known[f.Path] != (verified{f.Hash, stamp}) {
 			compared = true
-			found, err := Describe(full, f.Path)
+			found, err := Describe(filepath.Join(dest, f.Path), f.Path)
 			after, still := inPlace(f, dest)
 			if err != nil || found.Hash != f.Hash || !still || after != stamp {
 				return s.Stage(files, dest)
 			}
+		} else if len(files) == 1 {
+			return nil
 		}
 		if stamp.SettledAt(started) {
+			if fresh == nil {
+				fresh = make(map[string]verified)
+			}
 			fresh[f.Path] = verified{f.Hash, stamp}
 		}
 	}
