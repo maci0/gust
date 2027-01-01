@@ -363,6 +363,10 @@ func (s *Store) read(key string) (Result, bool) {
 	if err != nil {
 		return Result{}, false
 	}
+	return readRecord(file, key)
+}
+
+func readRecord(file *os.File, key string) (Result, bool) {
 	defer file.Close()
 	b, err := io.ReadAll(io.LimitReader(file, MaxRecord+sha256.Size+1))
 	if err != nil || len(b) < sha256.Size || len(b) > MaxRecord+sha256.Size {

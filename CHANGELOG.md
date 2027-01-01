@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- `gust cache prune` now counts retained bytes during eviction. Cache inspection and pruning reject symlinked action or blob directories.
+
 ## 0.10.0 - 2027-01-01
 
 ### Upgrade

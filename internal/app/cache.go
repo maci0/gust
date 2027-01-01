@@ -131,13 +131,14 @@ func maintain(action string, limit int64, dry bool) (cacheReport, error) {
 		if err != nil {
 			return r, err
 		}
-	case "prune", "clear":
+	case "prune":
 		var freed int64
-		if action == "prune" {
-			freed, err = s.Prune(limit, time.Now(), dry)
-		} else {
-			freed, err = s.Clear(dry)
-		}
+		r.Usage, freed, err = s.PruneUsage(limit, time.Now(), dry)
+		r.Removed = &freed
+		return r, err
+	case "clear":
+		var freed int64
+		freed, err = s.Clear(dry)
 		r.Removed = &freed
 	}
 	if err != nil {
