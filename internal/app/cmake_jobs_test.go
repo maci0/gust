@@ -50,6 +50,7 @@ func TestCMakeBuildWorkerJobBudget(t *testing.T) {
 		{"environment jobs", []string{"cmake", "--build", build}, "CMAKE_BUILD_PARALLEL_LEVEL=7", "7\n"},
 		{"explicit default", []string{"cmake", "--build", build}, "CMAKE_BUILD_PARALLEL_LEVEL=", "\n"},
 		{"jobserver", []string{"cmake", "--build", build}, "MAKEFLAGS=--jobserver-auth=fifo:/tmp/jobs", "unset\n"},
+		{"recursive Make recipe", []string{"cmake", "--build", build}, "MAKELEVEL=1", "unset\n"},
 		{"preset", []string{"cmake", "--build", "--preset", "release"}, "", "unset\n"},
 		{"configure", []string{"cmake", "-S", ".", "-B", build}, "", "unset\n"},
 	} {

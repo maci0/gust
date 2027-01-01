@@ -14,7 +14,7 @@ import (
 // MakeWorkerJobs applies only at the top level to ordinary build arguments.
 // Decline other options rather than replacing a compact or inherited -j.
 func MakeWorkerJobs(args []string, capacity int) int {
-	if capacity <= 1 || hasMakeFlags() || os.Getenv("MAKELEVEL") != "" && os.Getenv("MAKELEVEL") != "0" {
+	if capacity <= 1 || inheritedMakeSettings() {
 		return 0
 	}
 	for i := 0; i < len(args); i++ {
@@ -42,7 +42,10 @@ func MakeWorkerJobs(args []string, capacity int) int {
 	return capacity
 }
 
-func hasMakeFlags() bool {
+func inheritedMakeSettings() bool {
+	if level := os.Getenv("MAKELEVEL"); level != "" && level != "0" {
+		return true
+	}
 	return os.Getenv("MAKEFLAGS") != "" || os.Getenv("GNUMAKEFLAGS") != "" || os.Getenv("MFLAGS") != ""
 }
 
@@ -52,7 +55,7 @@ func CMakeWorkerJobs(args []string, capacity, cpus int) int {
 	if len(args) < 2 || args[0] != "--build" || strings.HasPrefix(args[1], "-") {
 		return 0
 	}
-	if _, set := os.LookupEnv("CMAKE_BUILD_PARALLEL_LEVEL"); set || hasMakeFlags() {
+	if _, set := os.LookupEnv("CMAKE_BUILD_PARALLEL_LEVEL"); set || inheritedMakeSettings() {
 		return 0
 	}
 	for _, arg := range args[2:] {
