@@ -56,6 +56,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make coverage` | Run the Go suite and handbook checks and [show untested changes](verification.md#review-test-coverage) |
 | `make check` | Check formatting, modules, vet, race tests and documentation |
 | `make smoke` | Build the Zig example end to end |
+| `make nativeclientscheck` | [Verify Bazel and Buck2](traditional.md#bazel-and-buck2) with isolated, offline C actions using installed tools. Add `NATIVECLIENTS_FLAGS=--pinned` to fetch verified binaries |
 | `make projectcheck` | [Compare generated Zig graphs](verification.md#generated-zig-projects), cache coverage and worker placement |
 | `make zigsurvey` | [Rank uncached Zig steps](verification.md#survey-public-zig-projects) in the local example, a prepared project or pinned public packages |
 | `make zigsurvey-public-coverage` | Combine offline tests with the instrumented [public survey](verification.md#survey-public-zig-projects). Downloads pinned packages, verifies shared link hits and reports Go coverage |
@@ -85,6 +86,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make shimbench` | Time the compiler shim |
 | `make input-check` | Reproduce the C++ and Rust input experiments |
 | `make links` | Request every external link in the documentation |
+| `make jvmcheck` | Measure [JVM shared caches](#jvm-build-checks) with real Gradle, Maven and sbt. Downloads build dependencies |
 | `make go-latest` | Compare the pinned Go version with the official feed |
 | `make clean` | Remove `bin` and `dist` |
 
@@ -144,7 +146,18 @@ scripts/headless.sh go test -count=1 -v ./scripts/gocheck -args -live -workers=g
 | `GUST_TEST_SHIM` | Native shim binary under test |
 | `GUST_TEST_RUSTC` | Real `rustc` for Rust wrapper tests |
 | `GUST_TEST_FILC` | Absolute path to the Fil-C 0.687 musl `build/bin/filcc` for the installed compiler test |
+| `GUST_TEST_SWIFT` | Absolute path to the Swift driver for [SwiftPM artifact comparisons](traditional.md#swift-package-manager-and-xcode) on Linux x86-64 |
 | `GUST_TEST_UPDATE_FROM`, `GUST_TEST_UPDATE_TAG` | Release dir and tag for packaged update test |
+
+## JVM build checks
+
+Install a JDK and put `gradle`, `mvn` and `sbt` on PATH. The [fixtures](../../scripts/jvmcheck/testdata) target Java 17. Tested versions are OpenJDK 27.0.1.1, Gradle 9.9.4, Maven 3.9.16 and sbt 1.13.2. Maven and sbt download plugins and dependencies from Maven Central using temporary homes.
+
+```sh
+make jvmcheck
+```
+
+The [test](../../scripts/jvmcheck/jvm_test.go) primes dependencies, compares plain and Gust-prefixed builds with separate empty output caches, deletes outputs, restores, edits the source and checks a compiler error. Gradle and Maven use private loopback HTTP servers. sbt uses a temporary Maven repository. Inspect the log for time, CPU, peak RSS, HTTP payload bytes and sbt artifact size. A missing restore, extra compilation on a hit, changed class or JAR bytes or unexpected Gust route fails the check. Timings never determine success.
 
 ## Before you commit
 

@@ -41,11 +41,18 @@ USAGE
   gust [options] bitbake [arguments...]
   gust [options] cargo [arguments...]
   gust [options] go [arguments...]
+  gust [options] bazel [arguments...]
+  gust [options] buck2 [arguments...]
+  gust [options] swift [arguments...]
+  gust [options] xcodebuild [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] hare [arguments...]
   gust [options] c3c [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
+  gust [options] gradle [arguments...]
+  gust [options] mvn [arguments...]
+  gust [options] sbt [arguments...]
   gust [options] shell [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
   gust cache [stats | prune --max-size SIZE] [--worker NAME] [--json]
@@ -71,6 +78,10 @@ TOOLS
   bitbake        Let BitBake manage its isolated task environment
   cargo          Use enrolled Rust workers or select installed sccache
   go             Distribute eligible Go package builds with -trimpath
+  bazel          Keep Bazel's native cache and execution settings
+  buck2          Keep Buck2's native cache and execution platform
+  swift          Run the installed Swift driver and SwiftPM locally
+  xcodebuild     Run the selected Xcode build locally
   rebrew         Run installed Rebrew with its own compiler and isolation
   hare           Cache Hare modules and distribute eligible compiler stages
   c3c            Cache C3 programs and distribute selected objects
@@ -80,6 +91,9 @@ TOOLS
                  x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
                  aarch64-unknown-cosmo-cc or aarch64-unknown-cosmo-c++
   reprotest      Wrap local reprotest builds without altering variations
+  gradle         Run Gradle or ./gradlew with its own build cache
+  mvn            Run Maven or ./mvnw with the selected extensions
+  sbt            Run sbt or ./sbt with its compilation settings
   shell          sh, bash, zsh, fish or another installed shell with tool shims
 
 OPTIONS
@@ -137,8 +151,13 @@ EXAMPLES
   gust go build -trimpath ./...      Compile Go packages on workers
   gust hare build                    Build with the installed Hare driver
   gust c3c build                     Build a C3 project
+  gust bazel build //:app            Build the Bazel app target
+  gust buck2 build //:app            Build the Buck2 app target
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
+  gust ./gradlew build               Use the project's Gradle wrapper
+  gust mvn package                   Run Maven's package lifecycle
+  gust sbt compile                   Run sbt's compile task
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
@@ -200,6 +219,12 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runHare(ctx, opts, args), true
 	case "c3c":
 		return runC3(ctx, opts, args), true
+	case "gradle", "./gradlew", "mvn", "./mvnw", "sbt", "./sbt":
+		return runJVM(ctx, opts, name, args), true
+	case "bazel", "buck2":
+		return runExecutionClient(opts, name, args), true
+	case "swift", "xcodebuild":
+		return runSwift(ctx, opts, name, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":

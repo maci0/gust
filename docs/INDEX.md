@@ -41,6 +41,7 @@ audience: users, operators, contributors
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
+| Native Bazel and Buck2 actions | [Client verification](reports/native-clients.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Fil-C compiler placement, replay and runtime isolation | [Fil-C measurements](reports/filc.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
@@ -112,8 +113,10 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
 | [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
 | [Opt into faster native Rust links](designs/rust-linking.md) | In progress |
+| [Preserve JVM build tool decisions](designs/jvm-builds.md) | Implemented |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 | [Hare compiler stages](designs/hare.md) | Implemented |
+| [Swift Package Manager and Xcode](designs/swift.md) | Implemented |
 
 ## Research
 
@@ -134,15 +137,18 @@ Primary-source notes with dates and takeaways for Gust.
 | [Fil-C](research/filc.md) | How can Gust distinguish Fil-C and ordinary Clang? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [C3](research/c3.md) | Which outputs and host inputs does a C3 action have? |
+| [JVM builds](research/jvm-builds.md) | Which shared outputs do Gradle, Maven and sbt already restore? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
 | [Hare](research/hare.md) | How do tool timestamps, imports and source paths affect a module build? |
+| [Swift Package Manager and Clang](research/swift.md) | Which compiler does SwiftPM select and what does it generate? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports
 
 - [C3 program cache and live object parity](reports/c3.md)
-
 - [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md) · [Stock unshare loopback](reports/rebrew.md#stock-unshare-loopback)
+- [Gradle, Maven and sbt cache restores](reports/jvm-builds.md)
+- [Swift Package Manager and Clang comparison](reports/swift.md)
 
 ## Templates
 

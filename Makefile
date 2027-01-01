@@ -50,6 +50,10 @@ plan:
 go-latest:
 	curl -qfsSL --max-time 30 --proto '=https' 'https://go.dev/dl/?mode=json' | scripts/headless.sh $(GO) run ./scripts/release check-go
 
+.PHONY: nativeclientscheck
+nativeclientscheck: build
+	scripts/headless.sh bash scripts/nativeclients/check.sh $(NATIVECLIENTS_FLAGS)
+
 .PHONY: smoke
 smoke: build
 	scripts/zig-smoke.sh
@@ -161,6 +165,10 @@ input-check:
 .PHONY: links
 links:
 	scripts/check-links.sh
+
+.PHONY: jvmcheck
+jvmcheck: build
+	GUST_TEST_JVM="$(CURDIR)/bin/gust" scripts/headless.sh $(GO) test -timeout 15m -count=1 -v ./scripts/jvmcheck
 
 reprocheck: build
 	scripts/headless.sh $(GO) run ./scripts/reprocheck

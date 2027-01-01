@@ -64,6 +64,10 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 [Initial Maker setup](../designs/hot-path.md#first-maker-compilation) uses the self-hosted backend on eligible Linux x86-64 clients. [Selection and fallback tests](../../internal/zig/maker_test.go) include byte parity with direct AArch64 cross-compiles on Zig 0.16.0 and 0.17.1. [Two-host measurements](../reports/cold-builds.md#first-maker-compilation) show 7.14× faster first graphs against previous Gust and 6.90× against plain Zig with empty caches. Writes increased. Fresh builds with a populated global cache took 2.6% longer than before.
 
+### Bazel and Buck2
+
+[Native client delegation](../designs/providers.md#bazel-and-buck2) preserves the selected cache and executor. [Linux verification](../reports/native-clients.md) covers byte-equivalent C actions, native reuse, edits and failures. A compatible Gust execution service remains open.
+
 ### Risks
 
 | Risk | Mitigation |
@@ -171,14 +175,14 @@ The [MIPS GCC and G++ comparison](../reports/wire.md#mips-cross-objects) passed 
   | Zig, Cargo, Make, CMake, Ninja | In use for the languages listed in the [wrapper guide](../cookbook/traditional.md) |
   | Autotools, Meson, SCons | [Compiler selection and isolated SCons actions](../designs/build-tools.md) |
   | Go | A tool wrapper, see **Go builds** |
-  | Bazel, Buck2 | Both have their own remote execution protocol. Offer Gust workers as a service for it instead of wrapping compilers |
+  | Bazel, Buck2 | [Native delegation](../cookbook/traditional.md#bazel-and-buck2) verified. To offer Gust workers, implement an authenticated Remote Execution API service with action isolation |
   | BitBake | [Standalone native dependency](../cookbook/traditional.md#bitbake) verified. OpenEmbedded layers and target SDKs remain open |
   | [Nix (`nix build`)](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build) | Provide the wrapper as a declared build input. Keep the sandbox enabled and preserve store paths, dependency references and substituter behavior. Verify a forced source build with substitutions disabled for the tested output |
   | [Gentoo Portage (`emerge`)](https://devmanual.gentoo.org/eclass-reference/make.conf/index.html) | Wrap eligible source compilation within the ebuild environment. Preserve Portage's sandbox, USE flags, compiler flags and merge phases. Compare packages from the same pinned repository and profile with binary package reuse disabled for the tested build |
   | Rebrew | [Design](../designs/rebrew.md). [Full Guild Wine verification](../reports/rebrew.md) matched 19,840 verdicts across all six targets on the earlier draft. [Upstream loopback checks](../reports/rebrew.md#upstream-action-loopback) matched both Verify bindings and all three CMake Release objects against native MSVC. Live Sortie and full Guild acceptance on the upstream transport remain open |
-  | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
+  | Swift Package Manager, Xcode | [Local delegation](../designs/swift.md) and mixed Swift/Clang parity. Xcode needs macOS verification |
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
-  | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
+  | Gradle, Maven, sbt | [Delegated to their own drivers](../cookbook/traditional.md#jvm-builds). [Twelve clean restores](../reports/jvm-builds.md) skipped Java compilation |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
 
 #### C3 programs and objects
@@ -193,6 +197,14 @@ The [MIPS GCC and G++ comparison](../reports/wire.md#mips-cross-objects) passed 
 
 - [x] **Fil-C toolchain isolation**. The [manifest and admission tests](../../internal/cppcompile/filc_test.go) check the executable digest, driver layout, ABI library changes, cache separation, unsupported targets and header edits. The [offline fixture](../cookbook/traditional.md#verify-fil-c) compares all four driver aliases, warnings, errors, replay, invalidation and worker loss.
 - [x] **Fil-C public project**. [zlib 1.4](../reports/filc.md#zlib-14-on-an-offline-worker) compiled 19 objects on a local stand-in worker and passed both upstream suites. All 24 artifacts matched on replay. Independent plain builds varied, so the report separates symbol and behavior comparisons from byte parity.
+
+#### JVM build caches
+
+[Delegation](../designs/jvm-builds.md) in review. The [real-tool check](../cookbook/development.md#jvm-build-checks) verifies compiler execution, class and Maven JAR bytes, edits, diagnostics and exit status. [Measurements](../reports/jvm-builds.md) cover Java with the tools' [native caches](../research/jvm-builds.md). Larger JVM projects remain unmeasured.
+
+#### Swift Package Manager and Xcode
+
+- [x] **SwiftPM delegation**. [Linux comparison](../reports/swift.md) matched 18 Swift Build files and 13 native engine files with debug information disabled, including Clang artifacts, executable behavior and failed-header status. [Tests](../../internal/app/swift_test.go) verify tool overrides and local reasons. Xcode requires separate macOS evidence. SDK, serialized diagnostics and Swift workers remain open.
 
 ### 6. Cargo and Rust
 

@@ -21,8 +21,12 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 | C and C++ with legacy MSVC | `gust rebrew verify` or `gust cmake --build build` | Installed Rebrew runs locally by default. The [experimental worker route](../cookbook/traditional.md#rebrew) accepts a pinned stock 6.195.0 client or cooperative producer and requires compatible workers with matching images. |
 | Rust | `gust cargo build` | Gust caches eligible Cargo actions and can send supported native Linux x86-64 Rust compilations and links to enrolled workers with Bubblewrap. Build scripts execute on the client. Direct `gust rustc` can use installed sccache. [Opt-in native linker selection](../cookbook/traditional.md#local-rust-linker-selection) runs on the client. |
 | C and C++ with Fil-C | `gust filcc`, `gust fil++` or a wrapped build | Local caching and Linux x86-64 workers for the [Fil-C 0.687 musl distribution](../cookbook/traditional.md#fil-c). The package's Clang aliases use the same Fil-C checks. Links stay local. |
+| JVM projects | `gust gradle build`, `gust mvn package` or `gust sbt compile` | [Delegated](../cookbook/traditional.md#jvm-builds). The build tool manages compilation and its own caches. Gust performs no JVM caching or distribution. |
+| Swift and Clang through SwiftPM or Xcode | `gust swift build` or `gust xcodebuild` | [Local delegation](../cookbook/traditional.md#swift-package-manager-and-xcode). The build tool owns generated files and caches. Xcode requires macOS. |
 
 GCC, Clang, Fil-C and Cargo can send overflow to workers when the build has more jobs than local slots. Gust adjusts eligible top-level Make and CMake builds automatically. For Cargo, set the job count explicitly if needed. Use [`--trace`](cli.md) before the tool name to see cache hits and placement.
+
+Builds in any language through [Bazel and Buck2](../cookbook/traditional.md#bazel-and-buck2) use the native client's own execution service. These invocations do not qualify for Gust worker placement.
 
 ### Zig shared libraries
 

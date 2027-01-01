@@ -26,6 +26,36 @@ gust --trace go build -trimpath -o bin/go-example ./examples/go
 
 The default route fills local slots first. To check placement with `GUST_ROUTE=remote`, look for `remote` events with `command` equal to `go compile` or `go asm`. A warm Go cache can skip both. The standard library, cgo, links, other Go commands, explicit `-toolexec`, custom tool flags, compiler debugging settings (including `GODEBUG`) and untrimmed builds stay local. A tool diagnostic, changed input or unavailable worker also runs the original command locally. See [verification](development.md#go-package-workers).
 
+## Bazel and Buck2
+
+Use either client with the same startup flags, workspace, toolchain and target you would select directly. For Bazel, build the workspace's default targets with tracing.
+
+```sh
+gust --trace bazel build //...
+```
+
+For Buck2, let its own execution platform select the route.
+
+```sh
+gust --trace=json buck2 build //...
+```
+
+**Gust workers do not serve the Remote Execution API.** Both tools receive the original command and keep their own cache and execution policy. The trace records a single `pass` for the client. It omits arguments and endpoints. Check native logs to see which actions ran locally or remotely. Gust's `--local` and `--no-cache` leave the client's settings intact. Use native settings to constrain execution or downloads. [Protocol details](../research/reaching-machines.md#bazel-and-buck2-as-clients).
+
+For a reproducible local check on Linux x86-64, install Bubblewrap with user namespaces, GCC, GNU time, jq, curl and zstd. This command fetches Bazel 7.6.1 and Buck2's 2027-01-01 Linux release into a temporary directory and checks their SHA-256 digests.
+
+```sh
+make nativeclientscheck NATIVECLIENTS_FLAGS=--pinned
+```
+
+If those binaries are already on `PATH`, run offline.
+
+```sh
+make nativeclientscheck
+```
+
+The [fixture](../../scripts/nativeclients/fixture.sh) runs plain and prefixed builds in an isolated network namespace with separate native output trees. It compares objects against direct GCC, checks unchanged output identity and header edits, and requires the same failure status and diagnostic from both routes. The Bazel fixture uses WORKSPACE mode without fetching repositories. Newer Bazel versions can require additional external rules.
+
 ## Rebrew
 
 Prefix an installed Rebrew command with Gust.
@@ -291,6 +321,30 @@ To exercise the sandbox in a Go coverage run, include the installed Clang++ fixt
 GUST_TEST_CLANG=1 make coverage
 ```
 
+## Swift Package Manager and Xcode
+
+Use the selected Swift toolchain and normal package arguments.
+
+```sh
+gust --trace swift build
+```
+
+On macOS with Xcode installed, the same prefix forwards the original command.
+
+```sh
+gust --trace xcodebuild -list
+```
+
+Gust leaves `CC`, `CXX`, `SWIFT_EXEC`, `SWIFT_EXEC_MANIFEST`, `DEVELOPER_DIR` and `SDKROOT` in the caller's control. It adds no compiler launcher and contacts no workers. A JSON `pass` event names `swift` or `xcodebuild` and gives the reason. Missing commands return 127.
+
+[SwiftPM can select Clang by absolute path](../research/swift.md). Its default Swift Build engine can request serialized diagnostics and generated response files alongside objects and depfiles. Gust delegates the whole graph, including plugins, tests, links and signing. Swift and Apple SDK worker support and a real Xcode comparison on macOS remain open.
+
+Compare a [mixed Swift, C and C++ package](../../examples/swift/Package.swift) on Linux x86-64 with Swift 6.4.4 on `PATH` and system Clang at `/usr/bin/clang`. The [test](../../internal/app/swiftpm_test.go) selects both Swift Build and the deprecated native backend. It checks the compiler for each source, SHA-256 of generated artifacts, executable behavior and a failing header. It disables debug info on both sides for this comparison because [plain debug builds can differ](../reports/swift.md). Gust never adds this flag.
+
+```sh
+scripts/headless.sh env GUST_TEST_SWIFT="$(command -v swift)" go test -v -count=1 -run TestInstalledSwiftPM ./internal/app
+```
+
 ## Arch Linux packages
 
 ```sh
@@ -443,6 +497,30 @@ GUST_ROUTE=remote gust --trace=json hare build -j4
 The [verified route](../designs/hare.md) covers Linux x86-64, Hare and harec 0.26.3 and the QBE amd64 SysV backend. Workers need Bubblewrap. Gust preserves explicit `HAREC`, `QBE`, `HARECFLAGS` and `QBEFLAGS` by passing the build through. Unknown compiler flags, unverified producers, cross targets and worker failures use the original tools. Source paths return in debug directives on the client. The [assembler needs the local directory and auxiliary files](../research/hare.md). Assembly, linking and other subcommands including `hare run` and `hare test` stay local.
 
 See the [plain comparison and offline check](../reports/hare.md) for measured costs and reproduction steps.
+
+## JVM builds
+
+Use the project's usual launcher. This Gradle command selects a checked-in wrapper.
+
+```sh
+gust ./gradlew build
+```
+
+This Maven command selects the installed driver.
+
+```sh
+gust mvn package
+```
+
+For sbt, check delegation with a trace.
+
+```sh
+gust --trace=json sbt compile
+```
+
+`gust gradle`, `gust mvn` and `gust sbt` resolve the installed command on PATH. Only `./gradlew`, `./mvnw` and `./sbt` explicitly select a launcher in the project. Gust forwards arguments and streams, preserves the exit status and reports one `pass`. The JVM build tool owns its graph and [shared caches](../research/jvm-builds.md). Even with `GUST_ROUTE=remote`, Gust opens no worker. Gust flags such as `--local` and `--no-cache` leave the tool's own cache and network settings unchanged.
+
+Use [the JVM check](development.md#jvm-build-checks) to verify shared cache behavior. Look for `compileJava FROM-CACHE` in Gradle and a cached build in Maven's Build Cache Extension. In sbt, check that `pullRemoteCache` extracted the compile artifact and the next `compile` ran no compiler. A test artifact can be restored independently.
 
 ## Keep builds local
 

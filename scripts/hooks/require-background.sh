@@ -28,13 +28,16 @@ slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?kernelwire|((bash|sh)[[:space:]]+)?(\./)?scripts/(kernelwire/(check|live)|cppcheck/(live|clang))\.sh'
 slow="$slow"'|go[[:space:]]+run[[:space:]]+\./scripts/[a-z]+'
 slow="$slow"'|((bash|sh)[[:space:]]+)?(\./)?scripts/rustlink/check\.sh'
+slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?jvmcheck|go[[:space:]]+test[[:space:]][^;&|"]*\./scripts/jvmcheck'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?zigsurvey(-public-coverage)?'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?harecheck|((bash|sh)[[:space:]]+)?(\./)?scripts/harecheck/(check|coverage)\.sh'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?c3check|((bash|sh)[[:space:]]+)?(\./)?scripts/c3check\.sh'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?(buildtoolcheck|bitbakecheck)'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?rustcheck|go[[:space:]]+test[[:space:]][^;&|"]*-rust-gust(=[^;&|"]*)?'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?filccheck|((bash|sh)[[:space:]]+)?(\./)?scripts/cppcheck/filc(-live)?\.sh'
+slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?nativeclientscheck|((bash|sh)[[:space:]]+)?(\./)?scripts/nativeclients/(check|fixture)\.sh'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'
+slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*TestInstalledSwiftPM[^;&|"]*'
 slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/(compare-builds|rebrew-bench|rebrew-cli-check|rebrew-stock-check|rebrew-action-check|rebrew-worker-smoke)\.py)'
 if printf '%s' "$call" | grep -Eq "$start$prefix$slow([[:space:]\"\\\\;&|)]|\$)"; then
     refuse "This check or benchmark can be slow."

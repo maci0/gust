@@ -31,9 +31,13 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Fil-C | `gust filcc -c main.c` or `gust fil++ -c main.cpp` with 0.687 musl's `build/bin` on PATH. Check `command=filc`, including for the package's Clang aliases |
 | Cargo | `gust cargo build` |
 | Go 1.27 on Linux amd64 | `gust go build -trimpath ./...` when the build already uses `-trimpath` |
+| Bazel | `gust bazel build //:app` |
+| Buck2 | `gust buck2 build //:app` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
 | Hare | `gust hare build` (Linux x86-64, Hare 0.26.3). Check `harec` and `qbe` events. Native Hare cache hits start no compiler. Assembly and linking stay local. |
 | C3 | `gust c3c build` (static Linux x64 0.8.7 freestanding programs). For [portable objects](../../docs/cookbook/traditional.md#c3) use `GUST_ROUTE=remote` and verify `remote` with `command: "c3c"`. |
+| JVM | `gust gradle build`, `gust mvn package`, `gust sbt compile` or the project's `./gradlew`, `./mvnw` or `./sbt` after `gust`. Expect a `pass` event. Read the build tool's logs for cache hits. |
+| Swift Package Manager and Xcode | `gust swift build` or `gust xcodebuild` (local `pass` event, no Gust worker dispatch) |
 
 For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. The [stock client](../../docs/cookbook/traditional.md#rebrew) confirms publication and reports declined offers as fallback. It needs fixed-clock unshare, compatible action workers and matching images. A successful build alone cannot prove placement.
 
@@ -42,6 +46,8 @@ For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can
 Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
 
 Only opt into a different native linker when requested. `GUST_LINKER=auto` probes mold, LLD and Wild. In `--trace=json`, check `linker` events for `reason` equal to `selected` and verify no retry to `default` followed.
+
+Bazel and Buck2 emit one `pass` event under `--trace=json`. Verify placement with the native tool. Its own remote configuration still applies under Gust's `--local` and `--no-cache`.
 
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 
