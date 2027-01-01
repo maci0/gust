@@ -24,6 +24,7 @@ audience: users, operators, contributors
 | Add or change documentation | [Documentation cookbook](cookbook/documentation.md) |
 | Learn from an earlier failure | [Runaway test, 2026-12-31](incidents/2026-12-31-runaway-test.md) |
 | Wrap Make, CMake, Ninja, Cargo, Rebrew and compiler drivers | [Traditional compiler tools](cookbook/traditional.md) |
+| Build one C or C++ executable on two workers | [Separate objects with GCC, Clang and Fil-C](cookbook/native-objects.md) |
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
 | Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |
