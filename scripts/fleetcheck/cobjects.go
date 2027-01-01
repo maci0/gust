@@ -35,11 +35,14 @@ pub fn build(b: *std.Build) void {
 // for each build. The baseline is an optional earlier, local-only Gust.
 func (s *suite) cObjects(ctx context.Context, baseline string) error {
 	sub := *s
-	s = &sub
-	s.project = filepath.Join(s.root, "cproject")
-	if err := os.Mkdir(s.project, 0700); err != nil {
+	sub.project = filepath.Join(s.root, "cproject")
+	if err := os.Mkdir(sub.project, 0700); err != nil {
 		return err
 	}
+	return sub.cBuild(ctx, baseline)
+}
+
+func (s *suite) cBuild(ctx context.Context, baseline string) error {
 	write := func(name, text string) error { return os.WriteFile(filepath.Join(s.project, name), []byte(text), 0600) }
 	n := max(2, len(s.cfg.Workers))
 	if err := write("build.zig", fmt.Sprintf(cGraph, n)); err != nil {
@@ -62,12 +65,13 @@ func (s *suite) cObjects(ctx context.Context, baseline string) error {
 		for i := range n {
 			name := fmt.Sprintf("unit%d", i)
 			path := filepath.Join(s.project, "zig-out", name+".o")
-			if err := checkELF(path, elf.EM_AARCH64, elf.ET_REL); err != nil {
-				return nil, err
-			}
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return nil, err
+			}
+			f, err := elf.NewFile(bytes.NewReader(data))
+			if err != nil || f.Machine != elf.EM_AARCH64 || f.Class != elf.ELFCLASS64 || f.Type != elf.ET_REL {
+				return nil, fmt.Errorf("%s is not an AArch64 ELF object", name)
 			}
 			result[name] = data
 		}
