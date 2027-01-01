@@ -30,6 +30,8 @@ Use the [offline and live commands](../cookbook/development.md#go-package-worker
 
 ## Building Gust itself
 
+Run the [offline Go check](../cookbook/development.md#go-package-workers). Its [Self subtest](../../scripts/gocheck/go_test.go) compares the final bytes, every project package and worker assignment, and the warm local link. It uses stand-ins even when a real fleet is configured. Live mode only runs the single-module comparison.
+
 On 2027-01-01, plain Go and three prefixed builds of Gust at `0a1055b` produced identical binaries. Two isolated Linux amd64 worker processes compiled all 22 non-standard packages listed by `go list -deps`, split 12 and 10. The standard library and link stayed on the client. With Go's cache intact only the link ran. With another empty Go cache, all 22 packages ran through the workers again. Five hit the worker cache. The other 17 compiled on a different worker than on the first pass.
 
 | Build | Wall s | User s | System s |

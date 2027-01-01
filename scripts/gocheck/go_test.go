@@ -244,4 +244,73 @@ func TestGo(t *testing.T) {
 	if got := diagnostics(bin, "go", "build", "-trimpath", "./word"); !bytes.Equal(got, want) {
 		t.Fatalf("diagnostics differ: %q vs %q", want, got)
 	}
+	if !*live && !testing.Short() {
+		t.Run("Self", func(t *testing.T) {
+			cfg.Workers = []string{"gust-a", "gust-b"}
+			checkSelf(t, root, bin, driver, env(false), cfg.Workers)
+		})
+	}
+}
+
+// Compare the worker trace with Go's inventory, including the main package.
+func checkSelf(t *testing.T, root, bin, driver string, env, workers []string) {
+	run := func(cache, exe string, args ...string) []byte {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), exe, args...)
+		cmd.Env = append(env, "GOMAXPROCS=3", "GOCACHE="+filepath.Join(root, cache))
+		start := time.Now()
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", cache, err, out)
+		}
+		t.Logf("%s wall=%v user=%v system=%v", cache, time.Since(start), cmd.ProcessState.UserTime(), cmd.ProcessState.SystemTime())
+		return out
+	}
+	const pkg = "../../cmd/gust"
+	want := strings.Fields(string(run("inventory", driver, "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", pkg)))
+	slices.Sort(want)
+	output := filepath.Join(root, "self")
+	args := []string{"build", "-trimpath", "-p", "3", "-buildvcs=false", "-o", output, pkg}
+	run("self-plain", driver, args...)
+	plain, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, cache := range []string{"self-cold", "self-cold", "self-replay"} {
+		if err := os.Remove(output); err != nil {
+			t.Fatal(err)
+		}
+		trace := run(cache, bin, append([]string{"--trace=json", "go"}, args...)...)
+		if got, err := os.ReadFile(output); err != nil || !bytes.Equal(got, plain) {
+			t.Fatalf("build %d differs from plain Go: %v", i, err)
+		}
+		var got []string
+		var hits, links int
+		counts := map[string]int{}
+		for line := range bytes.SplitSeq(bytes.TrimSpace(trace), []byte("\n")) {
+			var e event
+			if err := json.Unmarshal(line, &e); err != nil {
+				t.Fatalf("unexpected trace: %s", line)
+			}
+			switch {
+			case e.Event == "remote" && e.Command == "go compile" && slices.Contains(workers, e.Worker):
+				got = append(got, e.Name)
+				counts[e.Worker]++
+				if e.Cached {
+					hits++
+				}
+			case e.Event == "local" && e.Command == "go link":
+				links++
+			case i != 1 && e.Event == "local" && e.Reason == "local Go tool":
+			default:
+				t.Fatalf("build %d unexpected event: %s", i, line)
+			}
+		}
+		t.Logf("build %d placement=%v worker hits=%d", i, counts, hits)
+		slices.Sort(got)
+		if links != 1 || (i == 0 && hits != 0) || (i == 1 && len(got) != 0) ||
+			(i != 1 && (len(counts) != len(workers) || !slices.Equal(got, want))) {
+			t.Fatalf("build %d: %d links, %d hits, remote packages %v, inventory %v", i, links, hits, got, want)
+		}
+	}
 }
