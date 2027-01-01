@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
+
 ### Changed
 
 - On Linux x86-64 with an empty Zig global object cache, Gust can build Zig 0.17.1's own Maker faster using Zig's self-hosted backend. Project flags and explicit runner choices are unchanged. [First-use checks](docs/cookbook/performance.md#measure-maker-without-a-project).

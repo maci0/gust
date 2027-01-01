@@ -75,6 +75,36 @@ func (s *greetingSink) Write(p []byte) (int, error) {
 
 func (*greetingSink) Close() error { return nil }
 
+type cancelOnGreeting struct {
+	greetingSink
+	cancel context.CancelFunc
+}
+
+func (w *cancelOnGreeting) Write(p []byte) (int, error) {
+	w.cancel()
+	return w.greetingSink.Write(p)
+}
+
+func TestCancelledGreetingDiscardsBufferedClient(t *testing.T) {
+	for _, running := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		// The peer's complete reply is already in the pipe when the pool
+		// cancels a speculative dial. Closing the process cannot unwrite it.
+		reply := relay.Hello()
+		if !running {
+			reply = append([]byte("GUST-HAVE\n"), reply...)
+		}
+		out := &cancelOnGreeting{cancel: cancel}
+		tr := transport{in: out, out: io.NopCloser(bytes.NewReader(reply)), cancel: func() {}}
+		client, err := tr.greet(ctx, binary{}, running)
+		tr.close()
+		if !errors.Is(err, context.Canceled) || client != nil || !bytes.Equal(out.b.Bytes(), relay.Hello()) {
+			t.Fatalf("running=%v: cancelled handshake returned client=%t, err=%v, wrote %d bytes", running, client != nil, err, out.b.Len())
+		}
+	}
+}
+
 func testUploadGreeting(t *testing.T, bin binary, prompt string, mode byte, payload []byte) {
 	t.Helper()
 	hello := relay.Hello()

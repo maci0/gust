@@ -455,7 +455,13 @@ func (t *transport) greet(ctx context.Context, bin binary, running bool) (client
 		client, err = relay.Connect(in, t.in)
 		return err
 	})
-	return client, err
+	// A buffered reply can complete Connect after cancellation or timeout.
+	// The caller discards the transport on error, so it must not retain
+	// the associated client for reuse or shutdown.
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
 }
 
 // Relay serves one client on a gateway using commands from user config.

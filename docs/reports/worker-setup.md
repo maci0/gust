@@ -11,6 +11,16 @@ Four concurrent requests to save a missing patch base allocated **38,481 bytes**
 
 Separately, [queuing greetings while streams open](../designs/hot-path.md#cold-worker-setup) saved **273 ms** in the median pair of live four-worker connection checks. Both acknowledgments and toolchain verification still precede a job. The relay and compiler protocols are unchanged.
 
+## Cancellation during a greeting
+
+The [fleet failure](https://github.com/ywy50/gust/actions/runs/53142980186) on 2027-01-01 reached pool shutdown with a client and no transport. A [deterministic test](../../internal/fleet/bootstrap_test.go) cancels the context while writing the greeting and makes a complete peer reply available immediately. Before the fix this returned both a client and a cancellation error. The calling dial closed the transport on error, leaving the machine with a client that could neither be reused nor closed safely.
+
+Exercise both a fresh and a reused worker with a buffered response. The test requires the original cancellation error, a full greeting write and no returned client.
+
+```sh
+scripts/headless.sh go test -race -count=100 ./internal/fleet -run '^TestCancelledGreetingDiscardsBufferedClient$'
+```
+
 ## Setup costs
 
 Linux x86-64, Ryzen 9 7950X, Go 1.27.5, Zig 0.17.1, headless 5 GiB scopes and `GOMAXPROCS=4` for the benchmarks. Medians of five samples per revision. Ranges show wall time across those samples. The [benchmarks](../cookbook/fleet.md#measure-worker-setup) run without SSH or compiler processes.
