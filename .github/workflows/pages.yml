@@ -8,6 +8,7 @@ on:
       - docs/assets/logo-dark.svg
       - docs/reports/cache-discovery/**
       - docs/reports/routing.md
+      - docs/reports/result-directory.csv
       - docs/reports/worker-cache-discovery.md
       - scripts/cache-*
   push:
@@ -18,6 +19,7 @@ on:
       - docs/assets/logo-dark.svg
       - docs/reports/cache-discovery/**
       - docs/reports/routing.md
+      - docs/reports/result-directory.csv
       - docs/reports/worker-cache-discovery.md
       - scripts/cache-*
   workflow_dispatch:

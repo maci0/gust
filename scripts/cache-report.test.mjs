@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {build,trialRows,placement,scaleTable} from './cache-report.mjs';
+import {build,trialRows,placement,scaleTable,directoryTable} from './cache-report.mjs';
 import study from './cache-study.js';
 
 const sample=readFileSync('docs/reports/cache-discovery/fleet-baseline.jsonl','utf8')
@@ -42,26 +42,39 @@ test('only complete measured placements and consistent scale rows reach the page
   const report=readFileSync('docs/reports/routing.md','utf8');
   assert.equal(scaleTable(report).length,7);
   assert.throws(()=>scaleTable(report.replace('427.9, 417.6, 411.6','1, 2, 3')));
+  const csv=readFileSync('docs/reports/result-directory.csv','utf8');
+  assert.equal(directoryTable(csv).copies[1025][2].pages,65);
+  assert.throws(()=>directoryTable(csv.replace('copies,16,1,','copies,16,2,')));
+  assert.throws(()=>directoryTable(csv.replace(',1025,65,',',1025,64,')));
 });
-test('offline report runs on all phases and routes without an external script',()=>{
+test('offline report runs on all phases and routes without an external script',async()=>{
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);
   const elements=Object.fromEntries([...html.matchAll(/id="([\w-]+)"/g)].map(m=>[m[1],{}]));
   const buttons=['fleet','control','remote'].map(route=>({dataset:{route},setAttribute(){}}));
   const scenarios=['scarce','only-B'].map(name=>({dataset:{case:name},setAttribute(){}}));
-  const document={getElementById:id=>elements[id],querySelectorAll:q=>q==='[data-case]'?scenarios:buttons};
+  let name,download;
+  const document={getElementById:id=>elements[id],querySelectorAll:q=>q==='[data-case]'?scenarios:buttons,
+    createElement:()=>({click(){name=this.download}})};
+  const url={createObjectURL(blob){download=blob;return 'blob:study'},revokeObjectURL(){}};
   elements.phase.value='fresh';
   const execute=search=>runInNewContext(html.split('<script>')[1].split('</script>')[0],
-    {document,location:{search},URLSearchParams},{timeout:3000});
+    {document,location:{search},URLSearchParams,URL:url,Blob,setTimeout:fn=>fn()},{timeout:3000});
   execute('?route=control');
   assert.match(elements.tag.textContent,/Independent host control/);
   execute('?route=remote');
   assert.match(elements.tag.textContent,/Distributed comparison/);
   const remote=JSON.parse(html.match(/const data=(.*);/)[1]).remote;
   if(!remote.candidate||remote.candidate.length===400) assert.match(elements.resources.innerHTML,/52.17%/);
+  if(remote.candidate.length===400) {
+    assert.match(elements.finding.innerHTML,/574 fewer compilations/);
+    assert.match(elements.finding.innerHTML,/rose 26.15%/);
+    assert.match(elements.finding.innerHTML,/longer in 95 of 100 pairs/);
+  }
   execute('?route=__proto__');
   assert.match(elements.tag.textContent,/Automatic scheduling/);
   assert.match(elements.resources.innerHTML,/No worker results/);
+  assert.match(elements.finding.innerHTML,/number of compilations was unchanged/);
   execute('');
   assert.match(elements.cards.innerHTML,/actions reused/);
   assert.match(elements.routesTable.innerHTML,/Fresh client/);
@@ -80,8 +93,25 @@ test('offline report runs on all phases and routes without an external script',(
   scenarios[1].onclick();
   assert.match(elements.traffic.textContent,/3,951 fewer/);
   assert.match(elements.scales.innerHTML,/1,000,000,000/);
+  assert.match(elements.copies.innerHTML,/1,673,247/);
+  assert.match(html,/href="index.html" download="gust-worker-cache.html"/);
   for(const button of buttons){
     button.onclick();
+    const key=button.dataset.route;
+    elements.download.onclick();
+    assert.equal(name,'gust-'+key+'.csv');
+    const [header,...csv]=(await download.text()).trim().split('\r\n');
+    const fields=header.split(',').slice(3);
+    const {revisions}=JSON.parse(html.match(/const data=(.*);/)[1]);
+    const expected=['baseline','candidate'].flatMap(arm=>{
+      const path='docs/reports/cache-discovery/'+key+'-'+arm+'.jsonl';
+      return readFileSync(path,'utf8').trim().split('\n').map(line=>{
+        const row=JSON.parse(line);
+        assert.deepEqual(fields.toSorted(),Object.keys(row).sort());
+        return [key,arm,revisions[arm],...fields.map(k=>row[k])].join(',');
+      });
+    });
+    assert.deepEqual(csv,expected);
     assert.equal(elements.restart.hidden,button.dataset.route!=='control'||control<58);
     if(!elements.restart.hidden) assert.match(elements.restart.innerHTML,/Omitting pair 58/);
     for(const phase of ['first','warm','fresh','edit']){
