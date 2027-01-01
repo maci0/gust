@@ -46,7 +46,7 @@ Target releases in priority order (push tested work immediately; intermediate re
   3. [Cold worker setup](../designs/hot-path.md#cold-worker-setup) queues greetings while streams open and shares a bounded patch base copy. [Ordering and cancellation tests](../../internal/relay/greeting_test.go) and [four-worker comparisons](../reports/worker-setup.md) cover placement, retries, resource use and wire traffic. In review. Separate binary uploads through the gateway remain possible.
   4. [First CPU query](../designs/hot-path.md#first-linux-x86-64-cpu-query) on Linux x86-64. [Parity tests](../../internal/zig/native_test.go) cover both Zig versions. With both caches empty, [first-object times](../reports/native.md#first-object-with-empty-compiler-and-gust-caches) fell from 2.19–2.40 s to 182 ms, still above plain Zig.
 
-Compare all cold-build changes together using [fresh compiler caches](../research/zig-and-scheduling.md#what-a-cold-graph-measures), a populated global cache, and the generated 64-program graph. Check outputs, action counts, worker routes and edits before reporting performance.
+[Combined cold measurements](../reports/cold-builds.md) include both [fresh compiler caches](../research/zig-and-scheduling.md#what-a-cold-graph-measures) and a populated global cache. A first native object improved up to 14×. The eight-program graph with a fresh global cache took 2.8% longer. Isolate Zig's first build runner setup and repeat the comparisons before claiming a graph speedup.
 
 ### Risks
 

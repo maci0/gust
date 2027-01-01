@@ -12,7 +12,7 @@
 
 ### Added
 
-- `scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
+- `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 
 ## 0.10.1 - 2027-01-01
 

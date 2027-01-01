@@ -45,6 +45,7 @@ audience: users, operators, contributors
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
 | Cold compiler output capture | [Capture measurements](reports/capture.md) |
+| Combined cold builds with empty and populated compiler caches | [Cold build measurements](reports/cold-builds.md) |
 | Startup memoization savings | [Startup measurements](reports/startup.md) |
 | Native CPU query overhead | [Native CPU detection](reports/native.md) |
 | Session reuse savings | [Session measurements](reports/sessions.md) |
