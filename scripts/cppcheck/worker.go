@@ -268,7 +268,13 @@ func (c workerCheck) build(distributed bool, fail string) (map[string][]byte, st
 		"-DCMAKE_C_COMPILER=/usr/bin/gcc", "-DCMAKE_CXX_COMPILER=/usr/bin/g++"); err != nil {
 		return nil, "", nil, fmt.Errorf("configure: %w\n%s", err, log)
 	}
-	log, err := run("cmake", "--build", tree, "--parallel", "2")
+	build := []string{"cmake", "--build", tree}
+	if distributed && c.generator == "Unix Makefiles" {
+		env = append(env, "GUST_LOCAL_JOBS=1", "GUST_WORKER_SLOTS=1")
+	} else {
+		build = append(build, "--parallel", "2")
+	}
+	log, err := run(build...)
 	if fail != "" {
 		if err == nil || !strings.Contains(log, fail) {
 			return nil, "", nil, fmt.Errorf("expected a failed build with %q, got %v\n%s", fail, err, log)

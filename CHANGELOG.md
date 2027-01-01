@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Use explicitly configured worker slots in Zig's automatic build job budget. Explicit `-j` settings still take precedence.
+- Let eligible CMake builds schedule work for the configured worker pool when the build leaves parallelism at its default.
+- Feed configured C and C++ worker slots from ordinary top-level Make builds that leave parallelism at its default.
+
 - Keep GCC worker builds eligible when a standalone documentation comment illustrates an assembler include. This changes the GCC action key to v3. Report input and output sizes for [kernel transfer checks](docs/reports/wire.md#kernel-build).
 
 - Reuse up to 32 MiB of spare memory across worker transfers for file reads and delta reconstruction. See [full sender and receiver measurements](docs/reports/wire.md#bounded-buffer-reuse).

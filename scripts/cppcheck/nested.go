@@ -49,6 +49,7 @@ var nestedCases = []nestedCase{
 	{name: "compiler variable with ccache", steps: []string{"gust make -j4 CC='gust cc'"}, env: []string{"CCACHE_DISABLE="}},
 	{name: "ccache before Gust", steps: []string{"gust make -j4 CC='ccache gust cc'"}, env: []string{"CCACHE_DISABLE="}},
 	{name: "automatic route", steps: []string{"gust make -j4 CC='gust cc'"}, env: []string{"GUST_ROUTE=auto", "GUST_LOCAL_JOBS=1"}, either: true},
+	{name: "Make default jobs with workers", steps: []string{"gust make"}, env: []string{"GUST_ROUTE=auto", "GUST_LOCAL_JOBS=1", "GUST_WORKER_SLOTS=3"}, either: true},
 	{name: "CMake with a compiler variable", steps: []string{
 		"CC='gust cc' gust cmake -G Ninja -S . -B .", "gust cmake --build . -j4"}},
 	{name: "CMake with one local slot", steps: []string{

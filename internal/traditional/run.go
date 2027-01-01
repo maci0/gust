@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -26,6 +27,7 @@ type Options struct {
 	CPPLauncher, CPPSocket           string
 	CosmoWrapper                     string
 	RebrewSocket, RebrewActionSocket string
+	BuildJobs                        int
 }
 
 var compilers = []string{"cc", "c++", "gcc", "g++", "clang", "clang++"}
@@ -64,6 +66,15 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		}
 		if opts.RebrewActionSocket != "" {
 			cmd.Env = append(cmd.Env, "REBREW_ACTION_SOCKET="+opts.RebrewActionSocket)
+		}
+	}
+	if opts.BuildJobs > 0 {
+		jobs := strconv.Itoa(opts.BuildJobs)
+		switch tool {
+		case "cmake":
+			cmd.Env = append(cmd.Env, "CMAKE_BUILD_PARALLEL_LEVEL="+jobs)
+		case "make":
+			cmd.Args = slices.Insert(cmd.Args, 1, "-j"+jobs)
 		}
 	}
 	if tool == "cargo" && opts.CargoRustc != "" {

@@ -10,10 +10,10 @@ Gust connects to running Sortie shell sessions through `sortie exec`. The host r
 
 ## Enroll sessions once
 
-First reserve capacity with the fleet owner. For an allocated Grok slot, start a fresh session from a clean, pushed repository the provider can access. Sortie sends the repository identity to the provider. This example needs an existing no-turn keepalive service. Launch one session at a time and always use the `gust-` prefix.
+First reserve capacity with the fleet owner. For an allocated Grok slot, start a fresh session from a clean, pushed Gust repository the provider can access. Sortie sends that repository identity to the provider. Sortie 0.51.0 includes the `gust` profile, which prepares a Linux worker with Bubblewrap. Launch one session at a time and use the `gust-` prefix. Use a no-turn keepalive service while the workers are in use.
 
 ```sh
-sortie run --backend=grok --rendezvous=gitref --no-hold -d --name gust-1 shell
+sortie run --backend=grok --rendezvous=tailcat --no-hold --keep -d --name gust-1 gust
 ```
 
 To use an existing session, save its name and check that the compiler matches. This setting applies to future builds for this user.
@@ -31,6 +31,8 @@ gust workers check
 ```
 
 The check sends Gust's Linux x86-64 worker over SSH. On the first connection, the worker checks for a matching portable Zig. It can download a pinned official 0.16.0, 0.17.0 or 0.17.1 Linux x86-64 archive using curl, tar and xz. It checks the archive SHA-256 and compares the compiler and library fingerprint with the launcher before accepting source. The current matching requirement means distributed builds need the same Linux x86-64 Zig distribution on the launcher. Other launchers can compile locally.
+
+If a worker's archive download times out, provision the matching portable Zig distribution in `~/.cache/gust/worker/tools/<version>/` on that worker, with `zig` and `lib` side by side. Transfer only those toolchain files and confirm the fingerprint with `gust workers check` before submitting builds.
 
 ## Build normally
 

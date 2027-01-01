@@ -43,6 +43,18 @@ func (c Config) Slots() int {
 	return max(1, n)
 }
 
+// BuildCapacity estimates available graph jobs before workers have connected.
+// The caller supplies the largest job count accepted by its build driver.
+func (c Config) BuildCapacity(limit uint64) uint64 {
+	local := min(limit, uint64(c.Slots()))
+	workers := uint64(len(c.Workers))
+	perWorker := uint64(max(1, c.WorkerSlots))
+	if workers > 0 && perWorker > (limit-local)/workers {
+		return limit
+	}
+	return local + workers*perWorker
+}
+
 // freeMemory returns -1 where the kernel does not report it.
 func freeMemory() int64 {
 	f, err := os.Open("/proc/meminfo")

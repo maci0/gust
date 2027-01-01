@@ -19,4 +19,10 @@ After a failed open, the client stops opening streams to that worker for the res
 
 Each stream still uses the existing action exchange. An optimistic upload path and weighted compile slots need separate measurements and protocol work.
 
+For ordinary `gust zig build`, use configured local slots plus the sum of explicitly configured worker slots as the automatic Zig job budget, with Zig's normal CPU count as the minimum. With automatic worker limits, use one slot per enrolled worker before the first connection, as today. Keep explicit Zig `-j` and local-only modes authoritative. The job budget controls available graph work. Worker health, compiler admission, client memory and compile slots still control where work runs.
+
+Use the same capacity estimate for `gust cmake --build PATH` when native C/C++ worker routing starts. Supply a CMake child environment default for supported Ninja and Unix Makefiles graphs. Keep Ninja's normal estimated width as the floor. Respect explicit job flags, build presets, native options, the environment's CMake parallelism setting and an inherited GNU Make jobserver. A plain configuration run and a local-only build get no new job setting.
+
+For a top-level `gust make` with an active native C/C++ worker route, offer the same budget with Make's normal `-j` flag. Apply it only to ordinary build invocations with no existing choice. Respect explicit jobs, inherited flags and jobservers, and keep diagnostic and dry runs as requested. Make still decides which targets can run concurrently.
+
 Verify placement and stream failures with the [local protocol peer](../../internal/fleet/pool_test.go), shared transfers and compilation limits with the [worker tests](../../internal/worker/slots_test.go), and the end-to-end route with the [fleet checker](../cookbook/fleet.md).

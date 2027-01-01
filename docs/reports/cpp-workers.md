@@ -25,6 +25,20 @@ The client CPU time covers everything: finding inputs, code generation, the few 
 
 The projects cover per-file instruction sets up to AVX-512, sources that use a precompiled header, generated headers and files that include hundreds of headers.
 
+## Zig compiler bootstrap probe
+
+The first flagship probe configured the unmodified [Zig source at `c621b773a4`](https://codeberg.org/ziglang/zig/src/commit/c621b773a424d84e0b0d42c7a6500481fe6fc311) through `gust cmake` with CMake's Ninja generator, GCC 16.2.1 and LLVM 23.1.7. It used a local Sortie stand-in with three worker slots and one local slot.
+
+The trace records worker builds for `zig_llvm-ar.cpp` and `wasi.c`. Both objects matched direct GCC compiles byte for byte. Several other C++ objects stayed local because the LLVM SDK header `MCTargetOptions.h` tripped the scanner's assembler-include check. Generated `zig2.c` also stayed local under the opaque-input rule. CMake invokes the stage-three `zig2 build` step by absolute path. The C/C++ wrapper does not intercept that Zig build step.
+
+Stage two linked during the seven-minute probe. The first run and the five-minute resume both reached their time limits during the local stage-three compile. The probe yielded no installed compiler or bootstrap speed comparison.
+
+A follow-up used two four-core Sortie VMs with the same launcher. A fresh-cache CMake replay sent both sample objects to an actual VM. The two objects still matched the direct GCC references byte for byte. The separate live Zig fleet check used both VMs, compiled all four initial programs remotely, replayed four client hits on the warm run, and rebuilt only the edited program on a worker. Native tests, AArch64 objects, session reuse and the isolated local-retry check passed. These results establish live routing and object parity for the sampled actions. Full flagship acceptance remains open.
+
+The live Zig fixture also compared one and four streams on a single four-core VM. Each run compiled four cold actions remotely and verified the executables. Elapsed times were 17.489 s and 12.097 s respectively. This is one fixture pair, with no timing threshold or flagship speedup claim.
+
+Configure and build a disposable checkout of that revision with the stock CMake bootstrap, an installed LLVM/Clang/LLD 23 toolchain and enrolled Gust workers. Use a fixed install prefix for the plain and Gust runs. For an initial object comparison, replay the final compile command printed by `ninja -t commands OBJECT` from the build directory with the original compiler and temporary object and dependency output paths, then compare SHA-256. A flagship pass still requires full artifact checks, edited-input verification and live worker traces.
+
 ## Arch Linux packages
 
 Two packages from the official recipes were built with `makepkg` and then with `gust makepkg`, in the same directory and with a fixed `SOURCE_DATE_EPOCH`. The configuration used `-march=native`, `-O3`, link-time optimization and `_FORTIFY_SOURCE`.
