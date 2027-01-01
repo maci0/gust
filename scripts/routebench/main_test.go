@@ -101,3 +101,28 @@ func TestMedian(t *testing.T) {
 		t.Fatal("wrong median")
 	}
 }
+
+func TestWorkerReservationCounts(t *testing.T) {
+	const local = `{"event":"local"}` + "\n"
+	const none = `{"event":"summary","workers_requested":0}`
+	for _, tc := range []struct {
+		events string
+		want   int
+		fail   bool
+	}{
+		{local + `{"event":"summary"}`, -1, false},
+		{local + none, 0, false},
+		{local + `{"event":"summary","workers_requested":3}`, 3, false},
+		{local + `{"event":"summary","workers_requested":-1}`, 0, true},
+		{`{"event":"remote"}` + "\n" + none, 0, true},
+		{`{"event":"retry"}` + "\n" + local + none, 0, true},
+	} {
+		r := result{Parts: 1}
+		if err := count([]byte(tc.events), &r, 0); (err != nil) != tc.fail {
+			t.Errorf("trace %s: %v", tc.events, err)
+		}
+		if !tc.fail && ((r.Requested == nil) != (tc.want == -1) || r.Requested != nil && *r.Requested != tc.want) {
+			t.Errorf("wrong reservation count: %s", tc.events)
+		}
+	}
+}

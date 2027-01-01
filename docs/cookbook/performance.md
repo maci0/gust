@@ -95,6 +95,17 @@ mkdir -p .scratch/bench
 scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes plain,none --parts 8 --rounds 3 --repeat 10
 ```
 
+### Measure cold gateway demand
+
+Use a configuration with trusted workers behind an SSH gateway. Keep `GUST_KEEPALIVE=off` to start each route with closed sessions. Record the previous Gust binary at `.scratch/baseline`. Four independent programs and two local slots exercise the [short queue](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway).
+
+```sh
+make build
+scripts/headless.sh env GUST_KEEPALIVE=off go run ./scripts/routebench --baseline .scratch/baseline --parts 4 --routes auto-2@old,auto-2,none-2,plain-2 --rounds 3 --repeat 1 --out .scratch/routes.jsonl
+```
+
+In each JSON line, `workers_requested` counts distinct scheduler reservations when reported by Gust. Zero excludes even abandoned opens. Older binaries and routes without a worker pool omit it. Check `remote` for completed remote actions and `retries` for local retries. These counts cannot measure bootstrap bytes.
+
 ### Include Zig's own first use
 
 By default each `routebench` sample starts a fresh project and Gust store while inheriting the compiler cache settings. Add `--fresh-global` to isolate the client Zig global cache per route and round and ignore inherited local cache overrides. That global cache survives the warm, restore and edit phases of the sample. No developer or worker cache is cleared. Compare both modes before attributing a first-use improvement to other builds.

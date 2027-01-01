@@ -64,19 +64,20 @@ var routePattern = regexp.MustCompile("^(plain|none|remote|auto)(?:-([1-9][0-9]{
 
 // Peak single-process RSS (KiB) and disk page-cache writes (0 on tmpfs).
 type result struct {
-	Route    string `json:"route"`
-	Parts    int    `json:"parts"`
-	Round    int    `json:"round"`
-	Phase    string `json:"phase"`
-	WallUS   int64  `json:"wall_us"`
-	CPUUS    int64  `json:"client_cpu_us"`
-	MemoryKB int64  `json:"largest_process_kb"`
-	WriteKB  int64  `json:"written_kb"`
-	Hits     int    `json:"hits"`
-	Local    int    `json:"local"`
-	Remote   int    `json:"remote"`
-	Retries  int    `json:"retries"`
-	Received int64  `json:"received_bytes"`
+	Route     string `json:"route"`
+	Parts     int    `json:"parts"`
+	Round     int    `json:"round"`
+	Phase     string `json:"phase"`
+	WallUS    int64  `json:"wall_us"`
+	CPUUS     int64  `json:"client_cpu_us"`
+	MemoryKB  int64  `json:"largest_process_kb"`
+	WriteKB   int64  `json:"written_kb"`
+	Hits      int    `json:"hits"`
+	Local     int    `json:"local"`
+	Remote    int    `json:"remote"`
+	Retries   int    `json:"retries"`
+	Received  int64  `json:"received_bytes"`
+	Requested *int   `json:"workers_requested,omitempty"`
 }
 
 func numbers(s string) ([]int, error) {
@@ -156,9 +157,10 @@ func (b bench) command(ctx context.Context, route, dir, cache string) *exec.Cmd 
 func count(trace []byte, r *result, hits int) error {
 	for lines := bufio.NewScanner(bytes.NewReader(trace)); lines.Scan(); {
 		var e struct {
-			Event    string
-			Cached   bool
-			Received int64 `json:"received_bytes"`
+			Event     string
+			Cached    bool
+			Received  int64 `json:"received_bytes"`
+			Requested *int  `json:"workers_requested"`
 		}
 		if !bytes.HasPrefix(lines.Bytes(), []byte("{")) || json.Unmarshal(lines.Bytes(), &e) != nil {
 			continue
@@ -176,9 +178,14 @@ func count(trace []byte, r *result, hits int) error {
 			}
 		case "retry":
 			r.Retries++
+		case "summary":
+			r.Requested = e.Requested
 		case "pass":
 			return errors.New("unexpected pass event")
 		}
+	}
+	if r.Requested != nil && (*r.Requested < 0 || *r.Requested == 0 && r.Remote+r.Retries > 0) {
+		return errors.New("worker reservation count contradicts the trace")
 	}
 	if r.Hits != hits || r.Hits+r.Local+r.Remote != r.Parts {
 		return fmt.Errorf("%d hits, %d local and %d remote actions, expected %d hits of %d", r.Hits, r.Local, r.Remote, hits, r.Parts)
