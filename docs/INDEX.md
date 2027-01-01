@@ -146,6 +146,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Uninstall](research/uninstall.md) | How can Gust verify which file is running? |
 | [Reaching machines](research/reaching-machines.md) | How do distcc, icecream, sccache and Remote Execution connect to their machines? |
 | [Worker cache maintenance](research/worker-cache.md) | Where should cache cleanup and its safeguards run? |
+| [Finding cached results](research/result-index.md) | Why must Gust find the exact output and still verify it on the worker? |
 | [Nix build inputs](research/nix.md) | How can a derivation include Gust without changing launcher policy? |
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
