@@ -3,6 +3,7 @@ package linker
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,7 +70,25 @@ func TestRunDecisions(t *testing.T) {
 	t.Setenv("GUST_LINKER", "auto")
 	check(0, false, "", "-c", "missing.c")
 	check(0, false, "explicit linker", "-fuse-ld=gold")
+	source := filepath.Join(t.TempDir(), "main.c")
+	if err := os.WriteFile(source, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GUST_LINKER", "mold")
+	check(0, false, "mold may retain imports", source, "-Wl,--gc-sections")
+	t.Setenv("GUST_LINKER", "auto")
+	saved := os.Getenv("PATH")
+	t.Setenv("PATH", t.TempDir())
+	check(0, false, "mold may retain imports", source, "-Wl,--gc-sections", "-lfoo", "-Wl,-z,relro")
+	t.Setenv("PATH", saved)
 	opts.Rust = true
+	t.Setenv("GUST_LINKER", "wild")
+	check(0, false, "Wild cannot preserve external library bindings", "-lbase")
+	check(0, false, "Wild cannot preserve external library bindings", "libother.so.1")
+	if externalLibraries([]string{"-shared", "base.o", "-Wl,-soname,libbase.so", "-o", "libbase.so"}) || !externalLibraries([]string{"@" + t.TempDir()}) {
+		t.Fatal("failed to distinguish output and input libraries")
+	}
+	t.Setenv("GUST_LINKER", "auto")
 	t.Setenv("LD", "project-ld")
 	check(0, false, "explicit LD")
 	t.Setenv("LD", "")
@@ -156,6 +175,13 @@ esac
 	}
 	if code := attempt(t.Context(), driver, []string{"fast"}, "lld", "flag", Options{}); code != 1 {
 		t.Fatal(code)
+	}
+	var trace bytes.Buffer
+	if code := attempt(t.Context(), driver, []string{"pass"}, "mold", "flag", Options{
+		Rust: true, Original: []string{"fail"}, Trace: true, TraceWriter: &trace,
+		Verify: func(name string) error { return errors.New("unverified " + name) },
+	}); code != 42 || !strings.Contains(trace.String(), "unverified mold") {
+		t.Fatal(code, trace.String())
 	}
 	if code := attempt(t.Context(), "/missing", nil, "lld", "flag", Options{}); code != 126 {
 		t.Fatal(code)

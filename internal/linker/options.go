@@ -15,6 +15,7 @@ type Options struct {
 	Rust        bool
 	Original    []string
 	TraceWriter io.Writer
+	Verify      func(name string) error
 }
 
 func (o Options) Report(driver, name, reason string) {

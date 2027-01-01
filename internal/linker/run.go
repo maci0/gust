@@ -43,6 +43,19 @@ func Run(ctx context.Context, driver string, args []string, opts Options) (int, 
 		names = []string{setting}
 	}
 	for _, name := range names {
+		if name == "mold" && !opts.Rust && gcSections(args) {
+			const reason = "mold may retain imports from discarded sections"
+			if setting == "auto" {
+				opts.Report(driver, name, reason)
+				continue
+			}
+			opts.Report(driver, "default", reason)
+			return 0, false
+		}
+		if name == "wild" && externalLibraries(args) {
+			opts.Report(driver, "default", "Wild cannot preserve external library bindings")
+			return 0, false
+		}
 		flag, err := Probe(ctx, driver, name)
 		switch {
 		case ctx.Err() != nil:
@@ -71,6 +84,12 @@ func attempt(ctx context.Context, driver string, args []string, name, flag strin
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
+	if err == nil && opts.Verify != nil {
+		err = opts.Verify(name)
+		if err != nil {
+			opts.Report(driver, name, err.Error())
+		}
+	}
 	if err == nil {
 		_, _ = stdout.WriteTo(os.Stdout)
 		_, _ = stderr.WriteTo(os.Stderr)
@@ -79,10 +98,11 @@ func attempt(ctx context.Context, driver string, args []string, name, flag strin
 	if ctx.Err() != nil {
 		return 130
 	}
-	if status := exitCode(err); status == 130 || status == 143 {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && canceled(exitCode(err)) {
 		_, _ = stdout.WriteTo(os.Stdout)
 		_, _ = stderr.WriteTo(os.Stderr)
-		return status
+		return exitCode(err)
 	}
 	opts.Report(driver, "default", "retry after "+name+" failure")
 	if opts.Original != nil {
@@ -97,6 +117,14 @@ func attempt(ctx context.Context, driver string, args []string, name, flag strin
 		fmt.Fprintf(os.Stderr, "gust: warning: %s failed for %s, project linker succeeded\n", name, filepath.Base(driver))
 	}
 	return 0
+}
+
+func canceled(status int) bool {
+	switch syscall.Signal(status - 128) {
+	case syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT, syscall.SIGKILL:
+		return true
+	}
+	return false
 }
 
 func exitCode(err error) int {

@@ -73,7 +73,7 @@ func linkOptions(value string) bool {
 			if v == "" || strings.HasPrefix(v, "-") || strings.HasPrefix(v, "@") {
 				return false
 			}
-		case "--as-needed", "--no-as-needed", "--whole-archive", "--no-whole-archive",
+		case "-v", "--as-needed", "--no-as-needed", "--whole-archive", "--no-whole-archive",
 			"--start-group", "--end-group", "--gc-sections", "--no-undefined", "--build-id",
 			"--enable-new-dtags", "--disable-new-dtags", "--export-dynamic", "--hash-style", "-Bsymbolic":
 		default:
@@ -81,6 +81,34 @@ func linkOptions(value string) bool {
 		}
 	}
 	return true
+}
+
+// Wild 0.11 weakens a strong undefined reference to a weak DSO definition.
+// Check input positions only. A -soname or -o lib.so creates a DSO.
+func externalLibraries(args []string) bool {
+	expanded, err := cppcompile.Expand(".", args)
+	if err != nil {
+		return true
+	}
+	for i := 0; i < len(expanded); i++ {
+		arg := expanded[i]
+		if arg == "-o" {
+			i++
+		} else if strings.HasPrefix(arg, "-l") || (!strings.HasPrefix(arg, "-") && sharedName.MatchString(arg)) || strings.Contains(arg, ",-l") {
+			return true
+		}
+	}
+	return false
+}
+
+func gcSections(args []string) bool {
+	expanded, _ := cppcompile.Expand(".", args)
+	for _, arg := range expanded {
+		if strings.Contains(arg, "--gc-sections") {
+			return true
+		}
+	}
+	return false
 }
 
 func linkInput(path string) bool {
