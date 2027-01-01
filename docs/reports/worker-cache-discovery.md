@@ -7,7 +7,7 @@ date: 2027-01-01
 
 # Worker cache discovery
 
-The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
+The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. Choose **Save offline** to download the complete study as a single HTML file. **Download CSV** exports the selected experiment. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
 
 ## Matched results
 
@@ -170,5 +170,7 @@ Count each eligible object request once. A client `hit` reuses the local result.
 Compare wall time, client CPU, peak resident memory, block I/O, requested source and output bytes, protocol bytes and worker contacts. Specify what the transport counters exclude. Show cold-path overhead and regressions as well as improvements. Present the comparison as an offline, accessible HTML5 page with labeled charts, a data table, methodology and links to the tests.
 
 ## Scale
+
+Read [the scheduler and directory measurements](routing.md#matching-with-simulated-enrollment) separately. The scheduler chose the right two holders through a simulated billion positions. A real directory read with three published copies used one request over the same range sizes. Scanning every copy of a heavily replicated key can require many page requests. The [raw lookup samples](result-directory.csv) show that cost without worker or network latency.
 
 Hold requested objects and number of copies fixed while increasing simulated enrollment from 2 to 10,000, 100,000, 1 million, 10 million, 100 million and 1 billion. Record lookup and scheduling work separately from one-time enrollment. Then vary the number of copies for a single key and put a valid copy beyond the first page. Report live host counts separately. Simulated positions are distinct from live machines.
