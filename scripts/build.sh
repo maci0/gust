@@ -28,8 +28,14 @@ if [[ $mode != off && $("$zig" version 2>/dev/null || true) == 0.17.1 ]]; then
     esac
     dir=internal/shim/generated
     mkdir -p "$dir"
-    "$zig" build-exe internal/shim/shim.zig -Osafe -fsingle-threaded -fstrip \
-        -target "$triple" -mcpu baseline -femit-bin="$dir/${system}_${cpu}"
+    args=(build-exe internal/shim/shim.zig -Osafe -fsingle-threaded -fstrip
+        -target "$triple" -mcpu baseline -femit-bin="$dir/${system}_${cpu}")
+    # Keep release builds, overrides and cross builds on the direct path.
+    if [[ $version != dev || $go != go || $zig != zig || $system/$cpu != linux/amd64 ||
+          -n ${GOFLAGS:-} || -n ${ZIG_LIBC+x} || -n ${ZIG_LOCAL_CACHE_DIR+x} || $(uname -sm) != 'Linux x86_64' ]] ||
+        ! CGO_ENABLED=0 GOEXPERIMENT=simd "$go" run -trimpath ./scripts/shimcache "${args[@]}" 2>/dev/null; then
+        "$zig" "${args[@]}"
+    fi
     tags=(-tags=gustshim)
 elif [[ $mode == on ]]; then
     echo 'Zig 0.17.1 is required to embed the native shim' >&2
