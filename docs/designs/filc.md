@@ -2,7 +2,7 @@
 kind: design
 topic: Fil-C compilation and cache isolation
 audience: contributors
-status: in progress
+status: implemented
 ---
 
 # Compile Fil-C objects with the selected driver
