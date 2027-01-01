@@ -26,11 +26,11 @@ fi
 # commit message or document does not match.
 start='("command"[[:space:]]*:[[:space:]]*"|\\n|[;&|(])[[:space:]]*'
 prefix='((time|env|exec|timeout [0-9]+[smh]?|[A-Za-z_]+=[^[:space:]"]*|(\./)?scripts/headless\.sh)[[:space:]]+)*'
-slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|smoke|fleetcheck|containercheck|ccodecheck|cosmocheck|distcccheck|traditional-smoke|shimcheck|shimbench|engines|enginecheck|enginebench|input-check|projectcheck)'
-slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-check)\.sh'
+slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|smoke|fleetcheck|containercheck|ccodecheck|cosmocheck|distcccheck|traditional-smoke|shimcheck|shimbench|engines|enginecheck|enginebench|input-check|projectcheck|rebrew-stock-check)'
+slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-check|rebrew-verify-pair)\.sh'
 slow="$slow"'|go[[:space:]]+run[[:space:]]+\./scripts/[a-z]+'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'
-slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/compare-builds\.py)'
+slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/(compare-builds|rebrew-bench|rebrew-cli-check|rebrew-stock-check)\.py)'
 if printf '%s' "$call" | grep -Eq "$start$prefix$slow([[:space:]\"\\\\;&|)]|\$)"; then
     refuse "This check or benchmark can be slow."
 fi

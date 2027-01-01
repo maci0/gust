@@ -39,7 +39,7 @@ type schemaDocument struct {
 }
 
 var globals = []option{
-	{Name: "--trace", Type: "string", Values: []string{"", "json"}, Description: "Report each compiler decision on stderr. json applies to Zig builds"},
+	{Name: "--trace", Type: "string", Values: []string{"", "json"}, Description: "Report compiler decisions and delegation on stderr, with JSON events for supported commands"},
 	{Name: "--workers", Type: "string", Description: "Comma-separated worker names, or off"},
 	{Name: "--via", Type: "string", Description: "SSH host that reaches the workers"},
 	{Name: "--local", Type: "boolean", Default: false, Description: "Skip automatic remote builds"},

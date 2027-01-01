@@ -112,3 +112,8 @@ links:
 
 reprocheck: build
 	scripts/headless.sh $(GO) run ./scripts/reprocheck
+
+REBREW ?= rebrew
+.PHONY: rebrew-stock-check
+rebrew-stock-check: build
+	scripts/headless.sh uv run --offline --no-project scripts/rebrew-stock-check.py --gust bin/gust --rebrew "$(REBREW)"

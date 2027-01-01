@@ -18,6 +18,10 @@ Gust means **Give Us Spare Threads**. distcc and ccache were the old way. A smal
 | Prefix the usual command with `gust zig`, `gust make` or `gust cargo`. Gust does whatever it takes. | [Command line](contracts/cli.md) |
 | Cross-compilation works the same way | [Fleet checks](cookbook/fleet.md) |
 | Use distcc, ccache and sccache transparently for traditional projects | [Compiler wrappers](cookbook/traditional.md) |
+| Run the installed Rebrew CLI with its own CMake graph, runner and isolation. Compare compile-only objects against plain Rebrew using local Guild and HolidayDecomp inputs and publish sanitized measurements. | [Rebrew boundary](designs/rebrew.md) |
+| Distribute eligible stock Rebrew compiler work from both `gust cmake` and `gust rebrew verify`. The toolchains are configured on Gust workers. The Rebrew project keeps its normal local configuration. | [Rebrew boundary](designs/rebrew.md) |
+| Benchmark the pinned Guild Rebrew `verify` workflow across all available configured targets against `gust rebrew verify`. Keep the checkout and metadata isolated, use `--no-promote`, and verify the root and nested command surface through help. Launcher objects are ancillary evidence. | [Rebrew boundary](designs/rebrew.md) |
+| For the Guild full-verify benchmark, use the prepared local headless unshare route with Wine preferred and the same runner for both measurements. Keep inputs on this host. Report a Wine preflight failure explicitly before using any alternative. | [Rebrew boundary](designs/rebrew.md) |
 | Work with [Sortie](https://github.com/maci0/sortie) machines, end to end, including setting up and reusing the connection | [Sortie guide](cookbook/sortie.md) · [connection work](roadmaps/plan.md#2-sortie-distribution) |
 | No limit on the number of machines. The same design has to serve four, 100,000 and even a billion, in an elegant way. Never cap connections or logins. | [Large fleets](designs/large-fleets.md) |
 | Distributed compilation for the long term, not specialized on Sortie. Sortie is one provider, and the default. | [Providers](designs/providers.md) |

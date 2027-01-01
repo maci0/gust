@@ -61,6 +61,7 @@ The [architecture guide](../architecture/build.md) follows one build through the
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
 | `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
+| `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
 | `make shimcheck` | Test the embedded Zig shim |
 | `make reprocheck` | Compare outputs across directories, time zones, workers and tools for [reproducible builds](reproducible-builds.md) |

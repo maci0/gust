@@ -1,0 +1,122 @@
+---
+kind: report
+topic: Guild full verification and Rebrew CLI delegation
+audience: users, contributors
+date: 2026-12-31
+---
+
+# Guild full verification and Rebrew CLI delegation
+
+## Guild full verify acceptance
+
+Acceptance requires paired runs of the pinned Rebrew 6.195.0 CLI, plain and through Gust, with `verify --all-targets --no-promote --dry-run --no-cache --json`. Use the configured `unshare` backend and the same authorized runner for both runs. Use the same isolated revision and metadata, equal initial compiler-object caches, the same job count and the same prepared toolchain images. No file, directory, module or library exclusions are part of this scope.
+
+### Preflight
+
+The local user namespace probe passed. All six configured reference binaries were present and the three legacy MSVC profiles passed Rebrew's namespace preflight against prepared image copies with Wine selected. The owner authorized the local headless Wine route with all inputs kept on the same host. No configured raw linked image was present, so `--whole-binary` had no input. Ordinary function verification uses the reference binaries directly.
+
+| Configured target | Tracked status inventory | Tracked status covered |
+| --- | ---: | ---: |
+| `server.dll` | 320 | 251 |
+| `Europa1400Gold_TL.exe` | 5166 | 5166 |
+| `Europa1400Gold.exe` | 4578 | 4578 |
+| `GildeGold.exe` | 4578 | 4578 |
+| `GildeGold_TL.exe` | 4509 | 4509 |
+| `server_de.dll` | 249 | 249 |
+
+The pinned CLI returned byte-identical JSON and exit 0 for the two `status --all-targets --json` calls on an isolated archive of the tracked revision. The two `verify --target` calls also returned the same six-target listing and exit 0. These counts describe stored project status and do not measure the candidate binding selection or fresh verdicts produced by full verify.
+
+### Full Wine runs
+
+Plain Rebrew completed all six targets in **200.30 s**. The completed Gust retry took **165.76 s**. Both returned **exit 0** with identical summaries and **19,840 matching per-binding verdicts**. This is one completed pair on a shared workstation and does not establish a speedup.
+
+| Target | Rows | EXACT | RELOC |
+| --- | ---: | ---: | ---: |
+| `server.dll` | 316 | 41 | 275 |
+| `Europa1400Gold_TL.exe` | 5291 | 318 | 4973 |
+| `Europa1400Gold.exe` | 4663 | 195 | 4468 |
+| `GildeGold.exe` | 4662 | 195 | 4467 |
+| `GildeGold_TL.exe` | 4594 | 181 | 4413 |
+| `server_de.dll` | 314 | 41 | 273 |
+| Total | 19840 | 971 | 18869 |
+
+The first Gust invocation aborted during the second target after 70.84 s with exit 134 and a glibc assertion in `__pthread_mutex_cond_lock`. It produced no complete JSON report. The retry used the same runner, job count and source tree, with fresh project and PE-layout caches.
+
+The pinned CLI used Python 3.15.2, Wine 8.0 (`8.0~repack-4`) and the configured headless unshare VC6 SP5 profiles. Both invocations ran with eight jobs, `LC_ALL=C` and `TZ=UTC0`, from the same scratch path and tracked metadata snapshot. Project caches and PE-layout caches started empty. Prepared image and helper state was shared, and OS filesystem caches were left in their normal state. The Gust retry emitted one `rebrew_delegate` event and created no Gust cache. The checked project, function, data and type metadata hashes were unchanged. No game binary was linked or executed.
+
+On an authorized host, prepare a state directory with the isolated project under `project/` and the already prepared Rebrew image cache under `cache/`. Keep the raw reports local. The pair runner uses the same project path with an empty project cache for each invocation and checks metadata hashes before and after. Its [comparator](../../scripts/rebrew-verify-compare.py) requires every configured target, compares each binding verdict and summary, and rejects missing or wholly failed comparison results. The timer writes elapsed time separately from parity.
+
+```sh
+scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
+  "$state" bin/gust "$pinned_rebrew" wine 8
+```
+
+## Installed CLI parity
+
+The pinned schema enumerated 242 commands. The [CLI checker](../../scripts/rebrew-cli-check.py) compared that schema, the root help page, 41 root command pages and 236 nested command pages. Stdout, stderr and exit status matched for all 278 help pages, version output and two root/nested parse failures. Only help and schema were used for commands that can mutate files, start servers or contact services.
+
+```sh
+scripts/headless.sh timeout -k 10s 240s uv run --offline --no-project scripts/rebrew-cli-check.py \
+  --gust bin/gust --rebrew "$pinned_rebrew"
+```
+
+## Ancillary compile-only probe
+
+These synthetic COFF measurements exercise the driver process boundary. Full Guild verification is the acceptance workload.
+
+Plain Rebrew and `gust rebrew` produced byte-identical i386 COFF objects and identical compiler streams across five rounds per project. The installed Rebrew 6.169.0 driver issued one compiler command per object through a synthetic OCI frontend. The frontend validated the Docker command shape, then compiled on the host with MinGW-w64 GCC 16.2.0. It started no PE loader and used no container daemon.
+
+### Timings
+
+Elapsed milliseconds for all objects in each batch, on a Linux x86-64 workstation with 30 available logical CPUs. The synthetic frontend used Python 3.15.3. Gust was built with Go 1.27.5 and Zig 0.17.1. The first and repeat Gust columns are consecutive invocations with output removed each time. All batches compiled from source.
+
+| Workload | Objects per batch | Plain median | Gust first median | Gust repeat median | Verified delegations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Guild launcher C subset | 8 | 1399.6 | 1386.2 | 1365.1 | 80 |
+| HolidayDecomp Win16 helper C subset | 1 | 212.4 | 206.8 | 204.4 | 10 |
+
+| Workload | Round | Plain | Gust first | Gust repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Guild | 1 | 1605.4 | 1536.7 | 1356.0 |
+| Guild | 2 | 1462.2 | 1622.7 | 1626.5 |
+| Guild | 3 | 1399.6 | 1376.4 | 1365.1 |
+| Guild | 4 | 1324.3 | 1353.2 | 1335.8 |
+| Guild | 5 | 1384.5 | 1386.2 | 1503.9 |
+| HolidayDecomp | 1 | 213.8 | 206.8 | 196.7 |
+| HolidayDecomp | 2 | 201.3 | 200.9 | 203.2 |
+| HolidayDecomp | 3 | 198.8 | 204.3 | 204.4 |
+| HolidayDecomp | 4 | 212.4 | 224.8 | 207.6 |
+| HolidayDecomp | 5 | 218.5 | 215.0 | 204.6 |
+
+Odd rounds ran plain, first, repeat. Even rounds ran first, repeat, plain. Each batch ran serially at `-O2` with `LC_ALL=C` and `TZ=UTC0`. Guild also used `-msse2`. The HolidayDecomp COFF probe treated Win16 API type and implicit-declaration diagnostics as warnings. This probe establishes object parity for the same host compiler, flags and source. Native Win16 compatibility requires its Watcom and Delphi toolchains.
+
+Correctness checks verified the i386 COFF header, full bytes, stdout and stderr, one `rebrew_delegate` trace for each Gust action, a fresh compiler marker on every action and no Gust cache directory. Timings describe this sample and are never a pass condition. Gust had zero cache hits and zero remote actions.
+
+### Coverage
+
+The benchmark measured the locally selected committed revisions. Its local JSON records the exact revision, including the Guild commit ahead of its upstream. Source lists, private revision IDs, paths and raw diagnostics stay local.
+
+Guild's full game CMake configuration depends on original binaries and the legacy compiler images, with additional SDK inputs for some targets. Only the launcher C subset ran here. HolidayDecomp's second C unit uses segmented Win16 extensions the COFF cross compiler rejected. The Delphi and Watcom build paths require a native-toolchain check. The benchmark therefore exercises the installed Rebrew CLI through a synthetic Docker frontend. Real Wine, Wibo, Zine, CMake graphs and unshare execution with these projects remain outside these measurements.
+
+### Reproduce
+
+Start the check as a bounded background task. Supply an installed Rebrew, a built Gust and an i686 MinGW-w64 GCC. Set the shell variables to the checkout, the tracked directory containing only compile inputs and one or more project-relative C sources. Use the compiler switches above for the corresponding probe. The script extracts only the selected input directory and project configuration from HEAD, verifies each pair, and prints the checkout revision and timings to local JSON.
+
+```sh
+scripts/headless.sh timeout -k 10s 180s uv run --offline --no-project scripts/rebrew-bench.py \
+  --project "$project" --tree "$source_tree" --gust bin/gust --pairs 5 "$source"
+```
+
+## Stock runtime boundary
+
+The stock Rebrew 6.195.0 OCI frontend is reachable from both `gust rebrew verify` and `gust cmake`. The synthetic probe gives stock Rebrew a private OCI frontend on PATH and selects its Docker backend in the fixture environment. The frontend compiles only generated C inputs with i686 MinGW-w64 GCC. Plain and Gust-prefixed commands each produced two exact Verify verdicts from one two-file OCI batch and a byte-identical CMake COFF object. The CMake check also asserts that the project's own compiler launcher ran.
+
+The fixture repeats the checks for stock Rebrew's Zine and Wine OCI command shapes with synthetic execution. It exercises OCI selection, batching, the Verify image ID and receipt, and the generated CMake toolchain. The Wine frontend checks with nonblocking `flock` that Rebrew holds the prefix initialization lock at `wineboot` and both prefix locks during CMake compiles. The shared lock serializes compiler submissions using the same prefix before they reach a worker adapter.
+
+Guild uses Rebrew's native `unshare` backend, which invokes its own helper and bypasses the OCI frontend. Production interception, equivalent local fallback, real Wine and Sortie execution, and full Guild parity over stock Rebrew remain open.
+
+Install stock Rebrew 6.195.0, i686 MinGW-w64 GCC, CMake and Ninja to run the headless check. Set `REBREW` to the pinned executable if it is outside PATH.
+
+```sh
+make rebrew-stock-check
+```

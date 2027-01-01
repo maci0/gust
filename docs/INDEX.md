@@ -21,7 +21,7 @@ audience: users, operators, contributors
 | Support a new Zig version | [Zig version cookbook](cookbook/zig-version.md) |
 | Add or change documentation | [Documentation cookbook](cookbook/documentation.md) |
 | Learn from an earlier failure | [Runaway test, 2026-12-31](incidents/2026-12-31-runaway-test.md) |
-| Wrap Make, CMake, Ninja, Cargo and compiler drivers | [Traditional compiler tools](cookbook/traditional.md) |
+| Wrap Make, CMake, Ninja, Cargo, Rebrew and compiler drivers | [Traditional compiler tools](cookbook/traditional.md) |
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
 | Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |
@@ -93,6 +93,7 @@ A design explains how a feature works before and after it is built. The list is 
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
+| [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 
 ## Research
 
@@ -107,7 +108,12 @@ Research notes record what outside sources say, when they were read and what fol
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
+| [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
+
+## Reports
+
+- [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md)
 
 ## Templates
 

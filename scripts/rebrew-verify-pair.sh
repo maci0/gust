@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Run in a bounded headless background job on an authorized host.
+# STATE is a private directory with project/, cache/ and local output space.
+if (( $# != 5 )); then
+    echo 'Usage: rebrew-verify-pair.sh STATE GUST PINNED_REBREW RUNNER JOBS' >&2
+    exit 2
+fi
+state=$(realpath "$1")
+gust=$(realpath "$2")
+rebrew=$(realpath "$3")
+runner=$4
+jobs=$5
+case $runner in wine|wibo|zine) ;; *) exit 2 ;; esac
+if ! [[ $jobs =~ ^[1-9][0-9]*$ ]]; then
+    echo 'JOBS must be a positive integer' >&2
+    exit 2
+fi
+scripts=$(cd "$(dirname "$0")" && pwd -P)
+project=$state/project
+if [[ -e $project/.git || -L $project || -e $project/.rebrew || -L $project/.rebrew ]] ||
+    [[ ! -f $project/rebrew-project.toml || ! -d $state/cache/rebrew/experimental-unshare/images-v2 ]]; then
+    echo 'Expected an isolated project copy with empty project caches and prepared unshare images' >&2
+    exit 2
+fi
+if [[ -e $state/plain.exit || -e $state/gust.exit || -e $state/bin ]]; then
+    echo 'Choose an unused benchmark state directory' >&2
+    exit 2
+fi
+if [[ -e $state/cache/rebrew/pe-layout ]]; then
+    echo 'Expected an empty PE-layout cache for the first run' >&2
+    exit 2
+fi
+umask 077
+mkdir "$state/bin"
+ln -s "$rebrew" "$state/bin/rebrew"
+cd "$project"
+
+for setting in ${!REBREW_@}; do unset "$setting"; done
+export PATH="$state/bin:$PATH" XDG_CACHE_HOME="$state/cache"
+export REBREW_RUNNER="$runner" REBREW_CONTAINER_RUNTIME=/bin/false REBREW_RECOMPILE_URL=
+export GUST_TRACE=0 GUST_WORKERS=off GUST_CACHE_DIR="$state/gust-cache" PYTHONDONTWRITEBYTECODE=1
+export LC_ALL=C TZ=UTC0
+unset SOURCE_DATE_EPOCH
+
+sha256sum rebrew-*.toml >"$state/metadata-before"
+flags=(--no-input verify --all-targets --no-promote --dry-run --no-cache --json --jobs "$jobs")
+run_one() {
+    local route=$1 status=0
+    shift
+    "$scripts/headless.sh" /usr/bin/time -f '%e' -o "$state/$route.seconds" -- "$@" "${flags[@]}" \
+        >"$state/$route.json" 2>"$state/$route.stderr" || status=$?
+    printf '%s\n' "$status" >"$state/$route.exit"
+    sha256sum -c "$state/metadata-before"
+    if [[ -e .rebrew ]]; then mv .rebrew "$state/$route.project-state"; fi
+    if [[ -d $state/cache/rebrew/pe-layout ]]; then
+        mv "$state/cache/rebrew/pe-layout" "$state/$route.pe-layout"
+    fi
+    [[ $status == 0 || $status == 1 ]]
+}
+
+run_one plain rebrew
+run_one gust "$gust" --trace=json rebrew
+test ! -e "$GUST_CACHE_DIR"
+grep -q '^{"event":"rebrew_delegate",' "$state/gust.stderr"
+"$scripts/headless.sh" uv run --offline --no-project "$scripts/rebrew-verify-compare.py" \
+    --config rebrew-project.toml --plain-exit "$(cat "$state/plain.exit")" \
+    --gust-exit "$(cat "$state/gust.exit")" "$state/plain.json" "$state/gust.json"

@@ -12,6 +12,18 @@ The installed tools keep their own caches and worker settings. Gust handles [dis
 
 The [Make and Cargo measurements](../reports/delegation.md) compare these routes with using a cache directly.
 
+## Rebrew
+
+Prefix an installed Rebrew command with Gust.
+
+```sh
+gust rebrew --version
+```
+
+Rebrew retains control of its graph, CMake toolchain, warm sessions and selected Wine, Wibo or Zine runner. Gust delegates the whole invocation, including compiler driver calls. Gust cannot observe the complete compiler inputs inside Rebrew's sandbox, so this route cannot reuse or distribute them. Use `gust --trace rebrew …` to see the delegation reason.
+
+See the [Guild full-verify preflight and pinned CLI checks](../reports/rebrew.md) for scope, runner requirements and ancillary object measurements.
+
 ## Make and Ninja
 
 From a Make project, keep the usual targets and job count. The trace on stderr shows each automatic wrapper call.

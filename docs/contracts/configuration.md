@@ -36,7 +36,7 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_CACHE_DIR` | see [files](#files) | Location of the client cache |
 | `GUST_ZIG` | `zig` | Zig executable, by path or name |
 | `GUST_ZIG_SHIM` | `auto` | `auto`, `zig`, `go` or an absolute path to a trusted shim |
-| `GUST_TRACE` | off | `1` for readable traces, `json` for Zig events as JSON |
+| `GUST_TRACE` | off | `1` for readable traces, `json` for supported action and delegation events as JSON |
 | `GUST_CPP_SCAN_JOBS` | CPU count | C and C++ dependency scans at once, from 1 to 1024 |
 | `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS`, or its default | Local Rust compilers at once in a Cargo build with workers, from 1 to 1024 |
 | `GUST_RUST_SCAN_JOBS` | same as `GUST_RUST_LOCAL_JOBS` | Rust dependency scans at once, from 1 to 1024 |
