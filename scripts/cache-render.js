@@ -3,21 +3,23 @@ const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
 const percent=n=>fmt(n*100)+'%';
 const labels={baseline:'Before discovery',candidate:'With discovery'};
 const phases={
-  first:['First build','New checkout and client store. Shared inputs can already exist on workers.'],
-  warm:['Unchanged rebuild','Same checkout and client cache. All inputs stay the same.'],
-  fresh:['Fresh client','The same code builds again in a clean checkout with a new client store. Can workers supply the missing results?'],
-  edit:['Source edit','One embedded value changes without changing file length. The fresh client keeps its previous results.']
+  first:['1 · Build this version','Checkout A starts with an empty client cache. Each trial changes the numbered programs. Workers may still have results for shared inputs that stayed the same across trials.'],
+  warm:['2 · Rebuild in the same checkout','The client builds the same code again in checkout A. It can reuse results saved in step 1 without contacting a worker. Workers still have their copies.'],
+  fresh:['3 · Rebuild with an empty client cache','The client builds the same code again in clean checkout B. Its new cache is empty. If a worker compiled an object in step 1, it can send that object back now. If only the client had a copy, Gust must compile it again.'],
+  edit:['4 · Rebuild after changing one input','The client changes one embedded value in checkout B without changing its length. Both the client and workers keep their step 3 results. Only actions affected by the edit need a different result.']
 };
 const routes={
-  fleet:['Automatic scheduling','Four Sortie VMs are available. The client can finish jobs before workers connect.'],
-  remote:['Distributed comparison','Four Sortie VMs receive portable work on the remote route. Local-only actions stay on the client.'],
-  control:['Independent host control','Four worker processes share one X570 host. These are local stand-ins for the fleet.']
+  fleet:['Automatic scheduling · Small build','Gust chose where to compile. Four Sortie VMs were available, but the client finished every compilation itself. No worker returned a result.'],
+  remote:['Forced remote compilation','Gust sent eligible work to four Sortie VMs. Steps that require the client still ran locally.'],
+  control:['X570 local simulation','The client and four worker processes ran on the same X570 machine. No remote VMs took part.']
 };
 const requested=new URLSearchParams(location.search).get('route');
 let route=Object.hasOwn(routes,requested)?requested:'fleet';
 const buttons=[...document.querySelectorAll('[data-route]')];
 for(const b of buttons) b.onclick=()=>{route=b.dataset.route;render()};
-byId('phase').onchange=render;
+let phase='fresh';
+const steps=[...document.querySelectorAll('[data-step]')];
+for(const b of steps) b.onclick=()=>{phase=b.dataset.step;render()};
 byId('scope').onchange=compareRoutes;
 const armNames=Object.keys(labels);
 const link=arm=>'<a href="https://github.com/ywy50/gust/commit/'+data.revisions[arm]+'">'+labels[arm]+' · '+data.revisions[arm].slice(0,8)+'</a>';
@@ -49,7 +51,6 @@ function table(caption,head,rows){
     rows.map(([name,...values])=>'<tr><th scope="row">'+name+'</th>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody>';
 }
 function compareRoutes(){
-  const phase=byId('phase').value;
   const all=byId('scope').value==='all';
   const rows=[];
   for(const key of ['fleet','remote']){
@@ -61,12 +62,12 @@ function compareRoutes(){
       const s=summary(actions);
       const traffic=['WireSent','WireReceived','directory_sent_bytes','directory_received_bytes']
         .reduce((n,k)=>n+s.total(k),0);
-      rows.push([key==='fleet'?'Automatic':'Distributed',labels[arm],actions.length,percent(s.hit),
+      rows.push([key==='fleet'?'Automatic · Small build':'Forced remote',labels[arm],actions.length,percent(s.hit),
         fmt(s.client),fmt(s.worker),fmt(s.local+s.remote),fmt(s.worker+s.remote),fmt(traffic),
         fmt(s.median('CPUUS')/1000),fmt(s.median('WallUS')/1000)]);
     }
   }
-  byId('routesTable').innerHTML=table((all?'All four phases':phases[phase][0])+' · Counts and bytes are totals. CPU and elapsed are medians per build. Scroll for all metrics.',
+  byId('routesTable').innerHTML=table((all?'All four steps':phases[phase][0])+' · Counts and bytes are totals. CPU and elapsed are medians per build. Scroll for all metrics.',
     ['Route','Version','Builds','Reuse','Client hits','Worker hits','Misses','Worker results','Bytes','CPU ms','Elapsed ms'],rows);
 }
 function finding(phase,a,b){
@@ -101,7 +102,7 @@ function showRestart(before,after){
       ' reused. Higher in '+wins+', tied in '+ties+', lower in '+losses+'.</p>';
   };
   panel.innerHTML='<h3>One interrupted control trial</h3>'+
-    '<p class="intro">The first attempt at trial 58 timed out during fresh-client configuration, before that phase contacted a worker. Trial 58 restarted with its original seed and fresh worker stores. The two completed phases from the interrupted attempt are <a href="https://github.com/ywy50/gust/blob/main/docs/reports/cache-discovery/control-interrupted.jsonl">preserved separately</a>.</p>'+
+    '<p class="intro">The first attempt at trial 58 timed out setting up checkout B in step 3, before that step contacted a worker. Trial 58 restarted with its original seed and empty worker caches. The two completed steps from the interrupted attempt are <a href="https://github.com/ywy50/gust/blob/main/docs/reports/cache-discovery/control-interrupted.jsonl">preserved separately</a>.</p>'+
     report('Before the restart',r=>r.Trial<58)+report('Omitting pair 58',r=>r.Trial!==58);
 }
 const measures=[
@@ -120,8 +121,8 @@ const measures=[
   ['Input blocks',s=>s.total('InBlocks')],['Output blocks',s=>s.total('OutBlocks')]
 ];
 function render(){
-  const phase=byId('phase').value;
   compareRoutes();
+  for(const b of steps) b.setAttribute('aria-pressed',b.dataset.step===phase);
   for(const b of buttons) b.setAttribute('aria-pressed',b.dataset.route===route);
   const rows=armNames.map(k=>(data[route][k]||[]).filter(r=>r.Phase===phase));
   const published=rows[0].length;
@@ -129,7 +130,8 @@ function render(){
   const stats=rows.map(r=>r.length?summary(r):null);
   byId('tag').textContent=routes[route][0]+' · '+(route==='fleet'&&phase==='fresh'?'Primary outcome':'Additional view');
   byId('heading').textContent=phases[phase][0];
-  byId('setup').textContent=phases[phase][1]+' '+routes[route][1]+(rows[0].length<published?
+  byId('experiment').textContent=routes[route][1];
+  byId('setup').textContent=phases[phase][1]+(rows[0].length<published?
     ' Showing the first '+rows[0].length+' matched trials. The CSV includes all '+published+' baseline trials.':'');
   byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');
   byId('finding').innerHTML=finding(phase,...rows);
