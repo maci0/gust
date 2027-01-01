@@ -23,6 +23,7 @@ make check
 | `internal/compiler` | ELF, library and sandbox helpers shared by the native compilers |
 | `internal/cppcompile` | GCC options, input discovery, action keys and isolated worker execution |
 | `internal/rustcompile` | Rust compiler identity, dependency scans, action keys and isolated worker execution |
+| `internal/gocompile` | Go package action admission, portable manifests and isolated execution |
 | `internal/store` | Verified blobs, action records and safe output staging |
 | `internal/fleet` | Worker enrollment, scheduling and Sortie transport |
 | `internal/relay` | Many worker streams over one connection, and the relay that runs on a gateway |
@@ -103,6 +104,20 @@ Offline Rust worker check (Linux x86-64 with Bubblewrap, native Rust, C toolchai
 
 ```sh
 scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/rustc -cargo /usr/bin/cargo
+```
+
+## Go package workers
+
+On Linux amd64 with Go 1.27, Bubblewrap and user namespaces, compare assembly-backed archives and linked programs against plain Go on a simulated worker. The offline test checks a read-only `GOCACHEPROG` and, with a C compiler, byte parity and local execution for cgo. It prints placement, cache state, wall time, CPU time, peak RSS and worker traffic. It runs in the Go suite and skips unsupported hosts.
+
+```sh
+scripts/headless.sh go test -count=1 -v ./scripts/gocheck
+```
+
+For a live comparison, select a single enrolled session so all three sequential package actions and their replays reach the same worker. Replace `gust-1` with the allocated name.
+
+```sh
+scripts/headless.sh go test -count=1 -v ./scripts/gocheck -args -live -workers=gust-1
 ```
 
 ## Test settings

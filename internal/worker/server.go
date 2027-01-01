@@ -29,6 +29,8 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 	switch h.Compiler {
 	case "cache":
 		return c.serveCache(s, h)
+	case "go":
+		return c.serveGo(ctx, s, h)
 	case "gcc":
 		return c.serveCPP(ctx, s, h)
 	case "rustc":
