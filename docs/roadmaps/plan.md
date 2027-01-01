@@ -154,12 +154,12 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Rebrew | [Design](../designs/rebrew.md). [Full Guild Wine verification](../reports/rebrew.md) matched 19,840 verdicts across all six targets on the earlier draft. [Upstream loopback checks](../reports/rebrew.md#upstream-action-loopback) matched both Verify bindings and all three CMake Release objects against native MSVC. Live Sortie and full Guild acceptance on the upstream transport remain open |
   | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
-  | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
+  | Gradle, Maven, sbt | [Delegated to their own drivers](../cookbook/traditional.md#jvm-builds). [Twelve clean restores](../reports/jvm-builds.md) skipped Java compilation |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
 
 #### JVM build caches
 
-Compare plain and Gust-prefixed Gradle, Maven and sbt builds with their [own shared caches](../research/jvm-builds.md). Verify class bytes, cold and restored work, edits, diagnostics, driver status and [local delegation](../designs/jvm-builds.md).
+[Delegation](../designs/jvm-builds.md) in review. The [real-tool check](../cookbook/development.md#jvm-build-checks) verifies compiler execution, class and Maven JAR bytes, edits, diagnostics and exit status. [Measurements](../reports/jvm-builds.md) cover Java with the tools' [native caches](../research/jvm-builds.md). Larger JVM projects remain unmeasured.
 
 ### 6. Cargo and Rust
 

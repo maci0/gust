@@ -126,6 +126,7 @@ Primary-source notes with dates and takeaways for Gust.
 ## Reports
 
 - [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md)
+- [Gradle, Maven and sbt cache restores](reports/jvm-builds.md)
 
 ## Templates
 
