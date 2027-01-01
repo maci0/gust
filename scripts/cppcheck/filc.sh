@@ -13,6 +13,7 @@ for tool in sha256sum patchelf jq bwrap nm /usr/bin/time; do
 done
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
+install -m700 "$(dirname "$0")/standin.sh" "$root/sortie"
 cd "$root"
 printf '%s  %s\n' \
     aab538401f78a47ab261ee79afed8c6b99e1d4848e263ae159a75b03c1288da1 "$filc" \
@@ -24,12 +25,11 @@ toolchain=$root/filc-0.687-linux-x86_64
 (cd "$toolchain" && ./setup.sh) >setup.log 2>&1 || { cat setup.log >&2; exit 1; }
 mkdir worker client
 export PATH="$toolchain/build/bin:/usr/bin:/bin" HOME="$root/client" LC_ALL=C SOURCE_DATE_EPOCH=1600000000
-unset MAKEFLAGS GNUMAKEFLAGS MAKELEVEL MFLAGS GUST_SORTIE GUST_VIA GUST_WORKER_BIN GUST_TRACE
+unset MAKEFLAGS GNUMAKEFLAGS MAKELEVEL MFLAGS GUST_PROVIDER GUST_VIA GUST_WORKER_BIN GUST_TRACE
 unset GUST_DISTCC CCACHE_PREFIX CCACHE_PREFIX_CPP DISTCC_HOSTS CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
-export GUST_CONFIG="$root/config" GUST_ROUTE=remote GUST_WORKERS=gust-filc-fixture GUST_KEEPALIVE=off
+export GUST_CONFIG="$root/config" GUST_ROUTE=remote GUST_WORKERS=gust-gcc-fixture GUST_KEEPALIVE=off
 export GUST_WORKER_SLOTS=1 GUST_CACHE_DIR="$root/fixture"
-provider="/usr/bin/env -i HOME=$root/worker PATH=/usr/bin:/bin LC_ALL=C sh -c {script} {name}"
-export GUST_PROVIDER="$provider"
+export GUST_SORTIE="$root/sortie" FIXTURE_ROOT="$root"
 
 cat >unit.c <<'EOF'
 #include <stdfil.h>
@@ -55,7 +55,7 @@ compile() {
     jq -Res --arg event "$expected" '
         [split("\n")[] | fromjson? | select(.command=="filc" and .event!="unavailable")] |
         length == 1 and .[0].event == $event and
-        (if $event=="remote" then .[0].worker=="gust-filc-fixture" and (.[0].cached|not)
+        (if $event=="remote" then .[0].worker=="gust-gcc-fixture" and (.[0].cached|not)
          elif $event=="hit" then .[0].cached else true end)' trace >/dev/null ||
         { cat trace >&2; exit 1; }
 }
@@ -73,7 +73,9 @@ printf '\0' >>"$toolchain/pizfix/lib/filc_crt.o"
 compile remote filcc unit.c
 truncate -s -1 "$toolchain/pizfix/lib/filc_crt.o"
 echo '#define SCALE 5' >scale.h
-GUST_PROVIDER='/usr/bin/false {script} {name}' compile local filcc unit.c
+touch down
+compile local filcc unit.c
+rm down
 compile hit filcc unit.c
 for failure in missing syntax; do
     if [[ $failure == missing ]]; then
@@ -126,7 +128,7 @@ routes() {
     jq -es --argjson remote "$remote" --argjson hits "$hits" '
         length==23 and ([.[]|select(.event=="local" and .name==null)] | length)==4 and
         ([.[]|select(.event=="hit" and .cached)] | length)==$hits and
-        ([.[]|select(.event=="remote" and .worker=="gust-filc-fixture" and
+        ([.[]|select(.event=="remote" and .worker=="gust-gcc-fixture" and
             .input_bytes>0 and .output_bytes>0 and (.cached|not))] | length)==$remote' events >/dev/null ||
         { cat events >&2; exit 1; }
     jq -r 'select(.name!=null) | .name' events | sort | diff -u sources -

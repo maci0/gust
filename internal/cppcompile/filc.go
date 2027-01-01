@@ -70,7 +70,6 @@ func (t *Tool) inspectFilC(ctx context.Context) (*Tool, error) {
 		t.state[path] = info
 		t.Files = append(t.Files, f)
 	}
-	t.state[t.Exe] = t.state[real]
 	return t.inspectPrograms(ctx)
 }
 
