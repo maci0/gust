@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Cold Zig builds hash each staged compiler output once and compare its bytes with the original before publication. Linux can share data blocks with large outputs on filesystems that support copy-on-write clones. Existing cache entries remain valid.
+
 ## 0.10.1 - 2027-01-01
 
 ### Upgrade

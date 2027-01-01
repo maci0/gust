@@ -62,7 +62,7 @@ For [verified file copies and hashes](../research/zig-and-scheduling.md#copying-
 
 On a [cold capture](../research/zig-and-scheduling.md#cold-output-capture), open each accepted regular file once. Retain the filter, lexical order, manifest limits, executable bit and SHA-256 format. Check the remaining byte budget before staging. Keep the existing cache keys, restore checks and worker protocol.
 
-Take a bounded copy, compare it byte for byte with a second observation of the source and compute SHA-256 once. Keep small copies in borrowed scratch. For larger outputs, stage in a private `.gust-*` file in a blob shard so maintenance can find interrupted writes. Measure kernel copies and reflinks on newly written files. Use a portable bounded fallback. Never use a hard link or trust a matching timestamp in place of content comparison.
+[Capture](../../internal/store/capture.go) stages each output in a private `blobs/00/.gust-*` file so maintenance can find interrupted writes. Try a Linux reflink from 1 MiB up. Otherwise stream at most size plus one byte. Compare staged and source bytes to EOF while computing SHA-256 once. Each operation borrows 32 KiB split between the reads. Keep up to four idle buffers (128 KiB). Never use a hard link or trust a matching timestamp in place of content comparison.
 
 Reject read errors, short or extra data, differing bytes and changes in source identity, size, permissions, mtime or ctime. Publish only a verified, closed 0600 blob by atomic rename. If shards span mounts, verify and stage beside the destination. Remove failed writes. As before, a later failure may leave a complete unreferenced blob for pruning. Save no action on failure.
 
