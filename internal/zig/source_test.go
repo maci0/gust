@@ -31,6 +31,7 @@ func TestModuleBoundaries(t *testing.T) {
 func TestNamedInputsShadowFiles(t *testing.T) {
 	dir := scratch(t)
 	put(t, dir, "src/main.zig", `const a = @embedFile("data");
+const joined = @embedFile("da" ++ "ta");
 const b = @embedFile("std");
 const c = @embedFile("builtin");
 const d = @embedFile("root");
