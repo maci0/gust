@@ -43,6 +43,8 @@ func TestTranslationEligibility(t *testing.T) {
 		nil, {"missing.h"}, {"test.zig"}, {"-test.h"}, {"@file.h"}, {"../other.h"}, {"bad\nflag", "test.h"},
 		{"-I", "test.h"}, {"--cache-dir", "test.h"}, {"--global-cache-dir", "elsewhere", "test.h"},
 		{"-D", "X=__TIME__", "test.h"}, {"-D", "@file", "test.h"}, {"-D", "M(a,b)=a##b", "test.h"},
+		{"-D", "X=__has_include(\"file.h\")", "test.h"}, {"-DX=__has_embed(<file>)", "test.h"},
+		{"-DX=F(foo)", "test.h"}, {"-D", "X=foo", "test.h"}, {"-D", "CONCAT(a,b)=a%:%:b", "test.h"},
 		{"-include", "other.h", "test.h"}, {"test.h", "test.h"}, {"-fplugin", "test.h"},
 	} {
 		if _, err := plan(tool, args...); err == nil {

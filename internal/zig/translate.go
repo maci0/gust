@@ -26,6 +26,7 @@ func (a Action) Translation() bool {
 // Computed include names can change which directory wins without changing
 // any file in Zig's successful read list. Only use literal project probes.
 var translationDirective = regexp.MustCompile(`#\s*(include(?:_next)?|import|embed)\b\s*([^\n]*)`)
+var translationMacro = regexp.MustCompile(`^[A-Za-z_][A-Za-z_0-9]*(?:=[+-]?[0-9]+)?$`)
 
 func literalTranslationInputs(text []byte) bool {
 	if bytes.Contains(text, []byte("##")) || bytes.Contains(text, []byte("%:")) || bytes.Contains(text, []byte("??")) ||
@@ -95,6 +96,17 @@ func (p Plan) planTranslation(t Tool, shared *Sources, args []string) (Plan, err
 			n, err = p.cFlag(rest)
 			if err != nil {
 				return p, err
+			}
+			// A command-line macro can introduce a probe absent from every
+			// source file. Limit definitions to names and decimal integers.
+			if strings.HasPrefix(arg, "-D") || strings.HasPrefix(arg, "-U") {
+				macro := arg[2:]
+				if n == 2 {
+					macro = rest[1]
+				}
+				if !translationMacro.MatchString(macro) {
+					return p, errors.New("unsupported translation macro")
+				}
 			}
 			p.Args = append(p.Args, rest[:n]...)
 		default:

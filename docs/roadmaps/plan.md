@@ -64,7 +64,7 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [ ] **Public Zig project survey**. Follow the [coverage design](../designs/project-coverage.md) to rank remaining fallback time on public projects, separately from the synthetic graph.
 - [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go), [translation checks](../cookbook/verification.md#zig-translation)). **Next:** explicit-target [workers](../designs/zig-workers.md#2-c-sources-and-cimport) and macOS clients.
 - [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md): client-only system-lib caching verified by [ccodecheck](../../scripts/ccodecheck/main.go) and [foreign_test.go](../../internal/zig/foreign_test.go) (search paths, linker scripts, negative paths).
-- [x] **Zig 0.17.1 translation**. The [Linux client cache](../designs/zig-c-code.md#translate-c-headers) has [byte, invalidation and fallback checks](../../internal/app/translate_test.go). [Measurements](../reports/zig-c-code.md#header-translation) show faster hits and more expensive edits.
+- [x] **Zig 0.17.1 translation**. The [Linux client cache](../designs/zig-c-code.md#translate-c-headers) has [byte, invalidation and fallback checks](../../internal/app/translate_test.go), including optional headers probed between comparisons and macros supplied on the command line. [Measurements](../reports/zig-c-code.md#header-translation) show faster hits and more expensive edits.
 
 ### 2. Sortie distribution
 

@@ -24,6 +24,8 @@ Because C inputs are discovered [from the compiler after compilation](../researc
 1. **Request key:** args, Zig sources, project path, full Zig library, native system/CPU, and the `CC` Zig queries for libc.
 2. **Notes:** `(path, sha256)` for every read file plus negative paths where nothing existed; a hit requires all hashes and absences to hold.
 
+Version 2 of the C request key invalidates notes made before the [compound condition regression test](../../internal/app/translate_test.go). Collect the literal operand of each header probe independently. Comparison operators surrounding `__has_include("optional.h")` must never be interpreted as a single angle-bracket header in place of that operand.
+
 Notes capture: C sources/headers (compiler report), CLI objects/libs, linker-reported system libs/startfiles (including linker-script refs), negative header search paths (every `#include`/`__has_include` name across all search dirs, including macro-expanded names), and negative library search paths (conservative superset—false misses only, never stale hits).
 
 ### What stays with Zig

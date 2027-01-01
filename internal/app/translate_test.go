@@ -40,7 +40,7 @@ pub fn build(b: *std.Build) void {
 
 const translationSource = `#include <stdint.h>
 #include "local.h"
-#if __has_include("optional.h")
+#if 1 < 2 && __has_include("optional.h") && 3 > 2
 #define OPTIONAL 42
 #endif
 int foo(uint8_t x);
@@ -181,10 +181,24 @@ func TestTranslationGraph(t *testing.T) {
 	check("shadow replay", "hit")
 	f.write("optional.h", "")
 	check("optional include", "local")
+	check("optional replay", "hit")
+	if err := os.Remove(filepath.Join(f.root, "optional.h")); err != nil {
+		t.Fatal(err)
+	}
+	check("optional removal", "hit")
+	f.write("optional.h", "")
 	check("option", "local", "-Dscale=3")
 	check("target", "local", "-Dtarget=aarch64-linux-musl")
 	check("target restore", "hit", "-Dtarget=aarch64-linux-musl")
 	check("unsupported", "pass", "-Dunsupported=true")
+	f.write("api.h", "#if SCALE\n#define OPTIONAL 42\n#endif\n")
+	check("macro probe", "pass", `-Dscale=__has_include("optional.h")`)
+	if err := os.Remove(filepath.Join(f.root, "optional.h")); err != nil {
+		t.Fatal(err)
+	}
+	f.clean(".zig-cache")
+	check("macro probe removed", "pass", `-Dscale=__has_include("optional.h")`)
+	f.write("optional.h", "")
 	f.write("api.h", "#error translation-failure\n")
 	check("error", "error")
 	f.write("api.h", translationSource)

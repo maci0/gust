@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Adding a header tested by `__has_include` inside a compound comparison now invalidates the cached result. Zig's local C and system-library cache entries rebuild once.
+
 ### Added
 
 - Linux clients can restore [Zig 0.17.1 header translations](docs/designs/zig-c-code.md#translate-c-headers) during `gust zig build`. Gust checks the headers and their search order, including files that appeared since the previous build. Direct `zig translate-c` stays with Zig.
