@@ -43,7 +43,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **Cold builds after 0.10.1.** Use three new subagents for this batch only. Prepare independent tested pull requests against the release and leave them ready for review. Compare fresh builds, clean restores and edits with the same compiler and build graph. Use only the four allocated workers for live comparisons.
   1. Reduce [toolchain fingerprint](../../internal/zig/fingerprint.go) overhead while preserving every compiler and library identity check.
   2. Reduce I/O and allocation during [output capture](../../internal/store/store.go) without exposing unverified or partial files.
-  3. [Cold worker setup](../designs/hot-path.md#cold-worker-setup) queues greetings while streams open. [Ordering and cancellation tests](../../internal/relay/greeting_test.go) pass. Check placement, retries and wire traffic against the release.
+  3. [Cold worker setup](../designs/hot-path.md#cold-worker-setup) queues greetings while streams open and shares a bounded patch base copy. [Ordering and cancellation tests](../../internal/relay/greeting_test.go) and [four-worker comparisons](../reports/worker-setup.md) cover placement, retries, resource use and wire traffic. In review. Separate binary uploads through the gateway remain possible.
 
 ### Risks
 

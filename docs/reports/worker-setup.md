@@ -58,6 +58,28 @@ Each Zig 0.17.1 cell is a median from three pairs, six samples for plain Zig. Wa
 
 Without network latency, the candidate's fresh median was 0.7% slower. Its restore and edit were 1 and 3 ms slower. The edit sometimes reached a worker that already held the source, explaining 17 versus 98 input bytes. One Zig 0.16.0 pair took 1,893 → 1,954 ms fresh, 864 → 868 ms restored and 953 → 930 ms edited.
 
+### Populated live workers
+
+Three Zig 0.17.1 pairs used four enrolled workers with existing compiler, binary, source and action caches. Each version had 11 worker hits in 12 initial actions and three hits in three edits. CPU and RSS exclude the live VMs. Median block I/O was zero in every row, with individual readings up to 3,612 KiB.
+
+| Phase | Route | Wall ms (range) | CPU ms | RSS KiB | Wire B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Fresh | Plain | 505.5 (497–550) | 1,206 | 201,932 | 0 |
+| Fresh | 0.10.1 | 6,262 (6,159–6,516) | 1,635 | 203,816 | 7,576 |
+| Fresh | Candidate | 5,837 (5,816–5,961) | 1,626 | 208,652 | 7,576 |
+| Restore | Plain | 529 (499–584) | 1,252 | 202,892 | 0 |
+| Restore | 0.10.1 | 79 (75–86) | 135 | 27,356 | 0 |
+| Restore | Candidate | 71 (68–73) | 124 | 27,444 | 0 |
+| Edit | Plain | 532.5 (483–613) | 1,230.5 | 205,034 | 0 |
+| Edit | 0.10.1 | 5,138 (5,135–5,244) | 148 | 29,268 | 868 |
+| Edit | Candidate | 4,899 (4,868–4,930) | 142 | 29,312 | 868 |
+
+Fresh builds were 1.07× faster than 0.10.1 but still took 11.5× as long as plain Zig for these tiny objects. Client peak RSS rose 2.4%. Each fresh and edited pair favored the candidate. A clean restore made no worker connections, so its observed variation cannot establish a handshake speedup. Both series ran on a shared client during other checks. No timing threshold determined correctness.
+
+One Zig 0.16.0 live pair took 7,295 → 6,261 ms fresh, 847 → 895 ms restored and 5,998 → 5,739 ms edited. The release got zero initial worker hits and the candidate got two, so this verifies compatibility without isolating a speedup.
+
+The full [fleet suite](../cookbook/fleet.md#read-the-result) passed offline on both versions and live on 0.17.1. The live run covered all four workers for native programs, tests and cross-targets. Its simulated outage retried locally once, and its invalid source returned Zig's error. Repeated requests on a retained session took 2.349 and 2.279 s, versus 5.987 s to connect and 5.406 s to reopen.
+
 A new compilation still runs the real compiler. Gust can distribute independent jobs or avoid repeated compilation. A cache hit still checks inputs and restores verified outputs.
 
 ## Reproduce
