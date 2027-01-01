@@ -30,6 +30,8 @@ scripts/headless.sh go run ./scripts/fleetcheck --gust "$(command -v gust)"
 
 The [controlled comparison](../reports/routing.md#discovering-zig-results) runs real worker executables with private caches. It requires Linux x86-64, Bash, `tee`, Zig 0.17.1 and Go 1.27.5. The test suite also runs this fixture when `GUST_TEST_ZIG=zig` is set.
 
+The two-object replay makes two publications. With three directory requests, both lookups shared one batch. Require addition from A and multiplication from B. Four requests mean two independent batches. If B is first in the worker list, an earlier addition request can finish on B before Gust sees multiplication. In either case both results must be verified, have no source uploads and match the plain objects. [The deterministic scheduler check](../../internal/fleet/discovery_test.go) exercises both arrival patterns without depending on process timing.
+
 For a comparison, build the original binary from the exact Git tree at `e84b960` in a new private directory. The current test driver can then measure that executable without changing the checkout.
 
 ```sh

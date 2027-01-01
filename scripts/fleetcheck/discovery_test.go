@@ -318,6 +318,14 @@ func measureDiscovery(t *testing.T, phase, streams string, tr trace, cmd *exec.C
 
 func (f *discoveryFixture) check(t *testing.T, phase string, names []string, tr trace, contacts []string, want map[string][]byte) {
 	t.Helper()
+	sum := tr.Summary
+	overlap := phase == "overlap" || phase == "reverse"
+	// The fixture has two valid published objects and no failed attempts.
+	// After two publications, the remaining requests are lookup batches.
+	batches := sum.Directory - sum.Found
+	if !*discoveryBaseline && overlap && (batches < 1 || batches > 2) {
+		t.Fatalf("%s: expected one or two lookup batches, got %+v", phase, sum)
+	}
 	var found int64
 	for _, name := range names {
 		a := tr.Actions[name]
@@ -345,8 +353,13 @@ func (f *discoveryFixture) check(t *testing.T, phase string, names []string, tr 
 			continue
 		}
 		worker := "gust-b"
-		if (phase == "overlap" || phase == "reverse") && name == "add" {
+		if overlap && name == "add" {
 			worker = "gust-a"
+			// B can serve an earlier, independent addition when it is
+			// first in enrollment. A shared batch must always split.
+			if batches == 2 && f.cfg.Workers[0] == "gust-b" && a.Worker == "gust-b" {
+				worker = "gust-b"
+			}
 		}
 		if !a.Cached || !a.Discovered || a.Sent != 0 || a.Worker != worker {
 			t.Fatalf("%s %s expected verified copy on %s: %+v", phase, name, worker, a)
@@ -356,10 +369,13 @@ func (f *discoveryFixture) check(t *testing.T, phase string, names []string, tr 
 			t.Fatal("contacted a nonholder", contacts)
 		}
 	}
-	sum := tr.Summary
 	t.Logf("%s directory=%d lookups=%d fetches=%d stale=%d accepted=%d", phase, sum.Directory, sum.Lookups, sum.Fetches, sum.Misses, sum.Found)
+	var wantStale int64
+	if phase == "damage" {
+		wantStale = 1
+	}
 	if !*discoveryBaseline && (sum.Found != found || sum.Lookups != int64(sum.Remote) || sum.Fetches != found+sum.Misses ||
-		(phase == "damage") != (sum.Misses == 1) || (phase == "warm") != (sum.Directory == 0)) {
+		sum.Misses != wantStale || (phase == "warm") != (sum.Directory == 0)) {
 		t.Fatalf("%s: invalid discovery summary %+v", phase, sum)
 	}
 }
