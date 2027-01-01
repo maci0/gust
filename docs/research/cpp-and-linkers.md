@@ -73,6 +73,14 @@ Two exclusions emerged in local checks on 2027-01-01. Wild 0.11.0 weakened a str
 
 Another Wild 0.11.0 difference affects repeated object paths. Linking the same constructor object twice by name executed its constructor once. GNU BFD, LLD and mold ran it twice. Two different names for the same inode also ran it twice with Wild. Check paths after response file expansion.
 
+### Archive search order
+
+Checked 2027-01-01. [GNU ld](https://sourceware.org/binutils/docs/ld/Options.html) resolves outstanding references when it reaches an archive. Groups can rescan archives and `--whole-archive` forces all members into the link. All `-L` paths apply to every `-l`, including earlier ones. [LLD](https://lld.llvm.org/ELF/warn_backrefs.html) can extract a member when a later input first needs it. Its backward-reference warning misses competing definitions in two archives.
+
+On Linux x86-64 at `0a1055b`, GCC 16.2.1 and Clang 23.1.7 linked `libfirst.a main.o libsecond.a`. Both archives defined the function called by `main`. GNU ld 2.47 chose the second (printed 2). Gust with LLD 23.1.7 chose the first (printed 1), even with `--warn-backrefs --fatal-warnings` passed directly to LLD. Without the second archive GNU ld failed and LLD succeeded. GDB attributed the function to different source files.
+
+GCC, G++, Clang and Clang++ also disagreed with LLD for `use.o -L. -lfirst -lwrap -lsecond`, where the wrapping function introduced the reference. All four agreed for `main.o libsecond.a`. The alternative linkers mold and Wild were unavailable for this experiment.
+
 ### Implicit link-time optimization
 
 Checked 2027-01-01 with GCC 16.2.1, Clang 23.1.7, GNU `ar` and `readelf -SW`. Both drivers wrote native ELF relocatables with `-flto -ffat-lto-objects` and ordinary archive members retained the extra sections. [GCC's LTO layout](https://gcc.gnu.org/onlinedocs/gccint/LTO-object-file-layout.html) uses `.gnu.lto_` names and [LLVM FatLTO](https://llvm.org/docs/FatLTO.html) uses `.llvm.lto`. A native ELF header and the absence of `-flto` on the final driver command do not rule out LTO. Inspect section names, including inside [ordinary ar records](https://github.com/bminor/glibc/blob/master/misc/ar.h). Leave thin archives and unknown members with the project linker.

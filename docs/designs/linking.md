@@ -33,6 +33,8 @@ Native Linux ELF program/shared-lib links via GCC or Clang (link-only or compile
 
 Check native objects and regular static archive members for [implicit LTO](../research/cpp-and-linkers.md#implicit-link-time-optimization). Include project archives found through explicit library search paths. Decline inputs whose format cannot be checked.
 
+Preserve [archive search order](../research/cpp-and-linkers.md#archive-search-order) before probing any C or C++ candidate. A later source, object or library can introduce a reference that only some linkers resolve from an earlier archive. Keep the project linker whenever a lazily searched archive precedes another input, including inside groups. Treat an earlier `-l` as a possible archive unless an explicit `-L` resolves it to a verified shared object. Expand response files and track `--whole-archive` and `--no-whole-archive` in order. A single trailing archive and explicitly included whole archives remain eligible subject to the other checks. Never add diagnostic flags or rewrite input order.
+
 Exception: recognize `rustc`'s own default `-fuse-ld=lld` / bundled `-B` so a second `-Clink-arg=-fuse-ld=…` detects user choice. Cross, macOS, Windows, and `zig build` links keep their original linker.
 
 ### Applying the choice
