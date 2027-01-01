@@ -101,12 +101,15 @@ shimbench: bin/zig-shim
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '-s -w' -o bin/shimbench ./scripts/shimbench
 	scripts/headless.sh bin/shimbench -samples 24 -starts 300
 
-.PHONY: traditional-smoke shimcheck buildtoolcheck
+.PHONY: traditional-smoke shimcheck buildtoolcheck bitbakecheck
 traditional-smoke: build
 	scripts/traditional-smoke.sh
 
 buildtoolcheck: build
 	scripts/headless.sh env GUST_TEST_BUILD_TOOLS="$(CURDIR)/bin/gust" $(GO) test -count=1 -v -run '^TestBuildTools$$' ./scripts/cppcheck
+
+bitbakecheck: build
+	scripts/headless.sh env GUST_TEST_BITBAKE="$(CURDIR)/bin/gust" $(GO) test -count=1 -v -run '^TestBitBake$$' ./scripts/cppcheck
 
 # Test the same embedded payload as the release stage. Use the prepared
 # executable when a package build has just compiled all four targets.

@@ -97,6 +97,14 @@ gust --trace bitbake --version
 
 The outer command delegates to BitBake. BitBake filters the environment of each task, so a host alias cannot reliably wrap its compilers. Keep that filtering enabled.
 
+The [standalone native recipe](../../examples/bitbake/recipes/gust-native.bb) stages a supplied Gust executable with a declared file checksum. The [class](../../examples/bitbake/classes/gust.bbclass) makes the compile task depend on that stage and provides `gust_runmake`. The [example recipe](../../examples/bitbake/recipes/example.bb) calls the helper explicitly and supplies an offline worker through task metadata. It always runs the compile task so BitBake stamps cannot mask a Gust cache miss. Keep the fixture's worker settings and stamp policy confined to the test.
+
+With BitBake 2.16.0 on PATH, the `en_US.UTF-8` locale, GNU Make, GCC and Bubblewrap on Linux x86-64, verify a worker compile and a subsequent cache hit against plain Make. This tests a standalone BitBake build. OpenEmbedded layers, SDKs and target sysroots remain unverified.
+
+```sh
+make bitbakecheck
+```
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):

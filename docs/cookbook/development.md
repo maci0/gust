@@ -67,6 +67,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
 | `make buildtoolcheck` | Compare [Autotools, Meson and SCons builds](traditional.md#verify-the-integration) against plain GCC on an offline worker |
+| `make bitbakecheck` | Stage Gust as a [BitBake native dependency](traditional.md#bitbake) and check worker placement, object parity and replay |
 | `make shimcheck` | Test the embedded Zig shim |
 | `make reprocheck` | Compare outputs across directories, time zones, workers and tools for [reproducible builds](reproducible-builds.md) |
 | `make enginecheck` | Verify the comparison engines |

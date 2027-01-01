@@ -35,6 +35,10 @@ One sample per phase, excluding configuration. Wall and CPU columns are millisec
 
 Cold runs lost time to worker setup. In a smaller probe with a single map instantiation, replay was also slower than plain across all three tools (287 vs 189, 516 vs 421 and 454 vs 278 ms). New compiles still run the real compiler. Hits still check inputs and restore verified outputs. Neither the 10,000× speed goal nor the 99% resource goal was reached. These checks measure the local protocol, with no live network claim.
 
+## BitBake native dependency
+
+The [standalone recipe check](../cookbook/traditional.md#bitbake) passed on 2027-01-01 with [BitBake 2.16.0](https://github.com/openembedded/bitbake/tree/713fbbdb9ecc195ceb2216a2345e0d79dbee2135), GCC 16.2.1 and the embedded Zig shim. The outer command delegated both times. The compile task ran the staged Gust binary, compiled `value.c` on the offline worker and restored a client hit after deletion. Both objects matched plain Make. The task rejected a leaked launcher variable and used its own worker selection while the launcher disabled workers.
+
 ## CMake projects
 
 Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:

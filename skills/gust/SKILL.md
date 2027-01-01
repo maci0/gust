@@ -25,7 +25,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Autotools | `gust ./configure` locally, then `gust make -j4` |
 | Meson | `gust meson setup build` locally, then `gust meson compile -C build` |
 | SCons | `gust scons -j4` for eligible object actions without a configured site |
-| BitBake | `gust bitbake` delegates. The recipe controls compiler access |
+| BitBake | `gust bitbake` delegates. Use a declared native Gust dependency inside the recipe and verify the task trace separately |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
