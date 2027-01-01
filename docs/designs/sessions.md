@@ -15,11 +15,22 @@ On the test fleet, SSH gateway connect takes ~0.24 s and `sortie exec` ~3.5 s, w
 
 A local **keeper** process holds idle worker pipe descriptors between builds:
 
-```text
-build 1 ── opens session ──→ worker
-   └─ hands over the pipes ─→ keeper (idle, 10 minutes)
-build 2 ←─ borrows the pipes ┘
-   └─ talks directly ───────→ worker
+```mermaid
+sequenceDiagram
+    accTitle: Reuse a healthy worker session across builds
+    participant A as First build
+    participant K as Local keeper
+    participant B as Next build
+    participant W as Worker
+    A->>W: Open session and compile
+    W-->>A: Return results
+    A->>K: Hand over healthy stream descriptors
+    Note over K: Holds idle streams for 10 minutes by default
+    B->>K: Request matching session key
+    K-->>B: Pass descriptors over the private Unix socket
+    B->>W: Recheck toolchain and compile directly
+    W-->>B: Return results
+    B->>K: Return healthy streams
 ```
 
 1. First build opens sessions normally (zero keeper startup cost) and hands healthy streams to a keeper on exit.

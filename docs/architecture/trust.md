@@ -10,6 +10,26 @@ Gust protects against accidents, corruption, and stale results. **It does not pr
 
 ## What leaves the machine
 
+```mermaid
+flowchart LR
+    accTitle: Data boundary for a remote Zig compilation
+    subgraph Local[Your machine]
+        Gust[Gust coordinator]
+        Zig[Zig runner]
+        Gust -->|Verified artifacts| Zig
+    end
+    subgraph Remote[Trusted enrolled worker]
+        Worker[Compiler process]
+    end
+    Gust -->|Arguments and required inputs| Worker
+    Worker -->|Artifacts and compiler reply| Gust
+
+    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
+    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
+    class Gust,Zig control;
+    class Worker worker;
+```
+
 | Route | Sent | Destination |
 | --- | --- | --- |
 | Local build / client hit | Nothing | — |

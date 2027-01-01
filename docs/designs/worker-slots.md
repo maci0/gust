@@ -9,6 +9,25 @@ status: implemented
 
 **One worker process per machine handles all its jobs** as numbered [streams](../../internal/relay/stream.go), paying ~3.5 s `sortie exec` once per host and opening extra slots in one RTT.
 
+```mermaid
+flowchart LR
+    accTitle: One SSH connection carries multiple worker streams
+    Client[Gust client] <-->|One SSH connection| Relay[Gateway relay]
+    Relay <-->|One Sortie session| A[Worker A process]
+    Relay <-->|One Sortie session| B[Worker B process]
+    A --- A1([Stream 1])
+    A --- A2([Stream 2])
+    B --- B1([Stream 1])
+    B --- B2([Stream 2])
+
+    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
+    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
+    classDef stream fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
+    class Client,Relay control;
+    class A,B worker;
+    class A1,A2,B1,B2 stream;
+```
+
 Workers report effective CPU count at slot start. The client assigns one slot per worker first, scaling on demand up to 2× worker CPUs by default (`GUST_WORKER_SLOTS`). Workers cap active compiles independently so transfers overlap compilation. A failed stream retires only its slot; a lost session ends all slots on that host.
 
 Client ranks workers by active jobs first, then known input bytes (tracking verified inputs and outputs while workers still verify all inputs). Shared stores reserve missing blobs in digest order via [Linux OFD byte-range locks](https://man7.org/linux/man-pages/man2/F_OFD_SETLK.2const.html) on one FD (per-digest lock files on macOS); dying uploads release locks so waiters retry.

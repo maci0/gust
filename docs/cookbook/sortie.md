@@ -10,6 +10,22 @@ Gust connects to running Sortie shell sessions via `sortie exec`. The client own
 
 ## Enroll sessions once
 
+```mermaid
+flowchart LR
+    accTitle: Enroll, verify, and use Sortie workers
+    Reserve([Reserve trusted capacity]) --> Start[Start an allocated gust session]
+    Start --> Save[gust workers set]
+    Save --> Check[gust workers check]
+    Check -->|Verified toolchain| Build([Run a build with Gust])
+
+    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
+    classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
+    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
+    class Save control;
+    class Reserve,Start worker;
+    class Check,Build verified;
+```
+
 First reserve capacity with the fleet owner. For an allocated Grok slot, start a fresh session from a clean, pushed Gust repository the provider can access. Sortie sends that repository identity to the provider. Sortie 0.51.0 includes the `gust` profile, which prepares a Linux worker with Bubblewrap. Launch one session at a time and use the `gust-` prefix. Use a no-turn keepalive service while the workers are in use.
 
 ```sh

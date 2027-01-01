@@ -20,6 +20,26 @@ audience: users, contributors, maintainers
 
 ## Verify reproducible builds
 
+```mermaid
+flowchart TD
+    accTitle: Verify reproducibility by comparing artifact bytes
+    Inputs([Same pinned source, toolchain, and flags]) --> A[Build in environment A]
+    Inputs --> B[Build in environment B]
+    A --> HA[Hash artifact A]
+    B --> HB[Hash artifact B]
+    HA --> Compare{SHA-256 hashes match?}
+    HB --> Compare
+    Compare -->|Yes| Pass([Byte-for-byte match])
+    Compare -->|No| Diagnose[Inspect differences with diffoscope]
+
+    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
+    classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
+    classDef diagnose fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
+    class Inputs,A,B,HA,HB control;
+    class Compare,Pass verified;
+    class Diagnose diagnose;
+```
+
 Compares SHA-256 hashes (never timing) across two differently named directories with varied `TZ`, `LC_ALL`, `LANG`, and `umask`, printing `diffoscope` output on mismatch:
 
 ```sh

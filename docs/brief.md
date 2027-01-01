@@ -35,6 +35,7 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 | Accelerate stock Guild Rebrew builds and full verification on Sortie through `gust cmake` and `gust rebrew verify`. Keep the normal Rebrew project and runner configuration. | [Rebrew compiler boundary](designs/rebrew.md#sortie-worker-route) |
 | Install and everyday conveniences on a par with [Gauntlet](https://github.com/maci0/gauntlet), with `update` and `upgrade` spellings as in [Microagent](https://github.com/maci0/microagent) | [Release readiness](roadmaps/plan.md#release-readiness) |
 | A beautiful README. Pleasant for people, and equally usable by agents. It opens with what Gust is for: the problem, what changes for the reader, and a picture of it. Lists of features come later. Model it on the READMEs of Gauntlet, Batoneer, NiimBench, Coppiz and Sortie. | [README](../README.md) · [Agent skill](../skills/gust/SKILL.md) |
+| Use rendered diagrams in the README and handbook to explain build paths, decisions, and operational workflows. | [Documentation guide](cookbook/documentation.md) |
 | The Sortie integration is explained well enough to use without asking | [Sortie guide](cookbook/sortie.md) |
 
 ## Performance
