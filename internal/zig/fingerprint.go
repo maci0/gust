@@ -8,9 +8,8 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
-	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -34,10 +33,19 @@ func inToolchain(name string) bool {
 // WalkToolchain describes the compiler and the library tree that is eligible
 // for pure Zig actions. Empty directories do not affect the identity.
 func (t Tool) WalkToolchain(visit func(name, path string, info fs.FileInfo) error) error {
-	return t.walk(false, visit)
+	return t.walk(false, func(name string, info fs.FileInfo) error {
+		return visit(name, t.toolPath(name), info)
+	})
 }
 
-func (t Tool) walk(all bool, visit func(name, path string, info fs.FileInfo) error) error {
+func (t Tool) toolPath(name string) string {
+	if name == "zig" {
+		return t.Exe
+	}
+	return filepath.Join(t.Lib, filepath.FromSlash(name[len("lib/"):]))
+}
+
+func (t Tool) walk(all bool, visit func(name string, info fs.FileInfo) error) error {
 	info, err := os.Stat(t.Exe)
 	if err != nil {
 		return err
@@ -45,75 +53,82 @@ func (t Tool) walk(all bool, visit func(name, path string, info fs.FileInfo) err
 	if !info.Mode().IsRegular() {
 		return errors.New("unexpected compiler executable")
 	}
-	if err := visit("zig", t.Exe, info); err != nil {
+	if err := visit("zig", info); err != nil {
 		return err
 	}
 	files, err := libraryFiles(t.Lib, all)
 	if err != nil {
 		return err
 	}
+	return files.visit(visit)
+}
+
+type libraryTree []libraryFile
+
+type libraryFile struct {
+	name     string // lib/ followed by the slash-separated path
+	info     fs.FileInfo
+	children libraryTree
+}
+
+func (files libraryTree) visit(fn func(string, fs.FileInfo) error) error {
 	for _, f := range files {
-		if err := visit("lib/"+f.name, filepath.Join(t.Lib, filepath.FromSlash(f.name)), f.info); err != nil {
+		var err error
+		if f.info == nil {
+			err = f.children.visit(fn)
+		} else {
+			err = fn(f.name, f.info)
+		}
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-type libraryFile struct {
-	name  string // relative to the library, with slashes
-	order string // sorts a directory's files directly after its name
-	info  fs.FileInfo
-}
-
-// libraryFiles reads the directories in parallel, because asking the kernel
-// about each file is most of the work. The result has the order of WalkDir.
-func libraryFiles(lib string, all bool) ([]libraryFile, error) {
+// ReadDir sorts each directory. Fill child slots in parallel, then traverse
+// them in place to preserve WalkDir order without a second, global sort.
+func libraryFiles(lib string, all bool) (libraryTree, error) {
 	var (
 		mu    sync.Mutex
-		files []libraryFile
+		files libraryTree
 		errs  []error
 		work  sync.WaitGroup
 		slots = make(chan struct{}, 8)
-		walk  func(string)
+		walk  func(string, *libraryTree)
 	)
-	walk = func(dir string) {
+	walk = func(dir string, dst *libraryTree) {
 		slots <- struct{}{}
 		defer func() { <-slots }()
 		entries, err := os.ReadDir(filepath.Join(lib, dir))
-		found := make([]libraryFile, 0, len(entries))
-		for _, d := range entries {
-			name := path.Join(dir, d.Name())
+		found := make(libraryTree, len(entries))
+		*dst = found
+		for i, d := range entries {
 			if d.IsDir() {
 				if all || dir != "" || inToolchain(d.Name()) {
-					work.Go(func() { walk(name) })
+					work.Go(func() { walk(dir+d.Name()+"/", &found[i].children) })
 				}
 				continue
 			}
 			info, infoErr := d.Info()
-			if infoErr == nil && !d.Type().IsRegular() {
+			if infoErr == nil && (!d.Type().IsRegular() || !info.Mode().IsRegular()) {
 				infoErr = errors.New("non-regular Zig library entry")
 			}
 			if infoErr != nil {
 				err = errors.Join(err, infoErr)
 				break
 			}
-			found = append(found, libraryFile{name, strings.ReplaceAll(name, "/", "\x00"), info})
+			found[i] = libraryFile{name: "lib/" + dir + d.Name(), info: info}
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		files = append(files, found...)
 		if err != nil {
+			mu.Lock()
 			errs = append(errs, err)
+			mu.Unlock()
 		}
 	}
-	work.Go(func() { walk("") })
+	work.Go(func() { walk("", &files) })
 	work.Wait()
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
-	}
-	slices.SortFunc(files, func(a, b libraryFile) int { return strings.Compare(a.order, b.order) })
-	return files, nil
+	return files, errors.Join(errs...)
 }
 
 // Fingerprint hashes the compiler and eligible stdlib files (content-based across hosts;
@@ -127,8 +142,15 @@ func (t Tool) fingerprint(cache string, all bool) (string, error) {
 		version = "zig-all-v1"
 	}
 	fmt.Fprintf(h, "%s\x00%s\x00%s\x00", version, t.Exe, t.Lib)
-	err := t.walk(all, func(name, path string, info fs.FileInfo) error {
-		fmt.Fprintf(h, "%s\x00%d/%d/%d/%d\n", name, info.Size(), info.Mode(), info.ModTime().UnixNano(), store.StampOf(info).Change)
+	var line []byte
+	err := t.walk(all, func(name string, info fs.FileInfo) error {
+		st := store.StampOf(info)
+		line = append(line[:0], name...)
+		line = strconv.AppendInt(append(line, 0), st.Size, 10)
+		line = strconv.AppendUint(append(line, '/'), uint64(st.Mode), 10)
+		line = strconv.AppendInt(append(line, '/'), st.Modified, 10)
+		line = strconv.AppendInt(append(line, '/'), st.Change, 10)
+		h.Write(append(line, '\n'))
 		return nil
 	})
 	if err != nil {
@@ -140,9 +162,11 @@ func (t Tool) fingerprint(cache string, all bool) (string, error) {
 	}
 	h.Reset()
 	buf := make([]byte, 128<<10)
-	err = t.walk(all, func(name, path string, info fs.FileInfo) error {
-		fmt.Fprintf(h, "%s\x00%d\x00", name, info.Size())
-		in, err := os.Open(path)
+	err = t.walk(all, func(name string, info fs.FileInfo) error {
+		line = append(line[:0], name...)
+		line = strconv.AppendInt(append(line, 0), info.Size(), 10)
+		h.Write(append(line, 0))
+		in, err := os.Open(t.toolPath(name))
 		if err != nil {
 			return err
 		}
