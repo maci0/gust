@@ -21,6 +21,12 @@ Both runners truncate successful step durations to whole units from nanoseconds 
 
 The compiler clocks in [0.16.0](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/std/Build/Step.zig) and [0.17.1](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker/Step.zig) start at the compiler update after prerequisites. A `diffoscope` comparison of two clean plain Capstone builds found identical shared libraries but different 32-hex cache IDs in the ELF `DT_RUNPATH` for `cstool`, even with one job and a fixed `SOURCE_DATE_EPOCH`.
 
+### Native CPU query on an empty Zig cache
+
+Checked 2027-01-01 using the installed release sources. Both [0.16.0](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/std/Target/Query.zig) and [0.17.1](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/Target/Query.zig) implement `Target.Query.fromTarget` by expanding model dependencies, then computing feature additions and removals. `zig targets` lists unexpanded model features. On this host its model omitted AES even though Zig's native query printed just the model name. Subtracting these two lists directly would give the wrong CPU argument.
+
+The same Zig query functions run at compile time with a fixed allocator. An experiment on Linux x86-64 wrote both lines through Zig's Linux [write and exit wrappers](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/os/linux.zig) from a dedicated entry point. Both installed compilers accepted `zig run` with `-OReleaseSmall -fno-compiler-rt` for this helper. Retaining standard startup with those flags gave undefined memory functions. A debug build of the old query took 2.30 s with a fresh global cache on 0.17.1 and 1.96 s on 0.16.0. The prototype printed identical bytes in 0.12 s each. These single runs motivate a paired test. A populated global cache already made the old query take under 10 ms.
+
 ### Archive paths
 
 Checked 2027-01-01 with Zig 0.16.0 and 0.17.1. The [GNU ar manual](https://sourceware.org/binutils/docs/binutils/ar-cmdline.html) describes member paths and the archive index. Inspecting the generated static library with `ar tv` showed a relative `.zig-cache/o/…` member in a local build. On simulated workers Zig wrote the absolute per-job cache path into the archive when that cache was outside the compile directory. This changes both the member name and the index offset. The worker must keep its private library cache inside the staged tree and separate from every staged input.

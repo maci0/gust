@@ -44,6 +44,7 @@ Target releases in priority order (push tested work immediately; intermediate re
   1. Reduce [toolchain fingerprint](../../internal/zig/fingerprint.go) overhead while preserving every compiler and library identity check.
   2. Reduce I/O and allocation during [output capture](../../internal/store/store.go) without exposing unverified or partial files.
   3. Reduce [cold worker setup](../designs/hot-path.md#transfers) costs and verify actual placement, retries and wire traffic.
+  4. Reduce the first [CPU query](../research/zig-and-scheduling.md#native-cpu-query-on-an-empty-zig-cache) when Zig's global cache is also empty. Compare the complete target, CPU and feature string against the original compiler query on both Zig versions.
 
 ### Risks
 
