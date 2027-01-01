@@ -34,6 +34,10 @@ Use reproducible seeds. For each pair, vary the generator's numeric seed by 97, 
 
 For each paired trial subtract the old hit rate from the new one. Show the distribution, median, range and wins, ties and losses. For a two-sided [exact sign test](https://itl.nist.gov/div898/software/dataplot/refman1/auxillar/signtest.htm), remove ties and double the smaller binomial tail under equal win probability, capped at one. With 100 non-tied independent pairs, at least 61 wins are needed at the 5% level. At a true win probability of 65%, power is about 83%. Ties reduce the effective sample. Always report their count. With no differences, report no evidence of a change. Shared machines, changing traffic and run order limit independence. This test is descriptive when those assumptions are uncertain. Do not generalize to all Gust users.
 
+### Distributed comparison
+
+In the first 34 complete baseline trials the client did every compilation despite four configured workers. A free client slot can beat gateway setup. Measure the cost of sending work to the fleet separately. Use the same four machines and four phases with `GUST_ROUTE=remote`, which sends portable jobs to workers and keeps local-only steps on the client. Use a separate seed range for this comparison. Do not assign objects to machines or prefill individual stores. Keep all trials including retries. Compare end-to-end times as well as hit rates against the automatic route. Each route has its own cache history. Forcing a route changes the experiment, so keep these figures outside the primary test.
+
 ### Controlled diagnostics
 
 Use the same compiler, target, flags, source sizes, job limits, worker slots and starting cache contents. Build a plain Zig reference. Record exact revisions, allocation, sample count and whether the worker processes run on the test host or on separate machines. Keep private paths, hostnames, credentials and raw traces out of Git. These diagnostic cases deliberately place particular results. Do not pool them with the primary sample.
