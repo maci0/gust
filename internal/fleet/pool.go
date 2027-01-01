@@ -64,10 +64,24 @@ type Pool struct {
 	wanting  list.List
 	active   int
 	last     *slot
+
+	gatewayQueue int  // initial automatic Zig queue that can wait for the client
+	gatewayTimer bool // one deadline for the entire build
 }
 
 func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *Pool {
-	return newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id})
+	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id})
+	if p.auto && c.Via != "" {
+		p.gatewayQueue = min(2, p.local.free)
+	}
+	return p
+}
+
+// WorkersRequested counts distinct workers reserved, even if opening was cancelled.
+func (p *Pool) WorkersRequested() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.hosts)
 }
 
 func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {

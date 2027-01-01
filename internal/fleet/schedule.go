@@ -228,7 +228,9 @@ func (p *Pool) take(inputs []store.File) (*slot, error) {
 	if p.auto {
 		w.wants = p.wanting.PushBack(w)
 	}
-	p.dispatch()
+	if !p.waitForClient() {
+		p.dispatch()
+	}
 	p.mu.Unlock()
 
 	var s *slot

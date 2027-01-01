@@ -35,6 +35,7 @@ type event struct {
 	Hits                int64  `json:"hits,omitempty"`
 	Local               int64  `json:"local,omitempty"`
 	Remote              int64  `json:"remote,omitempty"`
+	WorkersRequested    *int   `json:"workers_requested,omitempty"`
 	Pass                int64  `json:"pass,omitempty"`
 	*rustRemoteMetrics
 }
@@ -53,6 +54,9 @@ type rustRemoteMetrics struct {
 }
 
 func (b *build) report(e event) {
+	if e.Event == "summary" && b.pool != nil {
+		e.WorkersRequested = new(b.pool.WorkersRequested())
+	}
 	if b.opts.json {
 		data, err := json.Marshal(e)
 		if err == nil {
@@ -69,7 +73,11 @@ func (b *build) report(e event) {
 	}
 	switch e.Event {
 	case "summary":
-		fmt.Fprintf(os.Stderr, "gust: summary   %d hits   %d local   %d remote   %d pass-through   %s\n", e.Hits, e.Local, e.Remote, e.Pass, d)
+		workers := ""
+		if e.WorkersRequested != nil {
+			workers = fmt.Sprintf("   %d workers requested", *e.WorkersRequested)
+		}
+		fmt.Fprintf(os.Stderr, "gust: summary   %d hits   %d local   %d remote   %d pass-through%s   %s\n", e.Hits, e.Local, e.Remote, e.Pass, workers, d)
 	case "remote":
 		fmt.Fprintf(os.Stderr, "gust: remote    %.12s   %s %s   %s   cached=%t   sent=%d   received=%d   wire=%d/%d   %s\n", e.Key, e.Command, e.Name, e.Worker, e.Cached, e.Sent, e.Received, e.WireSent, e.WireReceived, d)
 	case "retry":
