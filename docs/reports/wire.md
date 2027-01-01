@@ -180,6 +180,17 @@ To repeat the audit without contacting workers, set `LIVE` to the live run direc
 scripts/headless.sh bash scripts/kernelwire/live.sh --verify "$LIVE" "$GUST_CONFIG"
 ```
 
+### AArch64 kernel cross-build
+
+The native worker path does not distribute AArch64 GCC. The Make shims skip the prefixed compiler name, and native GCC inspection accepts only x86-64 Linux targets. A `GUST_ROUTE=remote` Make probe with enrolled workers produced an AArch64 object with GCC 16.2.0 and emitted zero remote actions. The full Linux 6.19 `defconfig` comparison is in progress.
+
+Run the comparison in the background with the x86-64 kernel prerequisites, `aarch64-linux-gnu-gcc`, cross binutils, jq and a trusted kernel archive. The host compiler uses an absolute path so its actions do not count as cross-compiler placement. The verifier checks parity before requiring remote placement.
+
+```sh
+KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- \
+  scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust "$KERNEL_ARCHIVE"
+```
+
 ## What changed on the wire
 
 1. **Pure-Go binary delta ([`internal/delta`](../../internal/delta/delta.go)):** stdlib hash-anchored `COPY`/`DIFF`/`EXTRA`/`SEEK` + raw `flate` handling shifted ELF/DWARF offsets.

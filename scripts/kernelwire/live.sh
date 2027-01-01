@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 3 || ( $1 != --live && $1 != --verify ) ]]; then
+if [[ $# != 3 || ( $1 != --live && $1 != --compare && $1 != --verify ) ]]; then
     echo 'Usage: scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust ARCHIVE' >&2
+    echo '       scripts/headless.sh bash scripts/kernelwire/live.sh --compare bin/gust PREPARED_DIR' >&2
     echo '       scripts/headless.sh bash scripts/kernelwire/live.sh --verify LIVE_DIR WORKERS_JSON' >&2
     exit 2
 fi
-if [[ $1 == --live ]]; then
+if [[ $1 != --verify ]]; then
     gust=$(realpath "$2")
-    archive=$(realpath "$3")
     config=$(realpath "${GUST_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/gust/workers.json}")
 else
     root=$(realpath "$2")
     config=$(realpath "$3")
 fi
 workers=$(jq -ce '.workers | select(length > 0 and length <= 4 and (unique | length) == length and all(.[]; test("^gust-[a-zA-Z0-9_.-]+$")))' "$config")
+kernel_args=()
+if [[ -n ${KERNEL_CROSS_COMPILE:-} ]]; then
+    : "${KERNEL_ARCH:?Set KERNEL_ARCH for cross compilation}"
+    kernel_args=("ARCH=$KERNEL_ARCH" "CROSS_COMPILE=$KERNEL_CROSS_COMPILE" HOSTCC=/usr/bin/gcc)
+fi
 build() {
     env -i HOME="$root/home" PATH="$PATH" LC_ALL=C.UTF-8 CCACHE_DISABLE=1 \
         SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" GUST_CONFIG="$config" GUST_CACHE_DIR="$root/cache" \
@@ -24,18 +29,25 @@ build() {
 }
 if [[ $1 == --live ]]; then
     # Kconfig, real-mode and objtool objects may embed the build path.
-    root=$(bash "$(dirname "$0")/check.sh" --prepare "$archive")
-    cd "$root/tree"
-    build "$gust" --trace=json make vmlinux
-else
-    cd "$root/tree"
+    root=$(bash "$(dirname "$0")/check.sh" --prepare "$(realpath "$3")")
+elif [[ $1 == --compare ]]; then
+    root=$(realpath "$3")
 fi
+cd "$root/tree"
 ref=$root/ref
 test -s "$ref/objects.sha256"
+if [[ $1 != --verify ]]; then
+    if [[ -e $root/trace.log ]]; then
+        echo 'A wrapped build has already written a trace in this directory' >&2
+        exit 2
+    fi
+    build "$gust" --trace=json make "${kernel_args[@]}" vmlinux
+fi
 for artifact in vmlinux vmlinux.o System.map .config; do
     cmp "$ref/$artifact" "$artifact"
 done
 find . -type f -name '*.o' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | diff -u "$ref/objects.sha256" -
+printf 'Artifact parity verified for %s objects and four build outputs\n' "$(wc -l < "$ref/objects.sha256")" >&2
 jq -Rs --argjson workers "$workers" -e '
     split("\n") | map(select(startswith("{")) | fromjson) |
     if any(.[]; .event == "unavailable" or .event == "retry" or .event == "hit" or
@@ -45,6 +57,6 @@ jq -Rs --argjson workers "$workers" -e '
     map(select(.event == "remote")) |
     if length < 1000 or (map(.worker) | unique) != ($workers | sort) or
        any(.[]; .command != "gcc" or .input_bytes <= 0 or .output_bytes <= 0)
-    then error("incomplete remote placement") else . end |
+    then error("incomplete remote placement: \(length) remote actions") else . end |
     group_by(.worker) | map({worker: .[0].worker, actions:length, hits:map(select(.cached))|length})
 ' "$root/trace.log"
