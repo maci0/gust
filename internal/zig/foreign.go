@@ -50,8 +50,8 @@ type Foreign struct {
 	Libs      []string // names of native libraries
 	LibDir    []string
 	defines   []string // command-line macros can supply quoted header names
-	linkCache string // shared consumers can embed Zig's cache directory
-	links     bool   // the result comes from a linker
+	linkCache string   // shared consumers can embed Zig's cache directory
+	links     bool     // the result comes from a linker
 	native    bool
 	whole     bool // the key covers the C and C++ parts of the Zig library
 }
