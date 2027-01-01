@@ -62,7 +62,7 @@ Gust also wires Cargo, Make, CMake and Ninja to [installed cache tools and worke
 | Clean project / delete `.zig-cache` | Recompiles everything | Restores all outputs |
 | Fresh CI machines | Recompiles everything | Restores from [the cache folder](docs/contracts/configuration.md#files) if persisted |
 | Many programs on a small host | Queues on local CPUs | Overflows to workers |
-| Edit one file in a single large binary | Recompiles that binary | Recompiles that binary. Gust cannot split one compilation across workers. |
+| Edit one file in a binary built by a single compiler call | Recompiles that binary | Recompiles that binary on one machine. [Separate object builds](#how-distributed-compilation-works) can run in parallel. |
 
 Measured on a 32-thread workstation with unchanged source:
 
@@ -76,57 +76,59 @@ First (cold) builds still compile everything and add cache scan/store overhead (
 
 ## How it works
 
-```mermaid
-flowchart LR
-    accTitle: One Zig build, three ways to get a compiled artifact
-    accDescr: Zig sends compile requests through Gust. Verified cache hits restore locally. Misses compile locally or overflow to enrolled workers. Tests and programs run on the client.
-    Build([gust zig build]) --> Cache{Gust cache}
-    Cache -->|Hit| Restore[Restore artifact]
-    Cache -->|Miss| Local[CPU free<br/>Compile here]
-    Cache -->|Miss| Remote[CPUs busy<br/>Use a worker]
-    Restore --> Output([Verified artifact<br/>back to Zig])
-    Local --> Output
-    Remote --> Output
-
-    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
-    classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
-    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
-    class Build,Local control;
-    class Cache,Restore,Output verified;
-    class Remote worker;
-```
-
-Zig runs the build and invokes Gust's shim for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers). Gust checks each request's dependencies. A verified client hit needs no network. By default, local CPUs take misses first. Zig runs tests and programs on the client.
-
-### How distributed compilation works
-
-When your CPUs are busy, Gust can send independent Zig compilations to different [workers](#use-your-other-machines). Here's what happens to **one job**.
+Zig runs the build. For each compiler call, Gust checks whether it can reuse a verified result. A hit on your machine needs no network. On a miss, Gust uses local CPUs first and can send extra work to enrolled workers.
 
 ```mermaid
 flowchart TD
-    accTitle: How distributed compilation works
-    accDescr: Your machine selects a worker. A cache hit skips source transfer and compilation. A miss fetches only missing inputs and runs Zig. Your machine verifies the result and runs tests locally.
-    A([Your machine<br/>sends one job]) --> B[Worker checks its cache]
-    B --> C["<b>Cache hit</b><br/>Verify stored<br/>output"]
-    B --> D["<b>Cache miss</b><br/>Fetch files<br/>and run Zig"]
-    C --> E([Your machine<br/>verifies output])
-    D --> E
+    accTitle: How Gust handles one compiler call
+    accDescr: Zig sends compile requests through Gust. Verified cache hits restore locally. Misses compile locally or overflow to enrolled workers. Tests and programs run on the client.
+    Cache(["<b>Gust</b><br/>Checks cache"])
+    Cache --> Restore["<b>Cache hit</b><br/>Restore<br/>output"]
+    Cache --> Compile["<b>Cache miss</b><br/>Compile here<br/>or on a worker"]
+    Restore --> Output(["<b>Zig</b><br/>Gets verified<br/>output"])
+    Compile --> Output
+
     classDef client fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px,font-size:18px;
+    classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px,font-size:18px;
     classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px,font-size:18px;
-    classDef hit fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px,font-size:18px;
-    class A,E client;
-    class B,D worker;
-    class C hit;
+    class Cache,Output client;
+    class Restore verified;
+    class Compile worker;
 ```
 
-**What crosses the network?** Gust picks a worker based on load and the files it already has. After verifying the Zig toolchain, Gust sends the compiler flags, target and file hashes.
+Gust's shim forwards compiler calls for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers). Gust checks the dependencies. Zig runs tests and programs on your machine.
 
-- **Cache hit** — the worker already has the result. No source files need uploading and Zig skips compilation.
-- **Cache miss** — the worker asks for missing files by hash, checks them and compiles in a fresh directory.
+### How distributed compilation works
 
-Your machine downloads only the output bytes it needs, rechecks the inputs and restores the verified result. Tests and programs run on your machine.
+**Two workers can compile parts of the same program at the same time.** In this example, one `gust zig build` produces one executable, `calc`.
 
-If the connection drops, Gust tries another ready worker or compiles locally. If an input changed, Gust discards the result and lets Zig rebuild locally. [Follow the full exchange](docs/architecture/build.md#one-compilation-across-the-network).
+```mermaid
+flowchart TD
+    accTitle: One Zig build, two workers, one executable
+    accDescr: Gust sends two independent parts of the calculator to different workers at the same time. One compiles add.zig and the other compiles mul.zig. Both object files return to your machine, where Zig links the calculator.
+    Start(["<b>Your machine</b><br/>gust zig build"])
+    Add["<b>Worker A</b><br/>Compiles<br/>add.zig"]
+    Mul["<b>Worker B</b><br/>Compiles<br/>mul.zig"]
+    App(["<b>Your machine</b><br/>Links calc"])
+    Start --> Add
+    Start --> Mul
+    Add -->|add.o| App
+    Mul -->|mul.o| App
+    classDef client fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px,font-size:18px;
+    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px,font-size:18px;
+    class Start,App client;
+    class Add,Mul worker;
+```
+
+**What can run in parallel?** Gust distributes separate compiler calls. If Zig compiles `main.zig` and all its imports in one call, that whole call runs on one machine. Adding more `@import` statements alone won't split it.
+
+[Build this calculator on two workers](docs/guides/zig.md) · [What crosses the network](docs/architecture/build.md#one-compilation-across-the-network)
+
+## Project guides
+
+See how to structure one program for parallel builds and verify which machines compiled it.
+
+[Zig](docs/guides/zig.md) · [C and C++](docs/guides/c-cpp.md) · [Fil-C](docs/guides/c-cpp.md#fil-c) · [Rust](docs/guides/rust.md) · [Go](docs/guides/go.md) · [Hare](docs/guides/hare.md) · [C3](docs/guides/c3.md) · [Compare all guides](docs/guides/README.md)
 
 ## Use your other machines
 

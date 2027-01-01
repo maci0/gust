@@ -9,8 +9,14 @@ audience: users, operators, contributors
 | Task | Page |
 | --- | --- |
 | Run a complete example | [Quick start](../README.md#quick-start) |
-| Follow a Zig compile to a worker and back | [Distributed compilation diagram](../README.md#how-distributed-compilation-works) |
+| Adapt a project for distributed compilation | [Project guides by language](guides/README.md) |
+| See two workers build one executable | [Distributed compilation diagram](../README.md#how-distributed-compilation-works) |
+| Structure Zig code for parallel compilation | [Build one Zig executable on two workers](guides/zig.md) |
+| Follow one compiler call to a worker and back | [Transfers, verification and recovery](architecture/build.md#one-compilation-across-the-network) |
 | Check which languages and compilers Gust can cache or distribute | [Supported programming languages](contracts/languages.md) |
+| Build one Go executable on multiple workers | [Go packages](guides/go.md) |
+| Build one Hare executable on multiple workers | [Hare modules](guides/hare.md) |
+| Link two separately compiled C3 objects into one executable | [C3 objects](guides/c3.md) |
 | Find out what was asked for and how to work | [The brief](brief.md) |
 | Use Gust from an agent | [Agent skill](../skills/gust/SKILL.md) |
 | Fix a problem | [Troubleshooting](cookbook/troubleshooting.md) |
@@ -24,6 +30,8 @@ audience: users, operators, contributors
 | Add or change documentation | [Documentation cookbook](cookbook/documentation.md) |
 | Learn from an earlier failure | [Runaway test, 2026-12-31](incidents/2026-12-31-runaway-test.md) |
 | Wrap Make, CMake, Ninja, Cargo, Rebrew and compiler drivers | [Traditional compiler tools](cookbook/traditional.md) |
+| Build one C or C++ executable on two workers | [Separate objects with GCC, Clang and Fil-C](guides/c-cpp.md) |
+| Build one Rust executable on two workers | [Independent library crates with Cargo](guides/rust.md) |
 | Choose a command or interpret a trace | [CLI contract](contracts/cli.md) |
 | Follow a build from the client to an installed file | [Build architecture](architecture/build.md) |
 | Understand why work is split by compiler invocation | [Decision 0001](decisions/0001-compiler-boundary.md) |
@@ -169,6 +177,7 @@ Primary-source notes with dates and takeaways for Gust.
 | Design | [templates/design.md](templates/design.md) |
 | Decision | [templates/decision.md](templates/decision.md) |
 | Cookbook | [templates/cookbook.md](templates/cookbook.md) |
+| Project guide | [templates/guide.md](templates/guide.md) |
 | Report | [templates/report.md](templates/report.md) |
 | Incident | [templates/incident.md](templates/incident.md) |
 | Research | [templates/research.md](templates/research.md) |
