@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -11,11 +12,16 @@ import (
 	"time"
 )
 
+var greetingFrame = sync.OnceValue(func() []byte {
+	var frame bytes.Buffer
+	w := wire{out: bufio.NewWriterSize(&frame, 64)}
+	_ = w.sendJSON(hello, 0, greeting{Version}, nil)
+	return frame.Bytes()
+})
+
 // Hello is the initial frame (may be pipelined before knowing if relay is running).
 func Hello() []byte {
-	var frame bytes.Buffer
-	_ = newWire(nil, &frame).sendJSON(hello, 0, greeting{Version}, nil)
-	return frame.Bytes()
+	return bytes.Clone(greetingFrame())
 }
 
 // Client is the local end of a connection.
@@ -152,6 +158,15 @@ func (c *Client) Err() error {
 
 // Open starts a stream, reporting whether it reused an idle command.
 func (c *Client) Open(ctx context.Context, r Request) (*Stream, bool, error) {
+	return c.OpenWithHello(ctx, r, nil)
+}
+
+// OpenWithHello queues one source-free greeting while the command starts.
+// The server installs the receive window before launching the command.
+func (c *Client) OpenWithHello(ctx context.Context, r Request, greeting []byte) (*Stream, bool, error) {
+	if len(greeting) > maxData {
+		return nil, false, errors.New("relay greeting exceeds one data frame")
+	}
 	c.mu.Lock()
 	if c.err != nil {
 		defer c.mu.Unlock()
@@ -167,6 +182,10 @@ func (c *Client) Open(ctx context.Context, r Request) (*Stream, bool, error) {
 	}
 	stop := context.AfterFunc(ctx, func() { s.fail(context.Cause(ctx)) })
 	defer stop()
+	if _, err := s.Write(greeting); err != nil {
+		// Preserve a concurrent opened reply so callers can retry stale leases.
+		s.fail(err)
+	}
 	s.mu.Lock()
 	for s.err == nil && s.started == nil {
 		s.changed.Wait()

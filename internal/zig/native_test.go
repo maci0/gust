@@ -108,6 +108,87 @@ printf 'x86_64-linux-musl\nbaseline+avx2\n'
 	}
 }
 
+func TestNativeQueryRetriesOriginalProbe(t *testing.T) {
+	if !compactNative {
+		t.Skip("compact query runs only on Linux x86-64")
+	}
+	exe, cache := nativeFixture(t)
+	put(t, filepath.Dir(exe), "run", `#!/bin/sh
+set -eu
+if test "$#" = 3; then
+    printf 'running\n' > "$ROOT/ready"
+    test "$2" = -OReleaseSmall && test "$3" = -fno-compiler-rt || exit 0
+    echo 'unsupported helper' >&2
+    exit 1
+fi
+test "$#" = 1
+test "$1" = "$PWD/native.zig"
+test "$ZIG_LIB_DIR" = "$ROOT/lib"
+test "$ZIG_GLOBAL_CACHE_DIR" = "$ROOT/global"
+printf '%s\n%s\n' "$TRIPLE" "$FEATURES"
+`)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	got, err := Discover(ctx, exe, cache)
+	if err != nil || got.CPU != os.Getenv("FEATURES") || got.Target != os.Getenv("TRIPLE") {
+		t.Fatalf("runtime fallback returned %+v: %v", got, err)
+	}
+	original, err := os.ReadFile(filepath.Join(cache, "support", store.Sum(nativeSource), "native.zig"))
+	if err != nil || !bytes.Equal(original, nativeSource) {
+		t.Fatal("did not retry with the original source", err)
+	}
+}
+
+func TestCompactNativeCPUFeatures(t *testing.T) {
+	if !compactNative || os.Getenv("GUST_TEST_ZIG") == "" {
+		t.Skip("requires an installed Zig on Linux x86-64")
+	}
+	tool, err := environment(t.Context(), os.Getenv("GUST_TEST_ZIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	cache := t.TempDir()
+	if _, err := runNative(ctx, tool.Exe, cache, os.Environ(), true).resolve(tool); err != nil {
+		t.Fatal("compact probe failed", err)
+	}
+	t.Run("unwritable report", func(t *testing.T) {
+		helper := filepath.Join(cache, "probe")
+		cmd := exec.CommandContext(ctx, tool.Exe, "build-exe", "native_linux.zig", "-OReleaseSmall", "-fno-compiler-rt", "-femit-bin="+helper)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build compact probe: %v: %s", err, out)
+		}
+		readOnly, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer readOnly.Close()
+		probe := exec.CommandContext(ctx, helper)
+		probe.Stderr = readOnly
+		if err := probe.Run(); err == nil || probe.ProcessState == nil || probe.ProcessState.ExitCode() != 1 {
+			t.Fatalf("expected probe to fail on a rejected write: %v", err)
+		}
+	})
+	for _, cpu := range []string{"x86_64+aes", "x86_64_v2-sse4_2"} {
+		t.Run(cpu, func(t *testing.T) {
+			for _, compact := range []bool{true, false} {
+				args := []string{"run", "native.zig", "-mcpu=" + cpu}
+				if compact {
+					args[1] = "native_linux.zig"
+					args = append(args, "-OReleaseSmall", "-fno-compiler-rt")
+				}
+				cmd := exec.CommandContext(ctx, tool.Exe, args...)
+				cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=", "ZIG_DEBUG_CMD=")
+				out, err := cmd.CombinedOutput()
+				if err != nil || string(out) != tool.Target+"\n"+cpu+"\n" {
+					t.Fatalf("compact=%v: %v: %q", compact, err, out)
+				}
+			}
+		})
+	}
+}
+
 func TestNativeQueryPathGuards(t *testing.T) {
 	exe, _ := nativeFixture(t)
 	if directCompiler("zig") != exe {

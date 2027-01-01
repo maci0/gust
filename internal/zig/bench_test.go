@@ -12,6 +12,53 @@ import (
 	"gust/internal/store"
 )
 
+// Measure both lookups in preflight order with discovery already cached.
+func BenchmarkBuildFingerprints(b *testing.B) {
+	name := os.Getenv("GUST_TEST_ZIG")
+	if name == "" {
+		b.Skip("set GUST_TEST_ZIG")
+	}
+	exe, err := exec.LookPath(name)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, graph := range []string{"pure", "mixed"} {
+		for _, state := range []string{"fresh", "warm"} {
+			b.Run(graph+"/"+state, func(b *testing.B) {
+				cache := b.TempDir()
+				lookup := func() [2]string {
+					tool, pure, _, err := Preflight(b.Context(), exe, cache, "", nil)
+					if err != nil {
+						b.Fatal(err)
+					}
+					var full string
+					if graph == "mixed" {
+						full, err = (&Sources{Cache: cache}).library(tool)
+						if err != nil {
+							b.Fatal(err)
+						}
+					}
+					return [2]string{pure, full}
+				}
+				want := lookup()
+				b.ReportAllocs()
+				for b.Loop() {
+					if state == "fresh" {
+						b.StopTimer()
+						if err := os.RemoveAll(filepath.Join(cache, "support", "fingerprints")); err != nil {
+							b.Fatal(err)
+						}
+						b.StartTimer()
+					}
+					if got := lookup(); got != want {
+						b.Fatalf("fingerprints changed: got %q, want %q", got, want)
+					}
+				}
+			})
+		}
+	}
+}
+
 // BenchmarkPreflight measures separately the fixed costs incurred before
 // scheduling the first job. Explicit opt-in keeps CI compiler independent.
 func BenchmarkPreflight(b *testing.B) {

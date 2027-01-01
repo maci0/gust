@@ -40,9 +40,27 @@ Warm single-object build: [~3.9 ms](../reports/startup.md) (was 8.4 ms in 0.6.0)
 
 **Implemented on Linux** ([startup.go](../../internal/zig/startup.go)). Memoizes `zig env`/CPU/target (keyed by compiler identity, `HOME`, `XDG_CACHE_HOME`, `ZIG_*`, kernel release/version, boot ID, CPU model/features, `/usr/bin/env`, dynamic linker/cache, and libc—which sets the target triple like `gnu.2.44`) and Zig 0.17 runner path (plus lib fingerprint). Requires the lib dir next to the compiler and an unchanged runner stat; skips memoization if `ZIG_LIB_DIR` is set, paths are relative, files changed within 2 s, or compiler is a wrapper script. macOS always queries (would require `hw.optional`/`machdep.cpu`).
 
+#### First Linux x86-64 CPU query
+
+On a discovery miss, ask the selected direct compiler for its native target as usual. On Linux x86-64, move the [two Zig serializations](../research/zig-and-scheduling.md#native-cpu-query-on-an-empty-zig-cache) into compile time. Use a 16 KiB fixed allocation for the query. Run the small helper with `-OReleaseSmall -fno-compiler-rt` and its own Linux entry point. All flags belong to the private helper. A short write fails the query. No extra process runs on a memoized discovery.
+
+Preserve the executable check against `zig env`, the exact target match, and the existing startup and action keys. If the early query cannot compile or run, use the original probe after discovery, including explicit library and global cache paths. A compiler reached through a launcher uses that original route. Keep the runtime probe for other platforms. Require byte equality on both supported releases, including explicit CPU feature additions and subtractions. Measure the first object end to end with empty Zig and Gust caches, then time a second object invocation and check the trace and output bytes.
+
 ### 3. Check the toolchain faster
 
 **Implemented.** Parallelizes metadata walks across up to 8 dirs (2.6→1.3 ms). Must always walk (dir mtime does not catch nested file edits).
+
+#### Cold toolchain fingerprints
+
+Preserve both [0.10.1 byte streams](../research/zig-and-scheduling.md#cold-toolchain-identity), including pure Zig exclusions, the full C library, file sizes and ordering. Keep both memo formats and action keys. Use the sorted entries from each parallel directory read in depth-first order. Format metadata into reusable scratch space. Join absolute file paths only when opening or visiting files.
+
+On a miss, hash the observed files and check exact read lengths. Walk again before publication and reject a changed compiler, file set or metadata. A pure Zig miss can also save the SHA-256 state just after reading the compiler. Keep this state private to the current build. Resume a full-library miss from a clone only for the same settled compiler path, device, inode, size, mode, mtime and ctime. If cloning is unavailable, the compiler is recent or any stamp differs, hash from scratch. Never persist intermediate state or infer a full-library result from the pure result.
+
+For a compiler larger than 1 MiB, [overlap reading with hashing](../research/zig-and-scheduling.md#cold-toolchain-identity) using two 256 KiB halves of one buffer and an unbuffered channel. Feed SHA-256 in file order, drain the reader before closing the file and reject read errors or length changes. Reuse the buffer for library files. Small compilers and resumed streams keep the 128 KiB sequential path.
+
+Open nonblocking so a substituted FIFO cannot stall the walk. Refuse final-component symlinks for library files and preserve compiler symlinks. Match each opened file against the observed stamp before reading and cap the read at the observed length plus one byte. A different stamp, short read, extra byte or failed final walk prevents publication.
+
+Check both keys against an independent sequential walk. Exercise changes, unreadable inputs, malformed memos, fallback and concurrent lookups. Measure fresh stores, clean restores and edits separately with a fixed Zig global cache. Verify output bytes and traces before reporting timings.
 
 ### 4. Skip outputs that are already correct
 
@@ -58,11 +76,33 @@ Single-open action record reads, bounded buffer reuse, and lazy worker/wrapper s
 
 For [verified file copies and hashes](../research/zig-and-scheduling.md#copying-files), lend each operation a private 32 KiB buffer. Keep up to eight idle buffers per process (256 KiB). When none is available, use Go's smaller limited copy for inputs below 4 KiB and allocate a new buffer otherwise. Retain no input lengths, hashes or validity decisions. A short input, an extra byte or a hash mismatch must still fail before publication. Check lowercase hexadecimal keys without allocating decoded hashes. For one already verified, matching output, avoid building another note map or joining the path again. See [measured costs](../reports/outputs.md#verification-allocations-after-0100).
 
+### 7. Capture compiler outputs with one digest
+
+On a [cold capture](../research/zig-and-scheduling.md#cold-output-capture), open each accepted regular file once. Retain the filter, lexical order, manifest limits, executable bit and SHA-256 format. Check the remaining byte budget before staging. Keep the existing cache keys, restore checks and worker protocol.
+
+[Capture](../../internal/store/capture.go) stages each output in a private `blobs/00/.gust-*` file so maintenance can find interrupted writes. Try a Linux reflink from 1 MiB up only when allocated blocks cover the logical size. A [sparse compiler output](../research/zig-and-scheduling.md#reusing-sparse-outputs) can pass its expensive layout to every future restore. Otherwise stream at most size plus one byte. Compare staged and source bytes to EOF while computing SHA-256 once. Each operation borrows 32 KiB split between the reads. Keep up to four idle buffers (128 KiB). Never use a hard link or trust a matching timestamp in place of content comparison.
+
+Reject read errors, short or extra data, differing bytes and changes in source identity, size, permissions, mtime or ctime. Publish only a verified, closed 0600 blob by atomic rename. If shards span mounts, verify and stage beside the destination. Remove failed writes. As before, a later failure may leave a complete unreferenced blob for pruning. Save no action on failure.
+
+Test deterministic content and path races, partial writes, malformed trees, concurrent captures, independent copies and repair of damaged blobs. Compare capture time and allocations with 0.10.1 and run plain, baseline and candidate Zig builds with fresh stores, retained stores and one edit.
+
 ## SIMD
 
 **Implemented for Zig source scanning** (~42× over original loop; [scanner.md](../reports/scanner.md), [decision 0004](../decisions/0004-simd-scanner.md)). Go stdlib already accelerates SHA-256 and byte search; profile before adding new SIMD paths and always keep portable fallbacks + reference tests.
 
 ## Transfers
+
+### Cold worker setup
+
+Use the [existing receive window](../research/reaching-machines.md#worker-greetings) to send one greeting immediately after a stream's open frame. On the gateway stream send the worker relay greeting. On each job stream send the compiler identity. Both fit one data frame, count against ordinary stream credit and precede the corresponding `opened` reply. Encode fixed greetings once and avoid allocating a full transfer buffer just to frame a short identity.
+
+Keep both acknowledgments. A fresh worker still proves binary identity or discards its first greeting and receives another after upload. A reused worker reads the greeting directly. Validate relay and toolchain replies before submitting work. Leave provider selection, idle leases, cancellation, retries and stream budgets unchanged. Preserve the relay and compiler protocols. Sending an action before toolchain verification would cross the trust boundary.
+
+Prove ordering by withholding the open acknowledgment until the greeting arrives. Test refusal, cancellation, reuse, credit, binary miss, wrong identity and lost links. Compare startup allocations and wire frames, then run the four-object fixture on empty client stores, clean rebuilds and edits against plain Zig and 0.10.1. Keep offline fresh worker homes separate from already populated live caches.
+
+The [client's copy of the worker binary](../research/reaching-machines.md#saving-a-worker-binary-for-later-upgrades) is a possible base for future patches. Serialize only publication of that copy within a pool. Check for an existing file after acquiring the lock so a failed attempt can be retried. Share the upload compressor's bounded copy and SHA-256 check with the atomic writer. A missing, truncated, grown or replaced executable must leave no new file. Keep full verification when reading the base for a patch. Benchmark one and four simultaneous requests for the same missing file.
+
+### File transfers
 
 Reuse at most two transfer buffers per process for reads and delta reconstruction, each capped at 16 MiB. Read the entire expected file and check EOF on every use. The pool owns only spare capacity and conveys no trust in previous bytes. Return buffers only after all readers, including background digest checks, finish.
 
@@ -79,7 +119,7 @@ A debug object can be ten times larger than the source that produced it, so the 
 1. Avoid the transfer by [compiling where it finishes first](scheduling.md).
 2. Announce output hashes first. The client then requests only the files it lacks.
 3. Send several small files without waiting for each reply.
-4. Verify the toolchain of a reused session together with the first action. This saves one round trip of 0.24 seconds.
+4. Verify the toolchain while opening the job stream, before sending the first action.
 5. Compare compression levels on real outputs and links with the [transfer benchmark](../reports/codecs.md).
 
 ## Settings
@@ -101,6 +141,8 @@ Corrupt/missing memoized data counts as absent; wrong values trigger existing mi
 7. Re-profile for further vector candidates.
 
 ## Checks
+
+Use [routebench](../../scripts/routebench/main.go) with `--fresh-global` to include Zig's one-time setup. Each measured round already has its own temporary project and Gust store. Give plain Zig and Gust separate sibling global caches in those directories, drop inherited local cache overrides and keep the isolated global cache through the replay phases. Leave the default environment and all worker caches unchanged. Use the same rotated routes, output checks and trace requirements in both modes.
 
 Mid-build shared-source edit (same size, restored mtime); single-factor invalidation (compiler, lib file, `ZIG_*`, cwd, CPU features, deleted Zig runner); output content/mode/symlink/delete changes; mutating restored outputs leaves cache intact (clone + non-clone FS); identical keys/outputs on both supported Zig versions.
 

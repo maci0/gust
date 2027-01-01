@@ -122,7 +122,7 @@ scripts/headless.sh uv run --no-project scripts/compare-builds.py "$HOME/.local/
 
 ## Compare worker startup
 
-Times `workers check` in alternating pairs against [enrolled sessions](sortie.md) (validates absolute config path, sends no project; headless wrapper disables [session reuse](../designs/sessions.md) so every sample opens fresh sessions):
+Times `workers check` in alternating pairs against [enrolled sessions](sortie.md). The script validates the absolute config path, sends no project and sets `GUST_KEEPALIVE=off` in its isolated environment. Each sample opens fresh connections while keeping the compiler and worker caches from the warm-up.
 
 ```sh
 scripts/headless.sh uv run --offline --no-project scripts/compare-builds.py "$HOME/.local/bin/gust" bin/gust --live-workers "$HOME/.config/gust/workers.json"

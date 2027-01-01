@@ -1,9 +1,58 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
+
+func TestCompilerCacheIsolation(t *testing.T) {
+	t.Setenv("ZIG_LOCAL_CACHE_DIR", "inherited-local")
+	t.Setenv("ZIG_GLOBAL_CACHE_DIR", "inherited-global")
+	for _, route := range []string{"plain-4", "none", "none@old", "remote", "auto"} {
+		b := bench{gust: "gust", baseline: "older", zig: "zig"}
+		root := t.TempDir()
+		environment := func() []string {
+			return b.command(t.Context(), route, filepath.Join(root, "project"), filepath.Join(root, "cache")).Environ()
+		}
+		env := environment()
+		if !slices.Contains(env, "ZIG_LOCAL_CACHE_DIR=inherited-local") || !slices.Contains(env, "ZIG_GLOBAL_CACHE_DIR=inherited-global") {
+			t.Fatal("default cache behavior changed", route)
+		}
+		b.freshGlobal = true
+		entries := environment()
+		want := "ZIG_GLOBAL_CACHE_DIR=" + filepath.Join(root, "zig-global")
+		if !slices.Contains(entries, want) || slices.ContainsFunc(entries, func(v string) bool {
+			return strings.HasPrefix(v, "ZIG_LOCAL_CACHE_DIR=") || v == "ZIG_GLOBAL_CACHE_DIR=inherited-global"
+		}) {
+			t.Fatal("compiler cache not isolated", route)
+		}
+	}
+}
+
+func TestFreshGlobalPerRound(t *testing.T) {
+	zig := filepath.Join(t.TempDir(), "zig")
+	if err := os.WriteFile(zig, []byte(`#!/bin/sh
+set -eu
+test -z "${ZIG_LOCAL_CACHE_DIR+x}"
+test "$ZIG_GLOBAL_CACHE_DIR" = "$(dirname "$PWD")/zig-global"
+mkdir "$ZIG_GLOBAL_CACHE_DIR"
+mkdir -p zig-out/bin
+nonce=$(sed -n 's/.*name\\":\\"\([^"]*\)\\",\\"value.*/\1/p' src/part0.zig)
+printf '#!/bin/sh\necho "%s 1"\n' "$nonce" > zig-out/bin/part0
+chmod +x zig-out/bin/part0
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	args := []string{"--zig", zig, "--fresh-global", "--routes", "plain", "--parts", "1", "--rounds", "2"}
+	if err := run(t.Context(), args, &out); err != nil || !strings.Contains(out.String(), "cold") {
+		t.Fatalf("fresh compiler cache: %v, %s", err, out.String())
+	}
+}
 
 func TestRoutes(t *testing.T) {
 	for route, want := range map[string]struct {

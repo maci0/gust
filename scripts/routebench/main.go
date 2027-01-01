@@ -113,6 +113,7 @@ func writePart(dir string, i int, nonce string) error {
 type bench struct {
 	gust, baseline, zig string
 	repeat              int
+	freshGlobal         bool
 	extra               []string
 }
 
@@ -123,6 +124,14 @@ func (b bench) command(ctx context.Context, route, dir, cache string) *exec.Cmd 
 		exe = b.baseline
 	}
 	env := append(os.Environ(), "GUST_CACHE_DIR="+cache)
+	if b.freshGlobal {
+		// Every route/round owns its project and cache parent. Retain this
+		// compiler cache through that route's warm, restore and edit phases.
+		env = slices.DeleteFunc(env, func(v string) bool {
+			return strings.HasPrefix(v, "ZIG_LOCAL_CACHE_DIR=") || strings.HasPrefix(v, "ZIG_GLOBAL_CACHE_DIR=")
+		})
+		env = append(env, "ZIG_GLOBAL_CACHE_DIR="+filepath.Join(filepath.Dir(dir), "zig-global"))
+	}
 	args := []string{"--trace=json"}
 	build := []string{"zig", "build"}
 	switch m[1] {
@@ -271,6 +280,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	flags.StringVar(&b.baseline, "baseline", "", "older Gust executable for routes ending in @old")
 	flags.StringVar(&b.zig, "zig", cmp.Or(os.Getenv("GUST_ZIG"), "zig"), "Zig executable for the plain route")
 	flags.IntVar(&b.repeat, "repeat", 0, "warm, restore and edit builds to time after each cold one")
+	flags.BoolVar(&b.freshGlobal, "fresh-global", false, "give each route and round a fresh client Zig global cache")
 	routes := flags.String("routes", "none,remote,auto", "comma-separated routes")
 	partList := flags.String("parts", "1,4,16", "comma-separated numbers of programs")
 	rounds := flags.Int("rounds", 3, "rounds per combination")

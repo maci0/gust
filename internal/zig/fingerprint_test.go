@@ -1,12 +1,14 @@
 package zig
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +60,16 @@ func TestLibraryOrder(t *testing.T) {
 	for _, name := range []string{"a/b/c.zig", "a.zig", "a-b/x", "a/b.zig", "a/B", "z", "std/std.zig", "std/a b/c", "std.zig", "A/z", "libc/skipped", "std/libc/kept", "é/x"} {
 		put(t, lib, name, name)
 	}
+	checkLibraryOrder(t, lib)
+	if err := os.Symlink("z", filepath.Join(lib, "std", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := libraryFiles(lib, false); err == nil {
+		t.Fatal("accepted a symlink in the library")
+	}
+	if _, err := libraryFiles(filepath.Join(lib, "missing"), false); err == nil {
+		t.Fatal("accepted a missing library")
+	}
 	if name := os.Getenv("GUST_TEST_ZIG"); name != "" {
 		exe, err := exec.LookPath(name)
 		if err != nil {
@@ -66,8 +78,14 @@ func TestLibraryOrder(t *testing.T) {
 		if exe, err = filepath.EvalSymlinks(exe); err != nil {
 			t.Fatal(err)
 		}
-		lib = filepath.Join(filepath.Dir(exe), "lib")
+		checkLibraryOrder(t, filepath.Join(filepath.Dir(exe), "lib"))
 	}
+}
+
+func checkLibraryOrder(t *testing.T, lib string) {
+	root := scratch(t)
+	put(t, root, "zig", "compiler")
+	tool := Tool{Exe: filepath.Join(root, "zig"), Lib: lib}
 	var want []string
 	err := filepath.WalkDir(lib, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -87,31 +105,34 @@ func TestLibraryOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 5 {
-		files, err := libraryFiles(lib, false)
+		var got []string
+		err := tool.WalkToolchain(func(name, filename string, info fs.FileInfo) error {
+			if name == "zig" && filename == tool.Exe && got == nil {
+				return nil
+			}
+			rel := strings.TrimPrefix(name, "lib/")
+			if filename != filepath.Join(lib, rel) || info.Name() != path.Base(name) {
+				t.Fatalf("unexpected entry %s: %s %s", name, filename, info.Name())
+			}
+			got = append(got, rel)
+			return nil
+		})
 		if err != nil {
 			t.Fatal(err)
-		}
-		var got []string
-		for _, f := range files {
-			got = append(got, f.name)
-			if f.info.Name() != path.Base(f.name) {
-				t.Fatalf("%s has the metadata of %s", f.name, f.info.Name())
-			}
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("order differs from a plain walk:\n%q\n%q", got, want)
 		}
 	}
-	if os.Getenv("GUST_TEST_ZIG") != "" {
-		return
-	}
-	if err := os.Symlink("z", filepath.Join(lib, "std", "link")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := libraryFiles(lib, false); err == nil {
-		t.Fatal("accepted a symlink in the library")
-	}
-	if _, err := libraryFiles(filepath.Join(lib, "missing"), false); err == nil {
-		t.Fatal("accepted a missing library")
+	stop := errors.New("stop")
+	for _, entry := range []string{"zig", "lib/" + want[0]} {
+		if err := tool.WalkToolchain(func(name, _ string, _ fs.FileInfo) error {
+			if name == entry {
+				return stop
+			}
+			return nil
+		}); err != stop {
+			t.Fatalf("walk did not stop at %s: %v", entry, err)
+		}
 	}
 }

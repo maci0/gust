@@ -44,9 +44,12 @@ audience: users, operators, contributors
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
+| Cold compiler output capture | [Capture measurements](reports/capture.md) |
+| Combined cold builds with empty and populated compiler caches | [Cold build measurements](reports/cold-builds.md) |
 | Startup memoization savings | [Startup measurements](reports/startup.md) |
 | Native CPU query overhead | [Native CPU detection](reports/native.md) |
 | Session reuse savings | [Session measurements](reports/sessions.md) |
+| Cold worker connections and patch base copies | [Worker setup measurements](reports/worker-setup.md) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |
 | Generated Zig builds and uncached actions | [Project coverage](reports/project-coverage.md) |

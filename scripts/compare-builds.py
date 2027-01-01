@@ -82,6 +82,8 @@ def live_environment(work, zig, path):
             raise ValueError("invalid worker route")
     env = environment(work, zig)
     del env["GUST_WORKERS"]
+    # Measure cold connections even after a warm-up, within the private runtime.
+    env["GUST_KEEPALIVE"] = "off"
     # The real SSH client and Sortie need their login and session directories.
     # Keep both compiler caches private and never inherit Gust overrides.
     for key in (
