@@ -7,7 +7,7 @@ Gust means **Give Us Spare Threads**. Zig is the first priority: prefix an ordin
 1. Read [the brief](docs/brief.md) (owner requirements and standing instructions; **never make the owner repeat one**) and update numbered requirement states in [PRD 0001](docs/prds/0001-gust.md) alongside the work.
 2. Run `make plan`. Rerun it **during the session after every checkpoint** and after any context change.
 3. Take the next open task in dependency order, Zig first. Complete its code, tests, docs, and roadmap entry together.
-4. Commit, push, and return to step 2.
+4. Commit and push, [finish the slice](#finish-each-slice-of-work), then return to step 2. After each merge, remove its local worktree before starting another slice.
 
 **Do not stop while authorized tasks remain open.** Releases, passing checks, and context changes are checkpoints. Mark tasks complete only with linked evidence.
 
@@ -25,15 +25,24 @@ Read [the plan and acceptance checks](docs/roadmaps/plan.md), [decision 0002](do
 - Protect personal data, credentials, and private project data. Use only authorized destinations and repository contexts; keep local identities, secrets, gateway names, and session state out of committed fixtures and logs.
 - Keep [the roadmap](docs/roadmaps/plan.md) accurate: separate implemented behavior, verified results, and future work; record unfinished changes and specific blockers so fresh sessions resume without chat history.
 
+## Finish each slice of work
+
+These requirements apply to every implementation, investigation, benchmark, review and release, including failed attempts. Each agent cleans up its own work. The coordinating agent verifies cleanup across all delegated tasks and authorized hosts.
+
+| Trigger | Required action |
+| --- | --- |
+| Before reporting a result or deleting its only copy | **Commit and push the evidence to Git.** Confirm the remote commit and link it or its tracked files from the plan. |
+| At the end of each slice, even while its PR is open | Collect all results, stop task-owned processes and remove temporary files, logs, downloads, source archives, build outputs, private caches and remote staging directories created for that slice. |
+| Immediately after each merge | Remove every local linked worktree for that PR, including constituent branches of an integration PR. This also applies when someone else merges it. |
+| Before calling the slice complete | Verify no task-owned processes, disposable files, private caches or merged worktrees remain. Check `git worktree list` and `git worktree prune --dry-run`. |
+
+**What belongs in Git.** Commit reproducible tests or commands and the relevant inputs, versions, baseline, results, limitations and failures in tests, reports or research pages. A PR comment, local log or expiring CI artifact alone is insufficient. Never commit raw logs, cache directories, binaries, personal details, private paths, credentials or session data as evidence. Keep credentials on the client. Once the sanitized evidence is pushed, delete the disposable copies. Do not keep a local evidence archive.
+
+**Safe removal.** From another checkout, confirm the PR merged and its commits are accounted for. Inspect tracked, untracked and ignored files, worktree locks and active users. Use `git worktree remove` without force. Never remove the primary checkout, unrelated files, uncommitted changes, unmerged work or shared caches belonging to other work.
+
+**Blocked cleanup.** Retain only what is still in use or cannot safely be removed. Identify the specific dependency or blocker, the responsible agent and the next cleanup trigger. The coordinator must retry as soon as the blocker clears and report anything still outstanding. A possible future use is insufficient reason to keep files.
+
 ## Background work
-
-### Finish each slice of work
-
-1. Collect the checks and stop task-owned processes on every authorized host. **Commit and push the evidence to Git before cleanup.** Keep the reproducible test or command, inputs, versions, baseline, results, limitations and any remaining failures in the appropriate test, report or research page. Link that evidence from the plan. A local log, PR comment or expiring CI artifact alone is insufficient. Remove personal details, private paths, credentials and session data before committing.
-2. **Clean up at the end of each slice**, including delegated work. Remove its temporary files, build outputs, private caches, disposable downloads and remote staging directories as soon as their last consumer finishes. Keep credentials on the client. Preserve unrelated work, active shared caches and source archives still needed by another task. Remove the temporary copies of evidence once its push is confirmed.
-3. **Remove the local linked worktree immediately after its PR merges.** From another checkout, verify the merged commit, clean status, ignored contents and absence of active users. Use `git worktree remove`, then verify `git worktree list` and `git worktree prune --dry-run`. Never force removal or remove the primary checkout. Preserve uncommitted or unmerged work. If another task still depends on the tree, name that dependency and finish cleanup as soon as it ends.
-
-### Run slow commands in the background
 
 **Every command that can exceed 30 seconds MUST run as a background task** (test suites, smoke/fleet checks, benchmarks, fuzzing, live worker runs, release steps). Start it, continue working or reply, and collect results when done; never block in the foreground while the owner waits.
 
