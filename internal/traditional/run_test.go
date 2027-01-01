@@ -47,6 +47,11 @@ func setup(t *testing.T) *fixture {
 		}
 	}
 	f.env = []string{"PATH=" + f.bin, "HOME=" + dir, "TMPDIR=" + f.tmp, "CARGO_HOME=" + dir + "/cargo-home", "GUST_CACHE_DIR=" + filepath.Join(dir, "cache"), "GUST_HELPER=traditional", "GORACE=atexit_sleep_ms=0"}
+	// Instrumented copies of this test executable need the test driver's
+	// counter directory. Otherwise the Go runtime adds a warning to stderr.
+	if testing.CoverMode() != "" {
+		f.env = append(f.env, "GOCOVERDIR="+os.Getenv("GOCOVERDIR"))
+	}
 	return f
 }
 func (f *fixture) script(name, body string) {
