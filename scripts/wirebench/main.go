@@ -33,6 +33,7 @@ const usage = `USAGE
 
 OPTIONS
   --gust PATH        Packaged Gust executable (default bin/gust)
+  --save-pairs DIR   Save verified debug and small outputs in a new directory
   --timeout TIME     Bound the entire run (default 10m)
   --json             Emit machine-readable JSON results
 
@@ -405,12 +406,13 @@ func measureBootstrapUpgrade(ctx context.Context, gustPath, tmpRoot string) (sce
 }
 
 func run(args []string, out io.Writer) error {
-	var gustPath string
+	var gustPath, pairs string
 	var limit time.Duration
 	var asJSON bool
 	fs := flag.NewFlagSet("wirebench", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(out, usage) }
 	fs.StringVar(&gustPath, "gust", "bin/gust", "Gust binary")
+	fs.StringVar(&pairs, "save-pairs", "", "directory for round-trip inputs")
 	fs.DurationVar(&limit, "timeout", 10*time.Minute, "time limit")
 	fs.BoolVar(&asJSON, "json", false, "JSON output")
 	if err := fs.Parse(args); err != nil {
@@ -501,6 +503,26 @@ func run(args []string, out io.Writer) error {
 
 	var results []scenario
 
+	if pairs != "" {
+		if err := os.Mkdir(pairs, 0700); err != nil {
+			return fmt.Errorf("create a new directory for output pairs: %w", err)
+		}
+	}
+	checkPair := func(exe, mode, want string) error {
+		path := filepath.Join(e.project, exe)
+		if err := checkOutput(ctx, path, want); err != nil {
+			return err
+		}
+		if pairs == "" {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(pairs, mode+"-"+want), data, 0600)
+	}
+
 	// 1. Incremental -Odebug edit (~10.5 MB binary).
 	if err := e.cleanProject(); err != nil {
 		return err
@@ -508,7 +530,7 @@ func run(args []string, out io.Writer) error {
 	if _, _, err := e.runGust(ctx, "build-exe", "src/east.zig", "-Odebug", "-femit-bin=east-dbg"); err != nil {
 		return err
 	}
-	if err := checkOutput(ctx, filepath.Join(e.project, "east-dbg"), "east"); err != nil {
+	if err := checkPair("east-dbg", "debug", "east"); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(e.project, "src", "east.txt"), []byte("sunrise\n"), 0600); err != nil {
@@ -525,7 +547,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := checkOutput(ctx, filepath.Join(e.project, "east-dbg"), "sunrise"); err != nil {
+	if err := checkPair("east-dbg", "debug", "sunrise"); err != nil {
 		return err
 	}
 	nRemote, v2Wire, _ := remoteTotals(events)
@@ -554,6 +576,9 @@ func run(args []string, out io.Writer) error {
 	if _, _, err := e.runGust(ctx, "build-exe", "src/east.zig", "-Osmall", "-femit-bin=east-sm"); err != nil {
 		return err
 	}
+	if err := checkPair("east-sm", "small", "east"); err != nil {
+		return err
+	}
 	if err := os.WriteFile(filepath.Join(e.project, "src", "east.txt"), []byte("sunrise\n"), 0600); err != nil {
 		return err
 	}
@@ -568,7 +593,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := checkOutput(ctx, filepath.Join(e.project, "east-sm"), "sunrise"); err != nil {
+	if err := checkPair("east-sm", "small", "sunrise"); err != nil {
 		return err
 	}
 	nRemote, v2Wire, _ = remoteTotals(events)

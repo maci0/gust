@@ -17,6 +17,12 @@ The [shim](../architecture/build.md#one-shim-for-several-compilers) passes C and
 
 ## Design
 
+### Kernel build measurement
+
+Measure a stock Linux x86-64 build using an isolated local worker. Compare the actual bidirectional worker stream with the uncompressed files required by each action, counting shared inputs once per action in the baseline. Report tool setup, action traffic and local exceptions separately. Compare artifacts with plain GCC. Never count a fallback as a saving.
+
+The Linux 6.19 x86 headers mention assembler directives in explanatory comments. Recognize only unambiguous block comments when checking for hidden reads. Keep actual assembler directives and ambiguous cases local.
+
 Reuse the Zig worker's connection, cache and safety checks. Add an adapter that understands C compiler commands.
 
 ### Eligible commands

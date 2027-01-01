@@ -27,6 +27,136 @@ Two debug builds of the same source always differ, because [Zig numbers symbols 
 
 The last row checks the mechanism, not an upgrade between releases. From the released 0.8.0 to the code of this report, the patch had 920,080 bytes, compared with 2,833,240 for a complete compressed upload. That is 68% less.
 
+## Incremental output processing
+
+For a one-byte edit to a 256 KiB binary, encoding and framing verified bytes took **99.65% less time**. Both versions sent 49 bytes. Including store reads and SHA-256 checks reduced the improvement to **83.41%**.
+
+| Benchmark stage | Baseline (ns/op) | Candidate (ns/op) | Time saved |
+| --- | ---: | ---: | ---: |
+| Encode and flush a verified output to a discard writer | 1,288,243 | 4,566 | 99.65% |
+| Send from the store, including verification and framing | 1,585,474 | 263,085 | 83.41% |
+| Encode and decode a delta in memory | 157,104 | 20,174 | 87.16% |
+
+These overlapping measurements exclude SSH, network latency and compilation. The fixture uses deterministic pseudorandom bytes and one advertised base. Larger edits can still require indexing and whole-file compression. Cold transfers and live fleet speedups remain unmeasured.
+
+On Linux amd64 with a Ryzen 9 9950X and Go 1.27.5, run the following at baseline `ec4116f` and the candidate. Alternate which revision runs first in each of five pairs and compare medians. The baseline isolates framing while retaining the previous compression order.
+
+```sh
+scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1 -benchtime 500ms
+```
+
+For larger patches the worker stops DEFLATE as soon as its output reaches the competing size. With a 1 KiB limit on the same 256 KiB input, the median compression attempt took 198,715 ns instead of 1,168,164 ns for unrestricted compression. This isolates the compression attempt and excludes delta generation.
+
+```sh
+scripts/headless.sh go test ./internal/worker -run '^$' -bench FlateBelow -cpu 1 -count 5 -benchtime 500ms
+```
+
+### Zig executable edits
+
+Changing the Zig compass example from `east` to `sunrise` changes many regions of the executable. The encoder compares matching runs in blocks, commits long copies without rescanning them and reuses one anchor index per connection. The index contains at most 6 MiB of offsets. Each send still verifies the base.
+
+These are medians from five alternating pairs of the same baseline with file inputs and `de39e89`. The host was also running checks, so compare within this series. The first frame builds an index. Subsequent frames reuse it when the same base is advertised. Sending includes store reads and SHA-256.
+
+| Zig 0.17.1 mode | Stage | Before | After | Time saved |
+| --- | --- | ---: | ---: | ---: |
+| Debug | First frame | 91.304 ms | 10.391 ms | 88.62% |
+| Debug | Reused index | 91.304 ms | 2.675 ms | 97.07% |
+| Debug | Send with reused index | 103.728 ms | 18.583 ms | 82.08% |
+| Small | First frame | 9.933 ms | 0.113 ms | 98.86% |
+| Small | Reused index | 9.933 ms | 0.044 ms | 99.56% |
+| Small | Send with reused index | 10.048 ms | 0.202 ms | 97.98% |
+
+Debug frames grew from 2,400 to 2,403 bytes. Both small frames took 122 bytes. The 99% target remains open for full sends.
+
+On a worker cache hit, `0625b42` keeps up to 16 MiB of verified output data for that request. In three runs comparing the two hit paths with the same encoder, median time to verify and send dropped from 17.310 to 12.381 ms for debug and from 0.236 to 0.172 ms for small. When the client requests no outputs, the snapshot still costs memory until the fetch arrives.
+
+To measure your own pair, set both paths to nonempty files up to 64 MiB. The benchmark reads them before timing. For the table, build `examples/zig/src/east.zig` twice in a scratch copy with `zig build-exe src/east.zig -Odebug -femit-bin=out`, changing `src/east.txt` between builds. Save each output separately and repeat with `-Osmall`.
+
+```sh
+GUST_BENCH_BASE="$PWD/before" GUST_BENCH_TARGET="$PWD/after" \
+  scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1 -benchtime 500ms
+```
+
+### Sender and receiver together
+
+**Acceptance measure.** The goal is 99% less full sender and receiver time on real Zig outputs. No measured full transfer has reached that target.
+
+`BenchmarkWorkerRoundTrip` forces a fetch over an in-memory stream between two stores. It times reading the output and base, generating a frame, reconstructing the result, verifying the hashes and publishing the destination blob. It checks complete frame consumption and compares the installed output with the original after timing. It excludes compilation, SSH, control messages and the decision to skip an existing blob.
+
+Five alternating pairs on the same Zig files compared the baseline codec and worker at `ec4116f` with `0625b42`, using the same benchmark harness. All values are medians. The last column measures one SHA-256 pass over the target in memory, separately from the round trip.
+
+| Mode | Baseline | Candidate | Time saved | One digest |
+| --- | ---: | ---: | ---: | ---: |
+| Debug | 89.859 ms | 22.835 ms | 74.59% | 4.008 ms |
+| Small | 6.492 ms | 0.358 ms | 94.49% | 0.053 ms |
+
+The 99% target allows 0.899 ms for debug and 0.065 ms for small. One debug digest alone exceeds that budget on this host. A fresh transfer verifies both the base and the result. Any further change must preserve those integrity checks.
+
+#### Overlapping verification
+
+At `1606e1a`, with two Go execution threads and buffers of at least 128 KiB, the sender checks the output while selecting and verifying a base. The receiver stages the decoded result while checking its base. Publication requires both SHA-256 checks to succeed. A regression test covers a corrupt base even when the patch alone supplies the correct output.
+
+Five alternating pairs using the same files and baseline produced the following median round-trip times. The one-thread series ran alongside other checks and uses the serial path. Compare within rows.
+
+| Go parallelism | Mode | Baseline | Candidate | Reduction |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Debug | 85.507 ms | 31.185 ms | 63.53% |
+| 1 | Small | 7.171 ms | 0.333 ms | 95.36% |
+| 2 | Debug | 102.619 ms | 15.108 ms | 85.28% |
+| 2 | Small | 7.170 ms | 0.337 ms | 95.30% |
+
+In a separate two-thread comparison against the previous implementation, debug fell from 23.088 to 14.802 ms and small from 0.421 to 0.347 ms.
+
+A second set of real worker outputs generated with the command below confirmed the shortfall. With two threads and five alternating pairs, debug fell from 86.702 to 15.931 ms (81.62%) and small from 6.655 to 0.346 ms (94.80%). Debug frames grew from 2,873 to 2,875 bytes. Small stayed at 122 bytes.
+
+#### Bounded buffer reuse
+
+Profiling the full debug transfer attributed 98% of allocated bytes to reading files and allocating the reconstructed output. At `157e074` the worker retains up to two spare buffers of at most 16 MiB each across connections. Every read checks the expected length and EOF. No file is accepted based on the old buffer contents.
+
+The same worker outputs, two Go execution threads and five alternating pairs against `ec4116f` gave these medians. Allocation counts in bytes are per operation, including amortized setup. They exclude memory retained between operations.
+
+| Mode | Baseline | Candidate | Time saved | Baseline bytes allocated | Candidate bytes allocated |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Debug | 95.832 ms | 13.598 ms | 85.81% | 60,379,576 | 968,770 |
+| Small | 6.577 ms | 0.292 ms | 95.57% | 4,531,450 | 80,881 |
+
+In a separate five-pair comparison against the previous implementation, buffer reuse reduced debug time from 20.608 to 14.635 ms and small from 0.361 to 0.297 ms. Compare within each series because system load varied.
+
+The 99% budgets for this baseline are 0.958 ms and 0.066 ms. A single SHA-256 pass over the new outputs took 4.014 ms and 0.052 ms respectively, as medians of five runs. The sender checks the target before emitting its frame. The receiver checks the reconstructed target before publishing it. Those two checks alone exceed both budgets on this machine, even with base verification overlapped.
+
+To create fresh pairs locally, run the headless worker check with a new directory. Debug binaries may contain temporary paths. Keep them out of version control. Use exactly the same files for both revisions and the same benchmark harness with each revision's production code.
+
+```sh
+make build
+mkdir -p .scratch
+scripts/headless.sh go run ./scripts/wirebench --save-pairs .scratch/wire-pairs
+for mode in debug small; do
+  GUST_BENCH_BASE="$PWD/.scratch/wire-pairs/$mode-east" \
+  GUST_BENCH_TARGET="$PWD/.scratch/wire-pairs/$mode-sunrise" \
+    scripts/headless.sh go test ./internal/worker -run '^$' -bench 'WorkerRoundTrip|OutputDigest' -cpu 1,2 -benchtime 500ms -count 5
+done
+```
+
+## Kernel build
+
+The Linux check uses stock x86-64 `defconfig`, a plain GCC reference and a cold build with one local worker process per stream. All streams share one worker cache. The reference transfer sends the exact source, header and output files for every remote GCC invocation, uncompressed and with no sharing across actions. It excludes the toolchain. The measured side also pays for worker bootstrap, compiler delivery, control messages, standard error and the remote shell command. There is no SSH framing or live fleet traffic in the local check.
+
+Linux 6.19 with GCC 16.2.1 and binutils 2.47 produced 2,974 cold remote GCC actions across four streams with no retries or hits. The trace recorded zero local actions named for C sources. Kbuild orchestration, unsupported commands and linking stayed local and contribute no savings to the calculation.
+
+| Byte count | Toward worker | From worker | Total |
+|---|---:|---:|---:|
+| Unshared files per action | 15,736,238,422 | 150,178,285 | 15,886,416,707 |
+| Measured streams including setup | 82,469,195 | 32,066,823 | 114,536,018 |
+
+This saves **99.279%** against sending each action's files in full. Existing Gust already shares files, so this percentage does not measure a change from an earlier release. All 3,034 object paths and SHA-256 hashes matched, as did `.config`, `System.map` and `vmlinux`. The linked kernel SHA-256 was `7cd8dd80a70f6533c95d0158803d866fc7420765495057f25523e6237353fca8`.
+
+On Linux x86-64 with the GCC kernel build prerequisites installed, supply a trusted source archive. The check creates a private directory under `.scratch`, runs two eight-job builds and checks the one-percent byte limit after comparing the linked kernel. It also compares the entire object inventory. To audit the saved run again, set `RUN` to the printed directory.
+
+```sh
+make kernelwire KERNEL_ARCHIVE=/path/to/linux-6.19.tar.xz
+scripts/headless.sh bash scripts/kernelwire/check.sh --verify "$RUN/tree" "$RUN/ref" "$RUN/cold"
+```
+
 ## What changed on the wire
 
 1. **Pure-Go binary delta codec ([`internal/delta`](../../internal/delta/delta.go)).** A deterministic, standard-library hash-anchored `COPY`/`DIFF`/`EXTRA`/`SEEK` encoder with per-stream raw `flate` handles shifted addresses, relocations and DWARF offsets in ELF objects and executables without third-party dependencies.

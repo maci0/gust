@@ -352,7 +352,15 @@ func (b *cppBuild) produce(t *cppTool, p cppcompile.Invocation, a cppcompile.Act
 	if err := b.cache.Save(key, done.Result); err != nil {
 		report(event{Event: "cache", Reason: "could not record GCC result"})
 	}
+	var inputs, outputs int64
+	for _, file := range a.Files {
+		inputs += file.Size
+	}
+	for _, file := range done.Result.Files {
+		outputs += file.Size
+	}
 	report(event{Event: "remote", Key: key, Worker: done.Worker, Cached: done.Cached,
+		InputBytes: inputs, OutputBytes: outputs,
 		Sent: done.Sent, Received: done.Received, WireSent: done.WireSent, WireReceived: done.WireReceived, Duration: time.Since(start).Milliseconds(),
 		rustRemoteMetrics: nativeMetrics(done.Outcome)})
 	return reply, nil

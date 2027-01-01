@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -203,6 +204,69 @@ func TestRejectUnadvertisedAndCorruptDelta(t *testing.T) {
 	}
 	if err := NewConn(bytes.NewReader(frame), nil).readBlob(s, target, allowed); err != nil || !s.Has(target) {
 		t.Fatalf("rejected valid delta: %v", err)
+	}
+}
+
+func TestParallelDeltaVerification(t *testing.T) {
+	old := runtime.GOMAXPROCS(2)
+	defer runtime.GOMAXPROCS(old)
+	source, dest := testStore(t), testStore(t)
+	base := transferFixture()
+	data := bytes.Clone(base)
+	data[4096]++
+	baseFile, target := artifact("base", string(base)), artifact("target", string(data))
+	for _, s := range []*store.Store{source, dest} {
+		if err := s.Put(baseFile, bytes.NewReader(base)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := source.Blob(target.Hash)
+	if err := source.Put(target, bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	var wire bytes.Buffer
+	tx := NewConn(nil, &wire)
+	send := func() error { return tx.writeOutputBlob(source, path, target, []string{baseFile.Hash}) }
+	if err := send(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.out.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if wire.Bytes()[0] != blobDelta {
+		t.Fatal("expected delta frame")
+	}
+	// A changed byte in an unused region must invalidate the base even
+	// when the reconstructed target still has the expected hash.
+	var patch bytes.Buffer
+	patch.WriteByte(blobDelta)
+	patch.Write(rawHash(t, baseFile.Hash))
+	extra, err := delta.Encode(nil, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch.Write(binary.AppendUvarint(nil, uint64(len(extra))))
+	patch.Write(extra)
+	allowed := map[string]store.File{baseFile.Hash: baseFile}
+	if err := os.WriteFile(dest.Blob(baseFile.Hash), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = NewConn(&patch, nil).readBlob(dest, target, allowed)
+	if err == nil || !strings.Contains(err.Error(), "corrupt local delta base") || dest.Has(target) {
+		t.Fatalf("failed base check: %v", err)
+	}
+	if err := dest.Put(baseFile, bytes.NewReader(base)); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewConn(&wire, nil).readBlob(dest, target, allowed); err != nil || !validBlob(dest, target) {
+		t.Fatalf("verified round trip: %v", err)
+	}
+	if err := os.WriteFile(path, base, 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := tx.outBytes()
+	if err := send(); err == nil || tx.outBytes() != before {
+		t.Fatal("sent a corrupt output")
 	}
 }
 
@@ -419,17 +483,220 @@ func TestWorkerOutputChecks(t *testing.T) {
 	}
 }
 
-// BenchmarkWorkerTransfer sends a repeated mix of small source files and a
-// binary-sized payload on the same connection. It measures gzip member setup,
-// independently of disk speed, SSH and Zig compilation.
-func BenchmarkWorkerTransfer(b *testing.B) {
+func TestFlateBelow(t *testing.T) {
+	for _, data := range [][]byte{[]byte("short"), transferFixture()} {
+		full, err := flateCompress(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, limit := range []int{1, len(full) - 1, len(full), len(full) + 1} {
+			got, err := flateBelow(data, limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if limit <= len(full) && got != nil || limit > len(full) && !bytes.Equal(got, full) {
+				t.Fatalf("limit %d, full size %d, got %d bytes", limit, len(full), len(got))
+			}
+		}
+	}
+}
+
+func TestVerifiedOutputSnapshots(t *testing.T) {
+	s := testStore(t)
+	a, b := artifact("a", "first"), artifact("b", "second")
+	for f, content := range map[store.File]string{a: "first", b: "second"} {
+		if err := s.Put(f, strings.NewReader(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alias := a
+	alias.Path = "alias"
+	files := []store.File{a, alias, b}
+	snapshots, ok := verifyOutputs(s, files)
+	if !ok || len(snapshots) != 2 {
+		t.Fatal("expected two verified digests")
+	}
+	if err := os.WriteFile(s.Blob(b.Hash), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if string(snapshots[b.Hash]) != "second" {
+		t.Fatal("snapshot changed after verification")
+	}
+	if stale, ok := verifyOutputs(s, files); ok || stale != nil {
+		t.Fatal("reused a partially corrupt result")
+	}
+}
+
+func TestSnapshotBudget(t *testing.T) {
+	s := testStore(t)
+	data := make([]byte, 9<<20)
+	files := make([]store.File, 2)
+	for i, name := range []string{"a", "b"} {
+		data[0] = byte(i)
+		files[i] = store.File{Path: name, Size: int64(len(data)), Hash: store.Sum(data)}
+		if err := s.Put(files[i], bytes.NewReader(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshots, ok := verifyOutputs(s, files)
+	if !ok || len(snapshots) != 1 || snapshots[files[0].Hash] == nil {
+		t.Fatal("snapshot budget exceeded or wrong output retained")
+	}
+	data[0]++
+	if err := os.WriteFile(s.Blob(files[1].Hash), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := verifyOutputs(s, files); ok {
+		t.Fatal("unchecked output beyond snapshot budget")
+	}
+}
+
+func TestVerifiedOutput(t *testing.T) {
+	base := bytes.Repeat([]byte("abcd"), 65536)
+	edited := bytes.Clone(base)
+	edited[4096]++
+	s := testStore(t)
+	f := artifact("base", string(base))
+	if err := s.Put(f, bytes.NewReader(base)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		data []byte
+		mode byte
+	}{
+		{edited, blobDelta},
+		{bytes.Repeat([]byte("z"), 8192), blobFlate},
+		{[]byte("abc"), blobRaw},
+	} {
+		var buf bytes.Buffer
+		c := NewConn(nil, &buf)
+		if err := c.writeVerifiedOutput(tc.data, base, f.Hash); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.out.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		if got := buf.Bytes()[0]; got != tc.mode {
+			t.Fatalf("mode %d, want %d", got, tc.mode)
+		}
+		out := artifact("out", string(tc.data))
+		if err := NewConn(&buf, nil).readBlob(s, out, map[string]store.File{f.Hash: f}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func transferFixture() []byte {
 	rng := rand.New(rand.NewPCG(1, 2))
 	raw := make([]byte, 1<<18)
 	for i := range raw {
 		raw[i] = byte(rng.Uint32())
 	}
+	return raw
+}
+
+func BenchmarkFlateBelow(b *testing.B) {
+	data := transferFixture()
+	for _, tc := range []struct {
+		name  string
+		limit int
+	}{{"full", 0}, {"patch", 1024}} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := flateBelow(data, tc.limit); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func transferPair(b *testing.B) ([]byte, []byte) {
+	raw := transferFixture()
 	edited := bytes.Clone(raw)
 	edited[1024] ^= 0xff
+	if base, target := os.Getenv("GUST_BENCH_BASE"), os.Getenv("GUST_BENCH_TARGET"); base != "" || target != "" {
+		read := func(path string) []byte {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if len(data) == 0 || len(data) > delta.MaxBytes {
+				b.Fatalf("expected 1..%d bytes in %q", delta.MaxBytes, path)
+			}
+			return data
+		}
+		raw, edited = read(base), read(target)
+	}
+	return raw, edited
+}
+
+// BenchmarkWorkerTransfer measures an incremental binary edit without SSH or Zig.
+func BenchmarkWorkerTransfer(b *testing.B) {
+	raw, edited := transferPair(b)
+	for _, stage := range []string{"frame", "first-frame"} {
+		b.Run(stage, func(b *testing.B) {
+			c := NewConn(nil, io.Discard)
+			hash := store.Sum(raw)
+			b.ReportAllocs()
+			for b.Loop() {
+				if stage == "first-frame" {
+					c.encoder = delta.Encoder{}
+				}
+				if err := c.writeVerifiedOutput(edited, raw, hash); err != nil {
+					b.Fatal(err)
+				}
+				if err := c.out.Flush(); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ReportMetric(float64(c.outBytes())/float64(b.N), "wire-B/op")
+		})
+	}
+
+	for _, stage := range []string{"send", "hit-reread", "hit-snapshot"} {
+		b.Run(stage, func(b *testing.B) {
+			s, err := store.Open(b.TempDir())
+			if err != nil {
+				b.Fatal(err)
+			}
+			put := func(data []byte) store.File {
+				f := store.File{Path: "out", Hash: store.Sum(data), Size: int64(len(data))}
+				if err := s.Put(f, bytes.NewReader(data)); err != nil {
+					b.Fatal(err)
+				}
+				return f
+			}
+			base, f := put(raw), put(edited)
+			path := s.Blob(f.Hash)
+			c := NewConn(nil, io.Discard)
+			b.ReportAllocs()
+			for b.Loop() {
+				if stage == "hit-reread" && !validBlob(s, f) {
+					b.Fatal("invalid cached output")
+				}
+				if stage == "hit-snapshot" {
+					data, ok := verifyOutputs(s, []store.File{f})
+					if !ok {
+						b.Fatal("invalid cached output")
+					}
+					if data[f.Hash] == nil {
+						b.Skip("output exceeds snapshot budget")
+					}
+					if err := c.writeOutputData(s, data[f.Hash], f, []string{base.Hash}); err != nil {
+						b.Fatal(err)
+					}
+				} else if err := c.writeOutputBlob(s, path, f, []string{base.Hash}); err != nil {
+					b.Fatal(err)
+				}
+				if err := c.out.Flush(); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ReportMetric(float64(c.outBytes())/float64(b.N), "wire-B/op")
+		})
+	}
 
 	b.Run("delta", func(b *testing.B) {
 		b.SetBytes(int64(len(edited)))

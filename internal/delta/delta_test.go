@@ -2,13 +2,56 @@ package delta
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestEncoderSiblingOutputs(t *testing.T) {
+	rng := rand.New(rand.NewPCG(17, 9))
+	var enc Encoder
+	for _, size := range []int{32768, 32768, 131072} {
+		base := make([]byte, size)
+		for i := range base {
+			base[i] = byte(rng.Uint32())
+		}
+		hash := fmt.Sprintf("%x", sha256.Sum256(base))
+		for i := range 12 {
+			// Shift a long run and change both ends to exercise scoring,
+			// including backward overlap spanning the search limit.
+			at := 1024 + rng.IntN(8192)
+			target := append(bytes.Clone(base[:at]), base[at+1+i:]...)
+			target[0]++
+			target[len(target)-1]++
+			prev := enc.index.head
+			patch, err := enc.Encode(hash, base, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if enc.hash != hash || len(enc.index.head) == 0 || (i != 0 && &prev[0] != &enc.index.head[0]) {
+				t.Fatalf("unexpected index for base %s, sibling %d", hash, i)
+			}
+			fresh, err := Encode(base, target)
+			if err != nil || !bytes.Equal(patch, fresh) {
+				t.Fatalf("reused index changed patch for sibling %d: %v", i, err)
+			}
+			got, err := Decode(base, patch, int64(len(target)))
+			if err != nil || !bytes.Equal(got, target) {
+				t.Fatalf("sibling %d failed round trip: %v", i, err)
+			}
+			dst := bytes.Repeat([]byte{0xfe}, len(target)+1)
+			reused, err := DecodeInto(dst, base, patch, int64(len(target)))
+			if err != nil || !bytes.Equal(reused, target) || &reused[0] != &dst[0] || dst[len(target)] != 0xfe {
+				t.Fatalf("sibling %d failed destination reuse: %v", i, err)
+			}
+		}
+	}
+}
 
 func TestRoundTripCases(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
@@ -39,6 +82,9 @@ func TestRoundTripCases(t *testing.T) {
 		{"empty-target", []byte("hello world"), nil},
 		{"tiny-identical", []byte("a"), []byte("a")},
 		{"identical-100k", base100k, base100k},
+		{"insert-at-block", base100k, append(append(bytes.Clone(base100k[:4096]), 1), base100k[4096:]...)},
+		{"delete-at-block", base100k, append(bytes.Clone(base100k[:4096]), base100k[4160:]...)},
+		{"append", base100k, append(bytes.Clone(base100k), 42)},
 		{"all-zeros", make([]byte, 4096), make([]byte, 4096)},
 		{"zeros-with-edit", make([]byte, 8192), append(make([]byte, 4096), append([]byte("diff"), make([]byte, 4092)...)...)},
 		{"unrelated", randBytes(8192), randBytes(8192)},

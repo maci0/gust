@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 )
 
 const (
@@ -104,6 +105,9 @@ func buildIndex(base []byte) baseIndex {
 func matchPrefix(a, b []byte) int {
 	n := min(len(a), len(b))
 	i := 0
+	for n-i >= 512 && bytes.Equal(a[i:i+512], b[i:i+512]) {
+		i += 512
+	}
 	for i+8 <= n && binary.LittleEndian.Uint64(a[i:]) == binary.LittleEndian.Uint64(b[i:]) {
 		i += 8
 	}
@@ -177,20 +181,45 @@ func flateLevel(size int) int {
 	}
 }
 
+// Reset preserves the compression level. Keep levels separate and only
+// retain writers for small streams, since each holds its last destination.
+var bestWriters, defaultWriters sync.Pool
+
 func maybeCompress(src []byte, level int) ([]byte, bool, error) {
 	if len(src) <= 16 {
 		return src, false, nil
 	}
 	var buf bytes.Buffer
-	fw, err := flate.NewWriter(&buf, level)
-	if err != nil {
-		return nil, false, err
+	var fw *flate.Writer
+	var pool *sync.Pool
+	if len(src) <= 64<<10 {
+		switch level {
+		case flate.BestCompression:
+			pool = &bestWriters
+		case flate.DefaultCompression:
+			pool = &defaultWriters
+		}
+	}
+	if pool != nil {
+		fw, _ = pool.Get().(*flate.Writer)
+	}
+	if fw != nil {
+		fw.Reset(&buf)
+	} else {
+		var err error
+		fw, err = flate.NewWriter(&buf, level)
+		if err != nil {
+			return nil, false, err
+		}
 	}
 	if _, err := fw.Write(src); err != nil {
 		return nil, false, err
 	}
 	if err := fw.Close(); err != nil {
 		return nil, false, err
+	}
+	if pool != nil {
+		pool.Put(fw)
 	}
 	if buf.Len() < len(src) {
 		return buf.Bytes(), true, nil
@@ -200,6 +229,20 @@ func maybeCompress(src []byte, level int) ([]byte, bool, error) {
 
 // Encode produces a deterministic binary delta transforming base into target.
 func Encode(base, target []byte) ([]byte, error) {
+	var e Encoder
+	return e.Encode("", base, target)
+}
+
+// Encoder keeps the most recent anchor index for a single serial stream.
+// The index contains offsets only. Its zero value is ready to use.
+type Encoder struct {
+	hash  string
+	size  int
+	index baseIndex
+}
+
+// Encode requires a verified digest of base. An empty digest disables reuse.
+func (e *Encoder) Encode(hash string, base, target []byte) ([]byte, error) {
 	if len(base) > MaxBytes || len(target) > MaxBytes {
 		return nil, ErrTooLarge
 	}
@@ -209,7 +252,7 @@ func Encode(base, target []byte) ([]byte, error) {
 			w.emitOp(opExtra, len(target))
 			w.extra.Write(target)
 		} else {
-			encodeStreams(&w, base, target)
+			e.encodeStreams(&w, hash, base, target)
 		}
 	}
 
@@ -257,18 +300,77 @@ func Encode(base, target []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func encodeStreams(w *streamWriter, base, target []byte) {
-	// Fast path for identical files.
-	if len(base) == len(target) && bytes.Equal(base, target) {
-		w.emitOp(opCopy, len(target))
+// A localized replacement, insertion or deletion needs no anchor index.
+// Compare large blocks first and refine only the two boundary blocks.
+func localized(w *streamWriter, base, target []byte) bool {
+	const block = 4096
+	n := min(len(base), len(target))
+	p := 0
+	for n-p >= block && bytes.Equal(base[p:p+block], target[p:p+block]) {
+		p += block
+	}
+	p += matchPrefix(base[p:n], target[p:n])
+	// A localized edit must leave this entire suffix intact. Compare
+	// from the edit outward to reject scattered changes early.
+	s := max(0, max(len(base), len(target))-p-64)
+	if s > n-p || !bytes.Equal(base[len(base)-s:], target[len(target)-s:]) {
+		return false
+	}
+	for s < n-p && base[len(base)-1-s] == target[len(target)-1-s] {
+		s++
+	}
+	if p > 0 {
+		w.emitOp(opCopy, p)
+	}
+	if len(base) == len(target) {
+		w.emitAligned(base[p:n-s], target[p:n-s])
+		if s > 0 {
+			w.emitOp(opCopy, s)
+		}
+		return true
+	}
+	if changed := target[p : len(target)-s]; len(changed) > 0 {
+		w.emitOp(opExtra, len(changed))
+		w.extra.Write(changed)
+	}
+	if s > 0 {
+		w.emitSeek(int64(len(base) - p - s))
+		w.emitOp(opCopy, s)
+	}
+	return true
+}
+
+func (e *Encoder) encodeStreams(w *streamWriter, hash string, base, target []byte) {
+	if localized(w, base, target) {
 		return
 	}
 
-	idx := buildIndex(base)
+	var idx baseIndex
+	if hash != "" && hash == e.hash && len(base) == e.size {
+		idx = e.index
+	} else {
+		idx = buildIndex(base)
+		// At most 2^20 bucket heads and 2^19 links (6 MiB total).
+		if hash != "" && len(base) <= 16<<20 {
+			*e = Encoder{hash: hash, size: len(base), index: idx}
+		}
+	}
 	scan := 0
 	lastScan := 0
 	lastPos := 0
 	lastOffset := 0
+	// A long exact run fixes the alignment. Commit it once instead of
+	// rescanning it for forward scoring and again for copy emission.
+	commitRun := func(n int) {
+		if n < 64<<10 || scan-lastScan > 4096 {
+			return
+		}
+		pos := scan + lastOffset
+		w.emitAligned(base[lastPos:pos], target[lastScan:scan])
+		w.emitOp(opCopy, n)
+		lastPos = pos + n
+		lastScan = scan + n
+	}
 
 	for scan < len(target) {
 		foundLen := 0
@@ -281,6 +383,7 @@ func encodeStreams(w *streamWriter, base, target []byte) {
 			if bAt >= 0 && bAt < len(base) && base[bAt] == target[scan] {
 				m := matchPrefix(base[bAt:], target[scan:])
 				if m >= 4 {
+					commitRun(m)
 					scan += m
 					scsc = max(scsc, scan)
 					oldScore = 0
@@ -313,6 +416,10 @@ func encodeStreams(w *streamWriter, base, target []byte) {
 
 			if bestLen >= anchorLen {
 				for ; scsc < scan+bestLen && scsc < len(target); scsc++ {
+					// Even a perfect remaining match cannot prevent a switch.
+					if scsc-scan-oldScore > switchGain {
+						break
+					}
 					if scsc+lastOffset >= 0 && scsc+lastOffset < len(base) && base[scsc+lastOffset] == target[scsc] {
 						oldScore++
 					}
@@ -361,7 +468,8 @@ func encodeStreams(w *streamWriter, base, target []byte) {
 			lenb := 0
 			if scan < len(target) {
 				s, Sb := 0, 0
-				for i := 1; scan >= lastScan+i && pos >= i; i++ {
+				// Limit overlap scoring to the vicinity of the new anchor.
+				for i := 1; i <= min(scan-lastScan, pos, 4096); i++ {
 					if base[pos-i] == target[scan-i] {
 						s++
 					}
@@ -409,6 +517,7 @@ func encodeStreams(w *streamWriter, base, target []byte) {
 			lastPos = nextPos
 			lastOffset = pos - scan
 			if foundLen > 0 {
+				commitRun(foundLen)
 				scan += foundLen
 			}
 		}
@@ -468,6 +577,12 @@ func inflateBounded(src []byte, compressed bool, limit int64) ([]byte, error) {
 // Decode applies patch to base and verifies that the reconstructed output
 // length matches wantSize (when wantSize >= 0) and does not exceed MaxBytes.
 func Decode(base, patch []byte, wantSize int64) ([]byte, error) {
+	return DecodeInto(nil, base, patch, wantSize)
+}
+
+// DecodeInto may reuse dst's backing array. It must not overlap base or patch.
+// On failure, discard any partially written output.
+func DecodeInto(dst, base, patch []byte, wantSize int64) ([]byte, error) {
 	if len(base) > MaxBytes || wantSize > MaxBytes {
 		return nil, ErrTooLarge
 	}
@@ -523,7 +638,12 @@ func Decode(base, patch []byte, wantSize int64) ([]byte, error) {
 		return nil, err
 	}
 
-	out := make([]byte, targetLen)
+	var out []byte
+	if uint64(cap(dst)) >= targetLen {
+		out = dst[:targetLen]
+	} else {
+		out = make([]byte, targetLen)
+	}
 	cr := bytes.NewReader(ctrl)
 	tPos, bPos, dPos, ePos := 0, 0, 0, 0
 	tEnd := int(targetLen)

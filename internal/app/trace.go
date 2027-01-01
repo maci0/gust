@@ -22,6 +22,8 @@ type event struct {
 	Received            int64  `json:"received_bytes"`
 	WireSent            int64  `json:"wire_sent_bytes,omitempty"`
 	WireReceived        int64  `json:"wire_received_bytes,omitempty"`
+	InputBytes          int64  `json:"input_bytes,omitempty"`
+	OutputBytes         int64  `json:"output_bytes,omitempty"`
 	Duration            int64  `json:"duration_ms"`
 	Scan                int64  `json:"scan_ms,omitempty"`
 	ScanWait            int64  `json:"scan_wait_ms,omitempty"`

@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -92,6 +93,7 @@ type fetchReq struct {
 }
 
 type Conn struct {
+	encoder                 delta.Encoder
 	in                      *bufio.Reader
 	out                     *bufio.Writer
 	enableDict              bool
@@ -261,22 +263,43 @@ func (c *Conn) readUvarint() (uint64, error) {
 }
 
 func flateCompress(data []byte) ([]byte, error) {
+	return flateBelow(data, 0)
+}
+
+type limitedFrame struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (f *limitedFrame) Write(p []byte) (int, error) {
+	if f.limit > 0 && len(p) >= f.limit-f.buf.Len() {
+		return 0, io.ErrShortWrite
+	}
+	return f.buf.Write(p)
+}
+
+// A positive limit excludes ties. Once the encoder reaches it, the
+// competing representation has won and the rest of the input can be skipped.
+func flateBelow(data []byte, limit int) ([]byte, error) {
 	level := flate.DefaultCompression
 	if len(data) <= 512<<10 {
 		level = flate.BestCompression
 	}
-	var buf bytes.Buffer
-	fw, err := flate.NewWriter(&buf, level)
+	frame := limitedFrame{limit: limit}
+	fw, err := flate.NewWriter(&frame, level)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := fw.Write(data); err != nil {
+	if _, err = fw.Write(data); err == nil {
+		err = fw.Close()
+	}
+	if err == io.ErrShortWrite {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
-	if err := fw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return frame.buf.Bytes(), nil
 }
 
 func (c *Conn) writeBytesBest(data []byte) error {
@@ -406,13 +429,32 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 		defer in.Close()
 		return c.writeStream(in, f.Size)
 	}
-	data, err := os.ReadFile(path)
+	data, err := readTransfer(path, f.Size)
 	if err != nil {
 		return err
 	}
-	if int64(len(data)) != f.Size || store.Sum(data) != f.Hash {
+	defer releaseBuffer(data)
+	if s != nil && len(baseCandidates) > 0 && parallelCheck(len(data)) {
+		done := make(chan bool, 1)
+		go func() { done <- store.Sum(data) == f.Hash }()
+		base, hash := outputBase(s, data, f, baseCandidates)
+		defer releaseBuffer(base)
+		if !<-done {
+			return fmt.Errorf("blob changed for %q", f.Path)
+		}
+		return c.writeVerifiedOutput(data, base, hash)
+	}
+	if store.Sum(data) != f.Hash {
 		return fmt.Errorf("blob changed for %q", f.Path)
 	}
+	return c.writeOutputData(s, data, f, baseCandidates)
+}
+
+func parallelCheck(n int) bool {
+	return n >= 128<<10 && runtime.GOMAXPROCS(0) > 1
+}
+
+func (c *Conn) writeOutputData(s *store.Store, data []byte, f store.File, baseCandidates []string) error {
 	if f.Size == 0 {
 		if err := c.out.WriteByte(blobRaw); err != nil {
 			return err
@@ -420,24 +462,16 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 		return c.writeUvarint(0)
 	}
 
-	bestMode := blobRaw
-	bestPayload := data
-	var bestBase []byte
+	base, hash := outputBase(s, data, f, baseCandidates)
+	defer releaseBuffer(base)
+	return c.writeVerifiedOutput(data, base, hash)
+}
 
-	if len(data) > 32 {
-		comp, err := flateCompress(data)
-		if err != nil {
-			return err
-		}
-		if len(comp) < len(bestPayload) {
-			bestMode = blobFlate
-			bestPayload = comp
-		}
-	}
-
+func outputBase(s *store.Store, data []byte, f store.File, baseCandidates []string) ([]byte, string) {
 	if s != nil && len(baseCandidates) > 0 && f.Size >= 32 {
 		var paths []string
 		var hashes []string
+		var sizes [4]int64
 		for _, bh := range baseCandidates {
 			p := s.Blob(bh)
 			st, err := os.Lstat(p)
@@ -447,29 +481,52 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 			if f.Size > 8192 && (st.Size()*8 < f.Size || st.Size() > f.Size*8) {
 				continue
 			}
+			sizes[len(paths)] = st.Size()
 			paths = append(paths, p)
 			hashes = append(hashes, bh)
-			if len(paths) >= 4 {
+			if len(paths) >= len(sizes) {
 				break
 			}
 		}
 		if idx := delta.PickBestBase(data, paths); idx >= 0 {
-			baseBytes, err := os.ReadFile(paths[idx])
+			baseBytes, err := readTransfer(paths[idx], sizes[idx])
 			if err == nil && store.Sum(baseBytes) == hashes[idx] {
-				if patch, err := delta.Encode(baseBytes, data); err == nil {
-					if sha256.Size+len(patch) < len(bestPayload) {
-						rawBase, err := hex.DecodeString(hashes[idx])
-						if err == nil && len(rawBase) == sha256.Size {
-							bestMode = blobDelta
-							bestBase = rawBase
-							bestPayload = patch
-						}
-					}
-				}
+				return baseBytes, hashes[idx]
 			}
+			releaseBuffer(baseBytes)
 		}
 	}
 
+	return nil, ""
+}
+
+// writeVerifiedOutput encodes and frames an output after the store checks.
+func (c *Conn) writeVerifiedOutput(data, base []byte, baseHash string) error {
+	bestMode := blobRaw
+	bestPayload := data
+	var bestBase []byte
+	if base != nil {
+		patch, err := c.encoder.Encode(baseHash, base, data)
+		if err == nil && sha256.Size+len(patch) < len(data) {
+			bestMode = blobDelta
+			bestBase, _ = hex.DecodeString(baseHash) // checked against store.Sum
+			bestPayload = patch
+		}
+	}
+
+	// Even a 258-byte DEFLATE match needs at least two bits (length
+	// and distance). Below this bound a full compression cannot win.
+	bestSize := len(bestBase) + len(bestPayload)
+	if len(data) > 32 && bestSize > len(data)/(258*4) {
+		comp, err := flateBelow(data, bestSize)
+		if err != nil {
+			return err
+		}
+		if comp != nil {
+			bestMode = blobFlate
+			bestPayload = comp
+		}
+	}
 	if err := c.out.WriteByte(bestMode); err != nil {
 		return err
 	}
@@ -481,7 +538,7 @@ func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCa
 	if err := c.writeUvarint(uint64(len(bestPayload))); err != nil {
 		return err
 	}
-	_, err = c.out.Write(bestPayload)
+	_, err := c.out.Write(bestPayload)
 	return err
 }
 
@@ -549,7 +606,7 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 		}
 		return nil
 	case blobDelta:
-		if allowedBases == nil || f.Size > delta.MaxBytes {
+		if allowedBases == nil || f.Size < 0 || f.Size > delta.MaxBytes {
 			return fmt.Errorf("unexpected delta blob for %q", f.Path)
 		}
 		var rawBase [sha256.Size]byte
@@ -578,18 +635,36 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 			}
 			return err
 		}
-		baseBytes, err := os.ReadFile(s.Blob(baseHash))
+		baseBytes, err := readTransfer(s.Blob(baseHash), baseFile.Size)
 		if err != nil {
 			return err
 		}
-		if int64(len(baseBytes)) != baseFile.Size || store.Sum(baseBytes) != baseHash {
-			return fmt.Errorf("corrupt local delta base %s", baseHash)
+		defer releaseBuffer(baseBytes)
+		verifyBase := func() error {
+			if store.Sum(baseBytes) != baseHash {
+				return fmt.Errorf("corrupt local delta base %s", baseHash)
+			}
+			return nil
 		}
-		decoded, err := delta.Decode(baseBytes, patch, f.Size)
+		var check func() error
+		if parallelCheck(len(baseBytes)) {
+			// Decode only into private staging until both hashes match.
+			done := make(chan struct{})
+			var baseErr error
+			go func() { baseErr = verifyBase(); close(done) }()
+			defer func() { <-done }()
+			check = func() error { <-done; return baseErr }
+		} else if err := verifyBase(); err != nil {
+			return err
+		}
+		dst := takeBuffer(int(f.Size))
+		decoded, err := delta.DecodeInto(dst, baseBytes, patch, f.Size)
 		if err != nil {
+			releaseBuffer(dst)
 			return fmt.Errorf("decode delta for %q: %w", f.Path, err)
 		}
-		return s.Put(f, bytes.NewReader(decoded))
+		defer releaseBuffer(decoded)
+		return s.PutChecked(f, bytes.NewReader(decoded), check)
 	default:
 		return fmt.Errorf("unknown blob mode %d for %q", mode, f.Path)
 	}

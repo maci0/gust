@@ -7,6 +7,8 @@ date: 2026-12-31
 
 # What Go 1.27 offers Gust
 
+On 2026-12-31 the [Go bytes API](https://pkg.go.dev/bytes#Equal) and Gust's [delta encoder](../../internal/delta/delta.go) suggested a shortcut. Equal spans can be compared directly before allocating a match index. The existing worker benchmark times decoding too, including allocation and copying of the complete output.
+
 ## Sources
 
 All pages were read in full on 2026-12-31.
