@@ -174,6 +174,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 [Command delegation and wrapper selection](../../internal/traditional/frontend_test.go) cover [Autotools, Meson, SCons and BitBake](../designs/build-tools.md). The [offline comparison](../reports/cpp-workers.md#autotools-meson-and-scons) verifies the first three with GCC and G++, including worker placement, replay, edits, no-op builds, failures and byte parity. A [separate BitBake check](../../scripts/cppcheck/bitbake_test.go) verifies the declared native tool inside a task, filtered environment, worker placement, byte parity and replay.
 
+#### Portage package comparison for 0.15
+
+[Command and setting tests](../../internal/app/portage_test.go) cover the [sandboxed compiler route](../designs/portage.md). The [pinned stage comparison](../reports/portage.md) verified GPKG images, native ccache hits, a USE edit and failure status with binary reuse disabled. Full-distribution, system merge and remote compiler behavior remain unverified.
+
 ### 6. Cargo and Rust
 
 - [x] **Compiler wrapper**. Auto `sccache` for `gust cargo`/`rustc` preserving explicit wrappers and incremental builds ([traditional.md](../cookbook/traditional.md)).

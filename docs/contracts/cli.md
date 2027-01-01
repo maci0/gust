@@ -33,6 +33,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
 | `gust c3c` | [Cache supported C3 programs and objects](../cookbook/traditional.md#c3) and offer portable objects to enrolled workers with `GUST_ROUTE=remote` |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
+| `gust emerge` | Run [Gentoo Portage](../cookbook/traditional.md#gentoo-portage) with its own sandbox and compiler selection. A `pass` trace reports the wrapper request or delegation reason |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |
 | `gust workers set`, `list`, `check`, `disconnect`, `clear` | Manage trusted workers: [Sortie sessions](../cookbook/sortie.md) or [other machines](../cookbook/providers.md). `set` accepts `--rustc=/absolute/path/to/rustc`. `list` and `check` show the saved compiler and accept `--json` |
 | `gust cache` | [Manage the local cache or inspect and prune one enrolled worker](#cache-maintenance) |

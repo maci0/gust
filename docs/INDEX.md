@@ -37,6 +37,7 @@ audience: users, operators, contributors
 | C/C++ cache misses over Sortie | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
 | Worker cache cleanup and space accounting | [Cache measurements](reports/worker-cache.md) |
+| Gentoo package contents and compiler cache hits | [Portage comparison](reports/portage.md) |
 | Test changes and cache hits | [Verification](cookbook/verification.md) |
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
@@ -106,6 +107,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Prefix more build commands with Gust](designs/build-tools.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
+| [Let Portage cache sandboxed builds](designs/portage.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
 | [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
@@ -128,6 +130,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
 | [Build tool compiler selection](research/build-tools.md) | Where can Gust safely intercept Autotools, Meson, SCons and BitBake? |
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
+| [Gentoo Portage](research/portage.md) | Which compiler routes preserve the ebuild sandbox? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [C3](research/c3.md) | Which outputs and host inputs does a C3 action have? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |

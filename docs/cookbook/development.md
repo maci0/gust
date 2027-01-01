@@ -68,6 +68,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
 | `make harecheck` | Compare Hare module outputs, binaries, worker placement, no-op, clean replay, edits, errors and worker outage. Set `HARE_PROJECT` to check an additional local project |
 | `make c3check` | Verify the pinned C3 release, compare the public nolibc program and check object placement with an offline worker. Set `C3_PROJECT` to an existing nolibc directory and put static 0.8.7 on `PATH` to skip downloads. |
+| `make portagecheck` | Compare [Gentoo source packages](traditional.md#gentoo-portage) with and without compiler caching inside a private amd64 stage |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check stock Rebrew OCI and [parallel unshare dispatch](../reports/rebrew.md#stock-unshare-loopback) through CMake and Verify with a native cross compiler |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |

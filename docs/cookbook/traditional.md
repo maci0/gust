@@ -236,6 +236,32 @@ gust makepkg -s
 
 Preserves `makepkg` output, prompts, exit status, and settings, intercepting named compilers and CMake while deferring to `BUILDENV` `ccache`/`distcc`. Fakeroot steps (e.g., `package()`) and Rust crates stay local. (None of the [tested packages](../reports/cpp-workers.md) embed the temporary compiler path.)
 
+## Gentoo Portage
+
+Prefix an ordinary command. Portage retains control of dependency resolution, USE, compiler flags, binary packages, sandboxing and merge phases.
+
+```sh
+gust emerge --version
+```
+
+With the Gentoo ccache package installed, request its compiler aliases for one source build. This example builds a binary package without installing it and disables binary reuse for the build.
+
+```sh
+GUST_PORTAGE=ccache gust --trace emerge --buildpkgonly --usepkg=n --getbinpkg=n app-arch/zstd
+```
+
+The request appends `ccache` to the child `FEATURES` with normal environment precedence over profile defaults. Gust skips the addition for `--local`, `--no-cache`, missing ccache, explicit `CCACHE_DISABLE`, `CCACHE_PREFIX`, `CCACHE_PREFIX_CPP` or `DISTCC_HOSTS`, and for `FEATURES` containing `-*`, `-ccache`, `ccache`, `distcc` or `icecream`. Ordinary invocations retain the existing feature list. Portage still decides whether to enable the wrapper for each ebuild.
+
+The `pass` event reports the request. Confirm hits with ccache's statistics in the configured cache directory. The [sandbox preload](../research/portage.md) keeps compiler actions local. Gust never removes it to reach workers.
+
+From a source checkout on Linux x86-64, compare package contents in a private stage as an unprivileged user. Install Bubblewrap with user namespaces available, GNU time, curl, bsdtar and the normal build tools. The check downloads checksum-pinned Gentoo and ccache archives, uses about 2 GiB of temporary storage, disables networking inside the stage and never installs a package on the host.
+
+```sh
+make portagecheck
+```
+
+For offline runs set `PORTAGE_STAGE3` and `PORTAGE_CCACHE` to local copies of the [tested archives](../reports/portage.md). The same digests are required.
+
 ## C and C++ backend selection
 
 Without workers (or below local CPU count), first matching row wins:

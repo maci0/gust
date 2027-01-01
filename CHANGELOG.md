@@ -20,6 +20,7 @@
 - On Linux, Gust caches Zig executable links to project shared objects, including `-rpath` and versioned filenames. [Verification](docs/cookbook/verification.md#shared-library-consumers) covers loader paths, library edits and clean rebuilds.
 - `gust upgrade` is an alias for [`gust update`](docs/cookbook/update.md).
 - `gust dotnet build`, `gust dotnet msbuild` and `gust msbuild` support eligible GCC actions from [Unix MSBuild tasks](docs/cookbook/traditional.md#msbuild). Managed compilation remains local.
+- Run [Gentoo Portage](docs/cookbook/traditional.md#gentoo-portage) with `gust emerge`. Set `GUST_PORTAGE=ccache` to request Portage's native compiler aliases for one build.
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).

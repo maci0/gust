@@ -48,6 +48,7 @@ USAGE
   gust [options] c3c [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
+  gust [options] emerge [arguments...]
   gust [options] shell [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
   gust cache [stats | prune --max-size SIZE] [--worker NAME] [--json]
@@ -83,6 +84,7 @@ TOOLS
                  x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
                  aarch64-unknown-cosmo-cc or aarch64-unknown-cosmo-c++
   reprotest      Wrap local reprotest builds without altering variations
+  emerge         Let Portage manage sandboxed compiler caching
   shell          sh, bash, zsh, fish or another installed shell with tool shims
 
 OPTIONS
@@ -117,6 +119,7 @@ ENVIRONMENT
   DISTCC_HOSTS      Trusted distcc hosts for C and C++
   GUST_DISTCC       Set to sortie to use enrolled distcc workers
   GUST_DISTCCD      Absolute distccd path on those workers
+  GUST_PORTAGE      Set to ccache to request Portage compiler aliases
   GUST_REBREW       Set to sortie to enable the experimental Rebrew compiler route
   GUST_REBREW_SOCKET Private compiler socket set for compatible Rebrew subprocesses
 
@@ -144,6 +147,7 @@ EXAMPLES
   gust c3c build                     Build a C3 project
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
+  gust emerge --version              Show the installed Portage version
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
@@ -205,6 +209,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runHare(ctx, opts, args), true
 	case "c3c":
 		return runC3(ctx, opts, args), true
+	case "emerge":
+		return runPortage(ctx, opts, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":

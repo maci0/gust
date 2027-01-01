@@ -142,6 +142,10 @@ enginecheck: engines
 enginebench: engines
 	scripts/headless.sh bin/enginebench --jobs 32 --slots 4 --samples 24
 
+.PHONY: portagecheck
+portagecheck: build
+	scripts/headless.sh bash scripts/portage/check.sh bin/gust
+
 .PHONY: input-check reprocheck
 input-check:
 	scripts/headless.sh $(GO) run ./scripts/cppcheck

@@ -31,6 +31,7 @@ slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?zigsurvey(-public-coverage)?
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?harecheck|((bash|sh)[[:space:]]+)?(\./)?scripts/harecheck/(check|coverage)\.sh'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?c3check|((bash|sh)[[:space:]]+)?(\./)?scripts/c3check\.sh'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?(buildtoolcheck|bitbakecheck)'
+slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?portagecheck|((bash|sh)[[:space:]]+)?(\./)?scripts/portage/check\.sh'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'
 slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/(compare-builds|rebrew-bench|rebrew-cli-check|rebrew-stock-check|rebrew-action-check|rebrew-worker-smoke)\.py)'
 if printf '%s' "$call" | grep -Eq "$start$prefix$slow([[:space:]\"\\\\;&|)]|\$)"; then
