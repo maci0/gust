@@ -75,6 +75,10 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md): client-only system-lib caching verified by [ccodecheck](../../scripts/ccodecheck/main.go) and [foreign_test.go](../../internal/zig/foreign_test.go) (search paths, linker scripts, negative paths).
 - [x] **Zig 0.17.1 translation**. The [Linux client cache](../designs/zig-c-code.md#translate-c-headers) has [byte, invalidation and fallback checks](../../internal/app/translate_test.go), including optional headers probed between comparisons and macros supplied on the command line. [Measurements](../reports/zig-c-code.md#header-translation) show faster hits and more expensive edits.
 
+#### Linux shared library consumers
+
+- [ ] **Cache Zig shared library consumers**. Cover [explicit library files and runtime paths](../research/zig-c-inputs.md#linux-shared-object-arguments) in the Linux client cache. Verify loader paths, edits, unsafe fallbacks, both Zig versions in the generated graph and the five named consumers in the public survey.
+
 ### 2. Sortie distribution
 
 - [x] **Sibling output encoding**. [Zig executable measurements](../reports/wire.md#zig-executable-edits) cover first-use and repeated bases, complete sender costs and verified output reuse. Full sends improved by 82.08% for debug and 97.98% for small in these trials.
