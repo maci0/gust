@@ -52,7 +52,7 @@ GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json cargo build \
 
 Expect `42`. In the JSON lines on standard error, find the `rustc` events named `add` and `mul`. Both should have `event: remote`, `cached: false` and **different worker names**. Either worker can take either crate. A third event named `calc` shows where the final binary was built.
 
-With Rust 1.100.1 and two offline worker processes, the libraries compiled on different workers. One worker built `calc`. The executable printed `42` and matched a plain release build byte for byte. The [workspace check](../cookbook/verification.md#cargo-workspace) also covers edits and worker loss.
+With Rust 1.100.1 and two offline worker processes, the libraries compiled on different workers. One worker built `calc`. The executable printed `42` and matched a plain release build byte for byte. The [local smoke test](../../scripts/traditional-smoke.sh) checks the calculator's output without workers. The [workspace check](../cookbook/verification.md#cargo-workspace) covers distribution, edits and worker loss.
 
 ## Limits
 
