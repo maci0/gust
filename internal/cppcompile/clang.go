@@ -47,6 +47,9 @@ func (p *Invocation) ConfigureClang(env, raw []string) error {
 			p.home = kv
 		case name == "NO_COLOR" && value != "":
 			p.noColor = true
+		case name == "CLANG_FLAGS", name == "LLVM_IAS", name == "LLVM_PREFIX", name == "LLVM_SUFFIX":
+			// Kbuild expands these Make variables into the original argv.
+			continue
 		case strings.HasPrefix(name, "CCC_"), strings.HasPrefix(name, "CLANG_"), strings.HasPrefix(name, "LLVM_"),
 			name == "RC_DEBUG_OPTIONS", name == "MACOSX_DEPLOYMENT_TARGET", name == "SDKROOT":
 			return fmt.Errorf("Clang environment override %s", name)

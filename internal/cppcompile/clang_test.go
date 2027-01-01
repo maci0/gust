@@ -42,6 +42,9 @@ func TestClangAdmission(t *testing.T) {
 		t.Fatal("explicit target reached GCC")
 	}
 	var p Invocation
+	if err := p.ConfigureClang([]string{"CLANG_FLAGS=--target=x86_64-linux-gnu", "LLVM_IAS=1"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"CCC_OVERRIDE_OPTIONS", "CLANG_CONFIG_FILE_SYSTEM_DIR", "LLVM_PROFILE_FILE", "SDKROOT"} {
 		if p.ConfigureClang([]string{name + "=override"}, nil) == nil {
 			t.Errorf("accepted %s", name)
