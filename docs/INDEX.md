@@ -123,7 +123,7 @@ Primary-source notes with dates and takeaways for Gust.
 
 ## Reports
 
-- [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md)
+- [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md) · [Stock unshare loopback](reports/rebrew.md#stock-unshare-loopback)
 
 ## Templates
 

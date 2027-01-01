@@ -166,8 +166,26 @@ The fixture repeats the checks for stock Rebrew's Zine and Wine OCI command shap
 
 Guild uses Rebrew's native `unshare` backend, which invokes its own helper and bypasses the OCI frontend. Production interception, equivalent local fallback, real Wine and Sortie execution, and full Guild parity over stock Rebrew remain open.
 
-Install stock Rebrew 6.195.0, i686 MinGW-w64 GCC, CMake and Ninja to run the headless check. Set `REBREW` to the pinned executable if it is outside PATH.
+Install stock Rebrew 6.195.0, i686 MinGW-w64 GCC or Clang with the i686 Windows GNU target, CMake, Ninja and uv. Set `REBREW` to the pinned executable if it is outside PATH. Run this check in the background.
 
 ```sh
 make rebrew-stock-check
 ```
+
+## Stock unshare loopback
+
+On 2027-01-01, the [same check](../../scripts/rebrew_stock_unshare.py) exercised stock 6.195.0's `unshare` dispatch with a synthetic image manifest, a native Clang i686 COFF compiler in place of the sandbox executor and two local Sortie stand-ins. It ran no Wine, PE code, container or VM. The project and installed Rebrew files stayed unchanged. The CMake build reused a plain, already configured Ninja Release graph.
+
+- Plain Verify and Gust both returned two exact verdicts in one batch. A damaged digest on one returned object forced one complete local retry. The checker clears the private project cache between runs because `--no-cache` alone still allowed a run with verdicts and no compiler invocation.
+- CMake ran its own compiler launcher twice. Both workers reached a barrier before either could return. Their i386 COFF objects matched plain builds byte for byte. Changing a shared header changed both objects and matched a fresh plain comparison. Both disconnected workers triggered local retries that also matched.
+- [Offline tests](../../internal/rebrewcompile/stock_test.py) cover unsafe or unknown flags, changed, ambiguous and symlinked headers, existing objects, damaged results and rollback after a second output races with publication.
+
+One sample on a shared Linux x86-64 host with Go 1.27.5, Python 3.15.2, Clang 23.1.7, CMake 4.5.2 and Ninja 1.13.2. Each comparison used two jobs, the same generated project, empty project caches and a fixed clock. CPU includes local worker stand-ins. Times in seconds are descriptive.
+
+| Operation | Plain wall | Gust wall | Plain CPU | Gust CPU | Plain wall / Gust wall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verify batch | 0.734 | 0.718 | 0.643 | 0.631 | 1.02× |
+| CMake clean objects | 0.108 | 0.194 | 0.208 | 0.337 | 0.56× |
+| CMake after header edit | 0.118 | 0.198 | 0.221 | 0.346 | 0.60× |
+
+The best observed CPU reduction was 1.9%. Neither the 10,000× speed target nor the 99% resource target was met. A fresh compilation still runs the compiler, and any cache hit must check inputs and restore verified outputs. This small local fixture establishes dispatch and retry behavior only. MSVC object parity, live Sortie placement and six-target Guild parity on the stock route remain unverified.

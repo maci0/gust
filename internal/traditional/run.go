@@ -26,6 +26,7 @@ type Options struct {
 	CPPLauncher, CPPSocket           string
 	CosmoWrapper                     string
 	RebrewSocket, RebrewActionSocket string
+	RebrewEnv                        []string
 	BuildJobs                        int
 }
 
@@ -65,6 +66,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		if opts.RebrewActionSocket != "" {
 			cmd.Env = append(cmd.Env, "REBREW_ACTION_SOCKET="+opts.RebrewActionSocket)
 		}
+		cmd.Env = append(cmd.Env, opts.RebrewEnv...)
 	}
 	if opts.BuildJobs > 0 {
 		jobs := strconv.Itoa(opts.BuildJobs)

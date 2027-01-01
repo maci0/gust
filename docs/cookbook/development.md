@@ -29,7 +29,7 @@ make check
 | `internal/delta` | Deterministic pure-Go binary delta codec and base similarity matcher |
 | `internal/worker` | Worker process, wire protocol and toolchain verification |
 | `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
-| `internal/rebrewcompile` | Admission and object validation for the private Rebrew compiler handoff |
+| `internal/rebrewcompile` | Private Rebrew compiler handoff, object validation and embedded stock client adapter |
 | `internal/cosmo` | Cosmopolitan (`cosmocc` / `cosmocross`) driver parsing, two-leg dependency discovery and verified multi-output caching |
 | `internal/repro` | `SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` as [reproducible-builds.org](https://reproducible-builds.org/) defines them |
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |
@@ -64,7 +64,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
 | `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
-| `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
+| `make rebrew-stock-check` | Check stock Rebrew OCI and [parallel unshare dispatch](../reports/rebrew.md#stock-unshare-loopback) through CMake and Verify with a native cross compiler |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
 | `make shimcheck` | Test the embedded Zig shim |
 | `make reprocheck` | Compare outputs across directories, time zones, workers and tools for [reproducible builds](reproducible-builds.md) |

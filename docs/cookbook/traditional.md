@@ -18,11 +18,27 @@ gust rebrew --version
 
 Rebrew retains control of its graph, CMake toolchain, warm sessions and selected Wine, Wibo or Zine runner. The default route delegates the whole invocation. Use `gust --trace rebrew …` to see the route.
 
-The experimental worker route requires the cooperative Rebrew hook and matching Wine and MSVC images on each enrolled machine. Enable it for a single build with `GUST_REBREW=sortie`, or set `"rebrew": true` in the trusted [worker configuration](../contracts/configuration.md#worker-file) to keep using ordinary `gust rebrew` commands. Rebrew can still compile locally when a request or worker result cannot be verified. The worker needs Python 3.15, a C compiler, `pkg-config`, json-c development files and working user namespaces. The [worker setup and benchmark tools](../reports/rebrew.md#sortie-comparison-procedure) verify the artifacts and the selected worker route.
+Enable the experimental route for one invocation with `GUST_REBREW=sortie` or set `"rebrew": true` in the trusted [worker configuration](../contracts/configuration.md#worker-file). Rebrew still compiles locally when a request or worker result cannot be verified. Each enrolled worker needs a compatible executor, matching Wine and MSVC images, Python 3.15, a C compiler, `pkg-config`, json-c development files and working user namespaces.
 
-Gust passes the socket to CMake and its children. The [upstream loopback check](../reports/rebrew.md#upstream-action-loopback) covers staged Verify compiles and native CMake actions with matching draft Rebrew builds. Stock Rebrew 6.195.0 lacks this interface. Keep Wine checks on workers or CI, off developer desktops.
+**Stock Rebrew 6.195.0** can now offer eligible `unshare` compiles with the original project settings, including an existing CMake graph. Gust appends a private adapter to the child process's `PYTHONPATH`. It checks the installed module digests and uses Rebrew's admitted image and compiler arguments. Python isolation that ignores this path leaves execution local. Workers need the [upstream action executor](../reports/rebrew.md#upstream-action-loopback) with `rebrew toolchain execute-action` and support for `project_root` for CMake. A stock-only worker lacks that command.
 
-The experimental Verify benchmark used the [Rebrew guest-root opt-in](https://github.com/maci0/rebrew/pull/151) in the project's existing `[compiler]` table to match sandbox path spellings without moving the checkout.
+Use the project's existing fixed `SOURCE_DATE_EPOCH` and prepared MSVC 6 SP5, SP5-PP or SP5-CRT Wine image. Only fresh compile-only objects and direct, unambiguous quoted project headers are eligible. Other runners, response files, nested or computed includes, existing destinations and unknown side effects stay local. Guest paths, including absolute project paths, are visible to trusted workers. Keep Wine checks on workers or CI, off developer desktops.
+
+With those prerequisites, check an existing CMake build with JSON tracing.
+
+```sh
+GUST_REBREW=sortie gust --trace=json cmake --build build
+```
+
+For a Verify comparison, preserve local metadata and disable verdict promotion.
+
+```sh
+GUST_REBREW=sortie gust --trace=json rebrew verify --all-targets --no-promote --dry-run --no-cache --json
+```
+
+Check for `rebrew_start` and `rebrew_remote` per dispatched action. `rebrew_fallback` identifies a failed worker. Rebrew can satisfy a compile from its own cache. [The stock check](../reports/rebrew.md#stock-unshare-loopback) proves concurrent dispatch and local retry with synthetic executors.
+
+**Earlier cooperative prototype**. The [worker setup and benchmark tools](../reports/rebrew.md#sortie-comparison-procedure) used a separate executor. That Verify experiment used the [Rebrew guest-root opt-in](https://github.com/maci0/rebrew/pull/151) in the project's existing `[compiler]` table to match sandbox path spellings without moving the checkout. Skip this setting with stock Rebrew.
 
 ```toml
 [compiler]

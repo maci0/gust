@@ -43,7 +43,7 @@ func cleanRebrewEnv(opts options) {
 	}
 }
 
-func withRebrewWorkers(ctx context.Context, opts options, buildDir string, runBuild func(string) int) (int, bool) {
+func withRebrewWorkers(ctx context.Context, opts options, buildDir string, runBuild func(string, []string) int) (int, bool) {
 	if rebrewWorkersDisabled(opts) {
 		return 0, false
 	}
@@ -118,7 +118,7 @@ func withRebrewWorkers(ctx context.Context, opts options, buildDir string, runBu
 			handlers.Go(func() { workers.serve(ctx, conn) })
 		}
 	}()
-	code := runBuild(socket)
+	code := runBuild(socket, rebrewcompile.StockEnv(dir, workers.project))
 	cancel()
 	listener.Close()
 	<-done

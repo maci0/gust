@@ -68,22 +68,23 @@ func runCPP(ctx context.Context, opts options, name string, args []string) int {
 		if len(args) > 1 && args[0] == "--build" {
 			buildDir = args[1]
 		}
-		if code, ok := withRebrewWorkers(ctx, opts, buildDir, func(socket string) int {
-			return runCPPBuild(ctx, opts, name, args, socket, socket)
+		if code, ok := withRebrewWorkers(ctx, opts, buildDir, func(socket string, env []string) int {
+			return runCPPBuild(ctx, opts, name, args, socket, socket, env)
 		}); ok {
 			return code
 		}
 		socket = os.Getenv(rebrewSocketEnv)
 		actionSocket = os.Getenv(rebrewActionSocketEnv)
 	}
-	return runCPPBuild(ctx, opts, name, args, socket, actionSocket)
+	return runCPPBuild(ctx, opts, name, args, socket, actionSocket, nil)
 }
 
-func runCPPBuild(ctx context.Context, opts options, name string, args []string, rebrewSocket, actionSocket string) int {
+func runCPPBuild(ctx context.Context, opts options, name string, args []string, rebrewSocket, actionSocket string, env []string) int {
 	o := traditional.Options{
 		Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass,
 		RebrewSocket:       rebrewSocket,
 		RebrewActionSocket: actionSocket,
+		RebrewEnv:          env,
 	}
 	run := func() int { return traditional.Run(ctx, name, args, o) }
 	if !opts.bypass && slices.Contains([]string{"make", "cmake", "ninja", "makepkg"}, name) && usesCosmo(args) {
