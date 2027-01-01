@@ -19,10 +19,39 @@ func (o *observer) define(name, body string) {
 			value = s
 		}
 	}
+	if value == "" && body != "" {
+		if o.replacements == nil {
+			o.replacements = make(map[string][]string)
+		}
+		o.replacements[name] = append(o.replacements[name], body)
+	}
+	o.definitions++
+	o.macroBytes += len(name) + len(body)
 	if previous, ok := o.macros[name]; ok && previous != value {
 		value = ""
 	}
 	o.macros[name] = value
+}
+
+// Pasting can synthesize __has_include without ever spelling it. Follow
+// possible expansions only from project conditions, leaving unrelated
+// uses (e.g. generating function names) alone. Consume each name once.
+func (o *observer) pastedCondition() bool {
+	queue := o.conditions
+	for len(queue) > 0 {
+		body := queue[0]
+		queue = queue[1:]
+		if strings.Contains(body, "##") || strings.Contains(body, "%:%:") {
+			return true
+		}
+		for name := range strings.FieldsFuncSeq(body, func(c rune) bool {
+			return !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9')
+		}) {
+			queue = append(queue, o.replacements[name]...)
+			delete(o.replacements, name)
+		}
+	}
+	return false
 }
 
 func headerName(name string) bool {
@@ -40,7 +69,7 @@ func identifier(line []byte) ([]byte, []byte) {
 	return line, nil
 }
 
-func (o *observer) directives(text []byte, dir string) error {
+func (o *observer) directives(text []byte, dir string, system bool) error {
 	if !stripComments(text) {
 		return errors.New("ambiguous C preprocessing")
 	}
@@ -52,6 +81,9 @@ func (o *observer) directives(text []byte, dir string) error {
 		}
 		if len(line) == 0 || line[0] != '#' {
 			continue
+		}
+		if o.definitions+len(o.conditions) >= maxFacts {
+			return errors.New("too many macro definitions or conditions")
 		}
 		kind, rest := identifier(bytes.TrimSpace(line[1:]))
 		switch string(kind) {
@@ -76,11 +108,12 @@ func (o *observer) directives(text []byte, dir string) error {
 			if bytes.Contains(value, []byte("__has_include")) || bytes.Contains(value, []byte("__has_embed")) {
 				return errors.New("macro in __has_include or __has_embed")
 			}
-			if len(o.macros) >= maxFacts {
-				return errors.New("too many macro definitions")
-			}
 			o.define(string(key), string(value))
 		case "if", "elif":
+			if !system {
+				o.conditions = append(o.conditions, string(rest))
+				o.macroBytes += len(rest) + 1
+			}
 			// Bind each probe to its own operand, even between comparisons.
 			if !bytes.Contains(rest, []byte("__has_")) {
 				continue
@@ -97,6 +130,9 @@ func (o *observer) directives(text []byte, dir string) error {
 				o.name(name, dir)
 			}
 		}
+	}
+	if o.macroBytes > 64<<20 {
+		return errors.New("too much preprocessor input")
 	}
 	return nil
 }

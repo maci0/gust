@@ -372,6 +372,7 @@ func (c *check) uncached() error {
 	for _, x := range []struct{ name, text, reason string }{
 		{"a macro in __has_include", "#define NAME \"maybe.h\"\n#if __has_include(NAME)\n#endif\n", "macro in __has_include"},
 		{"a computed include", "#define READ(x) #x\n#include READ(local.h)\n", "computed include directive"},
+		{"a token-pasted header query", "#define CAT(a,b) a ## b\n#if CAT(__has_,include)(\"probe.h\")\n#endif\n", "token pasting in a preprocessor condition"},
 		{"a file read by the assembler", "__asm__(\".section .note.x\\n.incbin \\\"src/local.h\\\"\\n.text\");\n", "through the assembler"},
 	} {
 		if err := c.write("src/mul.c", x.text+project["src/mul.c"]); err != nil {

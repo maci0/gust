@@ -95,7 +95,7 @@ func TestHeaderDirectives(t *testing.T) {
 		"int x = 10 / 5; char y = '\\''; char *m = \"\\\" //\";\n" +
 		"#if defined(__has_include_next) && __has_include_next(<maybe.h>) && __has_embed(\"other.bin\")\n#endif\n" +
 		"#include \"windows\\sample.h\"\n// #include \"absent\""
-	if err := o.directives([]byte(source), "src"); err != nil {
+	if err := o.directives([]byte(source), "src", false); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"next.h", "import.h", "resource.bin", "real.h", "maybe.h", "other.bin", "windows\\sample.h"}
@@ -123,6 +123,8 @@ func TestUncertainHeaderOperands(t *testing.T) {
 		"#define NAME \"a\" \"b\"\n#include NAME",
 		"#define ALIAS __has_include\n#if ALIAS(\"file\")",
 		"#define CALL(op) op\n#if CALL(__has_include)(\"maybe.h\")",
+		"#define CAT(a,b) a ## b\n#if CAT(__has_,include)(\"probe.h\")\n#endif",
+		"#define CAT(a,b) a%:%:b\n#define ALIAS CAT\n#elif ALIAS(__has_,embed)(\"probe.bin\")",
 		"#if __has_include/*x*/(CMD)",
 		"#if __has_embed(<not/*comment*/gone>)",
 		"#include \"invalid\x00.h\"",
@@ -143,13 +145,30 @@ func TestUncertainHeaderOperands(t *testing.T) {
 }
 
 func TestMacroBudget(t *testing.T) {
-	var text strings.Builder
-	for i := 0; i <= maxFacts; i++ {
-		fmt.Fprintf(&text, "#define K%d 1\n", i)
-	}
-	o := observer{macros: map[string]string{}}
-	if err := o.directives([]byte(text.String()), "src"); err == nil {
+	o := observer{definitions: maxFacts - 1, macros: map[string]string{}}
+	if err := o.directives([]byte("#define SAME 1\n#define SAME 1\n"), "src", false); err == nil {
 		t.Fatal("accepted too many macros")
+	}
+	o = observer{macroBytes: 64 << 20}
+	if err := o.directives([]byte("#if FLAG"), "src", false); err == nil {
+		t.Fatal("accepted oversized preprocessor input")
+	}
+}
+
+func TestConditionExpansions(t *testing.T) {
+	o := observer{macros: map[string]string{}}
+	if err := o.directives([]byte("#if A && B || C\n#endif"), "src", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.directives([]byte("#define A B\n#define B A\n#define C 1\n#define CAT(a,b) a##b\n#if CAT(A,B)\n#endif"), "system", true); err != nil {
+		t.Fatal(err)
+	}
+	if o.pastedCondition() {
+		t.Fatal("unrelated paste or expansion cycle disabled caching")
+	}
+	o.define("C", "CAT")
+	if !o.pastedCondition() {
+		t.Fatal("missed a condition using a helper from a later header")
 	}
 }
 

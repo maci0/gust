@@ -392,18 +392,22 @@ func unchangedSince(stamp store.Stamp, start time.Time) bool {
 
 // observer collects facts about a compilation that has just finished.
 type observer struct {
-	p       Plan
-	t       Tool
-	start   time.Time
-	before  map[string]string // content of files before the compilation
-	facts   map[string]Fact
-	scanned map[string]bool
-	names   map[string]map[string]bool // header name -> directories of files that use it
-	macros  map[string]string          // empty for conflicting or computed definitions
-	uses    []headerUse
-	search  []string
-	libDirs []string
-	libs    map[string]bool
+	p            Plan
+	t            Tool
+	start        time.Time
+	before       map[string]string // content of files before the compilation
+	facts        map[string]Fact
+	scanned      map[string]bool
+	names        map[string]map[string]bool // header name -> directories of files that use it
+	macros       map[string]string          // empty for conflicting or computed definitions
+	uses         []headerUse
+	replacements map[string][]string
+	conditions   []string
+	definitions  int
+	macroBytes   int
+	search       []string
+	libDirs      []string
+	libs         map[string]bool
 }
 
 // Before returns prior-note hashes so recently edited inputs count as known.
@@ -502,6 +506,9 @@ func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[
 			return nil, fmt.Errorf("unresolved or computed include macro %s", use.macro)
 		}
 		o.name(header, use.dir)
+	}
+	if o.pastedCondition() {
+		return nil, errors.New("token pasting in a preprocessor condition")
 	}
 	for name, dirs := range o.names {
 		if filepath.IsAbs(name) {
@@ -632,7 +639,7 @@ func (o *observer) headers(path string) error {
 			return fmt.Errorf("%s includes files through the assembler", filepath.Base(path))
 		}
 	}
-	if err := o.directives(text, filepath.Dir(path)); err != nil {
+	if err := o.directives(text, filepath.Dir(path), system); err != nil {
 		return fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
 	return nil
