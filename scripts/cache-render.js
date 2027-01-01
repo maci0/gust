@@ -25,6 +25,23 @@ byId('scope').onchange=compareRoutes;
 const armNames=Object.keys(labels);
 const link=arm=>'<a href="https://github.com/ywy50/gust/commit/'+data.revisions[arm]+'">'+labels[arm]+' · '+data.revisions[arm].slice(0,8)+'</a>';
 byId('revisions').innerHTML=armNames.filter(arm=>data.revisions[arm]).map(link).join('');
+byId('pilot-revisions').innerHTML=byId('revisions').innerHTML;
+const pages={
+  sustained:['Sustained load','Can a bigger build move more compilation onto workers? We test the version before cache discovery and the version with it.']
+};
+const requestedPage=new URLSearchParams(location.search).get('tab');
+const page=Object.hasOwn(pages,requestedPage)?requestedPage:'cache';
+for(const key of ['cache',...Object.keys(pages)]){
+  byId(key+'-view').hidden=key!==page;
+  byId(key+'-link').ariaCurrent=key===page?'page':null;
+}
+byId('download').hidden=byId('methods-link').hidden=page!=='cache';
+if(page!=='cache'){
+  const [title,description]=pages[page];
+  document.title=title+' · Gust';
+  byId('page-title').textContent=title;
+  byId('subtitle').textContent=description;
+}
 function parts(s,dir){
   return [['client',s.client],['worker',s.worker],['miss',s.remote+s.local]].map(([k,n])=>
     '<i class="'+k+'" style="'+dir+':'+100*n/s.eligible+'%"></i>').join('');

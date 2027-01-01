@@ -112,6 +112,26 @@ details p{margin:14px 0;max-width:82ch}
 details li{margin:7px 0}
 footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
 [hidden]{display:none!important}
+.studies{padding:0;justify-content:flex-start;gap:clamp(12px,3vw,38px);border:0}
+.studies a{color:#d1e3e8;font-weight:600;padding:12px 0;border-bottom:4px solid transparent}
+.studies a[aria-current=page]{border-color:#78e1cd;color:white}
+.studies a:hover{color:white}
+.briefing{padding:30px 0 48px}
+.briefing .overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:16px;margin-top:18px}
+.briefing .overview .panel{display:flex;flex-direction:column;gap:10px}
+.briefing .overview a{margin-top:auto}
+.briefing .number{font-size:clamp(2.1rem,4vw,3.6rem);line-height:1.1;letter-spacing:-.055em;font-weight:680}
+.briefing .panel p{color:var(--muted)}
+.briefing .summary{display:flex;justify-content:space-between;align-items:center;gap:22px;flex-wrap:wrap;background:var(--navy);color:white}
+.briefing .summary p{color:#d1e3e8;max-width:68ch;margin-top:6px}
+.summary b{color:#8de3d4}
+.briefing .target{border-left:2px solid #8de3d4;padding-left:24px}
+.briefing .target span{display:block}
+.briefing .path{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0}
+.path b{padding:8px 14px;border:1px solid #b4dcd5;color:#00574c;background:#e5f7f3;border-radius:10px}
+.briefing .number{color:var(--green)}
+.briefing .cost{color:#a84513}
+@media(max-width:520px){.studies{gap:0;justify-content:space-between}.studies a{font-size:.83rem}.actions .save{display:block}.briefing{padding-top:16px}}
 @media(max-width:900px){.stream{display:none}.controls .line{align-items:flex-start}.controls .choices{width:100%}.controls button{flex:1 0 auto}}
 @media(max-width:700px){.cards{grid-template-columns:1fr}.plot{grid-template-columns:repeat(25,1fr)}.hero{padding:29px 0}.hero p{font-size:1rem}.wrap{width:92%}.actions a{display:none}nav svg{width:84px}.choices button{padding:.6em .65em;font-size:.84rem}.counts small{font-size:.78rem}td,th{font-size:.86rem;padding:8px 6px}.space{margin-top:24px}.sample{height:35px}.note{font-size:.85rem}}
 @media print{.stream,button,.controls{display:none}header,.hero p,header .eyebrow{background:white;color:var(--ink)}.hero{padding:10px 0}.panel,figure{break-inside:avoid}*{print-color-adjust:exact}}
@@ -119,12 +139,12 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
 <header>
  <div class="wrap">
   <nav aria-label="Study resources"><a href="https://github.com/ywy50/gust" aria-label="Gust repository"><!--gust--></a>
-   <div class="choices actions"><a href="#method">Methodology ↓</a> <a class="save" href="index.html" download="gust-worker-cache.html">Save offline</a> <button id="download">Download CSV ↓</button></div>
+   <div class="choices actions"><a id="methods-link" href="#method">Methodology ↓</a> <a class="save" href="index.html" download="gust-worker-cache.html">Save offline</a> <button id="download">Download CSV ↓</button></div>
   </nav>
   <div class="hero">
-   <div class="eyebrow">Build performance &nbsp; / &nbsp; Zig 0.17.1</div>
-   <h1>Worker cache study</h1>
-   <p>The client runs the build. Each worker keeps its own cache. If nobody has compiled the same inputs with the same settings before, Gust has to compile them.</p>
+   <div class="eyebrow" id="kicker">Build performance &nbsp; / &nbsp; Zig 0.17.1</div>
+   <h1 id="page-title">Worker cache study</h1>
+   <p id="subtitle">The client runs the build. Each worker keeps its own cache. If nobody has compiled the same inputs with the same settings before, Gust has to compile them.</p>
    <svg class="stream" viewBox="0 0 400 180" aria-hidden="true" fill="none">
     <defs><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#9edbdc" opacity=".18"/></pattern>
      <linearGradient id="flow"><stop stop-color="#499add"/><stop offset="1" stop-color="#6ae9c2"/></linearGradient>
@@ -138,8 +158,37 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
     <path d="m28 83 8 8-8 8m11 0h9" stroke="white" stroke-width="3" stroke-linejoin="round"/>
    </svg>
   </div>
+  <nav class="studies" aria-label="Study pages">
+   <a id="cache-link" href="?tab=cache">Cache results</a>
+   <a id="sustained-link" href="?tab=sustained">Sustained load</a>
+  </nav>
  </div>
 </header>
+<main id="sustained-view" class="wrap briefing" hidden>
+ <section class="panel summary">
+  <div><h2>Pilot planned</h2>
+   <p>Can a single Zig build keep a busy client and four workers compiling together? Both versions must pass every check before we measure cache reuse.</p></div>
+  <div class="target"><b class="amount">0 / 100</b><span>Matched pairs · blocked</span></div>
+ </section>
+ <section>
+  <h2 class="space">What qualifies a build?</h2>
+  <p class="intro">These are requirements. The pilot has no results yet.</p>
+  <div class="overview">
+   <article class="panel"><span class="eyebrow">01 · Useful work</span><strong class="number">≥ 25%</strong><h3>Compiled on workers</h3><p>Count new numbered programs the client accepts from workers, divided by all numbered programs. Exclude cache hits, reservations, discarded work and the six supporting actions.</p></article>
+   <article class="panel"><span class="eyebrow">02 · Participation</span><strong class="number">4 of 4</strong><h3>VMs deliver new work</h3><p>Each VM must supply a newly compiled program in the same build. Compare files and exit values with plain Zig. Check each version separately.</p></article>
+   <article class="panel"><span class="eyebrow">03 · Concurrent use</span><strong class="number">≥ 85%</strong><h3>Client CPU in use</h3><p>After the first two checks pass, measure three more pairs. Each VM must also use at least half a CPU for compilation in the same seconds. Require this in at least half of 30 or more seconds in every build.</p></article>
+  </div>
+ </section>
+ <section class="panel space">
+  <h2>One build, a longer queue</h2>
+  <p class="intro">Run one build per version at each size until both qualify for CPU measurement. Keep the default scheduler and change how many independent Zig programs parse JSON.</p>
+  <div class="path" aria-label="Programs per build"><b>512</b> → <b>1,024</b> → <b>2,048</b> → <b>4,096</b></div>
+  <p>Each build starts with new inputs and an empty client cache. Workers keep their stores. If every size fails, a separate 1,024-program run with <code>-j64</code> tests a wider queue. It cannot qualify the defaults.</p>
+  <p class="rule">The Ryzen 9 7950X client reaches four Sortie VMs on the X570 host through an SSH gateway. The <a href="?route=natural#proof">earlier 160-program study</a> ran directly on the X570 host. The hardware and connection both changed.</p>
+ </section>
+ <div class="labels"><a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md">Full pilot protocol ↗</a><div class="revs" id="pilot-revisions"></div></div>
+</main>
+<div id="cache-view">
 <div class="controls">
  <div class="wrap">
   <div role="group" class="choices" aria-label="Experiment">
@@ -254,6 +303,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
  </details>
  <footer><span>Gust &nbsp; / &nbsp; Give Us Spare Threads</span><div class="revs" id="revisions"></div></footer>
 </main>
+</div>
 <script>
 /*study*/
 const data=/*observations*/;

@@ -115,7 +115,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Build on anything that can run a command](designs/providers.md) | In progress |
 | [Run several jobs per worker](designs/worker-slots.md) | Implemented |
 | [Compile where it finishes first](designs/scheduling.md) | Implemented |
-| [Sustained compilation](designs/sustained-compilation.md) | [Four-VM pilot](https://ywy50.github.io/gust/?tab=sustained) and criteria for starting 100 pairs |
+| [Sustained compilation](designs/sustained-compilation.md) | Planned |
 | [Prove Gust on real Zig projects](designs/project-coverage.md) | Implemented |
 | [Make the hot path do less](designs/hot-path.md) | In progress |
 | [Check which changes the tests exercised](designs/change-coverage.md) | Implemented |

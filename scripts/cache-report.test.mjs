@@ -66,7 +66,19 @@ test('offline report runs on all phases and routes without an external script',a
   const url={createObjectURL(blob){download=blob;return 'blob:study'},revokeObjectURL(){}};
   const execute=search=>runInNewContext(html.split('<script>')[1].split('</script>')[0],
     {document,location:{search},URLSearchParams,URL:url,Blob,setTimeout:fn=>fn()},{timeout:3000});
-  execute('?route=control');
+  execute('?tab=sustained');
+  assert.equal(elements['sustained-link'].ariaCurrent,'page');
+  assert.equal(elements['cache-view'].hidden,true);
+  assert.equal(elements['sustained-view'].hidden,false);
+  assert.equal(elements.download.hidden,true);
+  assert.match(html,/≥ 25%/);
+  assert.match(html,/4 of 4/);
+  assert.match(html,/≥ 85%/);
+  assert.match(html,/Matched pairs · blocked/);
+  execute('?tab=unknown&route=control');
+  assert.equal(elements['sustained-view'].hidden,true);
+  assert.equal(elements['cache-view'].hidden,false);
+  assert.equal(elements.download.hidden,false);
   assert.match(elements.tag.textContent,/X570 local simulation/);
   assert.match(elements.experiment.textContent,/same X570 machine/);
   execute('?route=remote');
