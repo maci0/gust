@@ -87,6 +87,14 @@ fi
 			if err := s.cObjects(t.Context(), baseline); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected %q, got %v", tc.want, err)
 			}
+			if tc.label == "direct-after-graph" {
+				log := s.out.(*bytes.Buffer).String()
+				for _, field := range []string{"client CPU", "peak RSS", "block I/O"} {
+					if strings.Count(log, field) != 6 {
+						t.Fatalf("expected %s for both binaries in all three phases:\n%s", field, log)
+					}
+				}
+			}
 		})
 	}
 }

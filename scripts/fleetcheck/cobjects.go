@@ -110,11 +110,13 @@ func (s *suite) cBuild(ctx context.Context, baseline string) error {
 		if err != nil {
 			return err
 		}
+		cmd := s.command(ctx, env, s.zig, args...)
 		start := time.Now()
-		if out, err := s.command(ctx, env, s.zig, args...).CombinedOutput(); err != nil {
+		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("plain Zig: %w\n%s", err, out)
 		}
 		fmt.Fprintf(s.out, "%-10s %79s\n", "zig-"+phase, time.Since(start).Round(time.Millisecond))
+		s.resources(cmd)
 		want, err := read()
 		if err != nil {
 			return err

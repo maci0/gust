@@ -114,10 +114,14 @@ func (s *suite) invoke(ctx context.Context, label, cache string, args ...string)
 		return tr, fmt.Errorf("%s: unexpected retry\n%s", label, diagnostics.String())
 	}
 	if strings.HasPrefix(label, "old-") || strings.HasPrefix(label, "c-") {
-		usage := cmd.ProcessState.SysUsage().(*syscall.Rusage)
-		fmt.Fprintf(s.out, "  client CPU %s   peak RSS %d KiB   block I/O %d KiB\n", (cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()).Round(time.Millisecond), usage.Maxrss, (usage.Inblock+usage.Oublock)/2)
+		s.resources(cmd)
 	}
 	return tr, nil
+}
+
+func (s *suite) resources(cmd *exec.Cmd) {
+	usage := cmd.ProcessState.SysUsage().(*syscall.Rusage)
+	fmt.Fprintf(s.out, "  client CPU %s   peak RSS %d KiB   block I/O %d KiB\n", (cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()).Round(time.Millisecond), usage.Maxrss, (usage.Inblock+usage.Oublock)/2)
 }
 
 func checkELF(path string, machine elf.Machine, kind elf.Type) error {

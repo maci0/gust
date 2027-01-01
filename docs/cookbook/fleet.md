@@ -74,7 +74,7 @@ BINDIR="$baseline" scripts/headless.sh scripts/release-install.sh v0.10.0
 scripts/headless.sh go run ./scripts/fleetcheck --live --c-objects --baseline "$baseline/gust"
 ```
 
-Set `GUST_ZIG=zig16` for Zig 0.16.0. The checker reports worker assignments, worker hits, transfer bytes, elapsed time, client CPU, largest process RSS and block I/O. Simulated workers contribute to client accounting. Existing live worker caches can answer even the first request.
+Set `GUST_ZIG=zig16` for Zig 0.16.0. Each graph phase reports elapsed time, client CPU, largest process RSS and block I/O for plain Zig and Gust. Gust also reports worker assignments, worker hits and transfer bytes. Simulated workers contribute to client accounting. Existing live worker caches can answer even the first request.
 
 ## Check other providers
 
