@@ -63,6 +63,7 @@ The rule leaves probes, Rust links, compile-only calls, implicit defaults and in
 ## Failure handling
 
 Hold the first attempt's diagnostics until it succeeds. On accelerated link failure (unless cancelled), retry once with the original command and its original streams, overwriting partial outputs. Exclude stdin input and other commands unsafe to run twice.
+- If the marked retry cannot start because the [argument and environment limit](../research/cpp-and-linkers.md#memory-pressure-during-concurrent-links) is exceeded, release the lease and start the original command without the marker. Never repeat an original driver that already started.
 - Retry succeeds → emit warning naming linker/program even without `--trace` (for Rust, write warning to trace only since `rustc` parses linker stderr and emits extra output as warnings in ≥1.97).
 - Retry fails → return original linker error verbatim.
 

@@ -85,6 +85,8 @@ Checked 2027-01-01 using the installed Linux manuals, the live memory counters a
 
 [Linux flock](https://man7.org/linux/man-pages/man2/flock.2.html) associates each shared or exclusive lock with an open file description. A child with a separate open can detect contention without blocking. Closing the last descriptor releases its lock. [Worker slots](../../internal/worker/slots.go) already use this model with cancellable polling. The launcher processes that drive native links cannot share a Go semaphore.
 
+Checked the installed [execve manual](https://man7.org/linux/man-pages/man2/execve.2.html) on 2027-01-01. Arguments and environment share the Linux size limit. At `902190b`, an argument vector accepted by `/bin/true` caused `E2BIG` before startup after the recursion marker was added. The marked original retry returned 126. A retry without that marker must first release the lease to avoid blocking a recursive driver.
+
 ### Archive search order
 
 Checked 2027-01-01. [GNU ld](https://sourceware.org/binutils/docs/ld/Options.html) resolves outstanding references when it reaches an archive. Groups can rescan archives and `--whole-archive` forces all members into the link. All `-L` paths apply to every `-l`, including earlier ones. [LLD](https://lld.llvm.org/ELF/warn_backrefs.html) can extract a member when a later input first needs it. Its backward-reference warning misses competing definitions in two archives.
