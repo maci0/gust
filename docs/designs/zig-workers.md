@@ -34,6 +34,10 @@ Run `gust zig build` across enrolled workers without project changes, producing 
 4. On misses, workers receive args + input hashes, fetch only missing blobs, verify the action key in a fresh dir, compile, and return the compiler reply + outputs.
 5. Client rechecks inputs, verifies outputs, caches, and returns the reply to Zig. Linking, install, and tests stay local; single compiles never split ([Decision 0001](../decisions/0001-compiler-boundary.md)).
 
+### Static library member paths
+
+The [generated graph exposed an absolute path](../research/zig-and-scheduling.md#archive-paths) in worker-built libraries. For `build-lib`, put the compiler cache under the fresh source directory. Choose `.zig-cache` unless a staged input occupies it, then use the first unused numbered sibling. Reserve the directory before compiling. Invalidate previous library keys on both sides. Keep other actions on the existing path and key.
+
 ## Next improvements
 
 ### 1. Use workers only when they help

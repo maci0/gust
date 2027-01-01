@@ -36,6 +36,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.10.0 (next, Zig first):**
   1. Implement the [generated project](../designs/project-coverage.md) end to end from current main in a separate worktree. Include an actionable cache gap report, automated regression checks and `make projectcheck`. Verify offline and on the four allocated `gust-` Sortie VMs.
   2. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
+  - The generated graph also exposed [absolute worker paths in static libraries](../research/zig-and-scheduling.md#archive-paths). Fix staging before accepting the worker comparison.
   3. Distribute explicit-target Zig C-code builds.
   4. Cache Zig 0.17 `translate-c` steps.
   5. Add worker cache limits.
