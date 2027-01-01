@@ -28,6 +28,18 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ### Next steps
 
+**Parallel work after 0.10.1.** The owner authorized 15 subagents for this batch only, with the same four enrolled workers. Commit and push small steps, open focused PRs, review the changes against current main, resolve conflicts and merge verified work as it becomes ready. A completed task needs its tests, documentation and evidence. Keep milestone status separate from individual PR status.
+
+| Work | Acceptance focus |
+| --- | --- |
+| Zig runner, header discovery and shared-library consumers | Isolate first-use setup, eliminate false libffi probes and compare linked output, paths and invalidation with plain Zig. |
+| Worker routing | Reduce unnecessary waits on small jobs and preserve explicit routes, retries and worker placement. |
+| 0.11.0 | Measure LLD, mold and Wild. Implement opt-in native C, C++ and Rust linking with verified fallback. |
+| 0.12.0 | Extend Clang, prefixed drivers and kernel verification with the original compiler and target. |
+| 0.13.0 | Expand Rust workspace distribution and test cache behavior on edits, failures and worker loss. |
+| 0.14.0 | Implement and exercise Go, C3, Fil-C and Hare integration on real toolchains where available. |
+| 0.15.0 | Cover additional build tools through normal commands, preserve execution boundaries and record unsupported cases. |
+
 - **0.6.0 (done):** unauthenticated `curl` installer & `gust update` (`gh` fallback), `gust schema`/JSON errors/suggestions/`--dry-run`/`version --json`, 4-VM `workers disconnect`, `GUST_ROUTE=auto` + live [routing measurements](../reports/routing.md), per-build shared source hashing, 0.6.0 release + upgrade/rollback check over 0.5.0.
 - **0.7.0 (done except resource report → 0.10.0):** Linux startup memoization ([startup.md](../reports/startup.md)), skip unchanged outputs ([outputs.md](../reports/outputs.md)), Linux reflinks, Zig 0.17 `build.zig` cache, auto-routed Rust workers, [warm build report](../reports/warm-builds.md), worker silence timeout ([large-fleets.md](../designs/large-fleets.md)).
 - **0.8.0 (done):** Linux client Zig C-source & system-lib caching ([zig-c-code.md](../reports/zig-c-code.md)), local Rust library caching, kept Cargo sessions, Ubuntu/Debian GCC Rust links ([rust-rebuilds.md](../reports/rust-rebuilds.md)).
