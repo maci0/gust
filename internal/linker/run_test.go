@@ -41,12 +41,24 @@ func TestEligibility(t *testing.T) {
 	if eligible(nil) == "" {
 		t.Fatal("no inputs")
 	}
+	if gcSections([]string{"main.c", "-Wl,-z,now"}) {
+		t.Fatal("spurious section collection")
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod("one two.o", 0000); err != nil {
+			t.Fatal(err)
+		}
+		if linkInput("one two.o") {
+			t.Fatal("unreadable input")
+		}
+	}
 }
 
 func clearOverrides(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{"LD", "LD_PRELOAD", "LD_AUDIT", "LDEMULATION", "GNUTARGET", "COMPILER_PATH", "GCC_EXEC_PREFIX", "CCC_OVERRIDE_OPTIONS", "COLLECT_GCC", "LD_RUN_PATH"} {
 		t.Setenv(key, "")
+		os.Unsetenv(key)
 	}
 	t.Setenv("GUST_CACHE_DIR", t.TempDir())
 }
@@ -133,6 +145,12 @@ func TestRunNative(t *testing.T) {
 	}
 	if err := exec.CommandContext(ctx, "./app").Run(); err != nil {
 		t.Fatal(err)
+	}
+	trace.Reset()
+	opts.Rust = true
+	t.Setenv("GUST_LINKER", "auto")
+	if code, ok := Run(ctx, driver, []string{"main.c", "-o", "second"}, opts); !ok || code != 0 || !strings.Contains(trace.String(), "lld   selected") {
+		t.Fatal(code, ok, trace.String())
 	}
 }
 
