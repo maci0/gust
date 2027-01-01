@@ -40,7 +40,7 @@ Use a harmless unrelated path in unit and compiler tests. Change its contents an
 
 ### What stays with Zig
 
-Uncached (compiled locally without storing): `__DATE__`/`__TIME__`/`__TIMESTAMP__`, `.incbin`/`.include`, macro `__has_include` outside system headers, unknown compiler flags (e.g., `-include`, plugins), non-Linux clients, and C-toolchain env vars other than `CC`.
+Gust leaves clock macros, assembler file reads, computed header queries, ambiguous include operands, unknown compiler flags (including `-include` and plugins), non-Linux clients and C-toolchain environment variables other than `CC` uncached. The clock and assembler checks cover `__DATE__`, `__TIME__`, `__TIMESTAMP__`, `.incbin` and `.include`.
 
 ### Client and worker boundary
 

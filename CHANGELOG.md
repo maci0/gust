@@ -9,6 +9,7 @@
 - Workers connecting together share one verified client copy of the Gust executable for future binary patches. Writing that copy now uses a bounded buffer.
 - Zig toolchain checks overlap compiler reads with hashing and reuse verified compiler bytes when a build also needs the complete C library. Existing fingerprints and action keys remain valid.
 - Cold Zig builds hash each staged compiler output once and compare its bytes with the original before publication. Linux can share data blocks with large, fully allocated outputs on filesystems that support copy-on-write clones. Existing cache entries remain valid.
+- Linux Zig builds with C or system-library dependencies rebuild once. Gust now ignores ordinary string constants during header discovery and checks for a shadowing header beside each use of a quoted include macro.
 
 ### Added
 

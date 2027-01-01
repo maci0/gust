@@ -20,7 +20,7 @@ scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/zig
 GUST_ZIG=zig16 make smoke
 ```
 
-Verify C-code caching (header edits/shadowing, library swaps, optional `strace` cross-check; Zig 0.16 requires release mode on newer glibc):
+Verify C-code caching with header edits, library swaps and an optional `strace` cross-check. The fixture defines a quoted header in one directory and includes it from another. Both an earlier search result and a sibling of the including source must change the program. Editing a file named only in an ordinary string must hit. Computed includes must run locally twice. Zig 0.16 requires release mode on newer glibc.
 
 ```sh
 make ccodecheck
