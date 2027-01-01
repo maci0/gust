@@ -16,3 +16,5 @@ date: 2027-01-01
 | [SDK telemetry](https://learn.microsoft.com/en-us/dotnet/core/tools/telemetry) | Use `DOTNET_CLI_TELEMETRY_OPTOUT=1` before the first test invocation. |
 
 On Linux amd64, SDK 11.0.100 reported MSBuild 18.12.2.53018. Two consecutive `dotnet msbuild` runs of a project with a native `Exec` target reached a temporary GCC alias once. The object matched direct GCC. The target declared its source and output. No standalone `msbuild` was installed. Windows MSBuild, MSVC and compiler-server interception remain unverified.
+
+Two plain builds of the same broken header assigned different hexadecimal `G` codes to GCC diagnostics. The locations, diagnostic text and `MSB3073` exit report matched. The SDK's `dotnet build` also printed elapsed time with `-clp:NoSummary`. Exclude only that timing line and the generated GCC identifiers in comparisons.
