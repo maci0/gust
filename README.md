@@ -100,37 +100,33 @@ Zig runs the build and invokes Gust's shim for programs, libraries, tests and [e
 
 ### How distributed compilation works
 
-Suppose `gust zig build` has more independent compilations ready than your machine can run. The local scheduler can send each eligible cache miss to a different [enrolled worker](#use-your-other-machines). Follow one such job from start to finish.
+When your CPUs are busy, Gust can send independent Zig compilations to different [workers](#use-your-other-machines). Here's what happens to **one job**.
 
 ```mermaid
-sequenceDiagram
+flowchart TD
     accTitle: How distributed compilation works
-    accDescr: The local scheduler sends one eligible miss to a trusted worker with a matching Zig toolchain. A worker cache hit skips input transfer and compilation. Otherwise the worker requests missing files by hash and compiles in a fresh directory. Gust verifies and restores the result on the client. If the connection fails, Gust can retry another ready worker or compile locally. Zig runs tests and programs on the client.
-    participant Z as Local Zig runner
-    participant G as Gust on the client
-    participant W as Enrolled worker
-    Z->>G: Request one compile
-    Note over G: Choose a worker by load<br/>and cached inputs
-    G->>W: Zig version and toolchain hash
-    W-->>G: Matching toolchain verified
-    G->>W: Flags, target and input hashes
-    alt Worker cache hit
-        Note over W: Verify cached output
-    else Worker cache miss
-        W-->>G: Request missing inputs by hash
-        G->>W: Only the requested files
-        Note over W: Check inputs and compile<br/>in a fresh directory
-    end
-    W-->>G: Compiler reply and output hashes
-    G->>W: Request missing outputs
-    W-->>G: Only the requested bytes
-    Note over G: Recheck local inputs<br/>Verify and restore outputs
-    G-->>Z: Return the artifact
-    Note over Z: Run tests and programs<br/>on the client
-    Note over G,W: If the connection drops at any stage,<br/>try another ready worker or compile locally.
+    accDescr: Your machine selects a worker. A cache hit skips source transfer and compilation. A miss fetches only missing inputs and runs Zig. Your machine verifies the result and runs tests locally.
+    A([Your machine<br/>sends one job]) --> B[Worker checks its cache]
+    B --> C["<b>Cache hit</b><br/>Verify stored<br/>output"]
+    B --> D["<b>Cache miss</b><br/>Fetch files<br/>and run Zig"]
+    C --> E([Your machine<br/>verifies output])
+    D --> E
+    classDef client fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px,font-size:18px;
+    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px,font-size:18px;
+    classDef hit fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px,font-size:18px;
+    class A,E client;
+    class B,D worker;
+    class C hit;
 ```
 
-A worker hit skips both source upload and compilation. On a miss, the worker gets only the files it needs. If Gust detects an input change during compilation, it discards the result and lets Zig rebuild locally. See the [worker protocol](docs/architecture/build.md#worker-lifecycle).
+**What crosses the network?** Gust picks a worker based on load and the files it already has. After verifying the Zig toolchain, Gust sends the compiler flags, target and file hashes.
+
+- **Cache hit** — the worker already has the result. No source files need uploading and Zig skips compilation.
+- **Cache miss** — the worker asks for missing files by hash, checks them and compiles in a fresh directory.
+
+Your machine downloads only the output bytes it needs, rechecks the inputs and restores the verified result. Tests and programs run on your machine.
+
+If the connection drops, Gust tries another ready worker or compiles locally. If an input changed, Gust discards the result and lets Zig rebuild locally. [Follow the full exchange](docs/architecture/build.md#one-compilation-across-the-network).
 
 ## Use your other machines
 
