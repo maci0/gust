@@ -6,6 +6,21 @@ audience: contributors, agents
 
 # Measure a performance change
 
+## First object with empty compiler and Gust caches
+
+On Linux x86-64, compare plain Zig, Gust 0.10.1 and a candidate from this checkout. Each first build has its own home, project, Zig global cache and Gust store. The replay deletes only the emitted object. The [benchmark](../../scripts/routebench/native_test.go) rotates all three routes, checks object bytes, compares action keys and requires a local compile followed by a hit. Each route reports medians for wall time, client CPU, largest process RSS and block writes. The overall Go `ns/op` includes all three routes, their replays and setup.
+
+Use a multiple of three iterations to balance order. This command installs the baseline in a temporary directory and runs six rounds on each supported compiler. A populated Zig cache has different costs. See [warm comparisons](verification.md) for that case.
+
+```sh
+make build
+baseline=$(mktemp -d)
+scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.1
+for compiler in zig zig16; do
+    scripts/headless.sh env GOMAXPROCS=4 GUST_TEST_ZIG="$compiler" go test ./scripts/routebench -run '^$' -bench '^BenchmarkNativeObject$' -benchtime=6x -timeout=8m -native-baseline="$baseline/gust" -native-candidate="$PWD/bin/gust" || exit 1
+done
+```
+
 ## 1. Find the real cost first
 
 Trace a slow build for per-action and total timings:
