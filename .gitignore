@@ -4,5 +4,8 @@
 .zig-cache/
 zig-out/
 /internal/shim/generated/
+/examples/c/build/
+/examples/cpp/build/
 /examples/rust/target/
+/examples/rust-crates/target/
 /examples/swift/.build/
