@@ -96,8 +96,10 @@ func CMakeWorkerJobs(args []string, capacity, cpus int) int {
 func BuildJobs(tool string, args []string, cpus int) (int, bool) {
 	jobs, unlimited := 1, 0
 	switch tool {
-	case "ninja":
+	case "ninja", "meson":
 		jobs, unlimited = cpus+2, math.MaxInt
+	case "scons":
+		unlimited = math.MaxInt
 	case "make":
 		unlimited = math.MaxInt
 		jobs = jobCount(strings.Fields(os.Getenv("MAKEFLAGS")), jobs, unlimited)

@@ -17,6 +17,7 @@
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
+- Prefix [Autotools, Meson and SCons](docs/cookbook/traditional.md#autotools) with Gust. Configuration stays local. Named compiler actions can use existing wrappers and workers. `gust bitbake` delegates to BitBake. A [standalone native recipe](docs/cookbook/traditional.md#bitbake) makes Gust available inside a task.
 
 ## 0.10.1 - 2027-01-01
 

@@ -150,10 +150,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Tools | Route |
   | --- | --- |
   | Zig, Cargo, Make, CMake, Ninja | In use for the languages listed in the [wrapper guide](../cookbook/traditional.md) |
-  | Autotools, Meson, SCons | Compiler names on `PATH` or in `CC` and `CXX`, as for Make. SCons starts with a clean environment and needs its own setting |
+  | Autotools, Meson, SCons | [Compiler selection and isolated SCons actions](../designs/build-tools.md) |
   | Go | A tool wrapper, see **Go builds** |
   | Bazel, Buck2 | Both have their own remote execution protocol. Offer Gust workers as a service for it instead of wrapping compilers |
-  | BitBake | Provide the compiler wrapper as a package it can use in its isolated build environment |
+  | BitBake | [Standalone native dependency](../cookbook/traditional.md#bitbake) verified. OpenEmbedded layers and target SDKs remain open |
   | [Nix (`nix build`)](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build) | Provide the wrapper as a declared build input. Keep the sandbox enabled and preserve store paths, dependency references and substituter behavior. Verify a forced source build with substitutions disabled for the tested output |
   | [Gentoo Portage (`emerge`)](https://devmanual.gentoo.org/eclass-reference/make.conf/index.html) | Wrap eligible source compilation within the ebuild environment. Preserve Portage's sandbox, USE flags, compiler flags and merge phases. Compare packages from the same pinned repository and profile with binary package reuse disabled for the tested build |
   | Rebrew | [Design](../designs/rebrew.md). [Full Guild Wine verification](../reports/rebrew.md) matched 19,840 verdicts across all six targets on the earlier draft. [Upstream loopback checks](../reports/rebrew.md#upstream-action-loopback) matched both Verify bindings and all three CMake Release objects against native MSVC. Live Sortie and full Guild acceptance on the upstream transport remain open |
@@ -161,6 +161,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
+
+#### Build tool acceptance for 0.15
+
+[Command delegation and wrapper selection](../../internal/traditional/frontend_test.go) cover [Autotools, Meson, SCons and BitBake](../designs/build-tools.md). The [offline comparison](../reports/cpp-workers.md#autotools-meson-and-scons) verifies the first three with GCC and G++, including worker placement, replay, edits, no-op builds, failures and byte parity. A [separate BitBake check](../../scripts/cppcheck/bitbake_test.go) verifies the declared native tool inside a task, filtered environment, worker placement, byte parity and replay.
 
 ### 6. Cargo and Rust
 

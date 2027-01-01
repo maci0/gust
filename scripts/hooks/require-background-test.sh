@@ -20,6 +20,7 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'make coverage BASE=v0.10.0' 'scripts/headless.sh go run ./scripts/changecheck .scratch/coverage.out' \
     'make projectcheck' 'scripts/headless.sh go run ./scripts/projectcheck --size 256' \
     'make zigsurvey' 'make zigsurvey-public-coverage' 'scripts/headless.sh go run ./scripts/zigsurvey --public' \
+    'make buildtoolcheck' 'make bitbakecheck' \
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
     'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar' \
     'scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' \

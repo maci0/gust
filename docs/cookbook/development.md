@@ -28,7 +28,7 @@ make check
 | `internal/relay` | Many worker streams over one connection, and the relay that runs on a gateway |
 | `internal/delta` | Deterministic pure-Go binary delta codec and base similarity matcher |
 | `internal/worker` | Worker process, wire protocol and toolchain verification |
-| `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
+| `internal/traditional` | Make, CMake, Ninja, Cargo, [other build tools](traditional.md#autotools) and compiler wrapper selection |
 | `internal/rebrewcompile` | Admission and object validation for the private Rebrew compiler handoff |
 | `internal/cosmo` | Cosmopolitan (`cosmocc` / `cosmocross`) driver parsing, two-leg dependency discovery and verified multi-output caching |
 | `internal/repro` | `SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` as [reproducible-builds.org](https://reproducible-builds.org/) defines them |
@@ -66,6 +66,8 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
+| `make buildtoolcheck` | Compare [Autotools, Meson and SCons builds](traditional.md#verify-the-integration) against plain GCC on an offline worker |
+| `make bitbakecheck` | Stage Gust as a [BitBake native dependency](traditional.md#bitbake) and check worker placement, object parity and replay |
 | `make shimcheck` | Test the embedded Zig shim |
 | `make reprocheck` | Compare outputs across directories, time zones, workers and tools for [reproducible builds](reproducible-builds.md) |
 | `make enginecheck` | Verify the comparison engines |
@@ -86,6 +88,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | Worker, transport, protocol | `make fleetcheck`, then [live check](fleet.md#check-enrolled-sortie-workers) |
 | Shim | `GUST_BUILD_SHIM=on make build`, `make shimcheck`, `make enginecheck` |
 | Make, CMake, Ninja, Cargo, wrappers | `make traditional-smoke` |
+| Autotools, Meson, SCons | `make buildtoolcheck` |
 | C/C++ workers | Offline `cppcheck` below |
 | Cosmopolitan (`internal/cosmo`) | `make check`, `make shimcheck`, `make cosmocheck` |
 | `distcc` | `make distcccheck` |

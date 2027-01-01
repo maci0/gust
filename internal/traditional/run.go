@@ -40,14 +40,17 @@ func (o Options) trace(tool, decision string) {
 
 // Run forwards all tool args unchanged (incl. make -j and Cargo --) with child-only env overrides.
 func Run(ctx context.Context, tool string, args []string, opts Options) int {
-	if tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
+	if !BuildFrontend(tool) && tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
+	}
+	if BuildFrontend(tool) && !opts.NoCache && DelegateReason(tool, args) != "" {
+		opts = Options{NoCache: true, Trace: opts.Trace}
 	}
 	exe, err := Lookup(tool)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gust:", err)
-		if errors.Is(err, exec.ErrNotFound) {
+		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 			return 127
 		}
 		return 126
@@ -78,7 +81,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	if tool == "cargo" && opts.CargoRustc != "" {
 		cmd.Env = append(cmd.Env, "RUSTC="+opts.CargoRustc)
 	}
-	if opts.CPPLauncher != "" {
+	if opts.CPPLauncher != "" && tool != "scons" {
 		cmd.Env = append(cmd.Env, "GUST_INTERNAL_CPP_SOCKET="+opts.CPPSocket)
 		// A project's own ccache keeps its cache and distributes its misses.
 		cmd.Env = append(cmd.Env, "CCACHE_PREFIX="+opts.CPPLauncher)
@@ -123,7 +126,11 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			} else {
 				c.cmake(cmd, args, opts)
 			}
-		case tool == "make" || tool == "ninja" || tool == "makepkg":
+		case tool == "scons":
+			if dir := c.scons(cmd, opts); dir != "" {
+				defer os.RemoveAll(dir)
+			}
+		case tool == "make" || tool == "ninja" || tool == "makepkg" || tool == "meson":
 			if c.program == "" && opts.CosmoWrapper == "" {
 				opts.trace(tool, "no eligible compiler wrapper")
 			} else if dir, err := c.shims(cmd, opts); err != nil {

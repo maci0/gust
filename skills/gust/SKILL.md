@@ -22,6 +22,10 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | AArch64 Linux Kbuild | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
+| Autotools | `gust ./configure` locally, then `gust make -j4` |
+| Meson | `gust meson setup build` locally, then `gust meson compile -C build` |
+| SCons | `gust scons -j4` for eligible object actions without a configured site |
+| BitBake | `gust bitbake` delegates. Use a declared native Gust dependency inside the recipe and verify the task trace separately |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
@@ -46,7 +50,7 @@ gust --trace=json zig build 2> gust-trace.jsonl
 | `retry` | Worker failed; compiling locally |
 | `script` | `build.zig` compiled (or restored if `cached: true`); excluded from totals |
 | `unavailable` | `worker` failed to open; build continues without it |
-| `pass` | Delegated to original compiler. Group by `reason` and the optional Zig graph artifact `name` |
+| `pass` | Delegated to original compiler or build tool. Group by `command`, `reason` and the optional Zig graph artifact `name` |
 | `cache` | Cache maintenance note in `reason` |
 | `summary` | Build totals |
 
