@@ -54,7 +54,7 @@ After a native driver passes its probe, inspect [Linux memory headroom](../resea
 
 Below 4 GiB of headroom, serialize opt-in C and C++ links sharing the same Gust cache. This heuristic allows for two threaded links at twice the existing 1 GiB compiler estimate each. It does not bound one link's memory. Give other participating links a shared lock so a low-memory arrival waits for active links. Hold the lock through any retry. Contention waits must stop on cancellation. Without usable readings retain normal parallelism. If locking is unavailable, preserve the previous link route.
 
-The rule leaves probes, Rust links, compile-only calls, implicit defaults and ineligible commands alone. No new compiler flags, trace events or settings. Check fake host and nested cgroup limits, shared and exclusive admission, cancellation, lock cleanup and real native driver output. Compare identical concurrent links with and without coordination inside a constrained scope.
+The rule leaves probes, Rust links, compile-only calls, implicit defaults and ineligible commands alone. No new compiler flags, trace events or user settings. A private marker on the admitted driver and its retry lets a recursive Gust invocation reuse the outer admission. A driver waiting for a nested link must never hold the only slot that link needs. Check fake host and nested cgroup limits, shared and exclusive admission, cancellation, recursion, lock cleanup and real native driver output. Compare identical concurrent links with and without coordination inside a constrained scope.
 
 ## Settings
 
