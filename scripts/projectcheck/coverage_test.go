@@ -19,7 +19,10 @@ func TestCoverageRejectsRegressions(t *testing.T) {
 	}{
 		{"correct", nil},
 		{"missing", func(tr *zigcheck.Trace) { delete(tr.Actions, "part0") }},
-		{"wrong-reason", func(tr *zigcheck.Trace) { tr.Passes[0].Reason = "unrelated" }},
+		{"lost-embed", func(tr *zigcheck.Trace) {
+			delete(tr.Actions, "computed")
+			tr.Passes = append(tr.Passes, zigcheck.Event{Name: "computed", Reason: "computed import or embedded file"})
+		}},
 		{"lost-consumer", func(tr *zigcheck.Trace) {
 			delete(tr.Actions, "consumer")
 			tr.Passes = append(tr.Passes, zigcheck.Event{Name: "consumer", Reason: `unsupported argument "-rpath"`})
@@ -32,8 +35,8 @@ func TestCoverageRejectsRegressions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := suite{options: options{size: 1}, route: "worker", names: []string{"gust-1"}, keys: map[string]string{"part0": "old"}, used: map[string][]string{}}
-			tr := zigcheck.Trace{Actions: map[string]zigcheck.Event{}, Passes: []zigcheck.Event{{Name: "computed", Reason: computed}}}
-			for name, cmd := range map[string]string{"generator": "build-exe", "capp": "build-exe", "consumer": "build-exe", "fixed": "build-lib", "dynamic": "build-lib"} {
+			tr := zigcheck.Trace{Actions: map[string]zigcheck.Event{}}
+			for name, cmd := range map[string]string{"computed": "build-exe", "generator": "build-exe", "capp": "build-exe", "consumer": "build-exe", "fixed": "build-lib", "dynamic": "build-lib"} {
 				s.keys[name] = "key-" + name
 				tr.Actions[name] = zigcheck.Event{Event: "hit", Command: cmd, Key: s.keys[name], Cached: true}
 			}
@@ -64,8 +67,8 @@ func TestPlainComparison(t *testing.T) {
 
 func TestLibraryEdit(t *testing.T) {
 	s := suite{options: options{size: 1, seed: 1}, dir: t.TempDir(), route: "local", keys: map[string]string{}}
-	tr := zigcheck.Trace{Actions: map[string]zigcheck.Event{}, Passes: []zigcheck.Event{{Name: "computed", Reason: computed}}}
-	for name, cmd := range map[string]string{"part0": "build-exe", "generator": "build-exe", "capp": "build-exe", "consumer": "build-exe", "fixed": "build-lib", "dynamic": "build-lib"} {
+	tr := zigcheck.Trace{Actions: map[string]zigcheck.Event{}}
+	for name, cmd := range map[string]string{"computed": "build-exe", "part0": "build-exe", "generator": "build-exe", "capp": "build-exe", "consumer": "build-exe", "fixed": "build-lib", "dynamic": "build-lib"} {
 		s.keys[name] = "old-" + name
 		tr.Actions[name] = zigcheck.Event{Event: "hit", Command: cmd, Key: s.keys[name], Cached: true}
 	}
@@ -96,6 +99,16 @@ func TestLibraryEdit(t *testing.T) {
 			}
 			a.Key = "edited-consumer"
 			tr.Actions["consumer"] = a
+		case "embed":
+			if !slices.Equal(p.misses, []string{"part0", "computed"}) || p.file != "café data.txt" || p.data != "B\n" {
+				t.Fatal("incorrect embed edit")
+			}
+			for name, value := range map[string]string{"part0": "94", "computed": "66"} {
+				tr.Actions[name] = zigcheck.Event{Event: "local", Command: "build-exe", Key: "edited-" + name}
+				if err := write(s.dir, "zig-out/bin/"+name, "#!/bin/sh\nexit "+value+"\n"); err != nil {
+					t.Fatal(err)
+				}
+			}
 		default:
 			continue
 		}
@@ -107,8 +120,8 @@ func TestLibraryEdit(t *testing.T) {
 		}
 		checked++
 	}
-	if checked != 2 {
-		t.Fatal("missing library phase")
+	if checked != 3 {
+		t.Fatal("missing library or embed phase")
 	}
 }
 

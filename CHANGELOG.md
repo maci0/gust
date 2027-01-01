@@ -27,6 +27,7 @@
 
 ### Added
 
+- Gust can cache and distribute Zig compilations with [plain strings joined by `++` in `@embedFile`](docs/designs/zig-workers.md#concatenated-embed-paths). Other computed paths stay with Zig. Existing action keys are unchanged.
 - The README now follows [one distributed Zig compilation](README.md#how-distributed-compilation-works) through worker selection, cache checks, file transfer, verification and local recovery.
 - `gust go build` can send eligible Go 1.27 packages with an existing `-trimpath` to Linux amd64 workers. Go keeps its cache, cgo and link. [Go packages](docs/cookbook/traditional.md#go-packages).
 - `gust c3c` caches eligible [C3 freestanding programs and objects](docs/cookbook/traditional.md#c3). Portable compile-only actions can run on Bubblewrap workers.

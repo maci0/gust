@@ -27,6 +27,14 @@ Run `gust zig build` across enrolled workers without project changes, producing 
 | `@cImport` (Zig 0.16), direct `translate-c` | Uncached local pass-through |
 | Non-Linux-x86-64 clients | Local cache only |
 
+## Concatenated embed paths
+
+Accept [compile-time concatenation](../research/zig-and-scheduling.md#concatenated-embed-paths) for `@embedFile` only when every operand is an unescaped, single-line, double-quoted UTF-8 string and the only operator is `++`. Allow normal whitespace, line comments and one trailing comma. Require the entire argument before visiting a file. Never evaluate identifiers, function calls, escapes inside concatenations, parenthesized expressions or computed `@import`.
+
+Join the literal bytes in order without normalization. Reject unsafe or noncanonical paths before filesystem resolution. Apply the usual named-module precedence, module-root, symlink, regular-file and private-file checks to the result. Keep the unmodified source and the exact resolved file in the manifest. Mark concatenated embeds in the serialized action key, omitting the marker on existing actions. A worker must rediscover the same marker, names and content hashes.
+
+Require a local or verified worker compile of the generated `computed` program, then a clean hit. Edit its shared data file at the same length, check that every affected action changes key and recompiles, and compare installed bytes and return values with plain Zig on both supported versions.
+
 ## Design
 
 1. Zig's runner invokes the [shim](../architecture/build.md#delivering-a-compiler-reply), forwarding to the coordinator.
