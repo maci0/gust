@@ -165,6 +165,16 @@ make rustcheck RUSTCHECK_FLAGS="-rust-live"
 
 The [workspace fixture](../../scripts/rustcheck/workspace_test.go) reports wall and CPU milliseconds, peak single-process RSS in KiB, block reads and writes, action wire bytes sent/received, setup payload/wire bytes sent and summed phase milliseconds. Simulated workers share the client's resource accounting. Timings have no pass threshold.
 
+### Two ThinLTO links
+
+Compare two native programs sharing 16 library crates, first with plain Cargo and then with two streams on one offline worker. Use a Linux host with readable procfs `children` and `smaps_rollup` files. This mode requires local simulation. `-rust-size` sets the number of libraries with 128 generated functions apiece.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-lto -rust-size=16"
+```
+
+The [test](../../scripts/rustcheck/lto_test.go) compares archive, metadata, dependency file and executable bytes, runs both binaries against independent expected values, and rejects cache hits, missing worker actions and local retries. The [sampler](../../scripts/rustcheck/link_memory_test.go) follows children of the launched command every 50 ms. It sums proportional set size (PSS) for linking rustc processes and their descendants. `peak_pss_kib` is the largest observed sum. `concurrent` is the largest observed number of simultaneous ThinLTO compilers. Every link must yield an observation. Timing and memory values never gate correctness.
+
 ## Review test coverage
 
 Run the Go suite and [handbook checks](../docs_test.go) with instrumentation. The [change report](../../scripts/changecheck/main.go) compares tracked files to the merge base with `origin/main`. Fetch the base first and stage new files so Git includes them. PR checks use the base commit from GitHub.

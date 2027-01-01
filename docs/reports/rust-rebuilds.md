@@ -76,3 +76,16 @@ On one worker the new setup was **1.48× faster cold** and **2.42× faster on le
 | 8 | 914,584,816 → 1,205,477,880 | 311,769,820 → 20,876,899 | 261,956 → 259,539 |
 
 Moving the selected sysroot into setup shifted traffic between counters. Total measured cold bytes changed by less than 0.01% in both cases. Caches retained their prior contents on edits. As on the live fleet, sessions closed between builds. The speed and resource targets remain open.
+
+## Concurrent ThinLTO memory
+
+The [two-link check](../cookbook/verification.md#two-thinlto-links) observed both ThinLTO compilers active at once with plain Cargo. The single offline worker accepted two streams and ran one heavy link at a time. [Weighted slots](../../internal/worker/rust_test.go) reserve two compiler slots where available. The shared heavy-link lock holds until the link finishes. A single link can still use substantial memory.
+
+| Route | Maximum simultaneous links observed | Peak sampled PSS (KiB) | Samples during links | Build wall ms | Launcher-reported CPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Plain Cargo | 2 | 486,101 | 86 | 5,024 | 9,173 |
+| One offline worker | 1 | 450,420 | 134 | 18,596 | 10,223 |
+
+One clean release build per route on 2027-01-01, Linux x86-64 Ryzen 9 7950X, Cargo and rustc 1.100.1, two Cargo jobs and one codegen unit per crate. Each program used 2,048 generated functions from the same 16 Rust library crates. The worker build started with empty client and worker stores and compiled all 18 actions remotely in the simulator. Archive, metadata, dependency and program bytes matched plain Cargo. Both binaries returned their expected checksums.
+
+The [sampler](../../scripts/rustcheck/link_memory_test.go) sums proportional set size across linking rustc processes and their descendants every 50 ms. It excludes the coordinator, setup and library builds. [Process enumeration](../research/rust.md#concurrent-link-memory) can miss short peaks. Peak sampled link memory was 7.3% lower in this run. The full worker build took 3.70× as long, including cold setup on the same machine. Neither the 99% resource reduction nor the 10,000× speed target was reached.
