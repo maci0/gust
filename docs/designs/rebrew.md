@@ -53,6 +53,8 @@ Offer the admitted `unshare` run through the existing v1 action socket before Re
 
 On a decline, invalid result, timeout, changed input or publication failure, invoke the original local function with the original run. Stage all validated objects before publishing any and roll back partial publication. Test with the pinned CLI, generated Ninja graph and a native cross compiler in place of both Wine executors. Require two distinct workers at a barrier, byte equality, matching verdicts, header invalidation and native fallback. Keep actual Wine, Sortie and Guild acceptance separate.
 
+Worker validation precedes client input revalidation and publication. The private stock client marks its local frame `gust-stock-rebrew`. Gust forwards the unchanged upstream protocol to the worker. Report `rebrew_remote` only after the stock client sends a `+` byte confirming publication. An early disconnect, missing acknowledgement or declined offer counts as `rebrew_fallback`, with an empty worker field when no slot was assigned. Wait at most five seconds for confirmation. Do not retry a published compile if only the acknowledgement failed.
+
 ## Verification
 
 Guild acceptance requires matched full function verification through the project-pinned CLI and the actual configured backend. Preflight every configured target and use only a permitted runner route. Compare binding counts, verdicts and exit statuses under equally prepared caches. Use a separate project copy and disable promotion. Exercise the full installed CLI command tree through its help surface.
