@@ -299,6 +299,41 @@ func TestCacheMissKeepsProvider(t *testing.T) {
 	contacts(t, "gust-read-ok")
 }
 
+func TestDiscoveryFailureDiagnostics(t *testing.T) {
+	for _, route := range []string{"remote", "auto"} {
+		t.Run(route, func(t *testing.T) {
+			base := fakePool(t, "gust-down")
+			t.Setenv("XDG_CACHE_HOME", t.TempDir())
+			base.config.Route = route
+			p := next(t, base)
+			plan := fixturePlan()
+			if err := p.recordResult(p.ctx, plan.Key(), "gust-down"); err != nil {
+				t.Fatal(err)
+			}
+			var compiled, retries, unavailable int
+			check := func(name string, err error) {
+				if name != "gust-down" || err == nil {
+					t.Errorf("missing failure detail: %q: %v", name, err)
+				}
+			}
+			p.Unavailable = func(name string, err error) { check(name, err); unavailable++ }
+			for range 2 {
+				done, err := p.DoZig(plan.Key(), plan, func(context.Context) (store.Result, error) {
+					compiled++
+					return store.Result{}, nil
+				}, func(name string, err error) { check(name, err); retries++ })
+				if err != nil || done.Worker != "" {
+					t.Fatal("no local fallback", err, done)
+				}
+			}
+			if compiled != 2 || p.active != 0 || (route == "remote" && (retries != 2 || unavailable != 0)) || (route == "auto" && (retries != 0 || unavailable != 1)) {
+				t.Fatalf("compiled %d, retry %d, unavailable %d, active %d", compiled, retries, unavailable, p.active)
+			}
+			contacts(t, "gust-down")
+		})
+	}
+}
+
 func TestDiscoveryCancellationAndLocalRoutes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := busyGateway(t, t.Context(), 1)

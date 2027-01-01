@@ -388,11 +388,15 @@ func (p *Pool) readResult(ctx context.Context, h *host, j *resultJob) (worker.Ou
 	if err != nil {
 		if failedOpen(ctx, err) {
 			p.mu.Lock()
+			report := p.auto && h.openError == nil
 			h.openError, h.readError = err, err
 			if h.in != nil {
 				p.file(h)
 			}
 			p.mu.Unlock()
+			if report {
+				p.Unavailable(h.name, err)
+			}
 		}
 		return worker.Outcome{}, err
 	}

@@ -130,6 +130,9 @@ func (p *Pool) reserve(inputs []store.File, skip *host, readyOnly bool) *slot {
 				break
 			}
 			p.host()
+			// If all workers failed, take reports this diagnostic without
+			// granting a reservation or charging another connection.
+			p.last = &slot{host: next, failed: next.openError}
 		}
 		if len(p.hosts) < p.workerCount() {
 			h = p.host()
