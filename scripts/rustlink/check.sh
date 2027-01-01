@@ -122,6 +122,20 @@ CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$root/custom" GUST_LINKER=auto "$g
 event default "explicit Rust linker settings" && [[ -s custom.log ]] || fail "lost custom linker"
 GUST_LINKER=auto "$gust" --local --trace=json rustc -L native=native src/main.rs -Clinker=cc -o direct 2>log || fail "direct rustc"
 event default "explicit Rust linker settings" && [[ $(./direct) == $((10 + $(cat src/input.rs))) ]] || fail "direct linker override"
+GUST_LINKER=auto "$gust" --local --trace=json rustc -L native=native src/main.rs -Clink-args=-Wl,-Map=direct.map -o direct 2>log || fail "direct link arguments"
+event default "explicit Rust linker settings" || fail "missing link argument trace"
+grep -q gust_native direct.map || fail "lost direct link arguments"
+cat > build.rs <<'RS'
+fn main() {
+    assert!(!std::env::var("PATH").unwrap().contains("/gust-rust-link-"));
+    println!("cargo:rustc-link-arg=-Wl,-Map=from-build.map");
+}
+RS
+cargo clean --offline --quiet
+GUST_LINKER=auto "$gust" --local --trace=json "${build[@]}" 2>log || fail "build script"
+event default "explicit Rust linker settings" || fail "missing build-script link trace"
+grep -q gust_native from-build.map || fail "lost build-script argument"
+[[ $("$app") == $((10 + $(cat src/input.rs))) ]] || fail "build-script output"
 cross=(--target=aarch64-unknown-linux-gnu --emit=metadata src/main.rs)
 plain_code=0
 rustc "${cross[@]}" 2>plain-cross || plain_code=$?
@@ -133,10 +147,14 @@ grep -v '"event":"linker"' log >gust-cross || true
 diff -u plain-cross gust-cross || fail "cross diagnostics changed"
 if [[ " ${routes[*]} " == *" lld "* ]]; then
     printf 'extern "C" { fn gust_missing(); } fn main() { unsafe { gust_missing(); } }\n' > broken.rs
+    plain_code=0
+    rustc broken.rs 2>plain-error || plain_code=$?
     code=0
     GUST_LINKER=lld "$gust" --local --trace=json rustc broken.rs 2>log || code=$?
-    if [[ $code != 1 ]] || ! grep -q 'gust_missing' log || ! event default 'retry after lld failure'; then
+    if [[ $plain_code != 1 || $code != "$plain_code" ]] || ! grep -q 'gust_missing' log || ! event default 'retry after lld failure'; then
         fail "lost original linker error or exit status"
     fi
+    normalize(){ sed -E '/^\{.*"event":"linker"/d;s@/rustc[A-Za-z0-9]{6}/@/rustc-TMP/@g' "$1"; }
+    diff -u <(normalize plain-error) <(normalize log) || fail 'original diagnostic changed'
 fi
-echo 'Rust freshness, linker overrides and cross-target guard passed'
+echo 'Rust freshness, build scripts, linker overrides, cross targets and diagnostics passed'
