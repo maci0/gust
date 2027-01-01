@@ -101,6 +101,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
+| [Let Portage cache sandboxed builds](designs/portage.md) | Planned |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 

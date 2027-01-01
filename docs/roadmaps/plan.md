@@ -157,6 +157,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
 
+#### Portage package comparison for 0.15
+
+Check the [sandboxed compiler route](../designs/portage.md) inside a pinned Gentoo stage. Compare installed image contents, source compilation, cache hits, USE settings and failures with binary package reuse disabled.
+
 ### 6. Cargo and Rust
 
 - [x] **Compiler wrapper**. Auto `sccache` for `gust cargo`/`rustc` preserving explicit wrappers and incremental builds ([traditional.md](../cookbook/traditional.md)).
