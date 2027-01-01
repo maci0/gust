@@ -44,6 +44,8 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 
 ## Performance
 
+For [worker cache discovery](reports/worker-cache-discovery.md), compare **100 baseline trials with 100 corresponding new-version trials**. Use ordinary automatic routing on four authorized workers and an independent build host. Include the full run history, hit and miss definitions, methods, statistical limits, regressions and reproduction instructions. Publish a self-contained HTML5 report on GitHub Pages, update it from reviewed evidence as work lands and give the owner the verified link. Keep purposely arranged cache states and simulated fleet sizes separate from the primary comparison.
+
 For building Gust, pushing changes and running CI, target **100,000× faster** with **99% less resource use**. Preserve behavior, artifact verification and every test. Separate local build time, Git transport, hosted jobs and runner queue time when reporting results.
 
 Reduce total wire bytes by 99% on a large compilation such as Linux. Count both directions, identify the baseline and cache state, and verify the resulting objects and worker route.

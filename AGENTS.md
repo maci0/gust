@@ -9,6 +9,8 @@ Gust means **Give Us Spare Threads**. Zig is the first priority: prefix an ordin
 3. Take the next open task in dependency order, Zig first. Complete its code, tests, docs, and roadmap entry together.
 4. Commit and push, [finish the slice](#finish-each-slice-of-work), then return to step 2. After each merge, remove its local worktree before starting another slice.
 
+**Document the whole experiment.** Before benchmarking, record the question, prior implementation, comparison metric, planned repetitions, environment, workload, cache state and acceptance checks. The [worker cache comparison](docs/reports/worker-cache-discovery.md) has an explicit 100-pair commitment. Keep it visible in `make plan` until the full evidence and public report are verified.
+
 **Do not stop while authorized tasks remain open.** Releases, passing checks, and context changes are checkpoints. Mark tasks complete only with linked evidence.
 
 **Write new instructions down before acting on them:** requirements in the brief, rules here, tasks in the plan, and designs in [docs/designs](docs/INDEX.md#designs). Write and push a design before features that change behavior or span packages. For documentation requests, do them first, edit with a visible edit tool (never a script), confirm the push, and reply with the commit link.
@@ -45,6 +47,8 @@ These requirements apply to every implementation, investigation, benchmark, revi
 | Before calling the slice complete | Verify no task-owned processes, disposable files, private caches or merged worktrees remain. Check `git worktree list` and `git worktree prune --dry-run`. |
 
 **What belongs in Git.** Commit reproducible tests or commands and the relevant inputs, versions, baseline, results, limitations and failures in tests, reports or research pages. A PR comment, local log or expiring CI artifact alone is insufficient. Never commit raw logs, cache directories, binaries, personal details, private paths, credentials or session data as evidence. Keep credentials on the client. Once the sanitized evidence is pushed, delete the disposable copies. Do not keep a local evidence archive.
+
+**Publish reproducible comparisons.** Include exact revisions, machine roles, compiler and worker settings, commands, sanitized per-run data, formulas, correctness checks, failures, exclusions and regressions. Keep automatic routing, controlled tests and simulations separate. Commit the data behind every chart. Mark incomplete samples visibly. Update the report and index with each verified increment and check the rendered GitHub Pages URL before announcing publication. Never count a reservation as a hit or a simulated worker as a live machine.
 
 **Safe removal.** From another checkout, confirm the PR merged and its commits are accounted for. Inspect tracked, untracked and ignored files, worktree locks and active users. Use `git worktree remove` without force. Never remove the primary checkout, unrelated files, uncommitted changes, unmerged work or shared caches belonging to other work.
 
