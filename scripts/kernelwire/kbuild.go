@@ -59,10 +59,10 @@ func inventory(tree, log, compiler, driver string) (map[string]int, error) {
 	return names, nil
 }
 
-func checkNoop(log, trace string) error {
+func checkNoop(log, trace, compiler string) error {
 	for line := range strings.SplitSeq(log, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) > 1 && (fields[0] == "CC" || fields[0] == "AS" || fields[0] == "HOSTCC") && strings.HasSuffix(fields[len(fields)-1], ".o") {
+		if len(fields) > 0 && (fields[0] == "CC" || fields[0] == "AS" || fields[0] == "HOSTCC" || fields[0] == "HOSTCXX") {
 			return fmt.Errorf("unexpected no-op compilation: %s", line)
 		}
 	}
@@ -72,7 +72,8 @@ func checkNoop(log, trace string) error {
 			continue
 		}
 		var e event
-		if json.Unmarshal([]byte(line), &e) != nil || e.Event != "local" || strings.HasSuffix(e.Name, ".c") || strings.HasSuffix(e.Name, ".S") ||
+		if json.Unmarshal([]byte(line), &e) != nil || e.Event != "local" || e.Command != compiler || strings.TrimSpace(e.Reason) == "" ||
+			e.Name != "" && e.Name != "null" || e.Worker != "" || e.Cached || e.Key != "" ||
 			strings.HasPrefix(e.Reason, "worker ") || e.Reason == "native C worker unavailable" {
 			return fmt.Errorf("unexpected no-op trace: %s", line)
 		}
@@ -115,7 +116,7 @@ func auditKbuild(tree, root, compiler, arch string) error {
 		}
 		logs[name] = string(data)
 	}
-	if err := checkNoop(logs["noop.log"], logs["noop.trace"]); err != nil {
+	if err := checkNoop(logs["noop.log"], logs["noop.trace"], compiler); err != nil {
 		return err
 	}
 	expected, err := inventory(tree, logs["build.log"], compiler, driver)

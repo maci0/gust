@@ -167,13 +167,16 @@ func TestKbuildPlacement(t *testing.T) {
 	write("build.trace", trace)
 	write("streams/session-1", `{"Sent":400,"Received":300,"Diagnostics":1}`)
 	write("noop.log", "  GEN Makefile\n")
-	for _, bad := range []string{"", "{", remote("entry.S"), embed, `{"event":"hit"}`} {
+	for _, bad := range []string{"", "{", remote("entry.S"), embed, `{"event":"hit"}`, `{"event":"local"}`,
+		`{"event":"local","command":"clang"}`, `{"event":"local","command":"gcc","reason":"compiler query"}`} {
 		write("noop.trace", bad)
 		runAudit("no-op")
 	}
 	write("noop.trace", probe)
-	write("noop.log", "  CC [M] lib/test_bitmap.o\n")
-	runAudit("no-op compilation")
+	for _, line := range []string{"CC [M] lib/test_bitmap.o", "CC kernel/bounds.s", "CC arch/x86/kernel/asm-offsets.s", "AS startup.s", "HOSTCC tools/helper"} {
+		write("noop.log", "  "+line+"\n")
+		runAudit("no-op compilation")
+	}
 	write("noop.log", "  GEN Makefile\n")
 	runAudit(".test_bitmap.o.cmd")
 	saved := func(object, source, driver string) {
@@ -216,6 +219,7 @@ func TestKbuildPlacement(t *testing.T) {
 	runAudit("ELF identity")
 	binary.LittleEndian.PutUint16(module[18:], uint16(elf.EM_AARCH64))
 	write("tree/lib/test_bitmap.ko", string(module))
+	write("noop.trace", strings.ReplaceAll(probe, "clang", "gcc"))
 	runAudit("driver")
 	saved("lib/test_bitmap.o", "src/test_bitmap.c", "aarch64-linux-gnu-gcc")
 	saved("entry.o", "entry.S", "aarch64-linux-gnu-gcc")
