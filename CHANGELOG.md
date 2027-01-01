@@ -5,6 +5,7 @@
 ### Changed
 
 - Gust sends the worker and compiler greetings while opening each stream. This removes two waits on gateway connections and one on direct connections. Jobs still wait for toolchain verification.
+- Workers connecting together share one verified client copy of the Gust executable for future binary patches. Writing that copy now uses a bounded buffer.
 
 ## 0.10.1 - 2027-01-01
 
