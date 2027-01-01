@@ -189,8 +189,8 @@ func measureTrials(t *testing.T, binary, log, side string, first, last, size int
 	if live && (len(cfg.Workers) != 4 || cfg.Provider != "" && cfg.Provider != "sortie") {
 		t.Fatal("select exactly four Sortie workers")
 	}
-	if automatic && (!live || remote || cfg.WorkerSlots != 0 || cfg.LocalJobs != 0 || cfg.Via == "" || cfg.Route != "") {
-		t.Fatal("automatic distribution requires a live gateway with default routing and slots")
+	if automatic {
+		must(checkStudyFleet(cfg, live, remote))
 	}
 	zig, err := absolute("zig")
 	must(err)
@@ -251,6 +251,9 @@ func measureTrials(t *testing.T, binary, log, side string, first, last, size int
 				s.env = append(slices.Clone(env), "GUST_CACHE_DIR="+filepath.Join(trial, "cache-"+name))
 				_, err = generate(ctx, s.dir, zig, s.env, s.size, s.seed)
 				must(err)
+				if automatic && jsonWorkload(size) {
+					must(writeJSONPrograms(s.dir, size, s.seed))
+				}
 			case "plain-edit", "edit":
 				must(write(s.dir, "number.txt", "8"))
 				p.first = 5
@@ -289,10 +292,16 @@ func measureTrials(t *testing.T, binary, log, side string, first, last, size int
 			}
 			if automatic {
 				o.Automatic = &automaticEvidence{Arm: side, Programs: size, Pilot: pilot, Mode: "default"}
+				if jsonWorkload(size) {
+					o.Automatic.Workload = "json"
+				}
 			}
 			must(o.count(raw, cfg.Workers))
 			if o.ClientHits+o.WorkerHits+o.LocalCompiles+o.RemoteCompiles+o.Passes != s.size+6 {
 				t.Fatalf("incomplete trace for trial %d %s: %+v", i, name, o)
+			}
+			if automatic {
+				must(o.checkAutomatic(side, size, i, name, pilot))
 			}
 			must(enc.Encode(o))
 		}

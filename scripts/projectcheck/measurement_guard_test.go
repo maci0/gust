@@ -2,9 +2,24 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestRetainedPilotControls(t *testing.T) {
+	// These pilots contacted workers but never produced the required
+	// multi-worker compilation evidence on both versions.
+	for _, size := range []int{64, 128, 256, 512} {
+		for _, arm := range arms {
+			name := fmt.Sprintf("pilot-%d-%s.jsonl", size, arm)
+			d, err := readStudy(filepath.Join("../../docs/reports/cache-discovery", name), arm, size, true)
+			if err != nil || d.trials != 2 || d.qualifies() {
+				t.Fatalf("%s: %+v %v", name, d, err)
+			}
+		}
+	}
+}
 
 func TestMeasurementControls(t *testing.T) {
 	for _, live := range []bool{false, true} {
