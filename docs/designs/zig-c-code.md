@@ -50,6 +50,8 @@ The [Linux comparison](../research/zig-c-inputs.md#header-paths-and-file-identit
 
 Two names for one file can make `#pragma once` skip an inclusion. Compare the file relationships across all regular inputs and lookup candidates using the device and inode from each existing stat. In sorted path order, record which earlier path names the same file. Include this relationship in the result key and check it on lookup even when bytes match. Keep machine identifiers out of the key. New timestamps must still force content verification.
 
+Keep leading parent components in header names such as `../../cs_priv.h`. Check the original lookup from each search directory alongside the cleaned path. Preserve absent candidates. For regular files with parent components, require actual resolution to agree with the cleaned path on publication and replay. Leave interior parents such as `sub/../optional.h` uncached.
+
 Compare cold, changed and repeated objects against fresh plain Zig on both versions. Cover links becoming copies, copies becoming links and a newly created parent path. Keep ordinary header replays and undo hits. Test key migration and check the existing C, translation and shared link fixtures for regressions.
 
 ### What stays with Zig

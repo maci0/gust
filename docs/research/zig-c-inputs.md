@@ -79,6 +79,8 @@ On 2027-01-01, Linux x86-64, Gust `0a1055b`, Go 1.27.5 and both Zig 0.16.0 and 0
 
 The header changed a macro on each expansion. Disassembly showed the returned constant in each object. [Go's Join](https://go.dev/src/path/filepath/path.go) cleans paths lexically. This erases the lookup of `sub` that both preprocessors performed. [Go's SameFile](https://go.dev/src/os/types.go) compares device and inode on Unix. The [portable C route](../../internal/zig/cobject.go) already rejects aliasing links. The [client notes](../../internal/zig/foreign.go) used hashes alone to compare inputs across metadata changes.
 
+The pinned [Capstone X86 module](https://github.com/capstone-engine/capstone/blob/6.0.0-Alpha11/arch/X86/X86Module.c#L6) includes `../../cs_priv.h` and `../../MCRegisterInfo.h` (verified in the [survey archive](../../scripts/zigsurvey/public.go) on 2027-01-01). Rejecting every parent component would discard these builds. A leading parent still depends on whether the compiler's search directory exists and where it resolves.
+
 ## A shadow with Zig's cache retained
 
 Checked on 2027-01-01 with Zig 0.16.0 and 0.17.1 on Linux x86-64. A stripped ReleaseSmall object included `HEADER` from the example above. After adding `src/option.h`, Gust recorded a local compile on both versions but each object still matched the previous bytes. Plain Zig reusing its own local cache made the same choice. A fresh local cache with the same global cache produced the changed object. The [Zig manifest](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/Build/Cache.zig) checks its recorded inputs. A new search candidate can change header selection without changing a recorded file. The installed `zig build-obj --help` lists separate local and global cache overrides.
