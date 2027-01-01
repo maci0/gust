@@ -52,6 +52,24 @@ Byte-compare outputs against plain Cargo; test replay, source/dep/generated/env 
 
 Track cache state, runtime setup, wire bytes, connect/queue/scan/compile times, and total wall time on small multi-crate and large workspaces (report local final links separately when critical-path).
 
+## 0.13 acceptance design
+
+Based on [Cargo jobs and sysroot selection](../research/rust.md#cargo-jobs-and-sysroot-selection).
+
+### No available worker
+
+Preserve explicit wrappers, `--no-cache`, `--local`, and automatic local sccache. With no sccache on Linux x86-64, use Gust for nonincremental Cargo libraries even without workers or excess jobs. Respect Cargo's job count and the independent client compiler and dependency scan limits. Skip scans for incremental crates, procedural macro consumers and links on this local path. Keep worker overflow opt-in through Cargo's existing parallelism or the forced remote route.
+
+### Bundle the first crate's standard libraries
+
+Negotiate a new Rust setup version. Share one missing-digest request for the runtime and the first pending crate's selected sysroot files. Require exact membership in the compiler manifest. Never include source, dependency crates, system libraries or the entire toolchain directory as speculative inputs.
+
+Stage the verified subset privately for the stream. Reuse the read-only mount only for an identical set of standard files. Recheck file identity before reuse. Other crates retain individual verified staging. Keep all inputs in action keys and preserve the original compiler path. Report this traffic under tool setup, including runtime-warm connections. Release temporary files when the stream closes.
+
+### Evidence
+
+Compare clean plain and accelerated builds of a generated offline workspace, including a procedural macro, its consumer and independent siblings. Assert cache and placement events, artifact bytes after edits, Cargo diagnostics and status on failure, recovery with a worker down, and both high and low job counts. Separate cold, runtime-warm and client cache traffic. Keep eight-worker tests offline within the current allocation.
+
 ## Out of scope
 
 Remote execution of build scripts or built binaries.
