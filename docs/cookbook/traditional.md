@@ -215,6 +215,24 @@ Build [examples/rust](../../examples/rust) twice with isolated `sccache` (tested
 )
 ```
 
+## Hare
+
+In a Hare project, prefix the normal build command to reuse verified module outputs and distribute eligible misses.
+
+```sh
+gust --trace hare build
+```
+
+Hare retains its cache, job count, flags, module search and build graph. A native cache hit starts no compiler, so no Gust action appears. On a clean build, check `harec` for each module's SSA and typedefs and `qbe` for assembly generation. `remote` identifies the worker, `hit` the client cache and `local` the reason for compiling here. To prefer enrolled workers for this build, set the route on the invocation.
+
+```sh
+GUST_ROUTE=remote gust --trace=json hare build -j4
+```
+
+The [verified route](../designs/hare.md) covers Linux x86-64, Hare and harec 0.26.3 and the QBE amd64 SysV backend. Workers need Bubblewrap. Gust preserves explicit `HAREC`, `QBE`, `HARECFLAGS` and `QBEFLAGS` by passing the build through. Unknown compiler flags, unverified producers, cross targets and worker failures use the original tools. Source paths return in debug directives on the client. The [assembler needs the local directory and auxiliary files](../research/hare.md). Assembly, linking and other subcommands including `hare run` and `hare test` stay local.
+
+See the [plain comparison and offline check](../reports/hare.md) for measured costs and reproduction steps.
+
 ## Keep builds local
 
 `--local` skips automatic `distcc`/`sccache` (allowing local-only `ccache`); `--no-cache` skips automatic wrapping. Both preserve explicit user/project wrappers:

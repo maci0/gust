@@ -24,6 +24,7 @@ make check
 | `internal/cppcompile` | GCC options, input discovery, action keys and isolated worker execution |
 | `internal/rustcompile` | Rust compiler identity, dependency scans, action keys and isolated worker execution |
 | `internal/gocompile` | Go package action admission, portable manifests and isolated execution |
+| `internal/harecompile` | Hare module imports, typedefs, portable SSA and assembly output validation |
 | `internal/store` | Verified blobs, action records and safe output staging |
 | `internal/fleet` | Worker enrollment, scheduling and Sortie transport |
 | `internal/relay` | Many worker streams over one connection, and the relay that runs on a gateway |
@@ -64,6 +65,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
 | `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
+| `make harecheck` | Compare Hare module outputs, binaries, worker placement, no-op, clean replay, edits, errors and worker outage. Set `HARE_PROJECT` to check an additional local project |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
@@ -89,6 +91,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | Make, CMake, Ninja, Cargo, wrappers | `make traditional-smoke` |
 | C/C++ workers | Offline `cppcheck` below |
 | Cosmopolitan (`internal/cosmo`) | `make check`, `make shimcheck`, `make cosmocheck` |
+| Hare | `make harecheck` on Linux x86-64 with Hare and harec 0.26.3, QBE 1.3, GNU binutils and time, Bubblewrap, jq and enabled user namespaces |
 | `distcc` | `make distcccheck` |
 | Performance | [Paired comparison](verification.md#compare-two-gust-revisions) |
 | Release tooling | [Release rehearsal](../../RELEASES.md) |

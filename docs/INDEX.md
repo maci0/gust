@@ -44,6 +44,7 @@ audience: users, operators, contributors
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | Go archive and binary parity on Sortie | [Go package measurements](reports/go-builds.md) |
+| Hare cache, worker and edit checks | [Hare measurements](reports/hare.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
 | Cold compiler output capture | [Capture measurements](reports/capture.md) |
 | Combined cold builds with empty and populated compiler caches | [Cold build measurements](reports/cold-builds.md) |
@@ -105,6 +106,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
+| [Hare compiler stages](designs/hare.md) | Implemented |
 
 ## Research
 
@@ -122,6 +124,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
+| [Hare](research/hare.md) | How do tool timestamps, imports and source paths affect a module build? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports

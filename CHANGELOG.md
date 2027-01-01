@@ -16,6 +16,7 @@
 - `gust go build` can send eligible Go 1.27 packages with an existing `-trimpath` to Linux amd64 workers. Go keeps its cache, cgo and link. [Go packages](docs/cookbook/traditional.md#go-packages).
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
+- [`gust hare build`](docs/cookbook/traditional.md#hare) caches eligible Hare 0.26.3 module and QBE outputs on Linux x86-64 and can send misses to workers. Assembly and linking stay local.
 
 ## 0.10.1 - 2027-01-01
 

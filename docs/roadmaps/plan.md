@@ -139,7 +139,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Go builds**. [Package workers](../designs/go-builds.md) for 0.14.0 distribute Go 1.27 `compile` and `asm` with `-trimpath` on Linux amd64. The [fixture](../../scripts/gocheck/go_test.go) and [Sortie comparison](../reports/go-builds.md) verify archive and binary parity, exports, embeds, header changes, cache reuse, errors and worker loss. Go owns `GOCACHEPROG`, cgo and links. Evaluate a Gust cache program and a larger parallel workload separately.
 - [ ] **C3 builds**. Whole-program caching by sources/libs/project/compiler, then evaluate `compile-only --emit-only` distribution.
 - [ ] **Fil-C builds**. After Clang workers, ship Fil-C compiler/headers/runtime by hash (strictly isolated from Clang objects).
-- [ ] **Hare builds**. Investigate tool variables for wrapping `harec`/`qbe`/`as` with module sources and typedefs.
+- [x] **Hare builds**. [Driver research](../research/hare.md) and [design](../designs/hare.md). [`gust hare build`](../cookbook/traditional.md#hare) matched upstream `parsechk` across [four workers](../reports/hare.md#public-project-on-four-sortie-workers). [Tests](../../internal/harecompile/action_test.go) and [six-module checks](../reports/hare.md) cover typedef invalidation, edits, replay and fallback. Forced distribution was slower than plain. Assembly and linking stay local.
 - [ ] **Build tool support**. Support or document non-applicability in [traditional.md](../cookbook/traditional.md) with public fixtures, plain comparisons, and traced local reasons:
 
   | Tools | Route |
