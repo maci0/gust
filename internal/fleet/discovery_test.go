@@ -189,6 +189,59 @@ func TestDiscoverLaterPage(t *testing.T) {
 	contacts(t, name)
 }
 
+func TestManyResultsOneFailedProvider(t *testing.T) {
+	p := fakePool(t, "gust-down", "gust-read-ok")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	const n = 12
+	var jobs []*resultJob
+	for i := range n {
+		plan := fixturePlan()
+		plan.Args = append(plan.Args, fmt.Sprint(i))
+		key := plan.Key()
+		if err := p.recordResult(p.ctx, key, "gust-down"); err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, &resultJob{key: key, action: plan.Action, done: make(chan struct{})})
+	}
+	p.lookupBatchKeys(jobs)
+	if stats := p.DiscoveryStats(); stats.ResultFetches != 1 || stats.ResultMisses != 0 {
+		t.Fatalf("one failed provider should be opened once with no confirmed misses: %+v", stats)
+	}
+	if got := p.discover(jobs[0].key, jobs[0].action); got.Worker != "" || p.DiscoveryStats().ResultFetches != 1 {
+		t.Fatal("retried a failed holder")
+	}
+	contacts(t, "gust-down")
+	for _, j := range jobs {
+		pages, err := p.lookupResults(p.ctx, []string{j.key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages.Close()
+		if len(pages.First[j.key]) != 1 {
+			t.Fatal("dropped an unreachable holder")
+		}
+	}
+}
+
+func TestCacheMissKeepsProvider(t *testing.T) {
+	p := fakePool(t, "gust-read-ok")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	plan := fixturePlan()
+	for i := range 2 {
+		plan.Args = append(plan.Args, fmt.Sprint(i))
+		if i == 1 {
+			seedResult(t, "gust-read-ok", plan)
+		}
+		if err := p.recordResult(p.ctx, plan.Key(), "gust-read-ok"); err != nil {
+			t.Fatal(err)
+		}
+		if got := p.discover(plan.Key(), plan.Action); got.Discovered != (i == 1) {
+			t.Fatal("miss poisoned another key", i, got)
+		}
+	}
+	contacts(t, "gust-read-ok")
+}
+
 func TestDiscoveryCancellationAndLocalRoutes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := busyGateway(t, t.Context(), 1)

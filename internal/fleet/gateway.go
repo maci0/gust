@@ -358,10 +358,16 @@ func (p *Pool) open(ctx context.Context, h *host, m *machine) (*relay.Client, er
 			return d.exec(ctx, bootstrap(bin, len(relay.Hello()), "__worker"))
 		})
 	}
-	if p.rustLinks != nil {
+	if p.rustLinks != nil || failedOpen(ctx, err) {
 		m.openError = err
 	}
 	return m.client, err
+}
+
+// A short discovery budget can expire while a normal compilation would
+// still connect. Remember provider failures, never a caller's deadline.
+func failedOpen(ctx context.Context, err error) bool {
+	return err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 }
 
 // close leaves a healthy machine open for the next build.

@@ -177,6 +177,8 @@ func (p *Pool) holders(page []resultLocation) []holder {
 		return nil
 	}
 	holders := make([]holder, 0, len(page))
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	for _, loc := range page {
 		i, ok := p.positions[loc.Name]
 		if !ok && p.interval.contains(loc.Name) {
@@ -184,7 +186,7 @@ func (p *Pool) holders(page []resultLocation) []holder {
 			n, _ := strconv.Atoi(digits)
 			i, ok = n-p.interval.first, true
 		}
-		if ok {
+		if h := p.readHost(i); ok && (h == nil || h.openError == nil) {
 			holders = append(holders, holder{loc, i})
 		}
 	}
@@ -318,9 +320,27 @@ func (p *Pool) readResult(ctx context.Context, h *host, j *resultJob) (worker.Ou
 	case <-ctx.Done():
 		return worker.Outcome{}, ctx.Err()
 	}
+	// Another read or compile can fail while this request waits.
+	p.mu.Lock()
+	unavailable := h.openError
+	p.mu.Unlock()
+	if unavailable != nil {
+		return worker.Outcome{}, unavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return worker.Outcome{}, err
+	}
 	p.discovery.fetches.Add(1)
 	client, err := p.open(ctx, h, &h.machine)
 	if err != nil {
+		if failedOpen(ctx, err) {
+			p.mu.Lock()
+			h.openError = err
+			if h.in != nil {
+				p.file(h)
+			}
+			p.mu.Unlock()
+		}
 		return worker.Outcome{}, err
 	}
 	stream, err := converse(ctx, client, h.name, worker.ResultHello())
