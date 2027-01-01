@@ -132,7 +132,11 @@ func TestCMakeASMReal(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("native Linux amd64 assembly fixture")
 	}
-	for _, exe := range []string{"cmake", "ninja", "/usr/bin/gcc"} {
+	cmake, err := exec.LookPath("cmake")
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, exe := range []string{"ninja", "/usr/bin/gcc"} {
 		if _, err := exec.LookPath(exe); err != nil {
 			t.Skip(err)
 		}
@@ -154,8 +158,9 @@ func TestCMakeASMReal(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "cmake", args...)
-		cmd.Dir, cmd.Env = dir, []string{"PATH=/usr/bin:/bin", "HOME=" + dir, "CALLS=" + log}
+		// Relocatable CMake finds its modules relative to the invoked executable.
+		cmd := exec.CommandContext(ctx, cmake, args...)
+		cmd.Dir, cmd.Env = dir, []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "CALLS=" + log, "LC_ALL=C"}
 		if gust {
 			backend.cmake(cmd, args, Options{CPPLauncher: backend.program})
 		}

@@ -28,6 +28,17 @@ At `b9be9a7`, the Go suites for `internal/traditional` and `scripts/cppcheck` ex
 
 The [project hook regression test](../../internal/traditional/cmake_asm_test.go) reproduced a missing required include on `d118fe5`. A file loaded through `CMAKE_SOURCE_DIR` set a cache default before `project()`, and Gust's command-line include took precedence. The corrected scanner finds the cached hook and declines ASM injection for unresolved pre-project paths. Real CMake configurations loaded the required hook through both a source-root path and a variable. Both worker generators and the traditional wrapper smoke tests passed afterward. The traditional tool suite covered all 53 changed Go statements in this correction.
 
+### Running the assembly fixture with a relocatable CMake
+
+The [hosted check](https://github.com/ywy50/gust/actions/runs/53160066816/job/164618381496) failed to find `CMAKE_ROOT`. At `5ec8a1b`, placing CMake 4.2.3 ahead of the system CMake 4.5.2 reproduced the failure. The test located the first executable, then gave the child a system-only search path. CMake looked for its modules in the wrong installation. The [fixture](../../internal/traditional/cmake_asm_test.go) now invokes the discovered path and preserves the tool search path. Both hook cases and the full configure and build sequence passed on Linux x86-64. Production launchers are unchanged.
+
+To repeat with the standalone distribution from the CMake wheel, run from the Gust checkout with uv, Ninja and GCC installed.
+
+```sh
+prefix=$(uv run --no-project --with cmake==4.2.3 python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)') &&
+PATH="$prefix:$PATH" scripts/headless.sh go test -race -count=1 -v ./internal/traditional -run '^TestCMakeASMReal$'
+```
+
 ## Four-worker Make and shell check
 
 On 2027-01-01 the [live check](../../scripts/cppcheck/live.sh) ran with Gust at `a7e6fd8` and four Sortie workers. Each row matched all 24 objects and 24 dependency files from a fresh plain GCC build. The check used one slot per worker and forced remote routing to detect local fallback. It verifies placement and correctness, not automatic scheduling speed.
