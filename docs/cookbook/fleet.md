@@ -47,6 +47,20 @@ Compare 1 vs 4 streams on one worker (fresh keys, verified placement/outputs; ti
 scripts/headless.sh go run ./scripts/fleetcheck --live --workers=gust-1 --compare-slots=4
 ```
 
+## Measure worker setup
+
+[BenchmarkWorkerSetup](../../internal/fleet/bootstrap_test.go) opens a fresh worker session and compiler slot over an existing in-memory gateway. It counts both directions including the bootstrap script, handshakes and stream closes. Allocation totals include both peers. The worker binary is present and the fixture checks protocol framing without invoking Zig. Measure real process and network costs separately with the [paired startup check](verification.md#compare-worker-startup).
+
+```sh
+GOMAXPROCS=4 scripts/headless.sh go test -run='^$' -bench='^BenchmarkWorkerSetup$' -count=5 -benchtime=500x ./internal/fleet
+```
+
+For the cold client cache, use a packaged Linux amd64 executable. The benchmark removes only its temporary copy between iterations and checks its digest outside the timer.
+
+```sh
+GOMAXPROCS=4 GUST_WORKER_BIN="$PWD/bin/gust" scripts/headless.sh go test -run='^$' -bench='^BenchmarkBootstrapCache$' -count=5 -benchtime=12x ./internal/fleet
+```
+
 ## Verify C objects in Zig builds
 
 The normal fleet check also runs the [C object fixture](../../scripts/fleetcheck/cobjects.go). To run only that fixture against simulated workers, build Gust and run the following commands.
@@ -66,7 +80,7 @@ BINDIR="$baseline" scripts/headless.sh scripts/release-install.sh v0.10.0
 scripts/headless.sh go run ./scripts/fleetcheck --live --c-objects --baseline "$baseline/gust"
 ```
 
-Set `GUST_ZIG=zig16` for Zig 0.16.0. The checker reports worker assignments, worker hits, transfer bytes, elapsed time, client CPU, largest process RSS and block I/O. Simulated workers contribute to client accounting. Existing live worker caches can answer even the first request.
+Set `GUST_ZIG=zig16` for Zig 0.16.0. Each graph phase reports elapsed time, client CPU, largest process RSS and block I/O for plain Zig and Gust. Gust also reports worker assignments, worker hits and transfer bytes. Simulated workers contribute to client accounting. Existing live worker caches can answer even the first request.
 
 ## Check other providers
 

@@ -11,6 +11,16 @@ Read 2026-12-31. **Tested** = local experiment.
 
 ## Zig
 
+### Cold toolchain identity
+
+Checked 2027-01-01 against installed Go 1.27.5, Zig 0.17.1 and the [0.10.1 fingerprint](https://github.com/ywy50/gust/blob/v0.10.1/internal/zig/fingerprint.go). The compiler accounts for 185,530,576 of the [225,942,955 pure Zig bytes](../reports/toolchain.md). The full library has 19,516 files totaling 187,863,160 bytes. A cold mixed build streams the compiler twice, once before each library. Both streams begin with the same framed executable bytes. The two metadata keys use different version strings.
+
+[Go's hash.Cloner](https://pkg.go.dev/hash#Cloner) copies an independent state. It can be unavailable or return an error. State can contain input bytes, so keep it in memory. [os.ReadDir](https://pkg.go.dev/os#ReadDir) sorts each directory by name. Visiting children in those slots gives [WalkDir order](https://pkg.go.dev/io/fs#WalkDir) without a global sort. [DirEntry.Info](https://pkg.go.dev/io/fs#DirEntry) can describe a symlink or an earlier observation, so check regular files and compare a fresh walk before publishing.
+
+The [Go memory model](https://go.dev/ref/mem#Channel_communication) orders an unbuffered receive before the matching send completes. With two alternating buffers, sending the second waits until the consumer finishes hashing the first. In a local probe on 2027-01-01, three runs of eight fresh pure fingerprints each gave median times of 124 ms sequential and 98 ms with two 256 KiB buffers. Doubling them again saved less than 1 ms. CPU cost varied. These are component timings on a shared Ryzen 9 7950X, with the Zig files already in the OS page cache.
+
+Moving the second walk after hashing leaves more time for a file to change between inspection and open. On Linux, [open(2)](https://man7.org/linux/man-pages/man2/open.2.html) documents that `O_NOFOLLOW` rejects a symlink at the final path component, and `O_NONBLOCK` avoids waiting for a FIFO writer while regular files still use ordinary I/O. [Go's Unix file implementation](https://go.dev/src/os/file_unix.go) also avoids toggling nonblocking mode when it was requested at open. Checked 2027-01-01 on Go 1.27.5. An additional descriptor stat cost about 4.5 MB of heap per fresh mixed lookup in two four-iteration trials. The flags plus stat reduced mean wall time from 355 to 327 ms in that probe.
+
 ### Timing a delegated action
 
 Checked 2027-01-01 against the [Zig build system guide](https://ziglang.org/learn/build-system/) and the installed release sources, [0.16.0 build runner](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/compiler/build_runner.zig) and [0.17.1 Maker](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker.zig).
@@ -20,6 +30,12 @@ Gust [reports a pass](../../internal/app/trace.go) before the shim executes Zig.
 Both runners truncate successful step durations to whole units from nanoseconds through minutes. Treat 108 ms as at least 108 ms and less than 109 ms. A reused dependency can appear repeatedly in the tree. Only a unique timed compile line can be attributed to a named pass. Step times can overlap and include any work before delegation.
 
 The compiler clocks in [0.16.0](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/std/Build/Step.zig) and [0.17.1](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker/Step.zig) start at the compiler update after prerequisites. A `diffoscope` comparison of two clean plain Capstone builds found identical shared libraries but different 32-hex cache IDs in the ELF `DT_RUNPATH` for `cstool`, even with one job and a fixed `SOURCE_DATE_EPOCH`.
+
+### Native CPU query on an empty Zig cache
+
+Checked 2027-01-01 using the installed release sources. Both [0.16.0](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/std/Target/Query.zig) and [0.17.1](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/Target/Query.zig) implement `Target.Query.fromTarget` by expanding model dependencies, then computing feature additions and removals. `zig targets` lists unexpanded model features. On this host its model omitted AES even though Zig's native query printed just the model name. Subtracting these two lists directly would give the wrong CPU argument.
+
+The same Zig query functions run at compile time with a fixed allocator. An experiment on Linux x86-64 wrote both lines through Zig's Linux [write and exit wrappers](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/os/linux.zig) from a dedicated entry point. Both installed compilers accepted `zig run` with `-OReleaseSmall -fno-compiler-rt` for this helper. Retaining standard startup with those flags gave undefined memory functions. A debug build of the old query took 2.30 s with a fresh global cache on 0.17.1 and 1.96 s on 0.16.0. The prototype printed identical bytes in 0.12 s each. These single runs motivate a paired test. A populated global cache already made the old query take under 10 ms.
 
 ### Archive paths
 
@@ -63,6 +79,18 @@ On the 0.10.0 [output benchmark](../../internal/store/restore_test.go), copy plu
 - [ioctl_ficlonerange](https://man7.org/linux/man-pages/man2/ioctl_ficlonerange.2.html) is atomic vs writers (supported on Btrfs/XFS/some NFS, not ext4): try clone → hash clone → rename; fall back to copy on error.
 - Go 1.27.5 uses `copy_file_range` only on direct copies (not while hashing).
 - macOS `clonefile` requires a new path and copies attributes (reset permissions after).
+
+### Cold output capture
+
+Checked 2027-01-01. In Gust 0.10.1, [CaptureFiltered](../../internal/store/store.go) opens and hashes each file twice. The second pass also copies to a private blob. [Fresh file stamps](../../internal/store/stamp.go) can coincide across edits. A single streaming hash with matching timestamps alone would lose the second content check.
+
+Linux [FICLONE](https://man7.org/linux/man-pages/man2/ioctl_ficlone.2.html) takes an atomic copy-on-write snapshot on supporting filesystems. A 64 KiB Btrfs probe produced separate inodes and changing the clone left the original intact. [Go's Linux file copy](https://go.dev/src/os/zero_copy_linux.go) can also invoke [copy_file_range](https://man7.org/linux/man-pages/man2/copy_file_range.2.html) for a limited file reader. That call can return short and offers no snapshot guarantee. Compare bytes even on the accelerated path.
+
+[CreateTemp](https://go.dev/src/os/tempfile.go) creates an exclusive read/write file with permissions 0600 before umask. [Rename](https://man7.org/linux/man-pages/man2/rename.2.html) can atomically replace a blob between directories on one mount. Different mounts require staging beside the destination. Gust's [cache maintenance](../../internal/store/maintain.go) already recognizes interrupted `.gust-*` writes in two-digit shards.
+
+### Reusing sparse outputs
+
+Checked 2027-01-01. Linux [inode(7)](https://man7.org/linux/man-pages/man7/inode.7.html) reports allocated blocks in 512-byte units. A smaller allocation than logical size suggests holes. It is only a performance hint. The actual Zig fixture on Btrfs reported 17,480 blocks for 10,465,122 bytes and `filefrag` counted 147 extents. A [clean rebuild regression](../reports/capture.md#complete-zig-builds) prompted a probe on that original file. Two batches of 50 verified installs from a reflinked blob averaged 8.89 and 8.76 ms each. A sequentially copied blob took 6.50 and 6.13 ms. Rewriting the bytes sequentially before capture misses the compiler's file layout. Other filesystems and layouts may behave differently.
 
 ## What a cold graph measures
 

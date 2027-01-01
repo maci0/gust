@@ -24,7 +24,7 @@ type Sources struct {
 // library identifies the whole Zig library. Only programs with C code need
 // it, because it has more than ten times as many files as the Zig part.
 func (s *Sources) library(t Tool) (string, error) {
-	s.full.Do(func() { s.id, s.idErr = t.fingerprint(s.Cache, true) })
+	s.full.Do(func() { s.id, _, s.idErr = t.fingerprint(s.Cache, true) })
 	return s.id, s.idErr
 }
 

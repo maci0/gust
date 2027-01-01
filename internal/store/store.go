@@ -316,6 +316,7 @@ func (s *Store) Capture(dir string) ([]File, error) {
 
 func (s *Store) CaptureFiltered(dir string, skip func(rel string) bool) ([]File, error) {
 	var files []File
+	remaining := int64(MaxBytes)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -334,13 +335,11 @@ func (s *Store) CaptureFiltered(dir string, skip func(rel string) bool) ([]File,
 		if skip != nil && skip(rel) {
 			return nil
 		}
-		f, err := Describe(path, rel)
+		f, err := s.captureFile(path, rel, remaining)
 		if err != nil {
 			return err
 		}
-		if err := s.Import(f, path); err != nil {
-			return err
-		}
+		remaining -= f.Size
 		files = append(files, f)
 		return nil
 	})

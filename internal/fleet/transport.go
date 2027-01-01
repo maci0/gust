@@ -32,6 +32,7 @@ type binary struct {
 	path     string
 	size     int64
 	cacheDir string
+	cacheMu  *sync.Mutex // shared by copies of this pool's binary
 	payload  func() ([]byte, error)
 }
 
@@ -66,27 +67,36 @@ func loadBinary() (binary, error) {
 		path:     path,
 		size:     file.Size,
 		cacheDir: cacheDir,
+		cacheMu:  new(sync.Mutex),
 		payload: sync.OnceValues(func() ([]byte, error) {
 			return compressBinary(path, file)
 		}),
 	}, nil
 }
 
-func compressBinary(path string, file store.File) ([]byte, error) {
+// copyBinary writes only to an unpublished destination. Verify before committing it.
+func copyBinary(out io.Writer, path string, file store.File) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer f.Close()
-	var compressed bytes.Buffer
-	gz, _ := gzip.NewWriterLevel(&compressed, gzip.DefaultCompression)
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(gz, h), io.LimitReader(f, file.Size+1))
+	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(f, file.Size+1))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if n != file.Size || hex.EncodeToString(h.Sum(nil)) != file.Hash {
-		return nil, errors.New("worker executable changed during bootstrap")
+		return errors.New("worker executable changed during bootstrap")
+	}
+	return nil
+}
+
+func compressBinary(path string, file store.File) ([]byte, error) {
+	var compressed bytes.Buffer
+	gz, _ := gzip.NewWriterLevel(&compressed, gzip.DefaultCompression)
+	if err := copyBinary(gz, path, file); err != nil {
+		return nil, err
 	}
 	if err := gz.Close(); err != nil {
 		return nil, err
@@ -132,16 +142,15 @@ func cacheBootstrapBinary(cacheDir string, bin binary) {
 	}
 	dir := filepath.Join(cacheDir, "bootstrap")
 	dest := filepath.Join(dir, bin.id)
+	if bin.cacheMu != nil {
+		bin.cacheMu.Lock()
+		defer bin.cacheMu.Unlock()
+	}
 	if st, err := os.Lstat(dest); err == nil && st.Mode().IsRegular() && st.Size() == bin.size {
 		return
 	}
-	data, err := os.ReadFile(bin.path)
-	if err != nil || int64(len(data)) != bin.size || store.Sum(data) != bin.id {
-		return
-	}
 	if err := store.Atomic(dest, 0600, func(w io.Writer) error {
-		_, err := w.Write(data)
-		return err
+		return copyBinary(w, bin.path, store.File{Hash: bin.id, Size: bin.size})
 	}); err != nil {
 		return
 	}

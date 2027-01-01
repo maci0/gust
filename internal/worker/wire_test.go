@@ -61,6 +61,16 @@ func packet(t *testing.T, v any) []byte {
 	return buf.Bytes()
 }
 
+func TestPipelinedGreetingMatchesStart(t *testing.T) {
+	for _, compiler := range []string{"", "rustc", "gcc", "cache"} {
+		h := Hello{Protocol: Protocol, Compiler: compiler, Version: "0.17.1", ToolID: store.Sum(nil)}
+		frame, err := h.Frame()
+		if err != nil || !bytes.Equal(frame, packet(t, h)) {
+			t.Fatalf("%q greeting changed: %v", compiler, err)
+		}
+	}
+}
+
 func rawHash(t *testing.T, hexHash string) []byte {
 	t.Helper()
 	b, err := hex.DecodeString(hexHash)

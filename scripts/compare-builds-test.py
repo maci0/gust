@@ -39,6 +39,7 @@ class CompareBuilds(unittest.TestCase):
         self.assertNotIn("private-override", env.values())
         if self.is_live:
             self.assertNotIn("GUST_WORKERS", env)
+            self.assertEqual(env["GUST_KEEPALIVE"], "off")
             self.assertEqual(env["SSH_AUTH_SOCK"], "private-socket")
             self.assertFalse(any(cwd.iterdir()))
             snapshot = Path(env["GUST_CONFIG"])
@@ -108,6 +109,7 @@ class CompareBuilds(unittest.TestCase):
             "GUST_SORTIE",
             "GUST_CONFIG",
             "GUST_WORKER_BIN",
+            "GUST_KEEPALIVE",
         )
         env = dict.fromkeys(keys, "private-override")
         env["SSH_AUTH_SOCK"] = "private-socket"

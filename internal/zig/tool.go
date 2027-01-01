@@ -24,6 +24,7 @@ var nativeSource []byte
 type Tool struct {
 	Exe, Lib, Global, Version string
 	Target, CPU               string
+	prefix                    *compilerPrefix
 }
 
 var zonField = regexp.MustCompile(`(?m)^    \.([a-z_]+) = ("(?:[^"\\]|\\.)*"),$`)
@@ -41,6 +42,7 @@ func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Too
 	var (
 		work                      sync.WaitGroup
 		id                        string
+		prefix                    *compilerPrefix
 		runner                    *exec.Cmd
 		fingerprintErr, runnerErr error
 	)
@@ -50,7 +52,7 @@ func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Too
 		known := make(chan struct{})
 		work.Go(func() {
 			defer close(known)
-			id, fingerprintErr = tool.Fingerprint(cache)
+			id, prefix, fingerprintErr = tool.fingerprint(cache, false)
 		})
 		if shim == "" {
 			return
@@ -77,6 +79,7 @@ func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Too
 	if err := errors.Join(targetErr, fingerprintErr, runnerErr); err != nil {
 		return Tool{}, "", nil, err
 	}
+	resolved.prefix = prefix
 	return resolved, id, runner, nil
 }
 
