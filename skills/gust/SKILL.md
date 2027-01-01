@@ -37,6 +37,8 @@ For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the exp
 
 For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can suppress both. Go owns cgo, links and any `GOCACHEPROG`. Explicit `-toolexec` and builds without `-trimpath` stay local.
 
+Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
+
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 
 ## See what happened

@@ -16,7 +16,6 @@ import (
 	"gust/internal/report"
 	"gust/internal/store"
 	"gust/internal/traditional"
-	"gust/internal/upgrade"
 )
 
 func TestCacheCommand(t *testing.T) {
@@ -198,9 +197,6 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s is missing from the help", c.name)
 		}
 		page := pages[c.first()]
-		if c.first() == "update" {
-			page = upgrade.Help
-		}
 		for _, o := range c.options {
 			if page != "" && strings.HasPrefix(o.Name, "--") && !strings.Contains(page, o.Name) {
 				t.Errorf("gust help %s does not mention %s", c.first(), o.Name)
@@ -222,6 +218,15 @@ func TestCommandTable(t *testing.T) {
 	}
 }
 
+func TestUpgradeDispatch(t *testing.T) {
+	args := []string{"--check", "--from", t.TempDir(), "--version", "v1.2.3"}
+	_, updateErr := own(t.Context(), options{}, append([]string{"update"}, args...), "dev", "test")
+	_, upgradeErr := own(t.Context(), options{}, append([]string{"upgrade"}, args...), "dev", "test")
+	if updateErr == nil || upgradeErr == nil || updateErr.Error() != upgradeErr.Error() {
+		t.Fatalf("empty release directory returned update: %v, upgrade: %v", updateErr, upgradeErr)
+	}
+}
+
 func TestParse(t *testing.T) {
 	for _, tc := range []struct {
 		line, name, args string
@@ -235,6 +240,7 @@ func TestParse(t *testing.T) {
 		{"cache prune --max-size 1G", "cache prune", "", false},
 		{"schema cache prune", "schema", "cache prune", false},
 		{"update --version v1.2.3 --from dir", "update", "", false},
+		{"upgrade --check --version v1.2.3 --from dir --json", "upgrade", "", true},
 	} {
 		p, err := parse(strings.Fields(tc.line))
 		if err != nil || p.name != tc.name || strings.Join(p.args, " ") != tc.args || p.json != tc.json {

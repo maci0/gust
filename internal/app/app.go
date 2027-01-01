@@ -52,6 +52,7 @@ USAGE
   gust cache [verify | clear] [--json]
   gust doctor [--json]
   gust update [--check] [--version TAG] [--from DIR] [--json]
+  gust upgrade [--check] [--version TAG] [--from DIR] [--json]
   gust completion bash | zsh | fish
   gust schema [COMMAND...]
   gust version [--json]
@@ -319,15 +320,12 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 }
 
 // pages holds the longer help of commands that have one.
-var pages = map[string]string{"workers": workersHelp, "cache": cacheHelp, "doctor": doctorHelp, "completion": completionHelp}
+var pages = map[string]string{"workers": workersHelp, "cache": cacheHelp, "doctor": doctorHelp, "completion": completionHelp, "update": upgrade.Help, "upgrade": upgrade.Help}
 
 // own dispatches Gust management commands, normalizing errors to kind/hint/exit code.
 func own(ctx context.Context, opts options, args []string, version, revision string) (int, error) {
 	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
 		page, ok := pages[args[0]]
-		if args[0] == "update" {
-			page, ok = upgrade.Help, true
-		}
 		if !ok && slices.Contains(top(all), args[0]) {
 			page = help
 		} else if !ok {
@@ -348,7 +346,7 @@ func own(ctx context.Context, opts options, args []string, version, revision str
 		return doctor(ctx, opts, p, version, revision, os.Stdout)
 	case "completion":
 		completion(strings.TrimPrefix(p.name, "completion "), os.Stdout)
-	case "update":
+	case "update", "upgrade":
 		return 0, upgrade.Run(ctx, args[1:], version, revision)
 	case "workers":
 		return workers(ctx, opts, p)

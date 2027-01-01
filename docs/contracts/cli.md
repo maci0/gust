@@ -6,6 +6,8 @@ audience: users, operators
 
 # Command line
 
+Gust uses the [CLI Spec](https://clispec.dev/) to guide machine-readable output and schema discovery, and the [Command Line Interface Guidelines](https://clig.dev/) to guide help, naming, and error messages. See [CLI standards research](../research/cli-standards.md) for the conventions Gust adopts.
+
 Place Gust options before the tool; arguments after the tool belong to that tool. Gust writes diagnostics to stderr; the child owns stdout and exit status.
 
 | Command | Behavior |
@@ -36,6 +38,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust doctor` | [Check the installation](#installation-check) without contacting a worker |
 | `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |
 | `gust update` | [Check for, install or roll back a release](../cookbook/update.md) |
+| `gust upgrade` | Alias for `gust update` |
 | `gust schema` | [Describe every command as JSON](#for-scripts-and-agents) |
 | `gust version` | Print version and revision (`--json` adds platform, Go version, build kind) |
 | `gust help`, `--help`, `-h` | Show summary (`gust help <cmd>` shows one command) |

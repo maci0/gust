@@ -164,7 +164,7 @@ Wrap an entire interactive session with `gust bash` or `gust zsh`.
 | `gust workers list` | List enrolled workers |
 | `gust cache` | Inspect, verify, prune, or clear local cache |
 | `gust cache stats --worker gust-1` | [Inspect an enrolled worker and preview cleanup](docs/cookbook/sortie.md#manage-worker-storage) |
-| `gust update` | Install latest release (`--check` to inspect only) |
+| `gust update` or `gust upgrade` | Install latest release (`--check` to inspect only) |
 | `gust completion fish` | Print [shell completion](docs/contracts/cli.md#shell-completion) (Bash, Zsh, Fish) |
 | `gust --help` | List all commands and settings |
 
@@ -198,6 +198,7 @@ make install-skill
 | Check whether Gust supports my language or compiler | [Supported programming languages](docs/contracts/languages.md) |
 | Fix a problem | [Troubleshooting](docs/cookbook/troubleshooting.md) |
 | Look up a command or setting | [Command line](docs/contracts/cli.md) · [Configuration](docs/contracts/configuration.md) |
+| See the CLI standards Gust draws on | [CLI Spec](https://clispec.dev/) · [Command Line Interface Guidelines](https://clig.dev/) |
 | Update or go back to an older version | [Update guide](docs/cookbook/update.md) · [Releases](RELEASES.md) · [Changelog](CHANGELOG.md) |
 | Build and verify reproducible outputs | [Reproducible builds](docs/cookbook/reproducible-builds.md) |
 | See what is planned | [Roadmap](docs/roadmaps/plan.md) · [Designs](docs/INDEX.md#designs) |

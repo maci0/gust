@@ -19,10 +19,11 @@ import (
 	"gust/internal/report"
 )
 
-// Help is the page for gust update.
+// Help is the shared updater help page.
 const Help = `USAGE
   gust update [--check] [--version TAG] [--json]
   gust update --from DIR --version TAG [--check] [--json]
+  gust upgrade                              Alias for update with the same options
 
 OPTIONS
   --check          Inspect the selected release without installing it
