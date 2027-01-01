@@ -58,6 +58,8 @@ In Zig summaries, `workers_requested: 0` confirms no worker reservation. A posit
 
 For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms` and `tool_setup_ms`. Inspect `wire_sent_bytes` / `wire_received_bytes` for action traffic. Setup counts the compiler runtime and selected sysroot files in `tool_sent_bytes` and `tool_wire_sent_bytes` (before and after framing and compression).
 
+For opt-in local Rust links, `GUST_LINKER=auto` tries LLD first. Cargo freshness still applies. Check the final `linker` decision after Cargo exits. A retry or an unsupported selection uses the original linker.
+
 Zig workers can compile stripped release-mode C objects for explicit x86-64 and AArch64 Linux musl targets. Host C dependencies, custom search paths and complex preprocessing remain local. With a built source checkout, use `scripts/headless.sh go run ./scripts/fleetcheck --c-objects` to verify the route offline.
 
 For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.

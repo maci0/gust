@@ -172,6 +172,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Large Cargo workspaces**. [Eight simultaneous streams](../../internal/fleet/rust_connections_test.go), [independent scan and compile limits](../../internal/app/cargo_cache_test.go), [weighted LTO slots](../../internal/worker/rust_test.go), [shared uploads](../../internal/worker/slots_test.go) and [cold and warm telemetry](../reports/rust-rebuilds.md#one-and-eight-offline-workers) verified. Measure memory during concurrent large LTO links. Slot limits alone do not bound peak bytes per link.
 - [x] **Parallel Rust transfers**. [Connection and fault tests](../../internal/fleet/rust_connections_test.go) cover up to four on-demand Sortie connections per worker with shared locks and cache. [One and eight offline workers](../reports/rust-rebuilds.md#one-and-eight-offline-workers) compared against plain Cargo and the previous worker protocol.
 
+#### Native Rust linking in 0.11
+
+[Native Rust linker selection](../designs/rust-linking.md) works for eligible Cargo and direct rustc programs on x86-64 GNU/Linux. [Checks and measurements](../reports/rust-links.md) verify LLD selection, mold retry, Wild bypass, custom drivers and cross-target diagnostics. Larger workspaces, bundled LLD and speed gains remain open.
+
 ## Release readiness
 
 - [x] **Documentation coverage**. Complete handbook ([brief](../brief.md), [PRD](../prds/0001-gust.md), [INDEX](../INDEX.md), [config](../contracts/configuration.md), [trust](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development](../cookbook/development.md), [SKILL](../../skills/gust/SKILL.md)) enforced by [docs_test.go](../docs_test.go).

@@ -43,6 +43,7 @@ audience: users, operators, contributors
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
+| Rust linker selection, symbol versions and edited builds | [Native Rust links](reports/rust-links.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
 | Cold compiler output capture | [Capture measurements](reports/capture.md) |
 | Combined cold builds with empty and populated compiler caches | [Cold build measurements](reports/cold-builds.md) |
@@ -103,6 +104,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
+| [Opt into faster native Rust links](designs/rust-linking.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 
 ## Research

@@ -27,6 +27,7 @@ slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|coverage|smoke|fleetche
 slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-check|rebrew-verify-pair|rebrew-image-pack|rebrew-worker-setup|rebrew-worker-stage)\.sh'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?kernelwire|((bash|sh)[[:space:]]+)?(\./)?scripts/(kernelwire/(check|live)|cppcheck/live)\.sh'
 slow="$slow"'|go[[:space:]]+run[[:space:]]+\./scripts/[a-z]+'
+slow="$slow"'|((bash|sh)[[:space:]]+)?(\./)?scripts/rustlink/check\.sh'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?zigsurvey(-public-coverage)?'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?rustcheck|go[[:space:]]+test[[:space:]][^;&|"]*-rust-gust(=[^;&|"]*)?'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'

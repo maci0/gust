@@ -168,7 +168,7 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		"aarch64-unknown-cosmo-cc", "aarch64-unknown-cosmo-c++":
 		return runCosmo(ctx, opts, name, args), true
 	case "rustc":
-		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}), true
+		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass}), true
 	case "zig":
 		exe, err := traditional.Lookup(zigName())
 		if err != nil {
@@ -208,6 +208,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	}
 	if len(args) > 0 && args[0] == "__shell-exec" {
 		return shellExec(ctx, args[1:])
+	}
+	if code, ok := traditional.RustLink(ctx, filepath.Base(os.Args[0]), args); ok {
+		return code
 	}
 	trace, _ := strconv.ParseBool(os.Getenv("GUST_TRACE"))
 	opts := options{trace: trace, json: os.Getenv("GUST_TRACE") == "json"}

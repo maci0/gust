@@ -44,7 +44,7 @@ Keep the [Zig shim](../../internal/shim/delegate.zig) and fallback launchers as 
 | GCC | `-fuse-ld=lld` (≥9) | `-fuse-ld=mold` (≥12) | `-fuse-ld=wild` (≥16) |
 | Clang | `--ld-path=<abs>` | `--ld-path=<abs>` | `--ld-path=<abs>` |
 
-Older GCC or `ARG_MAX` overflow keeps original command. For Cargo, inject via the shim's `cc` entry point (avoiding `rustc` fingerprint invalidation; changing `GUST_LINKER` takes effect on next link; custom Cargo linkers left alone). Limit concurrent accelerated links under low RAM (`mold`/`wild` spawn up to 32 threads).
+Older GCC or `ARG_MAX` overflow keeps the original command. [Rust links](rust-linking.md) preserve Cargo's fingerprints and check runtime versions before publication. Limit concurrent accelerated links under low RAM (`mold`/`wild` spawn up to 32 threads).
 
 ## Settings
 
