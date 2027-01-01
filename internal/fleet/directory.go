@@ -21,6 +21,7 @@ type resultLocation = resultindex.Location
 
 type resultPages struct {
 	First  map[string][]resultLocation
+	pool   *Pool
 	mu     sync.Mutex
 	scan   *resultindex.Scan
 	remote *directoryConn
@@ -33,11 +34,13 @@ func (p *resultPages) More(ctx context.Context, key string) ([]resultLocation, e
 		return nil, nil
 	}
 	if p.scan != nil {
+		p.pool.directoryRequests.Add(1)
 		return p.scan.More(ctx, key)
 	}
 	if p.remote == nil {
 		return nil, nil
 	}
+	p.pool.directoryRequests.Add(1)
 	return p.remote.more(ctx, key)
 }
 
@@ -66,6 +69,7 @@ func (p *Pool) lookupResults(ctx context.Context, keys []string) (*resultPages, 
 	if len(keys) == 0 || len(keys) > resultindex.MaxKeys {
 		return nil, errDirectory
 	}
+	p.directoryRequests.Add(1)
 	r := directoryRequest{Scope: p.config.keepRoute(), Keys: keys}
 	if p.config.Via == "" {
 		d, err := resultindex.Open(r.Scope)
@@ -76,7 +80,7 @@ func (p *Pool) lookupResults(ctx context.Context, keys []string) (*resultPages, 
 		if err != nil {
 			return nil, err
 		}
-		return &resultPages{First: first, scan: s}, nil
+		return &resultPages{pool: p, First: first, scan: s}, nil
 	}
 	c, err := p.openDirectory(ctx, r)
 	if err != nil {
@@ -96,7 +100,7 @@ func (p *Pool) lookupResults(ctx context.Context, keys []string) (*resultPages, 
 		}
 		keep = keep || len(page) == resultindex.PageSize
 	}
-	pages := &resultPages{First: first}
+	pages := &resultPages{pool: p, First: first}
 	if keep {
 		pages.remote = c
 	} else {
@@ -129,6 +133,7 @@ func (p *Pool) forgetResult(ctx context.Context, key string, loc resultLocation)
 }
 
 func (p *Pool) changeLocation(ctx context.Context, key string, loc resultLocation) error {
+	p.directoryRequests.Add(1)
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	r := directoryRequest{Scope: p.config.keepRoute(), Key: key, Name: loc.Name, Version: loc.Version}
@@ -165,7 +170,20 @@ var errDirectory = errors.New("invalid worker result directory message")
 
 type directoryConn struct {
 	*relay.Stream
-	in *bufio.Reader
+	pool *Pool
+	in   *bufio.Reader
+}
+
+func (c *directoryConn) Read(b []byte) (int, error) {
+	n, err := c.Stream.Read(b)
+	c.pool.directoryReceived.Add(int64(n))
+	return n, err
+}
+
+func (c *directoryConn) Write(b []byte) (int, error) {
+	n, err := c.Stream.Write(b)
+	c.pool.directorySent.Add(int64(n))
+	return n, err
 }
 
 // Send the entire bounded initial request while opening the stream.
@@ -195,7 +213,10 @@ func (p *Pool) openDirectory(ctx context.Context, r directoryRequest) (*director
 	if err != nil {
 		return nil, err
 	}
-	return &directoryConn{stream, bufio.NewReader(stream)}, nil
+	p.directorySent.Add(int64(len(msg) + 1))
+	c := &directoryConn{Stream: stream, pool: p}
+	c.in = bufio.NewReader(c)
+	return c, nil
 }
 
 func (c *directoryConn) receive(ctx context.Context, dst any) error {
