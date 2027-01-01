@@ -109,7 +109,7 @@ func (c compiler) packageEnv(cmd *exec.Cmd, opts Options) {
 		}
 	}
 	cmd.Env = append(cmd.Env, routePrefix+"CMAKE=1")
-	for _, key := range []string{cmakeC, cmakeCXX} {
+	for _, key := range launcherKeys() {
 		if _, explicit := os.LookupEnv(key); !explicit {
 			cmd.Env = append(cmd.Env, key+"="+launcher)
 		}

@@ -117,6 +117,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Cross-compiling C and C++**. The [AArch64 GCC Make fixture](../cookbook/traditional.md#workers-for-c-and-c) verified placement on two and four workers, byte parity, cache replay and header invalidation. [AArch64 Linux `defconfig`](../reports/wire.md#aarch64-kernel-cross-build) matched plain GCC with remote compilation and relay fallback. The [saved-run tests](../../scripts/kernelwire/main_test.go) verify target selection and C inventory checks. Clean kernel placement, Clang with `--target` and `--sysroot`, other prefixed GCC drivers, Autotools `--host`, CMake toolchains, MinGW-w64 and bare-metal Arm remain open. Foreign outputs stay compile-only.
 - [ ] **Faster C and C++ linking**. [Design](../designs/linking.md). Measure installed linker options end to end. Preserve the project default and explicit selections. Offer verified opt-in acceleration where compatible, trace the choice, check native outputs, symbols, libraries and failure handling, and leave unsupported cross links untouched.
 
+#### Native C and C++ linker selection
+
+[`GUST_LINKER`](../cookbook/traditional.md#native-links) opts into local GCC and Clang links. [Probe tests](../../internal/linker/probe_test.go) and [driver tests](../../internal/traditional/linker_test.go) cover linker identity, project choices, Make, Ninja and CMake forwarding. [Failure tests](../../internal/linker/run_test.go) cover retry, cancellation and library exclusions. End-to-end ELF qualification and paired measurements remain open.
+
 ### 5. More compilers
 - [ ] **Stock Rebrew workers**. Preserve the existing Rebrew project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) covers both commands with a synthetic frontend and proves that Wine's shared prefix lock serializes CMake dispatch. Find an execution boundary that preserves native fallback and allows concurrent dispatch, then qualify real worker placement before a full Guild comparison.
 

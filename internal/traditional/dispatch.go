@@ -60,7 +60,8 @@ func cleanPath() string {
 
 func buildEnv() []string {
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, routePrefix) || strings.HasPrefix(kv, "GUST_INTERNAL_COSMO_TRACE=")
+		return strings.HasPrefix(kv, routePrefix) || strings.HasPrefix(kv, "GUST_INTERNAL_COSMO_TRACE=") ||
+			strings.HasPrefix(kv, linkWrapper+"=") || strings.HasPrefix(kv, linkTrace+"=")
 	})
 	if os.Getenv(routePrefix+"DIR") != "" {
 		env = append(env, "PATH="+cleanPath())
