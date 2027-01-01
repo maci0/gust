@@ -159,7 +159,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### JVM build caches
 
-Compare plain and Gust-prefixed Gradle, Maven and sbt builds with their [own shared caches](../research/jvm-builds.md). Verify class bytes, cold and restored work, edits, diagnostics, driver status and local delegation.
+Compare plain and Gust-prefixed Gradle, Maven and sbt builds with their [own shared caches](../research/jvm-builds.md). Verify class bytes, cold and restored work, edits, diagnostics, driver status and [local delegation](../designs/jvm-builds.md).
 
 ### 6. Cargo and Rust
 
