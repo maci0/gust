@@ -34,6 +34,7 @@ type host struct {
 	active    int
 	blobs     map[string]struct{}
 	openError error
+	readError error         // a provider failure also prevents cache-only reads
 	readGate  chan struct{} // one cache-only transfer at a time per physical machine
 	reads     int           // queued or active transfers
 	machine   machine
@@ -208,6 +209,7 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 		s.link = m
 	}
 	client, err := p.open(ctx, s.host, m)
+	openErr := err
 	if err == nil {
 		s.conn, err = converse(ctx, client, s.host.name, p.hello)
 	}
@@ -223,6 +225,9 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err != nil && ctx.Err() == nil {
+		if failedOpen(ctx, openErr) {
+			s.host.readError = openErr
+		}
 		if w == nil || w.closedError() != nil {
 			s.host.openError = err
 		}
@@ -252,10 +257,12 @@ func (p *Pool) Check() []error {
 	for i := range result {
 		p.mu.Lock()
 		if i == len(p.hosts) {
-			h := p.host()
-			h.slots = []*slot{{host: h}}
+			p.host()
 		}
 		h := p.hosts[i]
+		if len(h.slots) == 0 {
+			h.slots = []*slot{{host: h}}
+		}
 		s := h.slots[0]
 		if s.failed != nil {
 			result[i] = s.failed

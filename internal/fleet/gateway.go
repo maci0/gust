@@ -43,11 +43,12 @@ func (l *dialLock) Unlock() { <-l.token }
 
 // gateway holds one shared SSH relay connection for all worker streams.
 type gateway struct {
-	mu     dialLock
-	t      *transport
-	client *relay.Client
-	opened int
-	failed error
+	mu        dialLock
+	connected atomic.Bool
+	t         *transport
+	client    *relay.Client
+	opened    int
+	failed    error
 }
 
 // errLogin marks an SSH gateway auth/reachability failure (blocks all workers behind it).
@@ -82,6 +83,7 @@ func (p *Pool) relay(ctx context.Context, bin binary) (*relay.Client, error) {
 	if g.client != nil && g.client.Err() == nil {
 		return g.client, nil
 	}
+	g.connected.Store(false)
 	if sharedSetupFailure(g.failed) {
 		return nil, g.failed
 	}
@@ -112,6 +114,7 @@ func (p *Pool) relay(ctx context.Context, bin binary) (*relay.Client, error) {
 		return nil, nil
 	}
 	g.opened++
+	g.connected.Store(true)
 	return g.client, nil
 }
 

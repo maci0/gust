@@ -51,10 +51,9 @@ func (p *Pool) releaseGateway() {
 // Preserve the automatic local-first window before an initial gateway
 // lookup. Join the existing deadline, never start a new one per action.
 func (p *Pool) localBeforeGateway() bool {
-	p.mu.Lock()
-	cold := p.gatewayQueue > 0
-	p.mu.Unlock()
-	if !cold {
+	// An expired queue deadline need not have opened a gateway. Local
+	// compiles may have drained every pending job before that deadline.
+	if p.gateway.connected.Load() {
 		return false
 	}
 	local := p.local.request(false)

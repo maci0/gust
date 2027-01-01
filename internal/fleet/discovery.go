@@ -186,7 +186,7 @@ func (p *Pool) holders(page []resultLocation) []holder {
 			n, _ := strconv.Atoi(digits)
 			i, ok = n-p.interval.first, true
 		}
-		if h := p.readHost(i); ok && (h == nil || h.openError == nil) {
+		if h := p.readHost(i); ok && (h == nil || h.readError == nil) {
 			holders = append(holders, holder{loc, i})
 		}
 	}
@@ -322,7 +322,7 @@ func (p *Pool) readResult(ctx context.Context, h *host, j *resultJob) (worker.Ou
 	}
 	// Another read or compile can fail while this request waits.
 	p.mu.Lock()
-	unavailable := h.openError
+	unavailable := h.readError
 	p.mu.Unlock()
 	if unavailable != nil {
 		return worker.Outcome{}, unavailable
@@ -335,7 +335,7 @@ func (p *Pool) readResult(ctx context.Context, h *host, j *resultJob) (worker.Ou
 	if err != nil {
 		if failedOpen(ctx, err) {
 			p.mu.Lock()
-			h.openError = err
+			h.openError, h.readError = err, err
 			if h.in != nil {
 				p.file(h)
 			}

@@ -211,6 +211,11 @@ func TestManyResultsOneFailedProvider(t *testing.T) {
 		t.Fatal("retried a failed holder")
 	}
 	contacts(t, "gust-down")
+	s, err := p.take(nil)
+	if err != nil || s.host.name != "gust-read-ok" {
+		t.Fatal("scheduled compilation on the known failed provider", s, err)
+	}
+	p.release(s, nil, nil, nil)
 	for _, j := range jobs {
 		pages, err := p.lookupResults(p.ctx, []string{j.key})
 		if err != nil {
@@ -256,6 +261,11 @@ func TestDiscoveryCancellationAndLocalRoutes(t *testing.T) {
 		p.local.release()
 		if err := <-done; err != nil || p.DiscoveryStats().ResultLookups != 0 || p.WorkersRequested() != 0 {
 			t.Fatal("cold gateway opened", err)
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if _, err := p.DoZig(plan.Key(), plan, func(context.Context) (store.Result, error) { return store.Result{}, nil }, nil); err != nil || p.DiscoveryStats().ResultLookups != 0 || p.WorkersRequested() != 0 {
+			t.Fatal("expired empty queue was mistaken for a connected gateway", err)
 		}
 		h := p.reserveRead(1)
 		h.readGate <- struct{}{}

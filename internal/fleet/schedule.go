@@ -122,6 +122,15 @@ func (p *Pool) host() *host {
 func (p *Pool) reserve(inputs []store.File, skip *host, readyOnly bool) *slot {
 	h := p.ready.best(inputs, skip)
 	if !readyOnly && (h == nil || h.active > 0) {
+		// A cache-only attempt may already have ruled out the next
+		// provider. Promote each such position once without reserving it.
+		for {
+			next := p.discovery.sparse[len(p.hosts)]
+			if next == nil || next.openError == nil {
+				break
+			}
+			p.host()
+		}
 		if len(p.hosts) < p.workerCount() {
 			h = p.host()
 		} else if other := p.openable.best(inputs, skip); other != nil && (h == nil || other.active < h.active) {
