@@ -7,7 +7,18 @@ date: 2027-01-01
 
 # Worker cache discovery
 
-**Measurement plan, before implementation.** This page is reserved for the comparison and its downloadable, self-contained HTML5 report. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
+The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
+
+## Publish each batch
+
+Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). Keep previous observations. The [Pages workflow](../../.github/workflows/pages.yml) checks the data and builds one self-contained page when report inputs land on main. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
+
+The [Pages API](https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site) and [custom workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) were checked on 2027-01-01. The repository uses the workflow publishing source. To preview the same file locally with Node.js 22 or newer, run the checks and build the page. Open `.scratch/site/index.html` offline.
+
+```sh
+scripts/headless.sh node --test scripts/cache-report.test.mjs
+scripts/headless.sh node scripts/cache-report.mjs .scratch/site
+```
 
 ## Compare the same work
 
