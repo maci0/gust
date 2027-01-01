@@ -31,4 +31,15 @@ The five-area review started at `0a1055b`. Treat a wrong artifact or a successfu
 | Rust | A procedural macro reading a private environment value produced 2 locally and 1 on the worker and on replay. | Keep undeclared inputs private and preserve local expansion semantics. |
 | Worker operations | Cancellation after a slot grant left a busy reservation. Session listings could retain an old provider's status. Empty caches omitted expected JSON fields. | Check reservation accounting, provider changes and empty-cache diagnostics. |
 
-The [roadmap](../roadmaps/plan.md) tracks the current disposition of these findings and the remaining milestone work.
+## Corrections and checks
+
+| Area | How the reproducer now behaves |
+| --- | --- |
+| Zig with C | [Header paths and identity](zig-c-code.md#header-paths-and-file-identity) trigger a rebuild when directory traversal or file aliases change. Ambiguous paths stay uncached. |
+| GCC | [Precompiled header consumers](cpp-workers.md#gcc-precompiled-headers) stay with the original driver before cache lookup. Objects and dependency files match. |
+| Native linking | [Order-sensitive archives](linkers.md#archive-order) keep the project linker. Tests check which definition runs and whether an unresolved reference fails. |
+| Rust | [Private macro inputs](rust-rebuilds.md#private-macro-inputs) stay local by default. A controlled consumer can opt in, and withdrawing that permission stops reuse. |
+| Worker scheduling | [Cancellation after a grant](worker-setup.md#worker-command-preparation) returns the slot. The race check passed 100 repetitions. Pool validation uses an immutable snapshot of enrolled names. |
+| Worker status and caches | [Provider changes and unused caches](sessions.md#provider-changes-and-unused-caches) now show only matching sessions and preserve zero counts and preview status. |
+
+These checks cover the reported failures. The [roadmap](../roadmaps/plan.md#release-readiness) tracks the remaining release checks.

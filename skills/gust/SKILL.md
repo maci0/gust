@@ -13,6 +13,10 @@ gust zig build test
 
 Exit status, compiler diagnostics, and test output match the original tool; judge builds by exit status.
 
+## Distribute one program
+
+Check the [project guides](../../docs/guides/README.md) before changing another project's build. Inspect the existing compiler calls and preserve independent steps already present. A [single Zig executable](../../docs/guides/zig.md) can link separate objects built on different machines. Additional imports alone leave one compiler invocation. Compare with the plain build and test behavior. For proof of distribution, require uncached `remote` results for different parts of that program on distinct workers.
+
 ## Pick a command
 
 | Project | Command |

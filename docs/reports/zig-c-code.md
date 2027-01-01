@@ -14,7 +14,7 @@ date: 2026-12-31
 | Project | Zig | Build | Zig alone | With Gust |
 | --- | --- | --- | ---: | ---: |
 | 2 C files + libc | 0.17.1 | Clean | 827 ms | **49 ms** |
-| Same | 0.17.1 | Unchanged | 18.3 ms | **15.4 ms** |
+| 2 C files + libc | 0.17.1 | Unchanged | 18.3 ms | **15.4 ms** |
 | [lz4](https://github.com/allyourcodebase/lz4) (1 compile) | 0.17.1 | Clean | 2,191 ms | **61 ms** |
 | [zstd](https://github.com/allyourcodebase/zstd) (10 compiles) | 0.17.1 | Clean | 2,473 ms | **129 ms** |
 | [libpng](https://github.com/allyourcodebase/libpng) (2 compiles) | 0.16.0 | Clean | 1,438 ms | **993 ms** |

@@ -28,7 +28,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ### Readiness review
 
-The owner authorized five reviewers for this check of the merged roadmap. The [verification record](../reports/readiness.md) distinguishes merged work from published releases. Correct the [reproduced output differences](../reports/readiness.md#priority-findings) before widening compiler eligibility. Confirm release readiness with the final candidate.
+Five reviewers checked the roadmap against the merged code. The [verification record](../reports/readiness.md) distinguishes merged work from published releases. The [corrections and regression checks](../reports/readiness.md#corrections-and-checks) cover the reproduced output differences, cancellation, worker status and cache reports. Confirm release readiness with the final candidate.
 
 ### Next steps
 
@@ -56,10 +56,10 @@ The owner authorized five reviewers for this check of the merged roadmap. The [v
   3. Eligible Zig 0.17.1 [header translations](../reports/zig-c-code.md#header-translation) cache locally on Linux.
   4. [Worker cache limits](../designs/worker-cache.md) support one-time pruning and preview on enrolled machines.
   5. [Verified cache hits and restores](../reports/outputs.md#verification-allocations-after-0100) reuse bounded verification buffers.
-- **Cold builds after 0.10.1.** Four improvements in review. Compare fresh builds, clean restores and edits with the same compiler and build graph. Use only the four allocated workers for live comparisons.
-  1. [Toolchain fingerprints](../designs/hot-path.md#cold-toolchain-fingerprints) in review. [Tests](../../internal/zig/fingerprint_snapshot_test.go) preserve both key formats and reject changed inputs. [Fresh, warm, clean and edit measurements](../reports/toolchain.md#cold-fingerprints-after-0101) cover both Zig versions. Pure Zig lookup heap bytes and graph edit time increased.
+- **Cold builds after 0.10.1.** Four improvements merged. Compare fresh builds, clean restores and edits with the same compiler and build graph. Use only the four allocated workers for live comparisons.
+  1. [Toolchain fingerprints](../designs/hot-path.md#cold-toolchain-fingerprints). [Tests](../../internal/zig/fingerprint_snapshot_test.go) preserve both key formats and reject changed inputs. [Fresh, warm, clean and edit measurements](../reports/toolchain.md#cold-fingerprints-after-0101) cover both Zig versions. Pure Zig lookup heap bytes and graph edit time increased.
   2. [Cold output capture](../designs/hot-path.md#7-capture-compiler-outputs-with-one-digest) compares staged and source bytes with one digest. [Tests](../../internal/store/capture_test.go) cover failures, concurrent publication and cross-mount staging. [Measurements](../reports/capture.md) show 1.51× faster capture of a rewritten Zig executable on Btrfs and 1.04× faster fresh eight-program builds. Clean restores and edits were slower.
-  3. [Cold worker setup](../designs/hot-path.md#cold-worker-setup) queues greetings while streams open and shares a bounded patch base copy. [Ordering and cancellation tests](../../internal/relay/greeting_test.go) and [four-worker comparisons](../reports/worker-setup.md) cover placement, retries, resource use and wire traffic. In review. Separate binary uploads through the gateway remain possible.
+  3. [Cold worker setup](../designs/hot-path.md#cold-worker-setup) queues greetings while streams open and shares a bounded patch base copy. [Ordering and cancellation tests](../../internal/relay/greeting_test.go) and [four-worker comparisons](../reports/worker-setup.md) cover placement, retries, resource use and wire traffic. Separate binary uploads through the gateway remain possible.
   4. [First CPU query](../designs/hot-path.md#first-linux-x86-64-cpu-query) on Linux x86-64. [Parity tests](../../internal/zig/native_test.go) cover both Zig versions. With both caches empty, [first-object times](../reports/native.md#first-object-with-empty-compiler-and-gust-caches) fell from 2.19–2.40 s to 182 ms, still above plain Zig.
 
 [Combined cold measurements](../reports/cold-builds.md) include both [fresh compiler caches](../research/zig-and-scheduling.md#what-a-cold-graph-measures) and a populated global cache. A first native object improved up to 14×. The eight-program graph with a fresh global cache took 2.8% longer before the runner change.
