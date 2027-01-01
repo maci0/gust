@@ -8,12 +8,17 @@ import (
 	"strings"
 )
 
+// Interpreter checks host programs for the Linux x86-64 GCC and Rust workers.
+// A cross compiler's target architecture does not identify its host binary.
 func Interpreter(path string) (string, error) {
 	f, err := elf.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
+	if f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB || f.Machine != elf.EM_X86_64 {
+		return "", errors.New("compiler is not a Linux x86-64 host executable")
+	}
 	for _, p := range f.Progs {
 		if p.Type == elf.PT_INTERP {
 			b, err := io.ReadAll(io.LimitReader(p.Open(), 4096))

@@ -43,6 +43,43 @@ func systemProgram(path string) bool {
 	return absolute(path) && (within(path, "/usr/bin") || within(path, "/bin") || within(path, "/usr/lib/gcc"))
 }
 
+func (b Bundle) cross() bool {
+	return filepath.Base(b.Exe) == "aarch64-linux-gnu-gcc"
+}
+
+func (b Bundle) binutil(path string) bool {
+	return systemProgram(path) || b.cross() && (path == "/usr/aarch64-linux-gnu/bin/as" || path == "/usr/aarch64-linux-gnu/bin/objcopy")
+}
+
+func (b Bundle) supportsTarget(target string) bool {
+	if b.cross() {
+		return target == "aarch64-linux-gnu"
+	}
+	return strings.HasPrefix(target, "x86_64-") && strings.HasSuffix(target, "-linux-gnu")
+}
+
+// Cross GCC often reports a path through several parent directories. Only
+// collapse those components if the kernel resolves both names to one file.
+func (b Bundle) programPath(name, path string, valid func(string) bool) (string, error) {
+	if path == name && !b.cross() {
+		path = "/usr/bin/" + name
+	}
+	if b.cross() && filepath.IsAbs(path) {
+		if clean := filepath.Clean(path); clean != path {
+			actual, err := os.Stat(path)
+			normalized, cleanErr := os.Stat(clean)
+			if err != nil || cleanErr != nil || !os.SameFile(actual, normalized) {
+				return "", errors.New("ambiguous GCC subprogram path")
+			}
+			path = clean
+		}
+	}
+	if !valid(path) {
+		return "", errors.New("unverified GCC subprogram")
+	}
+	return path, nil
+}
+
 const loader = "/lib64/ld-linux-x86-64.so.2"
 
 // locale gives messages the same quotation marks as a UTF-8 terminal. The C
@@ -50,7 +87,7 @@ const loader = "/lib64/ld-linux-x86-64.so.2"
 const locale = "/usr/lib/locale/C.utf8/LC_CTYPE"
 
 func (b Bundle) Check() error {
-	if b.Loader != loader || !systemProgram(b.Exe) || !systemProgram(b.Frontend) || !systemProgram(b.Assembler) || !systemProgram(b.Objcopy) ||
+	if b.Loader != loader || !systemProgram(b.Exe) || !systemProgram(b.Frontend) || !b.binutil(b.Assembler) || !b.binutil(b.Objcopy) ||
 		store.Validate(b.Files) != nil {
 		return errors.New("invalid GCC toolchain manifest")
 	}
@@ -99,7 +136,7 @@ func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 		return nil, errors.New("native C worker currently requires GCC")
 	}
 	target, err := compilerCommand(ctx, exe, "-dumpmachine").Output()
-	if err != nil || !strings.HasPrefix(string(target), "x86_64-") || !strings.HasSuffix(strings.TrimSpace(string(target)), "-linux-gnu") {
+	if err != nil || !t.supportsTarget(strings.TrimSpace(string(target))) {
 		return nil, errors.New("unverified GCC target")
 	}
 	frontend := "cc1"
@@ -108,27 +145,20 @@ func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 	} else {
 		frontend = "cc1plus"
 	}
-	program := func(name string) (string, error) {
+	program := func(name string, valid func(string) bool) (string, error) {
 		out, err := compilerCommand(ctx, exe, "-print-prog-name="+name).Output()
-		path := strings.TrimSpace(string(out))
 		if err != nil {
 			return "", err
 		}
-		if path == name {
-			path = "/usr/bin/" + name // GCC searches PATH itself.
-		}
-		if !systemProgram(path) {
-			return "", errors.New("unverified GCC subprogram")
-		}
-		return path, nil
+		return t.programPath(name, strings.TrimSpace(string(out)), valid)
 	}
-	if t.Frontend, err = program(frontend); err != nil {
+	if t.Frontend, err = program(frontend, systemProgram); err != nil {
 		return nil, err
 	}
-	if t.Assembler, err = program("as"); err != nil {
+	if t.Assembler, err = program("as", t.binutil); err != nil {
 		return nil, err
 	}
-	if t.Objcopy, err = program("objcopy"); err != nil {
+	if t.Objcopy, err = program("objcopy", t.binutil); err != nil {
 		return nil, err
 	}
 	programs := []string{exe, t.Frontend, t.Assembler, t.Objcopy}
@@ -136,7 +166,8 @@ func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 	libs := make(map[string]string)
 	for _, p := range programs {
 		real, err := filepath.EvalSymlinks(p)
-		if err != nil || !systemProgram(real) {
+		valid := systemProgram(real) || (p == t.Assembler || p == t.Objcopy) && t.binutil(real)
+		if err != nil || !valid {
 			return nil, errors.New("unverified GCC executable path")
 		}
 		interp, err := compiler.Interpreter(real)

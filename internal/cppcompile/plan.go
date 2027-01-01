@@ -437,6 +437,9 @@ func parseSearch(log string) (search, error) {
 
 // Plan lists all command inputs via local -M plus separate __has_include resolution.
 func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []string, p Invocation) (Action, func() error, error) {
+	if err := p.checkTarget(t.Bundle); err != nil {
+		return Action{}, nil, err
+	}
 	a := Action{Dir: dir, ToolID: t.Key(), Args: args, Env: append(slices.Clone(env), "PWD="+dir)}
 	if p.Native {
 		n, err := t.native()

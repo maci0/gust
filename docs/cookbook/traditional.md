@@ -45,7 +45,7 @@ gust --trace make -j4
 gust --trace ninja -C build
 ```
 
-Gust prepends temporary aliases for installed `cc`, `c++`, `gcc`, `g++`, `clang`, and `clang++` while preserving Make args, variables, and recursive jobservers. Absolute compiler paths and unaliased names (e.g., prefixed cross compilers) bypass aliases. Plain `cmake` inside Make receives the original `PATH` so generated trees do not capture temporary aliases.
+Gust prepends temporary aliases for installed `cc`, `c++`, `gcc`, `g++`, `clang`, and `clang++` while preserving Make args, variables, and recursive jobservers. Native GCC workers also alias `aarch64-linux-gnu-gcc`. Absolute compiler paths and other unaliased names bypass aliases. Plain `cmake` inside Make receives the original `PATH` so generated trees do not capture temporary aliases.
 
 All six driver names also work directly after `gust`:
 
@@ -90,6 +90,20 @@ scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust
 
 The check compares 24 objects and 24 dependency files with plain Make on each build. Default Make and a shell build after a header edit must use every worker. A clean replay must hit the client cache for every source. Output columns give the worker, action count, bytes sent and bytes received for the actions. The offline nested suite reports `SKIP` for three cases if ccache is missing.
 
+The verified Linux x86-64 layout uses `/usr/bin/aarch64-linux-gnu-gcc`, its frontend under `/usr/lib/gcc`, and cross binutils under `/usr/aarch64-linux-gnu/bin`. Unverified layouts such as `/usr/lib/gcc-cross`, bare assembler lookups and native CPU settings stay with the original compiler. Gust accepts `-Wa,-march=armv8.5-a` only for the cross target. Other prefixed drivers, including `aarch64-linux-gnu-g++`, have no automatic alias.
+
+Check the installed compiler and header invalidation locally. The test-only setting `GUST_TEST_CROSS_GCC=1` makes a missing or unsupported compiler fail the check.
+
+```sh
+scripts/headless.sh env GUST_TEST_CROSS_GCC=1 go test -count=1 ./internal/cppcompile -run '^TestInstalledAArch64GCC$'
+```
+
+With enrolled workers, the cross variant compares 12 AArch64 objects and their depfiles with plain Make and applies the same worker and cache checks. See the [Linux Kbuild comparison](../reports/wire.md#aarch64-kernel-cross-build).
+
+```sh
+scripts/headless.sh bash scripts/cppcheck/live.sh --live-cross bin/gust
+```
+
 With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake`, and `gust makepkg` compile GCC C/C++ jobs remotely on Linux x86-64 workers with [Bubblewrap](https://github.com/containers/bubblewrap) (no remote compiler needed; Gust ships client GCC once):
 
 ```sh
@@ -106,7 +120,7 @@ Kept local (with trace reason):
 - `__DATE__`/`__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
 - unenumerable inputs (`.incbin`/`.include`, complex `__has_include`)
 - non-default `PATH` assemblers
-- Clang, cross compilers, localized diagnostics, and CMake assembler files
+- Clang, cross compilers other than `aarch64-linux-gnu-gcc`, localized diagnostics, and CMake assembler files
 
 Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses; configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
 

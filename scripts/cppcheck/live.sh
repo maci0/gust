@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 2 || $1 != --live ]]; then
-    echo 'Usage: scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' >&2
+if [[ $# != 2 || ( $1 != --live && $1 != --live-cross ) ]]; then
+    echo 'Usage: scripts/headless.sh bash scripts/cppcheck/live.sh [--live|--live-cross] bin/gust' >&2
     exit 2
 fi
 gust=$(realpath "$2")
@@ -16,24 +16,40 @@ cd "$root"
 export GUST_CACHE_DIR="$root/cache" GUST_ROUTE=remote GUST_KEEPALIVE=off
 export GUST_LOCAL_JOBS=1 GUST_WORKER_SLOTS=1 CCACHE_DISABLE=1 LC_ALL=C
 mkdir src
+unset CROSS_COMPILE
+if [[ $1 == --live-cross ]]; then
+    export CROSS_COMPILE=aarch64-linux-gnu-
+fi
 for i in {1..12}; do
-    printf '#include "scale.h"\nint c%d(int n) { return SCALE*n+%d; }\n' "$i" "$i" >"src/c$i.c"
-    printf '#include "scale.h"\n#include <vector>\nint cpp%d(std::vector<int> v) { return SCALE*v.at(0)+%d; }\n' "$i" "$i" >"src/cpp$i.cc"
+    printf '#include "scale.h"\n#include <stdint.h>\nuint32_t c%d(uint32_t n) { return SCALE*n+%d; }\n' "$i" "$i" >"src/c$i.c"
+    if [[ $1 == --live ]]; then
+        printf '#include "scale.h"\n#include <vector>\nint cpp%d(std::vector<int> v) { return SCALE*v.at(0)+%d; }\n' "$i" "$i" >"src/cpp$i.cc"
+    fi
 done
 cat >Makefile <<'EOF'
 all: $(patsubst src/%.c,out/%.o,$(wildcard src/*.c)) $(patsubst src/%.cc,out/%.o,$(wildcard src/*.cc))
+ifdef CROSS_COMPILE
+ARM_ASFLAGS := -Wa,-march=armv8.5-a
+endif
 out/%.o: src/%.c
-	@gcc -g -O2 -MMD -c $< -o $@
+	@$(CROSS_COMPILE)gcc $(ARM_ASFLAGS) -g -O2 -MMD -c $< -o $@
 out/%.o: src/%.cc
 	@g++ -g -O2 -MMD -c $< -o $@
 EOF
-printf '%s\n' src/*.{c,cc} | sed 's,^src/,,' | sort >sources
+find src -type f -printf '%f\n' | sort >sources
 plain() {
     printf '#define SCALE %s\n' "$1" >src/scale.h
     rm -rf out
     mkdir out
     make -j4
-    [[ $(find out -type f | wc -l) == 48 ]]
+    [[ $(find out -type f | wc -l) == $(($(wc -l <sources) * 2)) ]]
+    if [[ -n ${CROSS_COMPILE:-} ]]; then
+        local header object
+        for object in out/*.o; do
+            header=$(readelf -h "$object")
+            grep -q 'Machine:.*AArch64' <<<"$header"
+        done
+    fi
     sha256sum out/* >expected
 }
 check() {

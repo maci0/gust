@@ -15,9 +15,13 @@ import (
 // PATH shims intercept bare gcc/clang calls without editing Make variables,
 // flags, MAKEFLAGS, or jobservers; already-wrapped commands route directly to real tools.
 func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
+	drivers := compilers
+	if opts.CPPLauncher != "" {
+		drivers = append(slices.Clone(drivers), "aarch64-linux-gnu-gcc")
+	}
 	var names []string
 	if c.program != "" {
-		for _, name := range compilers {
+		for _, name := range drivers {
 			if exe := optional(name); exe != "" && !c.wrapped(exe) {
 				names = append(names, name)
 			}
@@ -66,7 +70,7 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 				script.WriteString("export GUST_INTERNAL_COSMO_TRACE=1\n")
 			}
 			fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(opts.CosmoWrapper), quote(target))
-		} else if slices.Contains(compilers, name) {
+		} else if slices.Contains(drivers, name) {
 			if opts.Trace {
 				fmt.Fprintf(&script, "printf 'gust: %-8s %s\\n' >&2\n", name, c.label)
 			}

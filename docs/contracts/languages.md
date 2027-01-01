@@ -12,6 +12,7 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 | --- | --- | --- |
 | Zig | `gust zig build` | Gust caches eligible program, library and test compilations. Direct workers use a matching Linux x86-64 Zig distribution. The build runner, test execution and [Zig 0.17.1 header translation](../designs/zig-c-code.md#translate-c-headers) stay on the client. See [Zig worker setup](../cookbook/sortie.md). |
 | C and C++ with GCC | `gust make`, `gust ninja`, `gust cmake` or `gust makepkg` | Gust caches eligible compilations and can run them on enrolled workers. The direct route needs Linux x86-64 on both sides and Bubblewrap on the workers. Linking stays on the client. See [GCC workers and supported flags](../cookbook/traditional.md#workers-for-c-and-c). |
+| AArch64 Linux C with GCC | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-` | With the GCC worker route enabled, the bare `aarch64-linux-gnu-gcc` driver can send eligible compilations to x86-64 Linux workers. Host tools, links and native CPU selections stay local. See [cross verification](../cookbook/traditional.md#workers-for-c-and-c). |
 | C and C++ with Clang | The same build commands, or `gust clang` and `gust clang++` | Gust can use installed caches and configured distcc where eligible. See [backend selection](../cookbook/traditional.md#c-and-c-backend-selection) and [distcc over Sortie](../cookbook/distcc.md). |
 | C and C++ with Cosmopolitan | `gust cosmocc`, `gust cosmoc++`, or a wrapped Make, Ninja or CMake build | Gust's local cache stores and restores both architecture slices of a fat object together. See [Cosmopolitan](../cookbook/traditional.md#cosmopolitan-cosmocc). |
 | Rust | `gust cargo build` | Gust caches eligible Cargo actions and can send supported native Linux x86-64 Rust compilations and links to enrolled workers with Bubblewrap. Build scripts execute on the client. Direct `gust rustc` can use installed sccache. See [Cargo and rustc](../cookbook/traditional.md#cargo-and-rustc). |
@@ -21,4 +22,4 @@ GCC and Cargo can send overflow to workers when the build has more jobs than loc
 
 ## Planned coverage
 
-The [roadmap](../roadmaps/plan.md) tracks direct Clang and C/C++ cross-compiler workers, Go, C3, Fil-C, Hare and Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.
+The [roadmap](../roadmaps/plan.md) tracks direct Clang, further C/C++ cross-compiler workers, Go, C3, Fil-C, Hare and Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.

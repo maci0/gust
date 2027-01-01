@@ -25,6 +25,16 @@ The Linux 6.19 x86 headers mention assembler directives in explanatory comments.
 
 Reuse the Zig worker's connection, cache and safety checks. Add an adapter that understands C compiler commands.
 
+### AArch64 GCC on x86-64 workers
+
+Wrap the bare `aarch64-linux-gnu-gcc` driver when native C workers are active. Keep the build driver's original arguments, variable precedence and host tools. GCC's reported target must match the driver, and the driver, frontend, assembler and objcopy must remain x86-64 executables with the supported loader. Permit only the corresponding system cross-binutils tree in addition to the existing executable roots. Keep native-CPU flags local for the cross driver. Hash the verified tool bundle and the headers read from the target sysroot through the existing action planner. Keep links local.
+
+Verify remote AArch64 object placement and byte parity on the same-path Linux `defconfig` comparison. Use an absolute host compiler path so host objects cannot satisfy the placement check. See [the cross-toolchain probe](../research/cpp-and-linkers.md#aarch64-gcc-for-kbuild).
+
+Apply the same target checks before planning and during worker validation. Only the cross route accepts the versioned ARM assembler option. Reject native CPU overrides hidden in feature lists and assembler flags. Check the host ELF machine independently of GCC's target. Preserve the original argv for local fallback.
+
+Save the kernel target with the reference and verify it against the ELF machine before comparing or replaying a run. A conflicting selection must fail. A cross audit needs a nonempty Kbuild C inventory and a matching count of remote C actions plus the known embedded configuration exception. Keep parity separate from placement.
+
 ### Eligible commands
 
 Accept single-source `-c` compiles whose expanded `@file` args all belong to known option families:

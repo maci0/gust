@@ -168,7 +168,7 @@ On 2027-01-01 four Sortie workers handled **2,974 actions** on Linux 6.19 x86-64
 
 The first comparison used a reference in another directory. Debug paths differed in 42 real-mode and objtool objects. Rebuilding the reference at the same path made all 42 byte-identical without stripping or excluding anything.
 
-With jq and one to four enrolled, trusted Sortie workers, run the following in the background. The script builds its own plain reference in the same directory because debug information embeds build paths. It then uses two slots per worker, two client slots and `GUST_ROUTE=remote`. Gust supplies the Make job count. The check compares every object and the four final artifacts, requires all enrolled workers, and rejects local C actions, retries, client hits and unavailable workers. It allows worker cache hits and reports them separately. Only the isolated cold check above measures complete stream traffic.
+With jq and one to four enrolled, trusted Sortie workers, run the following in the background. The script builds its own plain reference in the same directory because debug information embeds build paths. It defaults to two slots per worker, accepts `GUST_WORKER_SLOTS`, and uses two client slots and `GUST_ROUTE=remote`. Gust supplies the Make job count. The check compares every object and the four final artifacts, requires all enrolled workers, and rejects local C actions, retries, client hits and unavailable workers. It allows worker cache hits and reports them separately. Only the isolated cold check above measures complete stream traffic.
 
 ```sh
 scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust "$KERNEL_ARCHIVE"
@@ -179,6 +179,32 @@ To repeat the audit without contacting workers, set `LIVE` to the live run direc
 ```sh
 scripts/headless.sh bash scripts/kernelwire/live.sh --verify "$LIVE" "$GUST_CONFIG"
 ```
+
+### AArch64 kernel cross-build
+
+On 2027-01-01, Linux 6.19 `defconfig` cross-built for `aarch64-linux-gnu` with GCC 16.2.0 and binutils 2.47. Two x86-64 Sortie workers with four slots each handled **4,314 actions** (2,191 and 2,123), including 92 worker-cache hits. All **4,518 objects**, `.config`, `System.map`, `vmlinux.o` and `vmlinux` matched plain Make at the same path. The AArch64 `vmlinux` SHA-256 was `727b88c772349fbbc3520e4869f582561c2dbfd8bf9c853e7923b0cf0e483a71`.
+
+The first phase recorded 3,224 remote actions before the Sortie relays closed and 119 C actions fell back locally. Kbuild resumed in place after both workers reconnected and recorded another 1,090 remote actions. Two late kallsyms assembly actions fell back when a relay closed again. The artifact comparison passed and the strict placement check rejected the transport fallback.
+
+The [cross-toolchain fixture](../cookbook/traditional.md#workers-for-c-and-c) separately matched 12 worker-built AArch64 objects and their depfiles against plain Make, restored 12 client hits, and verified remote placement and byte parity after a header edit.
+
+During review on 2027-01-01 the same fixture ran with GCC 16.2.0, binutils 2.47 and four enrolled workers. It checked the machine type of every cross object. The workers handled 3, 4, 3 and 2 actions initially and three each after the header edit. Replay restored all 12 on the client. The native C and C++ control restored all 24 and used all four workers for the first and edited builds. The worker stores were retained, so remote placement can include worker hits.
+
+Run the comparison in the background with the x86-64 kernel prerequisites, `aarch64-linux-gnu-gcc`, cross binutils, GNU readelf, jq and a trusted kernel archive. The launcher keeps the build home private and uses Sortie's existing local state and SSH key lookup. An absolute host compiler keeps host actions outside the cross-compiler placement count. The verifier checks the reference ELF machine, compares artifacts, then reconciles a positive Kbuild `CC` object count with the trace. It permits one local `configs.c` action with the exact diagnostic for the embedded `kernel/config_data.gz` because GCC's dependency scan omits the `.incbin` input.
+
+```sh
+GUST_WORKER_SLOTS=4 KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- \
+  scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust "$KERNEL_ARCHIVE"
+```
+
+To separate the plain reference from the worker run, prepare it once. The preparation records the target in `ref/target`. The comparison restores the compiler prefix and refuses to overwrite an existing trace.
+
+```sh
+LIVE=$(KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- scripts/headless.sh bash scripts/kernelwire/check.sh --prepare "$KERNEL_ARCHIVE")
+scripts/headless.sh bash scripts/kernelwire/live.sh --compare bin/gust "$LIVE"
+```
+
+The [offline audit](#live-kernel-placement) needs no cross environment. Older references without target metadata use the machine in `ref/vmlinux`. Conflicting metadata or explicit settings fail. [Regression fixtures](../../scripts/kernelwire/main_test.go) reject empty C inventories, wrong architectures, missing actions and repeated configuration exceptions. The full kernel figures above come from the original run. The review repeated the live Make fixtures and the saved-run logic on synthetic kernels.
 
 ## What changed on the wire
 
