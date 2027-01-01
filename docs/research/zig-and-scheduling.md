@@ -46,6 +46,10 @@ The [GNU Make maintainer's jobserver description](https://make.mad-scientist.net
 
 ## Copying files
 
+Checked 2027-01-01 against [Go's copy contract](https://pkg.go.dev/io#CopyBuffer) and the installed Go 1.27.5 source. An [os.File](https://pkg.go.dev/os#File.WriteTo) source can bypass the buffer supplied to `io.CopyBuffer`. A [limited reader](https://pkg.go.dev/io#LimitReader) exposes only reads and can cap verification at the expected size plus one byte, detecting both short and oversized inputs. Go's default copy loop otherwise allocates up to 32 KiB per limited copy.
+
+On the 0.10.0 [output benchmark](../../internal/store/restore_test.go), copy plus hash of 12.6 MB allocated 34,670 bytes per iteration. Sampling allocations with `go tool pprof -alloc_space` also showed two maps on settled hits, one for decoding the note and one to rebuild it even when no file needed hashing.
+
 - [ioctl_ficlonerange](https://man7.org/linux/man-pages/man2/ioctl_ficlonerange.2.html) is atomic vs writers (supported on Btrfs/XFS/some NFS, not ext4): try clone → hash clone → rename; fall back to copy on error.
 - Go 1.27.5 uses `copy_file_range` only on direct copies (not while hashing).
 - macOS `clonefile` requires a new path and copies attributes (reset permissions after).

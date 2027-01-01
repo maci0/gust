@@ -56,6 +56,8 @@ Warm single-object build: [~3.9 ms](../reports/startup.md) (was 8.4 ms in 0.6.0)
 
 Single-open action record reads, bounded buffer reuse, and lazy worker/wrapper startup.
 
+For [verified file copies and hashes](../research/zig-and-scheduling.md#copying-files), lend each operation a private 32 KiB buffer. Keep up to eight idle buffers per process (256 KiB). Under contention, fall back to a fresh allocation without blocking. Retain no input lengths, hashes or validity decisions. A short input, an extra byte or a hash mismatch must still fail before publication. Check lowercase hexadecimal keys without allocating decoded hashes. For one already verified, matching output, avoid building another note map or joining the path again.
+
 ## SIMD
 
 **Implemented for Zig source scanning** (~42× over original loop; [scanner.md](../reports/scanner.md), [decision 0004](../decisions/0004-simd-scanner.md)). Go stdlib already accelerates SHA-256 and byte search; profile before adding new SIMD paths and always keep portable fallbacks + reference tests.
