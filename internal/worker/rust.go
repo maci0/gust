@@ -6,12 +6,21 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
 	"gust/internal/rustcompile"
 	"gust/internal/store"
 )
+
+func (c *Conn) PrepareRust(s *store.Store, id string, bundle rustcompile.Bundle, files []store.File) error {
+	if c.nativeID == id {
+		return nil
+	}
+	setup := bundle.Setup(files)
+	return c.PrepareNative(s, id, setup, slices.Concat(bundle.Files, setup.Preload))
+}
 
 func (c *Conn) serveRust(ctx context.Context, s *store.Store, h Hello) error {
 	if h.Version != rustcompile.Version {
@@ -24,18 +33,26 @@ func (c *Conn) serveRust(ctx context.Context, s *store.Store, h Hello) error {
 		return err
 	}
 	c.enableDict = true
-	var bundle rustcompile.Bundle
+	var bundle rustcompile.Setup
 	if err := c.recv(&bundle); err != nil {
 		return err
 	}
 	if err := bundle.Check(); err != nil || bundle.Key() != h.ToolID {
 		return c.send(answer{Error: "invalid Rust toolchain manifest"})
 	}
-	staged, err := c.stageNativeToolchain(ctx, s, bundle.Files, "rust-tools", h.ToolID)
+	staged, err := c.stageNativeToolchain(ctx, s, bundle.Files, "rust-tools", h.ToolID, bundle.Preload...)
 	if err != nil {
 		return c.send(answer{Error: err.Error()})
 	}
-	t := rustcompile.Tool{Bundle: bundle, ID: h.ToolID, Root: bundle.Root(), Staged: staged}
+	t := rustcompile.Tool{Bundle: bundle.Bundle, ID: h.ToolID, Root: bundle.Root(), Staged: staged}
+	dir, err := os.MkdirTemp(filepath.Join(s.Dir, "tmp"), "rust-sysroot-")
+	if err != nil {
+		return c.send(answer{Error: err.Error()})
+	}
+	defer os.RemoveAll(dir)
+	if err := t.StageSysroot(s, filepath.Join(dir, "root"), bundle.Preload); err != nil {
+		return c.send(answer{Error: err.Error()})
+	}
 	if err := c.send(answer{}); err != nil {
 		return err
 	}
@@ -58,7 +75,7 @@ func (c *Conn) processRust(ctx context.Context, s *store.Store, t rustcompile.To
 	if err != nil || a.CheckTool(t) != nil {
 		return c.send(answer{Error: "invalid Rust compile request"})
 	}
-	return c.processNative(ctx, s, a.Key(), a.Files, p.WorkerSlots(), failureRustCPU, rustcompile.ErrCPU,
+	return c.processNative(ctx, s, a.Key(), t.Inputs(a.Files), p.WorkerSlots(), failureRustCPU, rustcompile.ErrCPU,
 		func(result store.Result) error { _, err := a.CheckResult(result); return err },
 		func(duration *time.Duration) (store.Result, error) { return a.Compile(ctx, t, s, duration) })
 }
@@ -103,7 +120,7 @@ func (c *Conn) processNative(ctx context.Context, s *store.Store, key string, in
 
 // Stage each verified runtime once. All connections mount the published tree
 // read-only. The per-tool lock also prevents simultaneous first uploads.
-func (c *Conn) stageNativeToolchain(ctx context.Context, s *store.Store, files []store.File, namespace, key string) (string, error) {
+func (c *Conn) stageNativeToolchain(ctx context.Context, s *store.Store, files []store.File, namespace, key string, preload ...store.File) (string, error) {
 	base := filepath.Join(s.Dir, namespace)
 	if err := os.MkdirAll(base, 0700); err != nil {
 		return "", err
@@ -135,9 +152,12 @@ func (c *Conn) stageNativeToolchain(ctx context.Context, s *store.Store, files [
 				return "", errors.New("installed Rust toolchain file changed")
 			}
 		}
-		return dir, nil
+		// Only runtime publication requires the tool lock. The input protocol
+		// coordinates missing sysroot files across streams by digest.
+		_ = lock.Close()
+		return dir, c.receiveInputs(ctx, s, preload)
 	}
-	if err := c.receiveInputs(ctx, s, files); err != nil {
+	if err := c.receiveInputs(ctx, s, slices.Concat(files, preload)); err != nil {
 		return "", err
 	}
 	tmp, err := os.MkdirTemp(base, ".tool-")

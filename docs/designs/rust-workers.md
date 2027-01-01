@@ -20,7 +20,7 @@ Supports Linux x86-64 libraries, compatible proc macros/consumers, and executabl
 1. **Eligibility:** Native library builds and links using a supported GNU driver with system linker or bundled LLD; strips Cargo profile incremental dirs remotely (explicit `CARGO_INCREMENTAL=1` keeps jobs local).
 2. **Inputs:** Dep-info scan with binary dependency reporting; hashes reachable externs, declared package/workspace/`OUT_DIR` regular files, native archives (including named/shadowing static archives in system search dirs), and Cargo-provided compile-time env vars. Keeps scan and local fallback concurrency separate; excludes Cargo registry config, credentials, and host-only env.
 3. **Proc macro consumers:** Stages compatible macro libraries, package files, workspace manifest, and Cargo values. Because macros calling `std::env::var` or reading external files can escape dep-info (and silently default when absent in the sandbox), isolate affected packages via `GUST_RUST_LOCAL_PACKAGES` (token-expansion comparison is a possible future check).
-4. **Compiler identity:** Fingerprints `rustc`, runtime, native sysroot, and bundled linker tools; workers cache verified runtimes by digest and fetch per-action sysroot/linker blobs.
+4. **Compiler identity:** Fingerprints `rustc`, runtime, native sysroot and bundled linker tools. Workers cache runtimes by digest and [reuse verified standard files](../architecture/build.md#direct-rust-actions).
 5. **Outputs:** Restores verified `.rlib`, `.rmeta`, dep-info, and executables before replaying `rustc` JSON artifact messages (earlier `.rmeta` delivery could improve Cargo pipelining).
 
 ### Results from the client
