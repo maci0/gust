@@ -462,7 +462,18 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 			result, facts, doubt, err = p.CompileForeign(ctx, b.tool, b.store)
 			return result, err
 		}
-		return p.Compile(ctx, b.tool, b.dir, p.Cache, b.store)
+		cache := p.Cache
+		if p.CLibrary != "" {
+			// A new project header may shadow a bundled one without
+			// invalidating Zig's old object. Isolate misses like worker jobs.
+			private, err := os.MkdirTemp(filepath.Join(b.store.Dir, "tmp"), "c-object-")
+			if err != nil {
+				return store.Result{}, err
+			}
+			defer os.RemoveAll(private)
+			cache = private
+		}
+		return p.Compile(ctx, b.tool, b.dir, cache, b.store)
 	}
 	retry := func(host string, err error) {
 		b.report(event{Event: "retry", Key: key, Name: p.Name, Command: p.Args[0], Worker: host, Reason: err.Error()})
@@ -486,7 +497,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 			return nil, "", err
 		}
 		remote := done.Worker != ""
-		reply, path, err := b.restore(p, done.Result, remote, done.Cached)
+		reply, path, err := b.restore(p, done.Result, remote || p.CLibrary != "", done.Cached)
 		if err != nil {
 			if !remote {
 				return nil, "", err

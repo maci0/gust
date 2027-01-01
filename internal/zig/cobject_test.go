@@ -42,6 +42,12 @@ func TestCObjectInputContract(t *testing.T) {
 		return p
 	}
 	initial := plan(base)
+	t.Run("custom include search", func(t *testing.T) {
+		t.Setenv("CPATH", dir)
+		if _, err := (&Sources{Cache: cache}).Plan(tool, "simple", dir, base, false); err == nil || !strings.Contains(err.Error(), "CPATH") {
+			t.Fatal("expected native compiler for CPATH", err)
+		}
+	})
 	if len(initial.Files) != 4 || initial.Args[5] != "src/main.c" {
 		t.Fatalf("unexpected portable manifest %+v", initial)
 	}

@@ -5,6 +5,7 @@
 ### Added
 
 - Distribute eligible stripped release-mode C and mixed Zig/C objects built for explicit x86-64 and AArch64 Linux musl targets. Gust verifies project headers and the worker's complete Zig library. Native C builds and host dependencies stay local.
+- Respect `CPATH` by passing the invocation to Zig. Isolate local portable C object misses so new project headers can shadow earlier bundled headers.
 
 ## 0.10.0 - 2027-01-01
 

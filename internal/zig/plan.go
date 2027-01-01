@@ -31,7 +31,7 @@ type Action struct {
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
 	if a.CLibrary != "" {
-		return store.Sum(append([]byte("gust-zig-c-object-v1\x00"), data...))
+		return store.Sum(append([]byte("gust-zig-c-object-v2\x00"), data...))
 	}
 	// Previous worker archives may contain absolute, per-job member paths.
 	if len(a.Args) != 0 && a.Args[0] == "build-lib" {
@@ -126,7 +126,7 @@ func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, 
 	if len(args) == 0 || !(IsCompile(args) || args[0] == "run") {
 		return p, errors.New("not a compile")
 	}
-	for _, k := range []string{"ZIG_LIBC", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK", "NIX_LDFLAGS"} {
+	for _, k := range []string{"ZIG_LIBC", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK", "NIX_LDFLAGS"} {
 		if os.Getenv(k) != "" {
 			return p, fmt.Errorf("local toolchain environment %s", k)
 		}
