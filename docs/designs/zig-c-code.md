@@ -34,6 +34,16 @@ Uncached (compiled locally without storing): `__DATE__`/`__TIME__`/`__TIMESTAMP_
 
 Client-only so host headers/libraries never leak to workers (explicit-target C using Zig's bundled libc can later distribute per [zig-workers.md](zig-workers.md#2-c-sources-and-cimport)).
 
+### Translate C headers
+
+On Linux, let the two shims forward Zig 0.17.1 Maker's one-shot `translate-c` requests to the coordinator. Leave direct invocations and worker eligibility unchanged. Accept a single C source or header, ordinary include directories, defines, target, optimization, libc and known language modes. Pass other commands through unchanged.
+
+Use the existing local C request key and dependency notes. Keep the source spelling, argument order, working directory, toolchain and native environment in the key. Include the actual target and compiler-reported header dependencies. Check negative include probes as well as the files read. Never cache unverifiable translations.
+
+On a miss, give the compiler a fresh private local cache to avoid [stale header selection](../research/zig-c-inputs.md#zig-0171-translation). Accept only a successful, diagnostic-free translation with the root source among its reported inputs, a final digest and exactly the expected generated Zig file. Publish verified bytes through the usual store and return the compiler reply. Keep the ordinary compiler protocol strict about its final error bundle.
+
+Test plain versus Gust output, clean replay, header and macro edits, changed include precedence, unsupported flags, invalid headers and both shims. Compare clean, warm and edited build times against the previous Gust binary. Report CPU and memory alongside wall time.
+
 ## Settings
 
 None (`--no-cache` bypasses as usual).
@@ -59,4 +69,4 @@ Compare plain Zig vs Gust on clean-checkout and warm C-containing Zig builds.
 
 ## Out of scope
 
-Standalone `zig cc` for other build systems, `translate-c`, Objective-C.
+Standalone `zig cc` for other build systems, direct `zig translate-c`, Objective-C.

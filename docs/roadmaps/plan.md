@@ -37,7 +37,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **After 0.10.0, Zig first.** Prepare the next independent changes as tested pull requests. Five subagents are authorized for this batch only. The four-worker allocation is unchanged.
   1. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
   2. Distribute explicit-target Zig C-code builds.
-  3. Cache Zig 0.17 `translate-c` steps.
+  3. Cache [Zig 0.17.1 translation steps](../designs/zig-c-code.md#translate-c-headers) on Linux clients with verified header dependencies, fallback and byte comparisons.
   4. Add worker cache limits.
 
 ### Risks
