@@ -20,6 +20,7 @@ Gust protects against accidents, corruption, and stale results. **It does not pr
 | C/C++ on workers | Sources, every read/probed header, GCC + libraries, args, fixed compiler env vars | Selected sessions |
 | C/C++ via `distcc` | Preprocessed source, paths, args (per `distcc`) | Configured `distcc` hosts or selected sessions |
 | [Rebrew actions](../cookbook/traditional.md#rebrew) | Declared compiler inputs, sandbox environment, compiler arguments, image digest and guest paths, which can include the absolute project path | Trusted worker with a compatible Rebrew executor |
+| Fil-C on workers | Selected sources and headers, driver arguments, original paths, compiler, host libraries and six named [ABI runtime files](../../internal/cppcompile/filc.go). The distribution's runtime can embed its installation path | Selected sessions |
 | Rust on workers | `rustc` + runtime, declared sources/libraries, args, paths, Cargo-provided compile-time values | Enrolled worker |
 | Rust via `sccache` | Per `sccache` settings | `sccache` storage |
 | [Hare](../designs/hare.md) on workers | `harec`, QBE, their runtime, module sources and imported typedefs or generated SSA, relative names, namespace and validated epoch | Enrolled worker |

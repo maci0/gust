@@ -25,10 +25,13 @@
 - Opt into verified native GCC and Clang linker choices with [`GUST_LINKER`](docs/cookbook/traditional.md#native-links). Explicit project choices win and a failed accelerated link retries with the project driver.
 - [`gust doctor`](docs/contracts/cli.md#installation-check) checks requested linkers with fresh native C and C++ probes and identifies the drivers that passed.
 - Linux x86-64 Cargo builds can [reuse verified nonincremental libraries](docs/cookbook/traditional.md#cargo-and-rustc) without sccache or enrolled workers, at any job count. Workers receive selected sysroot files with the compiler runtime and reuse them across matching crates.
+- Opt into [local Rust linker selection](docs/cookbook/traditional.md#local-rust-linker-selection) for native GNU/Linux x86-64 Cargo and rustc programs. Gust preserves custom linkers and checks runtime version requirements before publishing.
+- Cache native C and C++ objects from [Fil-C 0.687](docs/cookbook/traditional.md#fil-c) on Linux x86-64 and distribute eligible compilations with the client's compiler, headers and runtime. Fil-C has its own cache identity.
+- Linux x86-64 workers can compile eligible system Clang and Clang++ jobs, including explicit AArch64 Linux GNU targets. Gust verifies the driver plan, compiler, runtime and headers. [Worker checks](docs/cookbook/traditional.md#clang-workers).
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
-- Opt into [local Rust linker selection](docs/cookbook/traditional.md#local-rust-linker-selection) for native GNU/Linux x86-64 Cargo and rustc programs. Gust preserves custom linkers and checks runtime version requirements before publishing.
+- Distribute MIPS little-endian GCC and G++ and AArch64 G++ compilations with [target-specific binutils checks](docs/cookbook/traditional.md#workers-for-c-and-c).
 
 ## 0.10.1 - 2027-01-01
 

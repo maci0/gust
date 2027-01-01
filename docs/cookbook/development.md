@@ -22,7 +22,7 @@ make check
 | `internal/zig` | Zig discovery, fingerprints, input scanning, action keys and compiler protocol |
 | `internal/compiler` | ELF, library and sandbox helpers shared by the native compilers |
 | `internal/linker` | Native compiler checks, linker smoke probes and local fallback |
-| `internal/cppcompile` | GCC options, input discovery, action keys and isolated worker execution |
+| `internal/cppcompile` | GCC, Clang and Fil-C options, input discovery, action keys and isolated worker execution |
 | `internal/rustcompile` | Rust compiler identity, dependency scans, action keys and isolated worker execution |
 | `internal/gocompile` | Go package action admission, portable manifests and isolated execution |
 | `internal/harecompile` | Hare module imports, typedefs, portable SSA and assembly output validation |
@@ -62,6 +62,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make fleetcheck` | Test distribution with simulated workers |
 | `make wirecheck` | Verify Protocol v9 wire byte reduction across edits, siblings, replays and upgrades |
 | `make kernelwire` | Set `KERNEL_ARCHIVE` to a trusted Linux source tarball to compare [cold Linux worker traffic](../reports/wire.md#kernel-build) and plain build artifacts on Linux x86-64 |
+| `scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"` | [Compare a kernel and module](../reports/wire.md#kernel-and-module-comparison), trace placement and verify a no-op rebuild. Also accepts `clang` and `in` |
 | `scripts/headless.sh go run ./scripts/wirebench --save-pairs .scratch/wire-pairs` | Save real Zig outputs in a new directory for [full round-trip measurements](../reports/wire.md#sender-and-receiver-together) |
 | `scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1` | Compare [framing, verified sends and delta reconstruction](../reports/wire.md#incremental-output-processing) |
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
@@ -69,6 +70,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
 | `make harecheck` | Compare Hare module outputs, binaries, worker placement, no-op, clean replay, edits, errors and worker outage. Set `HARE_PROJECT` to check an additional local project |
 | `make c3check` | Verify the pinned C3 release, compare the public nolibc program and check object placement with an offline worker. Set `C3_PROJECT` to an existing nolibc directory and put static 0.8.7 on `PATH` to skip downloads. |
+| `make filccheck` | Run the [Fil-C compiler and zlib checks](traditional.md#verify-fil-c) on Linux x86-64 with an isolated offline worker |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check stock Rebrew OCI and [parallel unshare dispatch](../reports/rebrew.md#stock-unshare-loopback) through CMake and Verify with a native cross compiler |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
@@ -96,7 +98,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | Shim | `GUST_BUILD_SHIM=on make build`, `make shimcheck`, `make enginecheck` |
 | Make, CMake, Ninja, Cargo, wrappers | `make traditional-smoke` |
 | Autotools, Meson, SCons | `make buildtoolcheck` |
-| C/C++ workers | Offline `cppcheck` below |
+| C/C++ workers | Offline `cppcheck` below and [Clang checks](traditional.md#clang-workers) |
 | Cosmopolitan (`internal/cosmo`) | `make check`, `make shimcheck`, `make cosmocheck` |
 | Hare | `make harecheck` on Linux x86-64 with Hare and harec 0.26.3, QBE 1.3, GNU binutils and time, Bubblewrap, jq and enabled user namespaces |
 | `distcc` | `make distcccheck` |
@@ -138,8 +140,10 @@ scripts/headless.sh go test -count=1 -v ./scripts/gocheck -args -live -workers=g
 | `GUST_HEADLESS_MEMORY`, `GUST_HEADLESS_TASKS` | [Headless resource limits](headless.md#resource-limits) |
 | `GUST_TEST_CLONE_DIR` | Reflink-capable directory for clone tests |
 | `GUST_TEST_ZIG` | Zig binary for real compiler tests (skipped if unset) |
+| `GUST_TEST_CLANG` | Set to `1` on Linux x86-64 with system Clang++ and Bubblewrap to stage the toolchain and byte-compare a sandboxed AArch64 compile |
 | `GUST_TEST_SHIM` | Native shim binary under test |
 | `GUST_TEST_RUSTC` | Real `rustc` for Rust wrapper tests |
+| `GUST_TEST_FILC` | Absolute path to the Fil-C 0.687 musl `build/bin/filcc` for the installed compiler test |
 | `GUST_TEST_UPDATE_FROM`, `GUST_TEST_UPDATE_TAG` | Release dir and tag for packaged update test |
 
 ## Before you commit

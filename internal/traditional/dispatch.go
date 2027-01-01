@@ -113,6 +113,9 @@ func (c compiler) route(cmd *exec.Cmd, role string, opts Options) {
 			cmd.Env = append(cmd.Env, routePrefix+"SET_"+kv)
 		}
 	}
+	if role == "C" && opts.FilCLauncher != "" {
+		cmd.Env = append(cmd.Env, routePrefix+"FILC="+opts.FilCLauncher)
+	}
 	if role == "C" && opts.CosmoWrapper != "" {
 		cmd.Env = append(cmd.Env, routePrefix+"COSMO="+opts.CosmoWrapper)
 		if opts.TraceJSON {
@@ -155,6 +158,11 @@ fi
 // Non-Zig fallback CMake launcher stores no project args or user paths; runs original compiler outside Gust.
 const cmakeFallback = `#!/bin/sh
 set -eu
+case "$1" in
+    */filcc|*/fil++|*/build/bin/clang|*/build/bin/clang++)
+        if [ -n "${GUST_INTERNAL_TRAD_FILC:-}" ]; then exec "$GUST_INTERNAL_TRAD_FILC" "$@"; fi
+        ;;
+esac
 case "${1##*/}" in
     cosmocc|cosmoc++|unknown-unknown-cosmo-cc|unknown-unknown-cosmo-c++|x86_64-unknown-cosmo-cc|x86_64-unknown-cosmo-c++|aarch64-unknown-cosmo-cc|aarch64-unknown-cosmo-c++)
         if [ -n "${GUST_INTERNAL_TRAD_COSMO:-}" ]; then exec "$GUST_INTERNAL_TRAD_COSMO" "$@"; fi

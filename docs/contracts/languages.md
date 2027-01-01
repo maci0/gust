@@ -12,16 +12,17 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 | --- | --- | --- |
 | Zig | `gust zig build` | Gust caches eligible program, library and test compilations. Direct workers use a matching Linux x86-64 Zig distribution. The build runner, test execution and [Zig 0.17.1 header translation](../designs/zig-c-code.md#translate-c-headers) stay on the client. See [Zig worker setup](../cookbook/sortie.md). |
 | C and C++ with GCC | `gust make`, `gust ninja`, `gust cmake` or `gust makepkg` | Gust caches eligible compilations and can run them on enrolled workers. The direct route needs Linux x86-64 on both sides and Bubblewrap on the workers. Linking stays on the client. See [GCC workers and supported flags](../cookbook/traditional.md#workers-for-c-and-c). |
-| AArch64 Linux C with GCC | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-` | With the GCC worker route enabled, the bare `aarch64-linux-gnu-gcc` driver can send eligible compilations to x86-64 Linux workers. Host tools, links and native CPU selections stay local. See [cross verification](../cookbook/traditional.md#workers-for-c-and-c). |
-| C and C++ with Clang | The same build commands, or `gust clang` and `gust clang++` | Gust can use installed caches and configured distcc where eligible. See [backend selection](../cookbook/traditional.md#c-and-c-backend-selection) and [distcc over Sortie](../cookbook/distcc.md). |
+| AArch64 and little-endian MIPS Linux C and C++ | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-` or `gust make CC=mipsel-linux-gnu-gcc CXX=mipsel-linux-gnu-g++` | The GCC worker route recognizes bare `gcc` and `g++` drivers with either prefix. Cross links and native CPU selections stay local. See [cross verification](../cookbook/traditional.md#workers-for-c-and-c). |
+| C and C++ with Clang | The same build commands, or `gust clang` and `gust clang++` | Linux x86-64 builds can cache or distribute native and AArch64 Linux GNU compiles on [Clang workers](../cookbook/traditional.md#clang-workers). Direct compiler commands normally use [installed wrappers](../cookbook/traditional.md#c-and-c-backend-selection), including [configured distcc](../cookbook/distcc.md). Enrolled workers can also handle direct compiles with `GUST_ROUTE=remote`. |
 | C and C++ with Cosmopolitan | `gust cosmocc`, `gust cosmoc++`, or a wrapped Make, Ninja or CMake build | Gust's local cache stores and restores both architecture slices of a fat object together. See [Cosmopolitan](../cookbook/traditional.md#cosmopolitan-cosmocc). |
 | Go 1.27 | `gust go build -trimpath ./...` | On Linux amd64, workers with Bubblewrap can compile and assemble [eligible packages](../cookbook/traditional.md#go-packages). Go retains its own cache, cgo and linker. |
 | Hare | `gust hare build` | [Hare 0.26.3](../cookbook/traditional.md#hare) on Linux x86-64 can cache and distribute module and QBE compilation. The assembler, linker and test runner stay local. |
 | C3 | `gust c3c build` | [Static Linux x86-64 C3 0.8.7](../cookbook/traditional.md#c3) can reuse freestanding executables and named objects. Portable objects can compile on trusted Bubblewrap workers. |
 | C and C++ with legacy MSVC | `gust rebrew verify` or `gust cmake --build build` | Installed Rebrew runs locally by default. The [experimental worker route](../cookbook/traditional.md#rebrew) accepts a pinned stock 6.195.0 client or cooperative producer and requires compatible workers with matching images. |
 | Rust | `gust cargo build` | Gust caches eligible Cargo actions and can send supported native Linux x86-64 Rust compilations and links to enrolled workers with Bubblewrap. Build scripts execute on the client. Direct `gust rustc` can use installed sccache. [Opt-in native linker selection](../cookbook/traditional.md#local-rust-linker-selection) runs on the client. |
+| C and C++ with Fil-C | `gust filcc`, `gust fil++` or a wrapped build | Local caching and Linux x86-64 workers for the [Fil-C 0.687 musl distribution](../cookbook/traditional.md#fil-c). The package's Clang aliases use the same Fil-C checks. Links stay local. |
 
-GCC and Cargo can send overflow to workers when the build has more jobs than local slots. Gust adjusts eligible top-level Make and CMake builds automatically. For Cargo, set the job count explicitly if needed. Use [`--trace`](cli.md) before the tool name to see cache hits and placement.
+GCC, Clang, Fil-C and Cargo can send overflow to workers when the build has more jobs than local slots. Gust adjusts eligible top-level Make and CMake builds automatically. For Cargo, set the job count explicitly if needed. Use [`--trace`](cli.md) before the tool name to see cache hits and placement.
 
 ### Zig shared libraries
 
@@ -29,4 +30,4 @@ Linux clients can cache `build-exe` with an explicit project `.so` and `-rpath`,
 
 ## Planned coverage
 
-The [roadmap](../roadmaps/plan.md) tracks direct Clang, further C/C++ cross-compiler workers, wider Go support, Fil-C and Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.
+The [roadmap](../roadmaps/plan.md) tracks wider Clang, C/C++ cross-compiler, Go and C3 support, plus Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.

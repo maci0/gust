@@ -97,7 +97,7 @@ gust --trace make -j4
 gust --trace ninja -C build
 ```
 
-Gust prepends temporary aliases for installed `cc`, `c++`, `gcc`, `g++`, `clang`, and `clang++` while preserving Make args, variables, and recursive jobservers. Native GCC workers also alias `aarch64-linux-gnu-gcc`. Absolute compiler paths and other unaliased names bypass aliases. Plain `cmake` inside Make receives the original `PATH` so generated trees do not capture temporary aliases.
+Gust prepends temporary aliases for installed `cc`, `c++`, `gcc`, `g++`, `clang`, and `clang++` while preserving Make args, variables and recursive jobservers. GCC workers also alias the [supported cross drivers](#workers-for-c-and-c). Absolute compiler paths and other unaliased names bypass aliases. Plain `cmake` inside Make receives the original `PATH` so generated trees do not capture temporary aliases.
 
 All six driver names also work directly after `gust`:
 
@@ -228,7 +228,14 @@ scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust
 
 The check compares 24 objects and 24 dependency files with plain Make on each build. Default Make and a shell build after a header edit must use every worker. A clean replay must hit the client cache for every source. Output columns give the worker, action count, bytes sent and bytes received for the actions. The offline nested suite reports `SKIP` for three cases if ccache is missing.
 
-The verified Linux x86-64 layout uses `/usr/bin/aarch64-linux-gnu-gcc`, its frontend under `/usr/lib/gcc`, and cross binutils under `/usr/aarch64-linux-gnu/bin`. Unverified layouts such as `/usr/lib/gcc-cross`, bare assembler lookups and native CPU settings stay with the original compiler. Gust accepts `-Wa,-march=armv8.5-a` only for the cross target. Other prefixed drivers, including `aarch64-linux-gnu-g++`, have no automatic alias.
+On Linux x86-64, automatic cross aliases cover `gcc` and `g++` prefixed by `aarch64-linux-gnu-` or `mipsel-linux-gnu-`. The compiler must report the matching target. The tested layout uses drivers in `/usr/bin`, frontends in `/usr/lib/gcc`, and binutils in the corresponding target's `bin` directory under `/usr` or with the same prefix in `/usr/bin`. Unverified layouts such as `/usr/lib/gcc-cross`, bare assembler lookups and native CPU settings stay with the original compiler. Only AArch64 accepts `-Wa,-march=armv8.5-a`.
+
+To compare 12 C and 12 C++ objects and their depfiles using an isolated local worker, install the matching cross drivers, binutils, Bubblewrap, GNU readelf, Make and jq. The fixture checks ELF class, byte order, machine, replay and header invalidation without running target code. Substitute `aarch64-linux-gnu` for a matching installation with target C headers. Use `--live-cross` in place of `--offline-cross` for enrolled workers.
+
+```sh
+make build
+scripts/headless.sh bash scripts/cppcheck/live.sh --offline-cross bin/gust mipsel-linux-gnu
+```
 
 Check the installed compiler and header invalidation locally. The test-only setting `GUST_TEST_CROSS_GCC=1` makes a missing or unsupported compiler fail the check.
 
@@ -242,7 +249,7 @@ With enrolled workers, the cross variant compares 12 AArch64 objects and their d
 scripts/headless.sh bash scripts/cppcheck/live.sh --live-cross bin/gust
 ```
 
-With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake`, and `gust makepkg` compile GCC C/C++ jobs remotely on Linux x86-64 workers with [Bubblewrap](https://github.com/containers/bubblewrap) (no remote compiler needed; Gust ships client GCC once):
+With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake`, and `gust makepkg` can compile GCC and Clang C/C++ jobs on Linux x86-64 workers with [Bubblewrap](https://github.com/containers/bubblewrap). Gust ships the client's compiler by content.
 
 ```sh
 gust cmake -S . -B build -G Ninja
@@ -253,14 +260,43 @@ Your machine compiles first and workers take the overflow. Ordinary top-level Ma
 
 Kept local (with trace reason):
 - links, archives, generated code, configure probes
-- PCH creation (consumers compile from PCH text on workers)
+- PCH creation and Clang PCH consumers (GCC consumers compile from header text on workers)
 - profiling, coverage, plugins, `-save-temps`, and extra-file flags
 - `__DATE__`/`__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
 - unenumerable inputs (`.incbin`/`.include`, complex `__has_include`)
-- non-default `PATH` assemblers
-- Clang, cross compilers other than `aarch64-linux-gnu-gcc`, localized diagnostics, and CMake assembler files
+- non-default GCC `PATH` assemblers and external Clang assemblers
+- unverified targets, localized diagnostics and CMake assembler files
 
-Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses; configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
+Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses. Configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
+
+### Clang workers
+
+Keep a project's existing Clang selection. With Linux x86-64 clients and workers, system `clang` and `clang++` can distribute single-source C, C++ and preprocessed assembly compiles. A standalone `gust clang` or `gust clang++` invocation normally fits one local slot and uses [wrapper selection](#c-and-c-backend-selection). With enrolled workers, `GUST_ROUTE=remote` also offers direct eligible compiles to workers.
+
+Gust checks the driver's dry run in the worker sandbox, including its target, resource directory and system include paths. Native x86-64 and explicit x86-64 or AArch64 Linux GNU targets accept `--target=` or `-target` and project `--sysroot` settings. Clang configs, modules, native CPU flags and uncertain options stay local. Check `command` equal to `clang` in JSON traces for both drivers.
+
+Linux Kbuild can repeat the same target. Its `-m16` assembly route requires `--target=x86_64-linux-gnu` and matching i386 code16 stages. The offline check compares a real-mode object with plain Clang and inspects its ELF machine.
+
+Without `SOURCE_DATE_EPOCH`, Clang's private dependency scan treats clock expansion as an error, including token-pasted names. Suppressed diagnostics and `-Wp,-D` definitions cannot hide the tested clock uses. The original compile keeps all warning settings. Invalid epochs stay local.
+
+Compare [the fixture](../reports/cpp-workers.md#clang-objects-and-dependency-files) against plain Make. It needs Clang, C++ system headers, Make, GNU time, readelf, jq and Bubblewrap. Run the offline variant first. It also needs CMake and Ninja, and checks split debug outputs, warnings, compiler errors, missing headers, unsupported options and worker loss.
+
+```sh
+make build
+scripts/headless.sh bash scripts/cppcheck/clang.sh --offline bin/gust
+```
+
+The live variant requires one to four trusted, enrolled Sortie workers. It sends synthetic inputs and the verified compiler. Both variants compare 19 objects and depfiles before and after a header edit, require all workers to compile and check 19 client hits on replay. Columns show total actions, counts per worker, action wire bytes in both directions and outgoing toolchain bytes.
+
+```sh
+scripts/headless.sh bash scripts/cppcheck/clang.sh --live bin/gust
+```
+
+To exercise the sandbox in a Go coverage run, include the installed Clang++ fixture. It stages the compiler and its runtime in a temporary store.
+
+```sh
+GUST_TEST_CLANG=1 make coverage
+```
 
 ## Arch Linux packages
 
@@ -283,6 +319,52 @@ Without workers (or below local CPU count), first matching row wins:
 | None | Original compiler |
 
 Explicit `CCACHE_PREFIX` (even empty) overrides automatic prefixing; explicit `CCACHE_DISABLE` skips auto-caching. Gust sets `CCACHE_PATH` from the original `PATH` when unset. Enroll only trusted `distcc` hosts with matching compilers; Gust never opens a `distccd` listener.
+
+## Fil-C
+
+After running the [Fil-C distribution's setup](https://fil-c.org/) in its own directory, add its drivers to this shell.
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+```
+
+In your project, use the original compiler command with a Gust prefix. The package's `clang` and `clang++` spellings also work.
+
+```sh
+gust --trace filcc -O2 -MD -c main.c -o main.o
+```
+
+For a Make project using Fil-C, keep its normal driver selection.
+
+```sh
+gust --trace=json make CC=filcc CXX=fil++ -j2
+```
+
+Gust recognizes the [0.687 Linux x86-64 musl archive](../research/filc.md). Use the unpacked `build/bin` directly. Eligible native C and C++ object compilations use the verified local store even without workers. With enrolled workers, Gust can transfer the compiler, runtime and selected headers by hash. A direct compile on a quiet client normally stays local. Look for `command` equal to `filc` and a `remote` event with the expected worker, or `hit` for replay.
+
+Custom targets, sysroots, LTO, split DWARF, assembly, unrecognized packages and links run locally with the original driver. `--local` disables distribution. `--no-cache` bypasses reuse. Fil-C 0.687 can produce different machine code on repeated plain compilations of the same source. A cache hit restores the earlier bytes. See [reproducibility limits](reproducible-builds.md#known-upstream-compiler-limitations).
+
+### Verify Fil-C
+
+On Linux x86-64, obtain the official [Fil-C](https://github.com/pizlonator/fil-c/releases/tag/v0.687) and [zlib](https://zlib.net/) archives from the Gust checkout.
+
+```sh
+mkdir -p .scratch
+curl -qfsSL --max-time 120 https://github.com/pizlonator/fil-c/releases/download/v0.687/filc-0.687-linux-x86_64.tar.xz -o .scratch/filc-0.687-linux-x86_64.tar.xz
+curl -qfsSL --max-time 60 https://zlib.net/zlib-1.4.tar.gz -o .scratch/zlib-1.4.tar.gz
+```
+
+The check requires patchelf, Bubblewrap, jq, GNU time and binutils. It verifies SHA-256 before extracting into a temporary directory. Use `FILC_ARCHIVE` and `ZLIB_ARCHIVE` for existing copies. It sets up a local stand-in worker, checks the C and C++ aliases, compares diagnostics and bytes across header and runtime edits, simulates worker failure, and runs the [stock zlib static build and tests](../reports/filc.md#zlib-14-on-an-offline-worker).
+
+```sh
+make filccheck
+```
+
+To check placement on up to four explicitly allocated, enrolled `gust-*` workers, run the opt-in live check with the same archive. It prepares a temporary compiler and generated inputs in a neutral directory. The worker's tool cache stays intact. All 16 compilations must run across the enrolled list before and after a header edit, with byte-identical objects and dependency files. The intervening rebuild must hit the client 16 times.
+
+```sh
+scripts/headless.sh bash scripts/cppcheck/filc-live.sh --live bin/gust .scratch/filc-0.687-linux-x86_64.tar.xz
+```
 
 ## Cosmopolitan (`cosmocc`)
 

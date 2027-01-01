@@ -26,6 +26,9 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar' \
     'scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' \
     'scripts/headless.sh bash scripts/rustlink/check.sh bin/gust 7' \
+    'make filccheck' 'scripts/headless.sh bash scripts/cppcheck/filc.sh bin/gust' \
+    'scripts/headless.sh bash scripts/cppcheck/filc-live.sh --live bin/gust archive' \
+    'scripts/headless.sh bash scripts/cppcheck/clang.sh --offline bin/gust' \
     'make kernelwire' 'scripts/headless.sh bash scripts/kernelwire/check.sh linux.tar' \
     'make harecheck' 'scripts/headless.sh bash scripts/harecheck/check.sh bin/gust' \
     'scripts/headless.sh bash scripts/harecheck/coverage.sh bin/gust .scratch/coverage.out' \

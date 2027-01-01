@@ -15,6 +15,7 @@ import (
 	"time"
 	"unsafe"
 
+	"gust/internal/cppcompile"
 	"gust/internal/linker"
 )
 
@@ -26,6 +27,7 @@ type Options struct {
 	CargoWrapper, CargoSocket        string
 	CargoRustc                       string
 	CPPLauncher, CPPSocket           string
+	FilCLauncher                     string
 	CosmoWrapper                     string
 	RebrewSocket, RebrewActionSocket string
 	RebrewEnv                        []string
@@ -47,7 +49,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return 2
 	}
-	if !BuildFrontend(tool) && tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
+	if !BuildFrontend(tool) && tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) && !cppcompile.IsFilC(tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
 	}
@@ -89,8 +91,10 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	if tool == "cargo" && opts.CargoRustc != "" {
 		cmd.Env = append(cmd.Env, "RUSTC="+opts.CargoRustc)
 	}
-	if opts.CPPLauncher != "" && tool != "scons" {
+	if tool != "scons" && (opts.CPPLauncher != "" || opts.FilCLauncher != "") {
 		cmd.Env = append(cmd.Env, "GUST_INTERNAL_CPP_SOCKET="+opts.CPPSocket)
+	}
+	if opts.CPPLauncher != "" && tool != "scons" {
 		// A project's own ccache keeps its cache and distributes its misses.
 		cmd.Env = append(cmd.Env, "CCACHE_PREFIX="+opts.CPPLauncher)
 	}
@@ -131,10 +135,12 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		}
 	default:
 		c := compiler{program: opts.CPPLauncher, label: "native C and C++ workers"}
-		if c.program == "" {
+		if c.program == "" && cppcompile.IsFilC(exe) {
+			c = compiler{program: opts.FilCLauncher, label: "Fil-C cache"}
+		} else if c.program == "" {
 			c = selectCompiler(opts, opts.sortieDistcc(cmd))
 		}
-		if linker.Enabled() && !slices.Contains(compilers, tool) {
+		if linker.Enabled() && !slices.Contains(compilers, tool) && !cppcompile.IsFilC(tool) && !BuildFrontend(tool) {
 			dir, err := c.installLinkShim(cmd, opts, os.Executable)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "gust: cannot prepare linker:", err)
@@ -144,7 +150,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		}
 		switch {
 		case tool == "cmake":
-			if c.program == "" && opts.CosmoWrapper == "" {
+			if c.program == "" && opts.CosmoWrapper == "" && opts.FilCLauncher == "" {
 				opts.trace(tool, "no eligible compiler wrapper")
 			} else {
 				c.cmake(cmd, args, opts)
@@ -154,7 +160,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 				defer os.RemoveAll(dir)
 			}
 		case tool == "make" || tool == "ninja" || tool == "makepkg" || tool == "meson":
-			if c.program == "" && opts.CosmoWrapper == "" {
+			if c.program == "" && opts.CosmoWrapper == "" && opts.FilCLauncher == "" {
 				opts.trace(tool, "no eligible compiler wrapper")
 			} else if dir, err := c.shims(cmd, opts); err != nil {
 				opts.trace(tool, "pass through: "+err.Error())

@@ -42,6 +42,7 @@ audience: users, operators, contributors
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
+| Fil-C compiler placement, replay and runtime isolation | [Fil-C measurements](reports/filc.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | Go archive and binary parity on Sortie | [Go package measurements](reports/go-builds.md) |
 | Hare cache, worker and edit checks | [Hare measurements](reports/hare.md) |
@@ -106,6 +107,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Prefix more build commands with Gust](designs/build-tools.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
+| [Compile Fil-C objects with the selected driver](designs/filc.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
 | [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
@@ -127,7 +129,9 @@ Primary-source notes with dates and takeaways for Gust.
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
 | [Build tool compiler selection](research/build-tools.md) | Where can Gust safely intercept Autotools, Meson, SCons and BitBake? |
+| [Clang driver discovery](research/clang-workers.md) | What controls the target and header search in an isolated filesystem? |
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
+| [Fil-C](research/filc.md) | How can Gust distinguish Fil-C and ordinary Clang? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [C3](research/c3.md) | Which outputs and host inputs does a C3 action have? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |

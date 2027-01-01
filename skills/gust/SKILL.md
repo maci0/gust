@@ -20,6 +20,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Zig | `gust zig build` |
 | Make | `gust make -j8` |
 | AArch64 Linux Kbuild | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux` |
+| MIPS little-endian GCC and G++ | `gust make CC=mipsel-linux-gnu-gcc CXX=mipsel-linux-gnu-g++` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
 | Autotools | `gust ./configure` locally, then `gust make -j4` |
@@ -27,6 +28,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | SCons | `gust scons -j4` for eligible object actions without a configured site |
 | BitBake | `gust bitbake` delegates. Use a declared native Gust dependency inside the recipe and verify the task trace separately |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
+| Fil-C | `gust filcc -c main.c` or `gust fil++ -c main.cpp` with 0.687 musl's `build/bin` on PATH. Check `command=filc`, including for the package's Clang aliases |
 | Cargo | `gust cargo build` |
 | Go 1.27 on Linux amd64 | `gust go build -trimpath ./...` when the build already uses `-trimpath` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
@@ -80,6 +82,8 @@ For `command` equal to `translate-c`, expect a local translation or a client hit
 Linux Zig executables linked to project shared libraries can show `local` followed by `hit`, even with workers enabled. Changing `-rpath` or the library's bytes invalidates the link. Use the [shared library checks](../../docs/cookbook/verification.md#shared-library-consumers) to verify this path.
 
 Zig 0.17.1 can spend most of a first build compiling Maker before the first `script` event. On Linux x86-64 Gust can compile the installed Maker with Zig's self-hosted backend when the global object cache starts empty. Keep this setup separate from project action counts.
+
+For Clang and Clang++ in Make, CMake or Ninja, check `command` equal to `clang`. Confirm `remote` and the worker name. Native CPU flags and driver configuration files keep jobs local. [Clang verification](../../docs/cookbook/traditional.md#clang-workers) compares native and AArch64 objects without executing foreign code.
 
 ## Use Sortie workers
 

@@ -12,6 +12,51 @@ import (
 
 const crossDriver = "/usr/bin/aarch64-linux-gnu-gcc"
 
+func TestProgramResolutionStaysInToolchain(t *testing.T) {
+	arm := Bundle{Exe: crossDriver, Assembler: "/usr/aarch64-linux-gnu/bin/as", Objcopy: "/usr/aarch64-linux-gnu/bin/objcopy"}
+	clang := Bundle{Clang: true, Frontend: "/usr/bin/clang-20"}
+	fil := filcBundle()
+	for _, tc := range []struct {
+		b               Bundle
+		path, good, bad string
+	}{
+		{arm, arm.Assembler, "/usr/bin/aarch64-linux-gnu-as", "/usr/bin/as"},
+		{arm, arm.Objcopy, arm.Objcopy, "/usr/bin/mipsel-linux-gnu-objcopy"},
+		{arm, arm.Exe, arm.Exe, fil.Frontend},
+		{clang, clang.Frontend, clang.Frontend, fil.Frontend},
+		{fil, fil.Frontend, fil.Frontend, clang.Frontend},
+	} {
+		if !tc.b.validProgram(tc.path, tc.good) || tc.b.validProgram(tc.path, tc.bad) {
+			t.Errorf("incorrect resolution of %s to %s or %s", tc.path, tc.good, tc.bad)
+		}
+	}
+}
+
+func TestPrefixedGCC(t *testing.T) {
+	if got := strings.Join(CrossDrivers(), " "); got != "aarch64-linux-gnu-gcc aarch64-linux-gnu-g++ mipsel-linux-gnu-gcc mipsel-linux-gnu-g++" {
+		t.Fatal(got)
+	}
+	for _, target := range []string{"mipsel-linux-gnu", "aarch64-linux-gnu"} {
+		for _, driver := range []string{"gcc", "g++"} {
+			b := Bundle{Exe: "/usr/bin/" + target + "-" + driver}
+			if !b.cross() || !b.supportsTarget(target) || b.supportsTarget("x86_64-linux-gnu") {
+				t.Fatal("incorrect target for", b.Exe)
+			}
+			for _, name := range []string{"as", "objcopy"} {
+				if !b.binutil("/usr/"+target+"/bin/"+name) || !b.binutil("/usr/bin/"+target+"-"+name) ||
+					b.binutil("/usr/bin/"+name) || b.binutil("/usr/bin/"+target+"-"+name+".other") {
+					t.Fatal("invalid binutils admission for", b.Exe, name)
+				}
+			}
+			for _, other := range []string{"aarch64-linux-gnu", "mipsel-linux-gnu", "other-linux-gnu"} {
+				if other != target && (b.supportsTarget(other) || b.binutil("/usr/"+other+"/bin/as") || b.binutil("/usr/bin/"+other+"-as")) {
+					t.Fatal("mixed target toolchains", b.Exe, other)
+				}
+			}
+		}
+	}
+}
+
 func TestGCCProgramIdentity(t *testing.T) {
 	cross := Bundle{Exe: crossDriver}
 	host := Bundle{Exe: "/usr/bin/gcc"}
@@ -88,9 +133,12 @@ func TestGCCCrossAction(t *testing.T) {
 		}
 	}
 	reject(host)
+	mips := Bundle{Exe: "/usr/bin/mipsel-linux-gnu-g++"}
+	reject(mips)
 	for _, flag := range []string{"-march=native", "-mtune=native", "-mcpu=native", "-march=native+crypto", "-mcpu=native+crc", "-Wa,-march=native", "-Wa,--noexecstack,-mcpu=native+crc"} {
 		a.Args = []string{"-c", "a.c", flag}
 		reject(cross)
+		reject(mips)
 	}
 }
 
