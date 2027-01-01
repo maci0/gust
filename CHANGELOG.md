@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Gust sends the worker and compiler greetings while opening each stream. This removes two waits on gateway connections and one on direct connections. Jobs still wait for toolchain verification.
+
 ## 0.10.1 - 2027-01-01
 
 ### Upgrade

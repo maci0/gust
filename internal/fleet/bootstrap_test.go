@@ -1,9 +1,13 @@
 package fleet
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,6 +16,63 @@ import (
 	"gust/internal/store"
 	"gust/internal/worker"
 )
+
+func TestRejectOversizedSlotGreetingBeforeOpen(t *testing.T) {
+	h := worker.Hello{Version: strings.Repeat("\x00", store.MaxRecord/6+1)}
+	if _, err := converse(t.Context(), nil, "gust-1", h); err == nil || err.Error() != "control message too large" {
+		t.Fatal("oversized worker greeting", err)
+	}
+}
+
+type greetingSink struct {
+	b      bytes.Buffer
+	failAt int
+}
+
+func (s *greetingSink) Write(p []byte) (int, error) {
+	s.failAt--
+	if s.failAt == 0 {
+		return 0, io.ErrClosedPipe
+	}
+	return s.b.Write(p)
+}
+
+func (*greetingSink) Close() error { return nil }
+
+func testUploadGreeting(t *testing.T, bin binary, prompt string, mode byte, payload []byte) {
+	t.Helper()
+	hello := relay.Hello()
+	want := bytes.Join([][]byte{hello, fmt.Appendf(nil, "%c %d\n", mode, len(payload)), payload, hello}, nil)
+	for failAt := range 5 {
+		out := &greetingSink{failAt: failAt}
+		tr := transport{in: out, out: io.NopCloser(io.MultiReader(strings.NewReader(prompt+"\n"), bytes.NewReader(hello))), cancel: func() {}}
+		_, err := tr.greet(t.Context(), bin, false)
+		if failAt == 0 {
+			if err != nil || !bytes.Equal(out.b.Bytes(), want) {
+				t.Fatalf("wrong %c upload framing: %v", mode, err)
+			}
+		} else if !errors.Is(err, io.ErrClosedPipe) {
+			t.Fatalf("%c write %d: %v", mode, failAt, err)
+		}
+	}
+}
+
+func TestUploadGreeting(t *testing.T) {
+	bin := testBinary(t, "worker")
+	payload, err := bin.payload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	testUploadGreeting(t, bin, "GUST-SEND", 'G', payload)
+	bin.payload = func() ([]byte, error) { return nil, io.ErrUnexpectedEOF }
+	for prompt, want := range map[string]string{"GUST-SEND\n": "unexpected EOF", "OTHER\n": "unexpected response to worker bootstrap"} {
+		out := &greetingSink{}
+		tr := transport{in: out, out: io.NopCloser(strings.NewReader(prompt)), cancel: func() {}}
+		if _, err := tr.greet(t.Context(), bin, false); err == nil || err.Error() != want || !bytes.Equal(out.b.Bytes(), relay.Hello()) {
+			t.Fatalf("sent bytes after a failed bootstrap: %v", err)
+		}
+	}
+}
 
 type setupWriter struct {
 	io.Writer

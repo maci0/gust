@@ -58,7 +58,7 @@ type Hello struct {
 // Frame encodes the pipelined handshake frame (contains no build/source data).
 func (h Hello) Frame() ([]byte, error) {
 	var buf bytes.Buffer
-	c := NewConn(nil, &buf)
+	c := Conn{out: bufio.NewWriterSize(&buf, 256)}
 	if err := c.send(h); err != nil {
 		return nil, err
 	}

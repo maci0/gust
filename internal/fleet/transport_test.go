@@ -182,4 +182,7 @@ func TestBootstrapDeltaPatchUpgrade(t *testing.T) {
 	if len(patch) >= len(gz) {
 		t.Fatalf("expected delta patch (%d) < gzip (%d)", len(patch), len(gz))
 	}
+	bin := binary{id: v2File.Hash, path: v2Path, size: v2File.Size, cacheDir: cacheDir,
+		payload: func() ([]byte, error) { return gz, nil }}
+	testUploadGreeting(t, bin, "GUST-SEND "+v1File.Hash, 'P', patch)
 }
