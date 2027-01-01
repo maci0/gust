@@ -39,6 +39,8 @@ The offline replay was 1.64× faster than the previous Gust route, with 31% more
 
 For a paired offline comparison, pass a third argument to the offline check with the path to a previous Gust executable built with `-trimpath` before Clang support. The check requires local compilation on that baseline.
 
+The [offline fixture](../../scripts/cppcheck/clang.sh) also built a two-source static library with Clang through CMake. Both compiles ran on the stand-in worker. After a clean, both were client hits through Ninja. The two objects, both split debug files and the archive matched plain CMake.
+
 ## CMake projects
 
 Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:

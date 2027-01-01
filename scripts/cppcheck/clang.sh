@@ -107,6 +107,33 @@ for step in initial edited; do
     fi
 done
 if [[ $mode == --offline ]]; then
+    cat >CMakeLists.txt <<'EOF'
+cmake_minimum_required(VERSION 3.20)
+project(fixture C CXX)
+add_library(fixture STATIC src/c1.c src/cpp1.cc)
+target_compile_options(fixture PRIVATE -g -gsplit-dwarf -fPIC)
+EOF
+    configure=(-S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++)
+    cmake "${configure[@]}" >configure.log
+    cmake --build build --parallel 2 >plain.log
+    sha256sum build/CMakeFiles/fixture.dir/src/*.{o,dwo} build/libfixture.a >cmake.sha
+    [[ $(wc -l <cmake.sha) == 5 ]]
+    rm -rf build
+    "$gust" cmake "${configure[@]}" >configure.log
+    verify_build() {
+        local route=$1
+        shift
+        timeout 120 "$gust" --trace=json "$@" >build.log 2>&1 || { tail build.log >&2; return 1; }
+        sha256sum --check --quiet cmake.sha
+        jq -R 'fromjson? | select(.command == "clang")' build.log |
+            jq -es --arg route "$route" '((map(.name) | sort) == ["c1.c","cpp1.cc"]) and
+                all(.[]; .event == $route and ($route != "remote" or (.worker == "gust-gcc-fixture" and .cached == false)))' >/dev/null ||
+            { tail build.log >&2; return 1; }
+        echo "PASS $route $1"
+    }
+    verify_build remote cmake --build build --parallel 2
+    ninja -C build -t clean >clean.log
+    verify_build hit ninja -C build -j2
     diagnose() {
         local phase=$1 route=$2 status=$3 plain=0 actual=0
         rm -f diagnostic.o
