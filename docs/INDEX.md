@@ -49,6 +49,7 @@ audience: users, operators, contributors
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |
 | Generated Zig builds and uncached actions | [Project coverage](reports/project-coverage.md) |
+| Public Zig build steps ranked by time | [Zig survey](reports/zig-survey.md) |
 | Caching C code in Zig projects | [C code measurements](reports/zig-c-code.md) |
 | Local vs remote routing | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) · [C/C++](reports/cpp-workers.md) · [repeated Cargo](reports/rust-rebuilds.md) |
 | Toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
@@ -86,7 +87,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Build on anything that can run a command](designs/providers.md) | In progress |
 | [Run several jobs per worker](designs/worker-slots.md) | Implemented |
 | [Compile where it finishes first](designs/scheduling.md) | Implemented |
-| [Prove Gust on real Zig projects](designs/project-coverage.md) | In progress |
+| [Prove Gust on real Zig projects](designs/project-coverage.md) | Implemented |
 | [Make the hot path do less](designs/hot-path.md) | In progress |
 | [A command line that explains itself](designs/cli.md) | In progress |
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |

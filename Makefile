@@ -52,6 +52,11 @@ fleetcheck: build
 projectcheck: build
 	scripts/headless.sh $(GO) run ./scripts/projectcheck $(PROJECTCHECK_FLAGS)
 
+.PHONY: zigsurvey
+ZIGSURVEY_FLAGS ?= --project examples/zig -- -Doptimize=small
+zigsurvey: build
+	scripts/headless.sh $(GO) run ./scripts/zigsurvey $(ZIGSURVEY_FLAGS)
+
 wirecheck: build
 	scripts/headless.sh $(GO) run ./scripts/wirebench
 

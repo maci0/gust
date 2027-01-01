@@ -27,6 +27,7 @@ slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|smoke|fleetcheck|contai
 slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-check|rebrew-verify-pair|rebrew-image-pack|rebrew-worker-setup|rebrew-worker-stage)\.sh'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?kernelwire|((bash|sh)[[:space:]]+)?(\./)?scripts/(kernelwire/(check|live)|cppcheck/live)\.sh'
 slow="$slow"'|go[[:space:]]+run[[:space:]]+\./scripts/[a-z]+'
+slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?zigsurvey'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'
 slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/(compare-builds|rebrew-bench|rebrew-cli-check|rebrew-stock-check|rebrew-action-check|rebrew-worker-smoke)\.py)'
 if printf '%s' "$call" | grep -Eq "$start$prefix$slow([[:space:]\"\\\\;&|)]|\$)"; then

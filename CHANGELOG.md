@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- [`make zigsurvey`](docs/cookbook/verification.md#survey-public-zig-projects) compares installed outputs and ranks the Zig compiler steps Gust delegates. The default uses a local example. The opt-in public suite covers Capstone, Gifsicle, Expat and libffi.
+
 ## 0.10.0 - 2027-01-01
 
 ### Upgrade

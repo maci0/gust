@@ -64,6 +64,30 @@ Read the **clean** row for the client hit share after deleting Zig's outputs and
 
 Each row gives wall and CPU milliseconds, peak single-process RSS and block reads and writes in KiB on the client. These include local simulator processes and exclude live VM resource use. Times are informational. Run with `--keep` to inspect the generated files, `--local` to omit workers, `--gust` to select the binary or `--timeout` to change the 20-minute bound. Update the [phase expectations](../../scripts/projectcheck/phases.go) and [route checks](../../scripts/projectcheck/coverage.go) alongside intentional changes to coverage.
 
+## Survey public Zig projects
+
+On Linux x86-64 use Bubblewrap with user namespaces, GNU time at `/usr/bin/time`, and the Zig 0.17.1 distribution. The default checks the local example offline.
+
+```sh
+make zigsurvey
+```
+
+To reproduce the [public measurements](../reports/zig-survey.md), install Zig 0.16.0 as `zig16` alongside `zig`, plus `curl` and GNU tar. This opt-in command downloads four [pinned projects](../../scripts/zigsurvey/public.go), checks SHA-256 and Zig package hashes, then runs their builds without network access. It fails if a pin changes.
+
+```sh
+make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3"
+```
+
+After building Gust, use `--project` for a trusted source directory with dependencies already in `zig-pkg`. Build arguments go after `--`. The project must install files under `zig-out` and support read-only inputs. Top-level symlinks are refused. Keep secrets out of the source tree. The runner omits `.git`, `.scratch`, existing Zig outputs and host worker settings.
+
+```sh
+scripts/headless.sh go run ./scripts/zigsurvey --project examples/zig --zig zig16 --jobs 2 -- -Doptimize=ReleaseSmall
+```
+
+Use `--gust`, `--zig`, `--zig16` and `--timeout` to select executables and change the 15-minute limit. Each sample compares plain Zig, a new local Gust cache and a clean rebuild retaining only that Gust cache and Zig's global tool cache. A preliminary plain build provides an independent reference. Source files remain untouched. The checker compares installed file names, bytes, executable bits and link targets. The only exception is a [witnessed RUNPATH difference](../designs/project-coverage.md#public-project-survey) on specific public consumers.
+
+Read `TIMED/TOTAL` to see which pass-throughs could be associated with a unique compiler duration. A dash means no attributable timing. The bounds sum Zig's reported steps across samples, which can overlap. The wall column measures each entire build. A local recompile appears separately. Tool failure, invalid trace or artifact mismatch exits nonzero. No timing threshold affects the result.
+
 ## Compare two Gust revisions
 
 [scripts/compare-builds.py](../../scripts/compare-builds.py) (stdlib-only via `uv`) alternates baseline and candidate builds in isolated homes/caches across the 4-target example and a direct object, failing on unexpected misses/fallbacks (`--zig zig16` for 0.16.0; `--out FILE` for nanosecond timings; use [engines.md](../reports/engines.md) for per-role comparisons):

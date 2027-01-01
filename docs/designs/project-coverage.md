@@ -2,7 +2,7 @@
 kind: design
 topic: larger Zig projects
 audience: contributors
-status: in progress
+status: implemented
 ---
 
 # Prove Gust on real Zig projects
@@ -13,7 +13,7 @@ Measure exact hit/pass coverage across realistic Zig graphs, catch coverage regr
 
 ## Current behavior
 
-The [generator](../../scripts/projectcheck/generate.go) adds a mixed graph alongside the four-binary [smoke test](../../examples/zig/build.zig) and independent [routing benchmark](../../scripts/routebench/main.go). Its [build script](../../scripts/projectcheck/build.zig) uses a compiled generator and a real local archive fetched by Zig, so it can run offline.
+The [generator](../../scripts/projectcheck/generate.go) adds a mixed graph alongside the four-binary [smoke test](../../examples/zig/build.zig) and independent [routing benchmark](../../scripts/routebench/main.go). Its [build script](../../scripts/projectcheck/build.zig) uses a compiled generator and a real local archive fetched by Zig, so it can run offline. The [survey](../cookbook/verification.md#survey-public-zig-projects) ranks actual pass-throughs on [four pinned public projects](../reports/zig-survey.md).
 
 ## Design
 
