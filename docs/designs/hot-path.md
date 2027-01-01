@@ -40,6 +40,12 @@ Warm single-object build: [~3.9 ms](../reports/startup.md) (was 8.4 ms in 0.6.0)
 
 **Implemented on Linux** ([startup.go](../../internal/zig/startup.go)). Memoizes `zig env`/CPU/target (keyed by compiler identity, `HOME`, `XDG_CACHE_HOME`, `ZIG_*`, kernel release/version, boot ID, CPU model/features, `/usr/bin/env`, dynamic linker/cache, and libc—which sets the target triple like `gnu.2.44`) and Zig 0.17 runner path (plus lib fingerprint). Requires the lib dir next to the compiler and an unchanged runner stat; skips memoization if `ZIG_LIB_DIR` is set, paths are relative, files changed within 2 s, or compiler is a wrapper script. macOS always queries (would require `hw.optional`/`machdep.cpu`).
 
+#### First Linux x86-64 CPU query
+
+On a discovery miss, ask the selected direct compiler for its native target as usual. On Linux x86-64, move the [two Zig serializations](../research/zig-and-scheduling.md#native-cpu-query-on-an-empty-zig-cache) into compile time. Use a 16 KiB fixed allocation for the query. Run the small helper with `-OReleaseSmall -fno-compiler-rt` and its own Linux entry point. All flags belong to the private helper. A short write fails the query. No extra process runs on a memoized discovery.
+
+Preserve the executable check against `zig env`, the exact target match, and the existing startup and action keys. If the early query cannot compile or run, use the original probe after discovery, including explicit library and global cache paths. A compiler reached through a launcher uses that original route. Keep the runtime probe for other platforms. Require byte equality on both supported releases, including explicit CPU feature additions and subtractions. Measure the first object end to end with empty Zig and Gust caches, then time a second object invocation and check the trace and output bytes.
+
 ### 3. Check the toolchain faster
 
 **Implemented.** Parallelizes metadata walks across up to 8 dirs (2.6→1.3 ms). Must always walk (dir mtime does not catch nested file edits).
