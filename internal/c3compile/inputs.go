@@ -54,14 +54,18 @@ func (p *Plan) addSource(dir, path string) error {
 	return nil
 }
 
-// Keep the compiler's directory order in the key, including after a file is replaced.
-func (p *Plan) scan(dir, base string, recursive bool) error {
-	d, err := os.Open(filepath.Join(dir, base))
+// Both source globs and library lookup follow readdir order in C3.
+func inCompilerOrder(path string) ([]os.DirEntry, error) {
+	d, err := os.Open(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	entries, err := d.ReadDir(-1)
-	d.Close()
+	defer d.Close()
+	return d.ReadDir(-1)
+}
+
+func (p *Plan) scan(dir, base string, recursive bool) error {
+	entries, err := inCompilerOrder(filepath.Join(dir, base))
 	if err != nil {
 		return err
 	}
@@ -91,12 +95,13 @@ func (p *Plan) scan(dir, base string, recursive bool) error {
 
 // Accept only source-only packages with C3's implicit, non-recursive source search.
 func (p *Plan) libraries(dir string) error {
-	entries, err := os.ReadDir(dir)
+	entries, err := inCompilerOrder(dir)
 	if err != nil {
 		return err
 	}
+	providers := make(map[string]bool)
 	for _, ent := range entries {
-		if !strings.HasSuffix(ent.Name(), ".c3l") {
+		if strings.HasPrefix(ent.Name(), ".") || !strings.HasSuffix(ent.Name(), ".c3l") {
 			continue
 		}
 		p.Portable = false
@@ -108,9 +113,10 @@ func (p *Plan) libraries(dir string) error {
 			Provides string `json:"provides"`
 			Version  string `json:"version"`
 		}
-		if err != nil || json.Unmarshal(data, &manifest, json.RejectUnknownMembers(true)) != nil || !name.MatchString(manifest.Provides) {
+		if err != nil || json.Unmarshal(data, &manifest, json.RejectUnknownMembers(true)) != nil || !name.MatchString(manifest.Provides) || providers[manifest.Provides] {
 			return unsupported
 		}
+		providers[manifest.Provides] = true
 		if err := p.scan(dir, ent.Name(), false); err != nil {
 			return err
 		}
@@ -188,7 +194,7 @@ func (p *Plan) project(dir string) error {
 
 // Host defaults depend on the CPU and on which libc probes succeed.
 func localKey(host fs.FS, dir, exe string, a Action) (string, error) {
-	var parts = []string{dir, exe, os.Getenv("BUILD_PATH_PREFIX_MAP")}
+	parts := []string{"c3-local-v2", dir, exe, os.Getenv("BUILD_PATH_PREFIX_MAP")}
 	for _, path := range []string{"/proc/sys/kernel/random/boot_id", "/sys/devices/system/cpu/modalias"} {
 		b, err := fs.ReadFile(host, strings.TrimPrefix(path, "/"))
 		if err != nil {

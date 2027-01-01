@@ -171,6 +171,35 @@ func TestOutputs(t *testing.T) {
 	}
 }
 
+func TestC3LibrarySearchOrder(t *testing.T) {
+	dir := t.TempDir()
+	for _, id := range []string{"z", "a"} {
+		write(t, filepath.Join(dir, id+".c3l", "manifest.json"), `{"provides":"`+id+`"}`)
+	}
+	var p Plan
+	if err := p.libraries(dir); err != nil {
+		t.Fatal(err)
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	names, err := d.Readdirnames(-1)
+	if err != nil || len(names) != 2 || len(p.Files) != len(names) {
+		t.Fatal(names, err, p.Files)
+	}
+	for i, entry := range names {
+		if filepath.Dir(p.Files[i].Path) != entry {
+			t.Fatalf("C3 search order %v, manifest %v", names, p.Files)
+		}
+	}
+	write(t, filepath.Join(dir, "z.c3l", "manifest.json"), `{"provides":"a"}`)
+	if new(Plan).libraries(dir) == nil {
+		t.Fatal("accepted two packages providing a")
+	}
+}
+
 func TestRelease(t *testing.T) {
 	exe, err := exec.LookPath("c3c")
 	if err != nil {
@@ -255,6 +284,7 @@ func TestProjectRejections(t *testing.T) {
 	if new(Plan).libraries(dir) == nil {
 		t.Fatal("volatile library")
 	}
+	dir = t.TempDir()
 	write(t, filepath.Join(dir, "other.c3l"), "archive")
 	if new(Plan).libraries(dir) == nil {
 		t.Fatal("compressed library")
