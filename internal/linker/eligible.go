@@ -1,0 +1,109 @@
+package linker
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"gust/internal/cppcompile"
+)
+
+// Only accept options whose argument boundaries we know. In particular an
+// unrecognized option may consume the added flag, read stdin or select an ABI.
+var simpleOption = regexp.MustCompile(`^-(O([0-3sgz]|fast)?|g([0-3]|gdb[0-3]?|dwarf-[2-5])?|std=.+|[DUIlL].+|W(no-)?[a-zA-Z0-9_-]+|f(PIC|pic|PIE|pie|no-pie|no-PIE|no-omit-frame-pointer|function-sections|data-sections|visibility=[a-z]+|[a-z]+-prefix-map=.+)|pthread|shared|pie|no-pie|rdynamic|s|pipe|w|pedantic|ansi)$`)
+
+var sharedName = regexp.MustCompile(`\.so(\.[0-9]+)*$`)
+
+func eligible(args []string) string {
+	args, err := cppcompile.Expand(".", args)
+	if err != nil {
+		return "unsupported response file"
+	}
+	input := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch arg {
+		case "-o", "-I", "-L", "-l", "-D", "-U", "-isystem":
+			i++
+			if i >= len(args) || args[i] == "" || strings.HasPrefix(args[i], "-") {
+				return "ambiguous option value"
+			}
+		case "-c", "-E", "-S", "-M", "-MM", "-fsyntax-only":
+			return "compile only"
+		default:
+			switch {
+			case strings.HasPrefix(arg, "-Wl,"):
+				if !linkOptions(arg[4:]) {
+					return "unsupported linker options"
+				}
+			case strings.HasPrefix(arg, "-fuse-ld"), strings.HasPrefix(arg, "--ld-path"), strings.HasPrefix(arg, "-B"):
+				return "explicit linker selection"
+			case simpleOption.MatchString(arg):
+			case strings.HasPrefix(arg, "-"), strings.HasPrefix(arg, "@"):
+				return "unsupported driver options"
+			default:
+				if !linkInput(arg) {
+					return "unsupported link input"
+				}
+				input = true
+			}
+		}
+	}
+	if !input {
+		return "no link inputs"
+	}
+	return ""
+}
+
+func linkOptions(value string) bool {
+	words := strings.Split(value, ",")
+	for i := 0; i < len(words); i++ {
+		word := words[i]
+		key, v, joined := strings.Cut(word, "=")
+		switch key {
+		case "-rpath", "--rpath", "-rpath-link", "-soname", "--soname", "--version-script", "-z":
+			if !joined {
+				i++
+				if i == len(words) {
+					return false
+				}
+				v = words[i]
+			}
+			if v == "" || strings.HasPrefix(v, "-") || strings.HasPrefix(v, "@") {
+				return false
+			}
+		case "--as-needed", "--no-as-needed", "--whole-archive", "--no-whole-archive",
+			"--start-group", "--end-group", "--gc-sections", "--no-undefined", "--build-id",
+			"--enable-new-dtags", "--disable-new-dtags", "--export-dynamic", "--hash-style", "-Bsymbolic":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func linkInput(path string) bool {
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	switch filepath.Ext(path) {
+	case ".c", ".C", ".cpp", ".cxx", ".cc", ".c++":
+		return true
+	case ".o", ".a":
+	default:
+		if !sharedName.MatchString(path) {
+			return false
+		}
+	}
+	// GNU ld accepts a text linker script as an object or shared library.
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var magic [8]byte
+	_, err = f.ReadAt(magic[:], 0)
+	return err == nil && (string(magic[:4]) == "\x7fELF" || string(magic[:]) == "!<arch>\n")
+}
