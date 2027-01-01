@@ -24,6 +24,10 @@ Medians of six rotated rounds per compiler on a shared Ryzen 9 7950X, Go 1.27.5,
 
 First-build CPU fell 75.5% and 72.7% respectively. Peak RSS fell 48.2% and 47.5%. These gains fall short of 10,000× speed and 99% resource savings. They depend on an empty Zig global cache. With an existing global cache, Zig can already reuse the runtime helper. Linux discovery memoization skips both versions of the helper on unchanged builds.
 
+In a separate [warm check](../cookbook/verification.md) of 20 alternating pairs, the build graph medians were 9.44 → 9.27 ms on 0.17.1 and 29.13 → 28.65 ms on 0.16.0. Object medians were 5.16 → 4.91 ms and 5.71 → 5.46 ms. Object p95 increased from 5.80 to 6.21 ms and 6.43 to 6.54 ms. Other jobs shared the host, and the warm path skips the changed helper. These samples verify unchanged action keys, hits and output bytes without establishing a warm speedup.
+
+The [probe tests](../../internal/zig/native_test.go) also run the compiled helper with a read-only standard error descriptor. The rejected report must give exit status 1. A separate fixture simulates a compiler rejecting the new flags and verifies that the original query still resolves the target.
+
 ## Earlier parallel query measurements
 
 Starting [native.zig](../../internal/zig/native.zig) alongside `zig env` for direct `zig` ELF/Mach-O binaries cut warm `gust zig build-obj` from 11.4–11.5 ms to **~8.6 ms** on Linux x86-64 (smaller gain on Zig 0.17.1 build graphs because runner discovery still follows `zig env`).

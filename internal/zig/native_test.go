@@ -153,6 +153,23 @@ func TestCompactNativeCPUFeatures(t *testing.T) {
 	if _, err := runNative(ctx, tool.Exe, cache, os.Environ(), true).resolve(tool); err != nil {
 		t.Fatal("compact probe failed", err)
 	}
+	t.Run("unwritable report", func(t *testing.T) {
+		helper := filepath.Join(cache, "probe")
+		cmd := exec.CommandContext(ctx, tool.Exe, "build-exe", "native_linux.zig", "-OReleaseSmall", "-fno-compiler-rt", "-femit-bin="+helper)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build compact probe: %v: %s", err, out)
+		}
+		readOnly, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer readOnly.Close()
+		probe := exec.CommandContext(ctx, helper)
+		probe.Stderr = readOnly
+		if err := probe.Run(); err == nil || probe.ProcessState == nil || probe.ProcessState.ExitCode() != 1 {
+			t.Fatalf("expected probe to fail on a rejected write: %v", err)
+		}
+	})
 	for _, cpu := range []string{"x86_64+aes", "x86_64_v2-sse4_2"} {
 		t.Run(cpu, func(t *testing.T) {
 			for _, compact := range []bool{true, false} {
