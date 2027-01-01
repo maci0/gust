@@ -62,7 +62,7 @@ gust --trace zig build
 | Clean project / delete `.zig-cache` | Recompiles everything | Restores all outputs |
 | Fresh CI machines | Recompiles everything | Restores from [the cache folder](docs/contracts/configuration.md#files) if persisted |
 | Many programs on a small host | Queues on local CPUs | Overflows to workers |
-| Edit one file in a single large binary | Recompiles that binary | Same (cannot speed up one compilation) |
+| Edit one file in a single large binary | Recompiles that binary | Recompiles that binary. Gust cannot split one compilation across workers. |
 
 Measured on a 32-thread workstation with unchanged source:
 
@@ -141,16 +141,16 @@ See [Sortie setup](docs/cookbook/sortie.md) and [other providers](docs/cookbook/
 
 ## Other build tools
 
-Gust detects installed cache wrappers and connects them without modifying projects:
+Gust detects installed tools without changing your project. For C and C++, it can use a local cache, send cache misses to configured `distcc` hosts, or use the original compiler. [How Gust chooses a backend](docs/cookbook/traditional.md#c-and-c-backend-selection).
 
-| Project | Command | Backend |
+| Project | Command | How Gust handles compilation |
 | --- | --- | --- |
-| **Cargo** | `gust cargo build` | [Installed sccache or Gust's Rust cache and workers](docs/cookbook/traditional.md#cargo-and-rustc) |
-| **Make** | `gust make -j8` | `ccache`, `distcc`, or `sccache` |
-| **CMake** | `gust cmake -S . -B build` then `gust cmake --build build` | Same |
-| **Ninja** | `gust ninja` | Same |
-| **Arch Linux packages** | `gust makepkg` | Same |
-| **Cosmopolitan** | `gust cosmocc …` (or any above) | Gust's own cache |
+| **Cargo** | `gust cargo build` | Uses installed `sccache` or [Gust's Rust cache and workers](docs/cookbook/traditional.md#cargo-and-rustc). |
+| **Make** | `gust make -j8` | Routes compiler names on `PATH` through `ccache`, `distcc` or `sccache`. Preserves Make's job limits. |
+| **CMake** | `gust cmake -S . -B build`<br>`gust cmake --build build` | Configures a [compiler launcher](docs/cookbook/traditional.md#cmake) for `ccache`, `distcc` or `sccache`. Explicit launchers take precedence. |
+| **Ninja** | `gust ninja` | Routes compiler names through `ccache`, `distcc` or `sccache`. Absolute compiler paths bypass the aliases. |
+| **Arch Linux packages** | `gust makepkg` | Respects `makepkg`'s [`BUILDENV` settings](docs/cookbook/traditional.md#arch-linux-packages) when selecting `ccache`, `distcc` or `sccache`. Packaging stays local. |
+| **Cosmopolitan** | `gust cosmocc -c main.c` | [Gust's local cache](docs/cookbook/traditional.md#cosmopolitan-cosmocc) stores both architecture outputs together, including builds through Make, Ninja and CMake. |
 
 Rust, C, and C++ also overflow to workers when `-j` exceeds local CPUs:
 

@@ -72,7 +72,7 @@ On Linux x86-64, run the [mixed graph](../designs/project-coverage.md) with plai
 make projectcheck
 ```
 
-Increase the number of programs and change concurrency to check larger builds. The two fixed pass-throughs account for a smaller share as you add programs.
+Increase the number of programs and change concurrency to check larger builds. After shared-link caching, only the computed embed passes through. It accounts for a smaller share as you add programs.
 
 ```sh
 make projectcheck PROJECTCHECK_FLAGS="--size 256 --jobs 16"
