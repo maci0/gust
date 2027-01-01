@@ -90,6 +90,30 @@ Reproduce [C/C++](../reports/cpp-preprocessing.md) and [Rust](../reports/rust-in
 make input-check
 ```
 
+## Review test coverage
+
+Run the Go suite and [handbook checks](../docs_test.go) with instrumentation. The [change report](../../scripts/changecheck/main.go) compares tracked files to the merge base with `origin/main`. Fetch the base first and stage new files so Git includes them. PR checks use the base commit from GitHub.
+
+```sh
+make coverage
+```
+
+To compare against a specific release instead, select its tag.
+
+```sh
+make coverage BASE=v0.10.0
+```
+
+To require every changed Go block to have run, check the fresh profile from the same checkout. A missing profile for a changed file also fails this command.
+
+```sh
+scripts/headless.sh go run ./scripts/changecheck --require-full .scratch/coverage.out
+```
+
+Each count includes all statements in a Go coverage block touching an added or modified line. A block crossing several hunks counts once. A file outside the current build may have no profile. Test files and deleted lines are excluded. The complete function report is in `.scratch/coverage-functions.txt`.
+
+An exercised block can still have untested conditions. Separate commands such as Zig smoke tests do not contribute to this profile. Verify the relevant compiler, worker and failure cases independently.
+
 ## Adding a check
 
 Encode deterministic checks once in code/tests and share them locally and in CI, asserting explicit inputs, expected outputs, and clear failures ([automation policy](../../AGENTS.md#deterministic-automation-is-the-default)).

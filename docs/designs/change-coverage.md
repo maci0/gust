@@ -2,7 +2,7 @@
 kind: design
 topic: test coverage for a change
 audience: contributors
-status: planned
+status: implemented
 ---
 
 # Check which changes the tests exercised
@@ -13,7 +13,7 @@ Review test gaps and documentation checks for each PR. Keep the compiler, launch
 
 ## Current behavior
 
-The [handbook tests](../docs_test.go) check documented commands, settings, trace events, targets, packages and links. Whole-suite coverage currently [breaks subprocess tests](../research/go-1.27.md#measuring-changed-code).
+The [handbook tests](../docs_test.go) check documented commands, settings, trace events, targets, packages and links. [The wrapper fixture](../../internal/traditional/run_test.go) now retains the coverage directory to avoid [instrumentation warnings](../research/go-1.27.md#measuring-changed-code).
 
 ## Design
 
@@ -39,7 +39,7 @@ Test overlapping hunks, deletes, missing profiles, partial and full coverage, in
 
 ## Measurement
 
-Compare the profile totals with Go's standard tools. Measure reporting overhead separately from the test suite.
+The [profile benchmark](../../scripts/changecheck/main_test.go) scans 12,001 records with one changed file. On a Ryzen 9 7950X with Go 1.27.5 and one CPU, the median of five 500 ms runs fell from 6.36 ms with regular expression submatches to 0.82 ms with in-place parsing (7.8×). Allocations fell from 2,884,625 to 4,240 bytes per report (99.85% less). These numbers exclude compilation and test execution.
 
 ## Out of scope
 

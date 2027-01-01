@@ -23,7 +23,7 @@ fi
 # commit message or document does not match.
 start='("command"[[:space:]]*:[[:space:]]*"|\\n|[;&|(])[[:space:]]*'
 prefix='((time|env|exec|timeout [0-9]+[smh]?|[A-Za-z_]+=[^[:space:]"]*|(\./)?scripts/headless\.sh)[[:space:]]+)*'
-slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|smoke|fleetcheck|containercheck|ccodecheck|cosmocheck|distcccheck|traditional-smoke|shimcheck|shimbench|engines|enginecheck|enginebench|input-check|projectcheck|rebrew-stock-check)'
+slow='(make[[:space:]]+([^;&|"]*[[:space:]])?(test|check|coverage|smoke|fleetcheck|containercheck|ccodecheck|cosmocheck|distcccheck|traditional-smoke|shimcheck|shimbench|engines|enginecheck|enginebench|input-check|projectcheck|rebrew-stock-check)'
 slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-check|rebrew-verify-pair|rebrew-image-pack|rebrew-worker-setup|rebrew-worker-stage)\.sh'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?kernelwire|((bash|sh)[[:space:]]+)?(\./)?scripts/(kernelwire/(check|live)|cppcheck/live)\.sh'
 slow="$slow"'|go[[:space:]]+run[[:space:]]+\./scripts/[a-z]+'

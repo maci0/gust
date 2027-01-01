@@ -49,6 +49,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make install` | Build and install to `BINDIR` (default `~/.local/bin`) |
 | `make install-skill` | Link agent skill into `SKILLDIR` (default `~/.agents/skills`) |
 | `make test` | Run unit tests |
+| `make coverage` | Run the Go suite and handbook checks and [show untested changes](verification.md#review-test-coverage) |
 | `make check` | Check formatting, modules, vet, race tests and documentation |
 | `make smoke` | Build the Zig example end to end |
 | `make projectcheck` | [Compare generated Zig graphs](verification.md#generated-zig-projects), cache coverage and worker placement |

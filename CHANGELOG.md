@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `make coverage` runs the Go suite and handbook checks, then lists untested Go blocks in the current change. PR checks include the report.
+
 ## 0.10.0 - 2027-01-01
 
 ### Upgrade

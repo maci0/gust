@@ -151,7 +151,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Reproducible releases**. [Design](../designs/cli.md#implementation-steps): clean cross-directory byte-parity builds and release component list.
 - [ ] **Human and agent experience**. README, [troubleshooting](../cookbook/troubleshooting.md), and [SKILL](../../skills/gust/SKILL.md) in place. **Remaining:** automated clean-`$HOME` walkthrough following README/skill verbatim.
 - [ ] **Release checks**. Clean tagged checkout testing native behavior, foreign binary inspection, checksums, provenance, staging, live checks, upload verification, and install/update; document hosted CI blockers.
-  - Make [coverage review](../designs/change-coverage.md) repeatable across the parallel PRs. Measure Go statements in changed blocks against the base revision, list untested ranges and run the handbook checks. Keep code coverage distinct from Zig cache hit rates.
+  - [Coverage review](../designs/change-coverage.md) runs in PR checks and via [`make coverage`](../cookbook/verification.md#review-test-coverage). It reports untested Go blocks alongside the existing handbook tests.
 
 ### 6. Real projects and reproducible builds
 

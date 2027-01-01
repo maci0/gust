@@ -19,6 +19,15 @@ install-skill:
 test:
 	scripts/headless.sh $(GO) test ./...
 
+.PHONY: coverage
+BASE ?= origin/main
+coverage:
+	mkdir -p .scratch
+	scripts/headless.sh $(GO) test -timeout 5m -covermode=atomic -coverprofile=.scratch/coverage.out ./...
+	scripts/headless.sh $(GO) tool cover -func=.scratch/coverage.out -o .scratch/coverage-functions.txt
+	tail -1 .scratch/coverage-functions.txt
+	scripts/headless.sh $(GO) run ./scripts/changecheck --base "$(BASE)" .scratch/coverage.out
+
 check:
 	scripts/headless-test.sh
 	scripts/headless.sh scripts/install-test.sh
