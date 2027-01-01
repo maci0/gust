@@ -61,6 +61,11 @@ fleetcheck: build
 projectcheck: build
 	scripts/headless.sh $(GO) run ./scripts/projectcheck $(PROJECTCHECK_FLAGS)
 
+.PHONY: rustcheck
+RUSTCHECK_FLAGS ?=
+rustcheck: build
+	scripts/headless.sh $(GO) test ./scripts/rustcheck -count=1 -v -timeout=15m -run '^TestCargoWorkspace$$' -args -rust-gust="$(CURDIR)/bin/gust" $(RUSTCHECK_FLAGS)
+
 .PHONY: zigsurvey zigsurvey-public-coverage
 ZIGSURVEY_FLAGS ?= --project examples/zig -- -Doptimize=small
 zigsurvey: build

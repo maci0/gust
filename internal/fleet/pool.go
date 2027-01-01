@@ -48,8 +48,8 @@ type Pool struct {
 	binary     func() (binary, error)
 	auto       bool
 	local      *limit
-	patience   time.Duration            // how long a worker may hold a job the client cannot race
-	prepare    func(*worker.Conn) error // makes a background stream ready for its first job
+	patience   time.Duration                          // how long a worker may hold a job the client cannot race
+	prepare    func(*worker.Conn, []store.File) error // makes a background stream ready for its first job
 	spare      context.Context
 	cancel     context.CancelFunc
 	background sync.WaitGroup
@@ -64,26 +64,48 @@ type Pool struct {
 	wanting  list.List
 	active   int
 	last     *slot
+
+	gatewayQueue int  // initial automatic Zig queue that can wait for the client
+	gatewayTimer bool // one deadline for the entire build
 }
 
 func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *Pool {
-	return newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id})
+	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: t.Version, ToolID: id})
+	if p.auto && c.Via != "" {
+		p.gatewayQueue = min(2, p.local.free)
+	}
+	return p
+}
+
+// WorkersRequested counts distinct workers reserved, even if opening was cancelled.
+func (p *Pool) WorkersRequested() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.hosts)
 }
 
 func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {
-	return newNative(ctx, c, s, t.ID, "rustc", rustcompile.Version, &t.Bundle, t.Files, slots, links)
+	p := newNative(ctx, c, s, t.ID, "rustc", rustcompile.Version, slots, links)
+	p.prepare = func(conn *worker.Conn, inputs []store.File) error {
+		return conn.PrepareRust(s, t.ID, t.Bundle, inputs)
+	}
+	return p
 }
 
 func NewCPP(ctx context.Context, c Config, s *store.Store, t cppcompile.Bundle, slots *LocalSlots, links *RustLinks) *Pool {
-	return newNative(ctx, c, s, t.Key(), "gcc", cppcompile.Version, t, t.Files, slots, links)
+	id := t.Key()
+	p := newNative(ctx, c, s, id, "gcc", cppcompile.Version, slots, links)
+	p.prepare = func(conn *worker.Conn, _ []store.File) error {
+		return conn.PrepareNative(s, id, t, t.Files)
+	}
+	return p
 }
 
-func newNative(ctx context.Context, c Config, s *store.Store, id, name, version string, tool any, files []store.File, slots *LocalSlots, links *RustLinks) *Pool {
+func newNative(ctx context.Context, c Config, s *store.Store, id, name, version string, slots *LocalSlots, links *RustLinks) *Pool {
 	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: version, ToolID: id, Compiler: name})
 	p.local = &slots.limit
 	// ponytail: fixed, use this build's own compile times if it proves too long or short.
 	p.patience = time.Minute
-	p.prepare = func(c *worker.Conn) error { return c.PrepareNative(s, id, tool, files) }
 	if c.provider() == sortieProvider {
 		links.mu.Lock()
 		links.config = c

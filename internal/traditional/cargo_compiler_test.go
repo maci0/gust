@@ -2,10 +2,36 @@ package traditional
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestDirectCargoLocalCache(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("CARGO_HOME", t.TempDir())
+	t.Setenv("CARGO_INCREMENTAL", "0")
+	for _, name := range []string{"RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"} {
+		t.Setenv(name, "")
+		os.Unsetenv(name)
+	}
+	o := Options{CargoRustc: "/bin/rustc", CargoSocket: "/tmp/fixture.sock", CargoWrapper: "/tmp/fixture"}
+	if CargoLocalCache(o) != (runtime.GOOS == "linux" && runtime.GOARCH == "amd64") {
+		t.Fatal("local cache host selection")
+	}
+	cmd := &exec.Cmd{}
+	configureCargo(cmd, []string{"build"}, o)
+	if !strings.Contains(strings.Join(cmd.Env, " "), "GUST_INTERNAL_RUST_SOCKET="+o.CargoSocket) {
+		t.Fatal("missing direct Cargo wrapper")
+	}
+	t.Setenv("CARGO_INCREMENTAL", "1")
+	if CargoLocalCache(o) {
+		t.Fatal("incremental compilation selected the local cache")
+	}
+}
 
 func TestCargoJobs(t *testing.T) {
 	for _, tt := range []struct {

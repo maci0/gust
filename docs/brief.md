@@ -53,6 +53,8 @@ For each optimization, deliver a review-ready pull request. Cover every changed 
 
 After independent review, merge and release of the 0.10.0 follow-ups, prioritize cold Zig builds. Measure a fresh Gust store separately from a clean project that retains cached results. Record which compiler and worker caches were already populated.
 
+Advance the five immediate priorities and the 0.11–0.15 milestones [in parallel](roadmaps/plan.md#next-steps). Review and merge tested pull requests frequently. Keep unsupported cases and outstanding acceptance checks visible.
+
 ## Go
 
 Build with the newest stable Go 1.27 release; track release notes and patches in [Go adoption](roadmaps/go.md) and the plan.

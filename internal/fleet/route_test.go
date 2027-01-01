@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
+	"io"
 	"math/rand/v2"
 	"net"
 	"os"
@@ -15,11 +16,27 @@ import (
 	"testing/synctest"
 	"time"
 
+	"gust/internal/cppcompile"
 	"gust/internal/rustcompile"
 	"gust/internal/store"
 	"gust/internal/worker"
 	"gust/internal/zig"
 )
+
+func TestNativeSetupRejectsLostStream(t *testing.T) {
+	cfg := Config{Workers: []string{"gust-lost"}}
+	slots := NewLocalSlots(1)
+	for _, p := range []*Pool{
+		NewRust(t.Context(), cfg, nil, rustcompile.Tool{ID: store.Sum(nil)}, slots, &RustLinks{}),
+		NewCPP(t.Context(), cfg, nil, cppcompile.Bundle{}, slots, &RustLinks{}),
+	} {
+		conn := worker.NewConn(strings.NewReader(""), io.Discard)
+		if err := p.prepare(conn, nil); !errors.Is(err, io.EOF) {
+			t.Errorf("lost %s stream at setup: %v", p.hello.Compiler, err)
+		}
+		p.Close()
+	}
+}
 
 // autoPool is a pool on the automatic route with a fixed local limit.
 func autoPool(t *testing.T, jobs int, names ...string) *Pool {
@@ -232,7 +249,7 @@ func TestIdleClientTakesOverRustAction(t *testing.T) {
 	p := NewRust(base.ctx, c, base.s, rustcompile.Tool{ID: base.hello.ToolID}, slots, &RustLinks{})
 	p.binary, p.patience = base.binary, time.Millisecond
 	var prepared atomic.Int32
-	p.prepare = func(*worker.Conn) error { prepared.Add(1); return nil }
+	p.prepare = func(*worker.Conn, []store.File) error { prepared.Add(1); return nil }
 	defer p.Close()
 	if _, err := p.take(nil); !errors.Is(err, ErrLocal) {
 		t.Fatal("the default route sent work away from a free client:", err)
@@ -282,7 +299,7 @@ func TestUnpreparedRustWorkerGetsNoJob(t *testing.T) {
 	slots := NewLocalSlots(1)
 	p := NewRust(base.ctx, c, base.s, rustcompile.Tool{ID: base.hello.ToolID}, slots, &RustLinks{})
 	p.binary = base.binary
-	p.prepare = func(*worker.Conn) error { return errors.New("no room for the compiler") }
+	p.prepare = func(*worker.Conn, []store.File) error { return errors.New("no room for the compiler") }
 	down := make(chan error, 1)
 	p.Unavailable = func(_ string, err error) { down <- err }
 	defer p.Close()

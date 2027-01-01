@@ -28,6 +28,18 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ### Next steps
 
+**Parallel work after 0.10.1.** The owner authorized 15 subagents for this batch only, with the same four enrolled workers. Commit and push small steps, open focused PRs, review the changes against current main, resolve conflicts and merge verified work as it becomes ready. A completed task needs its tests, documentation and evidence. Keep milestone status separate from individual PR status.
+
+| Work | Acceptance focus |
+| --- | --- |
+| Zig runner, header discovery and shared-library consumers | Isolate first-use setup, eliminate false libffi probes and compare linked output, paths and invalidation with plain Zig. |
+| Worker routing | Reduce unnecessary waits on small jobs and preserve explicit routes, retries and worker placement. |
+| 0.11.0 | Measure LLD, mold and Wild. Implement opt-in native C, C++ and Rust linking with verified fallback. |
+| 0.12.0 | Extend Clang, prefixed drivers and kernel verification with the original compiler and target. |
+| 0.13.0 | Expand Rust workspace distribution and test cache behavior on edits, failures and worker loss. |
+| 0.14.0 | Implement and exercise Go, C3, Fil-C and Hare integration on real toolchains where available. |
+| 0.15.0 | Cover additional build tools through normal commands, preserve execution boundaries and record unsupported cases. |
+
 - **0.6.0 (done):** unauthenticated `curl` installer & `gust update` (`gh` fallback), `gust schema`/JSON errors/suggestions/`--dry-run`/`version --json`, 4-VM `workers disconnect`, `GUST_ROUTE=auto` + live [routing measurements](../reports/routing.md), per-build shared source hashing, 0.6.0 release + upgrade/rollback check over 0.5.0.
 - **0.7.0 (done except resource report → 0.10.0):** Linux startup memoization ([startup.md](../reports/startup.md)), skip unchanged outputs ([outputs.md](../reports/outputs.md)), Linux reflinks, Zig 0.17 `build.zig` cache, auto-routed Rust workers, [warm build report](../reports/warm-builds.md), worker silence timeout ([large-fleets.md](../designs/large-fleets.md)).
 - **0.8.0 (done):** Linux client Zig C-source & system-lib caching ([zig-c-code.md](../reports/zig-c-code.md)), local Rust library caching, kept Cargo sessions, Ubuntu/Debian GCC Rust links ([rust-rebuilds.md](../reports/rust-rebuilds.md)).
@@ -92,6 +104,10 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [x] **Parallel worker streams**. Implement the [worker slots design](../designs/worker-slots.md). The race checks cover lazy streams, upload recovery, capacity and placement. The [live checker](../cookbook/fleet.md#check-enrolled-sortie-workers) compares one stream with several and verifies the outputs.
 - [ ] **Operational path**. `gust workers list`, `check`, `disconnect` and `gust doctor` report the pool, with JSON for agents. **Remaining:** verify a new installation end to end with the same commands users run, and explain a worker's state after a failed build. Never provision or release infrastructure as a side effect of a build.
 
+#### Short Zig queues on a cold gateway
+
+[Automatic scheduling](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway) in review. [Queue tests](../../internal/fleet/gateway_queue_test.go) cover cancellation, failover, sustained demand and kept sessions. [Three paired rounds](../reports/routing.md#short-queues-after-0101) avoided all three SSH launches and reduced fresh four-program builds from 2.63 to 1.52 s. The live fleet verified placement and recovery. Compare throughput on longer jobs and other networks.
+
 ### 3. Performance and resource use
 
 Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify workload, baseline, and resource; publish regressions too; never weaken verification.
@@ -148,8 +164,8 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 ### 6. Cargo and Rust
 
 - [x] **Compiler wrapper**. Auto `sccache` for `gust cargo`/`rustc` preserving explicit wrappers and incremental builds ([traditional.md](../cookbook/traditional.md)).
-- [ ] **Direct Rust workers**. [Design](../designs/rust-workers.md). **Done:** local-first overflow ([rust-routing.md](../reports/rust-routing.md)), local library caching, kept Cargo sessions ([rust-rebuilds.md](../reports/rust-rebuilds.md)), saved portable `--rustc`, Debian/Ubuntu GCC links. **Next:** local cache without workers/high `-j` and bundled sysroot upload.
-- [ ] **Procedural macros and Rust links**. Verified GNU driver/linker/startup/lib links checked by [offline fixture](../cookbook/development.md) (including client/worker macro loading). **Remaining:** full workspace comparisons.
+- [x] **Direct Rust workers**. [Design](../designs/rust-workers.md). Local-first overflow ([rust-routing.md](../reports/rust-routing.md)), [local cache across worker and job counts](../../internal/app/cargo_cache_test.go), kept Cargo sessions ([rust-rebuilds.md](../reports/rust-rebuilds.md)), saved portable `--rustc`, Debian/Ubuntu GCC links, [bundled sysroot upload](../../internal/worker/rust_test.go) and [verified mount reuse](../../internal/rustcompile/sysroot_test.go).
+- [x] **Procedural macros and Rust links**. Verified GNU driver, linker, startup files, libraries and macro loading in the [offline fixture](../cookbook/development.md). [Four-worker workspace](../reports/rust-rebuilds.md#cargo-workspace-on-four-sortie-workers) matched plain Cargo through library edits, a macro change, failure and simulated worker loss.
 - [ ] **Large Cargo workspaces**. Verify 8-worker concurrency, LTO memory/concurrency caps, independent scan/compile limits, coordinated uploads, and cold vs runtime-warm full telemetry.
 - [ ] **Parallel Rust transfers**. Up to 4 on-demand Sortie connections/worker sharing locks/cache; verify offline fault handling and 1- vs 8-worker scaling.
 

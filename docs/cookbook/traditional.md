@@ -187,15 +187,17 @@ gust --trace cargo build
 gust --trace cargo build -j 32
 ```
 
-Uses installed `sccache` locally (and for direct `gust rustc`), or overflows to Linux x86-64 Bubblewrap workers when `-j` exceeds local CPUs (`GUST_ROUTE=remote` forces remote; see [rust-routing.md](../reports/rust-routing.md)). Gust sets `RUSTC_WRAPPER` to the shim's Rust entry point.
+Cargo uses installed `sccache` locally, as does direct `gust rustc`. Without sccache, Linux x86-64 Cargo builds use Gust's verified cache for nonincremental libraries even without workers. Local links and macro consumers stay with rustc. To check reuse, run `gust --trace=json cargo build --release` twice with a clean target directory and look for `rustc` hits.
+
+Gust sets `RUSTC_WRAPPER` to the shim's Rust entry point. Jobs overflow to Linux x86-64 Bubblewrap workers when `-j` exceeds client slots. `GUST_ROUTE=remote` forces remote attempts. See [routing measurements](../reports/rust-routing.md).
 
 Gust fingerprints `rustc`, its runtime, and sysroot, uploading the runtime by hash once per worker. Dependency scans gather declared package/workspace/`OUT_DIR` files, externs, and sysroot files. Incremental dirs from profiles are stripped on distributed jobs (`CARGO_INCREMENTAL=1` keeps jobs local/incremental). Tune `GUST_RUST_SCAN_JOBS`, `GUST_RUST_LOCAL_JOBS`, and `GUST_RUST_LOCAL_PACKAGES` (for macros needing extra files or inherited env); build scripts run locally under Cargo.
 
 Workers link supported executables, build scripts, and proc macros using the client's GNU driver, startup files, libraries, and linker (including hashed `rust-lld`/`gcc-ld` when bundled LLD is selected); Clang and unsupported links stay local while libraries still distribute. Local library compiles also cache ([rust-workers.md](../designs/rust-workers.md#results-from-the-client)), cutting 32-crate clean rebuilds to [0.8 s vs 32 s](../reports/rust-rebuilds.md).
 
-Up to four on-demand Sortie connections per worker transfer files concurrently (sharing cache and compile slots; see [configuration.md](../contracts/configuration.md#environment-variables)). JSON `rustc` events log scan, queue, staging, compile, transfer, uncompressed (`sent_bytes`/`received_bytes`) and stream (`wire_sent_bytes`/`wire_received_bytes`) bytes, plus `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` (`0` on worker runtime hit), and `tool_wire_sent_bytes`. Illegal-instruction failures warn once and fall back locally ([troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction)).
+Up to four on-demand Sortie connections per worker transfer files concurrently, sharing cache and [compile slots](../contracts/configuration.md#environment-variables). JSON `rustc` events log scan, queue, staging, compile, transfer, uncompressed (`sent_bytes`/`received_bytes`) and stream (`wire_sent_bytes`/`wire_received_bytes`) bytes, plus `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` and `tool_wire_sent_bytes`. Setup includes the runtime and selected sysroot files. A warm runtime can still need new standard libraries. Illegal-instruction failures warn once and fall back locally ([troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction)).
 
-Gust sets `CARGO_INCREMENTAL=0` only when unset (`CARGO_INCREMENTAL=1` disables `sccache` since `sccache` 0.19.0 fails version probes). Existing `RUSTC_WRAPPER` (even empty), `--config`, `-C`, config includes, unreadable configs, and config-level `CARGO_INCREMENTAL` overrides leave Cargo in control. Select `sccache` explicitly with `RUSTC_WRAPPER=sccache gust cargo build`.
+Only the automatic sccache route sets `CARGO_INCREMENTAL=0`, and only when unset. `CARGO_INCREMENTAL=1` disables automatic sccache since 0.19.0 fails version probes. Existing `RUSTC_WRAPPER` (even empty), `--config`, `-C`, config includes, unreadable configs, and config-level `CARGO_INCREMENTAL` overrides leave Cargo in control. Select `sccache` explicitly with `RUSTC_WRAPPER=sccache gust cargo build`.
 
 ### Local Rust linker selection
 

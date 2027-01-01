@@ -49,3 +49,12 @@ Checked 2027-01-01 with `readelf -W --dyn-syms`, `readelf -Wr` and `readelf --ve
 Use [Go ELF dynamic symbols and version requirements](https://pkg.go.dev/debug/elf#File.DynamicVersionNeeds) and the relocation symbol indices to detect versions required only by discarded imports. Go omits symbol zero from `DynamicSymbols`. Version names are scoped to their library.
 
 One verified exception is `__tls_get_addr@GLIBC_2.3` from `ld-linux-x86-64.so.2`. Both the original and explicitly selected LLD programs retained that import without a relocation. [LLD's x86-64 TLS relaxation](https://github.com/llvm/llvm-project/blob/main/lld/ELF/Arch/X86_64.cpp#L724-L760) can replace the call with direct thread-local access. Checked 2027-01-01.
+
+## Cargo jobs and sysroot selection
+
+Checked 2027-01-01.
+
+- [Cargo's environment](https://doc.rust-lang.org/cargo/reference/environment-variables.html) distinguishes an unset wrapper from an empty override. Workspace wrappers can change artifact names. Preserve both settings, including empty values.
+- [Cargo build](https://doc.rust-lang.org/cargo/commands/cargo-build.html#miscellaneous-options) accepts positive, negative and default job counts. Cargo owns parallelism even when the client's CPUs cover every job. A cache lookup requires no idle worker.
+- [The rustc book](https://doc.rust-lang.org/rustc/command-line-arguments.html#--sysroot-override-the-system-root) describes sysroot crate lookup and `--extern` candidates. A Linux x86-64 rustc 1.100.1 binary dependency scan of a library returning a constant selected 107 MiB of metadata from a 378 MiB target library directory. Uploading the whole directory would include unrelated compiler and sanitizer artifacts.
+- [The worker](../../internal/worker/slots.go) locks missing digests in order. [The stream](../../internal/worker/wire.go) allows one missing-input request per exchange. A cold runtime and the selected standard files can share one request, with per-file verification and no changes to the Cargo action key.

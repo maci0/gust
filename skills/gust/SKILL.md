@@ -52,9 +52,11 @@ gust --trace=json zig build 2> gust-trace.jsonl
 | `cache` | Cache maintenance note in `reason` |
 | `summary` | Build totals |
 
-Check `remote` events to confirm distribution. Local CPUs run first, so small builds emit none; Cargo overflows only with `-j` above local CPU count (e.g., `gust cargo build -j 32`). Direct Rust events report `command: "rustc"`; inspect `local` reasons for Cargo fallback. Use `GUST_ROUTE=remote` to force remote placement and `--trace` to inspect wrapper selection.
+Check `remote` events to confirm distribution. Local CPUs run first. Cargo overflows only with more jobs than client slots, as in `gust cargo build -j 32`. Direct Rust events report `command: "rustc"`. Without sccache or workers, eligible Linux x86-64 Cargo libraries can still report `hit` after a `local Rust cache miss`. Use `GUST_ROUTE=remote` to force remote placement and `--trace` to inspect wrapper selection.
 
-For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms`, and `tool_setup_ms`; inspect `wire_sent_bytes` / `wire_received_bytes` for compressed traffic and `tool_sent_bytes` to check whether the worker already held the compiler runtime.
+In Zig summaries, `workers_requested: 0` confirms no worker reservation. A positive count includes cancelled or failed opens. Automatic Zig builds can wait up to one second before opening an SSH gateway for a short queue.
+
+For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms` and `tool_setup_ms`. Inspect `wire_sent_bytes` / `wire_received_bytes` for action traffic. Setup counts the compiler runtime and selected sysroot files in `tool_sent_bytes` and `tool_wire_sent_bytes` (before and after framing and compression).
 
 For opt-in local Rust links, `GUST_LINKER=auto` tries LLD first. Cargo freshness still applies. Check the final `linker` decision after Cargo exits. A retry or an unsupported selection uses the original linker.
 

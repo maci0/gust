@@ -13,14 +13,14 @@ Compile Cargo jobs on enrolled Sortie workers using the client's selected `rustc
 
 ## Current behavior
 
-Supports Linux x86-64 libraries, compatible proc macros/consumers, and executables/build scripts with supported native links. Cargo runs locally; without workers, uses installed wrappers; explicit wrappers take precedence.
+Supports Linux x86-64 libraries, compatible proc macros/consumers, and executables/build scripts with supported native links. Cargo runs locally. Explicit wrappers take precedence, followed by installed sccache for local builds and Gust's local library cache.
 
 ## Design
 
 1. **Eligibility:** Native library builds and links using a supported GNU driver with system linker or bundled LLD; strips Cargo profile incremental dirs remotely (explicit `CARGO_INCREMENTAL=1` keeps jobs local).
 2. **Inputs:** Dep-info scan with binary dependency reporting; hashes reachable externs, declared package/workspace/`OUT_DIR` regular files, native archives (including named/shadowing static archives in system search dirs), and Cargo-provided compile-time env vars. Keeps scan and local fallback concurrency separate; excludes Cargo registry config, credentials, and host-only env.
 3. **Proc macro consumers:** Stages compatible macro libraries, package files, workspace manifest, and Cargo values. Because macros calling `std::env::var` or reading external files can escape dep-info (and silently default when absent in the sandbox), isolate affected packages via `GUST_RUST_LOCAL_PACKAGES` (token-expansion comparison is a possible future check).
-4. **Compiler identity:** Fingerprints `rustc`, runtime, native sysroot, and bundled linker tools; workers cache verified runtimes by digest and fetch per-action sysroot/linker blobs.
+4. **Compiler identity:** Fingerprints `rustc`, runtime, native sysroot and bundled linker tools. Workers cache runtimes by digest and [reuse verified standard files](../architecture/build.md#direct-rust-actions).
 5. **Outputs:** Restores verified `.rlib`, `.rmeta`, dep-info, and executables before replaying `rustc` JSON artifact messages (earlier `.rmeta` delivery could improve Cargo pipelining).
 
 ### Results from the client
@@ -29,7 +29,7 @@ Locally compiled libraries also cache under the same action key after verifying 
 
 ## Settings
 
-Checks client cache first, then uses the Zig [scheduler](scheduling.md) (`auto` default: local slots first, overflow remote; [rust-routing.md](../reports/rust-routing.md)). Idle clients overtake remote jobs held >1 min (no racing since Cargo writes outputs in place). Because Cargo defaults `-j` to CPU count, higher `-j` is required to trigger workers (otherwise `sccache` runs; Gust does not raise `-j` automatically because that alters `NUM_JOBS` and compiler threads).
+Checks client cache first, then uses the Zig [scheduler](scheduling.md) (`auto` default, local slots first, overflow remote, [routing measurements](../reports/rust-routing.md)). Idle clients overtake remote jobs held >1 min. Racing would risk concurrent writes to Cargo's outputs. Gust preserves Cargo's job count because raising it would alter `NUM_JOBS` and compiler threads.
 
 Sortie Cargo builds open up to 4 on-demand sessions per worker (sharing store, upload/compile locks, and gateway relay), retained for [subsequent Cargo or Zig builds](sessions.md) (keeper holds 1 session/machine; relay holds all). See [configuration.md](../contracts/configuration.md) for scan/local limits and package overrides.
 
@@ -51,6 +51,24 @@ Byte-compare outputs against plain Cargo; test replay, source/dep/generated/env 
 ## Measurement
 
 Track cache state, runtime setup, wire bytes, connect/queue/scan/compile times, and total wall time on small multi-crate and large workspaces (report local final links separately when critical-path).
+
+## 0.13 acceptance design
+
+Based on [Cargo jobs and sysroot selection](../research/rust.md#cargo-jobs-and-sysroot-selection).
+
+### No available worker
+
+Preserve explicit wrappers, `--no-cache`, `--local`, and automatic local sccache. With no sccache on Linux x86-64, use Gust for nonincremental Cargo libraries even without workers or excess jobs. Respect Cargo's job count and the independent client compiler and dependency scan limits. Skip scans for incremental crates, procedural macro consumers and links on this local path. Keep worker overflow opt-in through Cargo's existing parallelism or the forced remote route.
+
+### Bundle the first crate's standard libraries
+
+Negotiate a new Rust setup version. Share one missing-digest request for the runtime and the first pending crate's selected sysroot files. Require exact membership in the compiler manifest. Never include source, dependency crates, system libraries or the entire toolchain directory as speculative inputs.
+
+Stage the verified subset privately for the stream. Reuse the read-only mount only for an identical set of standard files. Recheck file identity before reuse. Other crates retain individual verified staging. Keep all inputs in action keys and preserve the original compiler path. Report this traffic under tool setup, including runtime-warm connections. Release temporary files when the stream closes.
+
+### Evidence
+
+Compare clean plain and accelerated builds of a generated offline workspace, including a procedural macro, its consumer and independent siblings. Assert cache and placement events, artifact bytes after edits, Cargo diagnostics and status on failure, recovery with a worker down, and both high and low job counts. Separate cold, runtime-warm and client cache traffic. Keep eight-worker tests offline within the current allocation.
 
 ## Out of scope
 

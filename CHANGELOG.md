@@ -9,11 +9,12 @@
 - Workers connecting together share one verified client copy of the Gust executable for future binary patches. Writing that copy now uses a bounded buffer.
 - Zig toolchain checks overlap compiler reads with hashing and reuse verified compiler bytes when a build also needs the complete C library. Existing fingerprints and action keys remain valid.
 - Cold Zig builds hash each staged compiler output once and compare its bytes with the original before publication. Linux can share data blocks with large, fully allocated outputs on filesystems that support copy-on-write clones. Existing cache entries remain valid.
+- Automatic Zig builds give local slots up to one second to take a short queue before opening a cold SSH gateway. Zig traces now distinguish worker reservations from completed remote actions.
 
 ### Added
 
 - Opt into verified native GCC and Clang linker choices with [`GUST_LINKER`](docs/cookbook/traditional.md#native-links). Explicit project choices win and a failed accelerated link retries with the project driver.
-
+- Linux x86-64 Cargo builds can [reuse verified nonincremental libraries](docs/cookbook/traditional.md#cargo-and-rustc) without sccache or enrolled workers, at any job count. Workers receive selected sysroot files with the compiler runtime and reuse them across matching crates.
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
 - Opt into [local Rust linker selection](docs/cookbook/traditional.md#local-rust-linker-selection) for native GNU/Linux x86-64 Cargo and rustc programs. Gust preserves custom linkers and checks runtime version requirements before publishing.

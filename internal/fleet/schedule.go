@@ -186,7 +186,7 @@ func (p *Pool) dispatch() {
 			err := p.connect(p.spare, s)
 			if err == nil && p.prepare != nil {
 				stop := context.AfterFunc(p.spare, s.conn.cancel)
-				if err = p.prepare(s.conn.conn); err != nil {
+				if err = p.prepare(s.conn.conn, w.inputs); err != nil {
 					err = p.retire(s, err)
 				}
 				stop()
@@ -228,7 +228,9 @@ func (p *Pool) take(inputs []store.File) (*slot, error) {
 	if p.auto {
 		w.wants = p.wanting.PushBack(w)
 	}
-	p.dispatch()
+	if !p.waitForClient() {
+		p.dispatch()
+	}
 	p.mu.Unlock()
 
 	var s *slot
