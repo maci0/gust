@@ -10,6 +10,7 @@
 - Zig toolchain checks overlap compiler reads with hashing and reuse verified compiler bytes when a build also needs the complete C library. Existing fingerprints and action keys remain valid.
 - Cold Zig builds hash each staged compiler output once and compare its bytes with the original before publication. Linux can share data blocks with large, fully allocated outputs on filesystems that support copy-on-write clones. Existing cache entries remain valid.
 - Automatic Zig builds give local slots up to one second to take a short queue before opening a cold SSH gateway. Zig traces now distinguish worker reservations from completed remote actions.
+- Linux Zig builds with C or system-library dependencies rebuild once. Gust now ignores ordinary string constants during header discovery and checks for a shadowing header beside each use of a quoted include macro. Compilation misses use a fresh Zig local cache for C, C++ and assembly so that a new header takes effect even with the project's existing cache.
 
 ### Added
 

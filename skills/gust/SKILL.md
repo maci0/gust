@@ -58,6 +58,8 @@ For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms
 
 Zig workers can compile stripped release-mode C objects for explicit x86-64 and AArch64 Linux musl targets. Host C dependencies, custom search paths and complex preprocessing remain local. With a built source checkout, use `scripts/headless.sh go run ./scripts/fleetcheck --c-objects` to verify the route offline.
 
+On Linux, Zig C compilations can hit with a bare include macro that resolves to one quoted header. For repeated `local` events, inspect `reason` for a computed include, conflicting definitions or a macro in a header existence test.
+
 For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.
 
 ## Use Sortie workers

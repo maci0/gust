@@ -127,7 +127,7 @@ func TestNotes(t *testing.T) {
 	dir := scratch(t)
 	put(t, dir, "main.zig", "")
 	put(t, dir, "src/a.c", "#include \"a.h\"\n#if __has_include(<maybe.h>)\n#endif\n#define LATER \\\n \"later.h\"\n"+
-		"#if 1 < 2 && __has_include(\"optional.h\") && 3 > 2\n#endif\n")
+		"#if 1 < 2 && __has_include(\"optional.h\") && 3 > 2\n#include LATER\n#endif\n")
 	put(t, dir, "two/a.h", "#include \"nested/b.h\"\n")
 	put(t, dir, "two/nested/b.h", "")
 	put(t, dir, "libs/libx.so", "/* GNU ld script */ GROUP ( "+dir+"/real.so.1 AS_NEEDED ( liby.so.2 ) -lz )")

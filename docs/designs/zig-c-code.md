@@ -24,13 +24,27 @@ Because C inputs are discovered [from the compiler after compilation](../researc
 1. **Request key:** args, Zig sources, project path, full Zig library, native system/CPU, and the `CC` Zig queries for libc.
 2. **Notes:** `(path, sha256)` for every read file plus negative paths where nothing existed; a hit requires all hashes and absences to hold.
 
-Version 2 of the C request key invalidates notes made before the [compound condition regression test](../../internal/app/translate_test.go). Collect the literal operand of each header probe independently. Comparison operators surrounding `__has_include("optional.h")` must never be interpreted as a single angle-bracket header in place of that operand.
+Version 2 of the C request key invalidated notes made before the [compound condition regression test](../../internal/app/translate_test.go). Collect the literal operand of each header probe independently. Comparison operators surrounding `__has_include("optional.h")` must never be interpreted as a single angle-bracket header in place of that operand.
 
 Notes capture: C sources/headers (compiler report), CLI objects/libs, linker-reported system libs/startfiles (including linker-script refs), negative header search paths (every `#include`/`__has_include` name across all search dirs, including macro-expanded names), and negative library search paths (conservative superset—false misses only, never stale hits).
 
+### Header operands
+
+Move the Linux C request key to version 3. Older notes may lack a shadowing candidate beside a [macro use](../research/zig-c-inputs.md#quoted-macro-includes). Keep the pure Zig key and worker rules unchanged.
+
+After splicing lines, distinguish actual directives and existence queries from comments, comparisons, format strings and other ordinary text. Collect literal names from `include`, `include_next`, `import`, `embed` and literal `__has_*` file queries. Keep the compiler's read list and search-directory checks. A quoted constant by itself must never cause a filesystem probe.
+
+For a bare include macro, retain its use directory. Resolve it after scanning the reported files and command-line definitions so report order cannot matter. Require an unambiguous quoted header and check the same search candidates as a literal at each use. Decline to store results with unresolved or computed directives. Keep translation and portable worker inputs literal-only.
+
+For project `#if` and `#elif`, follow the identifiers through their possible replacement lists. If any expansion could paste tokens, leave the action uncached. This includes aliases defined in later reported files and helper macros from system headers. Visit each definition once to bound cycles. Token pasting used only to construct ordinary code need not disable caching.
+
+After a Gust miss, [Zig's own cache can still select the old object](../research/zig-c-inputs.md#a-shadow-with-zigs-cache-retained). Extend the portable C object's fresh local compiler cache to actions compiling C, C++ or assembly on the client. Preserve the global cache, source arguments, include paths and link arguments. Stage captured outputs in the requested cache before replying. Leave links without source inputs and the existing translation isolation unchanged. Verify retained-cache shadowing against a fresh plain object and a subsequent Gust hit.
+
+Use a harmless unrelated path in unit and compiler tests. Change its contents and require a hit. Edit the included header, shadow it beside the source and in an earlier include directory, and require misses with the expected program output. Check ambiguous input, restoration after undo and the pinned public survey. Compare dependency counts and scanner cost with version 2.
+
 ### What stays with Zig
 
-Uncached (compiled locally without storing): `__DATE__`/`__TIME__`/`__TIMESTAMP__`, `.incbin`/`.include`, macro `__has_include` outside system headers, unknown compiler flags (e.g., `-include`, plugins), non-Linux clients, and C-toolchain env vars other than `CC`.
+Gust leaves clock macros, assembler file reads, computed header queries, ambiguous include operands, unknown compiler flags (including `-include` and plugins), non-Linux clients and C-toolchain environment variables other than `CC` uncached. The clock and assembler checks cover `__DATE__`, `__TIME__`, `__TIMESTAMP__`, `.incbin` and `.include`.
 
 ### Client and worker boundary
 
