@@ -72,6 +72,12 @@ Open nonblocking so a substituted FIFO cannot stall the walk. Refuse final-compo
 
 Check both keys against an independent sequential walk. Exercise changes, unreadable inputs, malformed memos, fallback and concurrent lookups. Measure fresh stores, clean restores and edits separately with a fixed Zig global cache. Verify output bytes and traces before reporting timings.
 
+### Building Gust itself
+
+For native Linux x86-64 development builds, use [Gust's Zig planner and verified store](../research/go-1.27.md#repeating-the-gust-build) for the shim. Never run a previously generated Gust binary. Use the checked-out Go sources with a worktree-local cache and no worker selection. Hash the shim imports, options and toolchain. Compile misses in a fresh directory and publish only a successful, verified artifact. Any uncertainty returns to direct Zig for its normal diagnostics. Preserve the original path for release, cross, disabled and custom-tool builds. Go still owns coordinator compilation, version and revision stamping.
+
+On main pushes, group Make targets sharing `build` in one serial call. On PR and main runners allow the pinned Go setup action to restore compiler outputs, expiring test results before any checks. Keep all release, smoke, coverage and failure gates. Measure the local build, runner work and transport independently. Never claim a difference in queue time as a compiler speedup.
+
 ### 4. Skip outputs that are already correct
 
 **Implemented** ([restore.go](../../internal/store/restore.go), [outputs.md](../reports/outputs.md)). Hashes existing project-cache outputs once, records metadata in project-cache `gust` notes, and leaves matching files untouched; any mismatch restores and verifies all action outputs.

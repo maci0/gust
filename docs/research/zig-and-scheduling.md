@@ -11,6 +11,12 @@ Read 2026-12-31. **Tested** = local experiment.
 
 ## Zig
 
+### Concatenated embed paths
+
+Checked 2027-01-01 in both installed language references, [Zig 0.16.0](https://ziglang.org/documentation/0.16.0/#embedFile) and [Zig 0.17.1](https://ziglang.org/documentation/0.17.1/#embedFile). `@embedFile` takes a compile-time byte slice and resolves relative paths from the containing source. Both releases document `++` as array concatenation when both lengths are known at compile time. [Zig string literals](https://ziglang.org/documentation/0.17.1/#String-Literals-and-Unicode-Code-Point-Literals) contain UTF-8 bytes. Joining the contents of plain, unescaped quoted strings preserves those exact bytes.
+
+The [generated graph](../../scripts/projectcheck/generate.go) reads the same file with a literal and with `@embedFile("café " ++ "data.txt")`. The [scanner](../../internal/zig/source.go) previously stopped at the first operator. Neither variable resolution nor Zig escape evaluation is needed for this case. The [worker](../../internal/worker/server.go) reconstructs a plan from staged inputs and compares keys before compilation.
+
 ### Cold toolchain identity
 
 Checked 2027-01-01 against installed Go 1.27.5, Zig 0.17.1 and the [0.10.1 fingerprint](https://github.com/ywy50/gust/blob/v0.10.1/internal/zig/fingerprint.go). The compiler accounts for 185,530,576 of the [225,942,955 pure Zig bytes](../reports/toolchain.md). The full library has 19,516 files totaling 187,863,160 bytes. A cold mixed build streams the compiler twice, once before each library. Both streams begin with the same framed executable bytes. The two metadata keys use different version strings.
@@ -68,6 +74,16 @@ Checked 2027-01-01 on Linux x86-64 at `0a1055b` with Go 1.27.5. The [scheduler](
 The [scheduler benchmark](../../internal/fleet/scale_test.go) skips provider setup. Both [direct and relay opens](../../internal/fleet/gateway.go) call the [provider](../../internal/fleet/provider.go), which validates every name and searches the list for the selection. With three Go processors, three preparations of the first worker command averaged 25.2 ms and 6.99 MB allocated per call at 100,000 names and 491 ms and 111.6 MB at one million. No sessions opened.
 
 The scheduler already records each worker's enrollment index. A private [slice copy](https://pkg.go.dev/slices#Clone) preserves that order independently of the caller. [sync.OnceValue](https://pkg.go.dev/sync#OnceValue) shares a single validation result, including failure, across concurrent opens. Checking both index and exact name avoids keeping a second membership table.
+
+### Numeric worker suffixes
+
+Checked 2027-01-01 at `d266d59`. The [Sortie pattern](../../internal/fleet/config.go) and [other provider patterns](../../internal/fleet/provider.go) already allow dots. In particular, `gust-01..gust-04` is a legal single name. Reinterpreting a saved name or command could authorize additional machines. [Pool reservations](../../internal/fleet/schedule.go) use an ordered index. The [bulk checker](../../internal/fleet/pool.go) allocates a result per machine, so it cannot safely consume an arbitrarily large expansion.
+
+Installed Go 1.27.5 [ParseUint](https://pkg.go.dev/strconv#ParseUint) rejects signs and supports an explicit decimal base and bit size. A suffix must round-trip through decimal formatting with its declared padding. Checking the two endpoints suffices for the current providers because only the trailing decimal digits vary and intermediate names cannot be longer.
+
+### Failures shared by an entire pool
+
+Checked 2027-01-01 at `510cc77`. The [pool](../../internal/fleet/pool.go) uses [sync.OnceValues](https://pkg.go.dev/sync#OnceValues) to retain the worker binary or its load error. Validation also runs once. The [gateway](../../internal/fleet/gateway.go) retains a failed login. The [automatic queue](../../internal/fleet/schedule.go) retried each of these failures against the next name. With one occupied local slot and 64 numbered workers, the offline reproduction reserved all 64 for an injected binary error, a cached login error and an absent fixed provider executable. Adding an invalid trailing entry caused 65 reservations for one validation error. No remote process ran.
 
 ## Short queues on a cold gateway
 

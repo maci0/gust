@@ -39,7 +39,11 @@ func withoutCode(text string) string {
 }
 
 func hasAnchor(data, name string) bool {
-	for _, match := range title.FindAllStringSubmatch(withoutCode(data), -1) {
+	text := withoutCode(data)
+	if strings.Contains(text, `<a name="`+name+`"></a>`) {
+		return true
+	}
+	for _, match := range title.FindAllStringSubmatch(text, -1) {
 		s := punctuation.ReplaceAllString(strings.ToLower(match[1]), "")
 		if strings.ReplaceAll(s, " ", "-") == name {
 			return true
@@ -63,6 +67,9 @@ func TestProjectGuides(t *testing.T) {
 			t.Errorf("%s needs links from the project guides and the README", path)
 		}
 		page := withoutCode(read(t, path))
+		if !strings.Contains(page, "](README.md#set-up-the-examples)") {
+			t.Errorf("%s needs the matching source build and worker setup instructions", path)
+		}
 		for _, section := range []string{"kind: guide", "## In your project", "## Try the example", "## Verify the build", "## Limits"} {
 			_, rest, ok := strings.Cut(page, "\n"+section+"\n")
 			if !ok {

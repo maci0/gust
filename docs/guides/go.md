@@ -8,9 +8,17 @@ audience: users, contributors
 
 **Go can compile independent packages at the same time.** If your command already imports independent packages, it needs no source changes. Each package waits for its imports to finish. Go links all the packages into one executable on your machine.
 
+| Machine | Input | What it produces |
+| --- | --- | --- |
+| Worker A | Source files for `internal/parser` and its imports' compiled interfaces | Returns a Go package archive (`.a`) for the parser. |
+| Worker B | Source files for `internal/renderer` and its imports' compiled interfaces | Returns a package archive for the renderer. |
+| Your machine | Both archives and the compiled `main` package | The Go linker combines them and the other dependencies into one executable. |
+
+An archive contains compiled code and information that lets other packages use exported names. Gust verifies each result and returns it to the local Go build. Go manages the archive paths and passes them to dependent compiler calls.
+
 ## In your project
 
-Use Go 1.27 on Linux amd64. [Enroll two trusted workers](../cookbook/sortie.md#enroll-sessions-once) with Linux amd64 and Bubblewrap. Gust transfers the static compiler, assembler and required inputs.
+Use Go 1.27 on Linux amd64. [Set up Gust and two trusted workers](README.md#set-up-the-examples) with Linux amd64 and Bubblewrap. Gust transfers the static compiler, assembler and required inputs.
 
 If everything is in `package main`, two source files still share one compilation. To expose useful work in parallel, choose two substantial features that can compile independently.
 

@@ -47,6 +47,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |
 | `gust update` | [Check for, install or roll back a release](../cookbook/update.md) |
 | `gust upgrade` | Alias for `gust update` |
+| `gust uninstall` | [Preview or remove the running Linux user binary](#uninstall) |
 | `gust schema` | [Describe every command as JSON](#for-scripts-and-agents) |
 | `gust version` | Print version and revision (`--json` adds platform, Go version, build kind) |
 | `gust help`, `--help`, `-h` | Show summary (`gust help <cmd>` shows one command) |
@@ -85,6 +86,8 @@ Each JSON trace line has an `event` field (filter stderr for lines starting with
 
 With `GUST_LINKER` enabled, `linker` events identify the compiler driver in `command`, the linker in `name` and the decision in `reason`. A `selected` event marks an attempted link. A later `default` with a retry reason means the project linker ran instead.
 
+For eligible native Rust programs, `GUST_LINKER=auto` and `GUST_LINKER=lld` retain a verified [self-contained LLD prefix](../reports/rust-links.md#bundled-lld-through-gcc). A `Rust sysroot` reason precedes `selected`. A failed bundle check leaves the original command with rustc's driver. Explicit linker settings still take precedence.
+
 For [native C and C++ links](../cookbook/traditional.md#native-links), `default` with reason `preserve archive order` keeps the project linker before any probe. This protects archive selection when a later input could introduce a new reference or whole-archive mode remains active.
 
 | Event | Meaning |
@@ -115,9 +118,11 @@ For `gust zig build` on Linux x86-64, a direct Zig 0.17.1 installation can [boot
 
 For Bazel and Buck2, `pass` describes delegation of the whole invocation and `command` identifies the client. Gust's `--local` and `--no-cache` cannot disable a client's own executor or cache. Use native logs to determine where actions ran.
 
-Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinked or out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
+Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Embed paths can also [join plain quoted strings](../designs/zig-workers.md#concatenated-embed-paths) with `++`. Other computed paths, symlinked or out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 
 Workers also accept [selected stripped release-mode C objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) built by Zig for explicit x86-64 or AArch64 Linux musl targets. Debug and native C builds, links and system dependencies stay on the client.
+
+For those objects, [project include directories](../designs/zig-workers.md#project-include-directories) can use top-level `-I dir` or `-Idir` before the module boundary. Use clean project subdirectories and literal quoted or angle-bracket `.h` names. All headers must resolve in the project when using `-I`. Mixed bundled and project searches, external paths, per-file include flags and unresolved names keep the original local route.
 
 For local C compilation on Linux, Gust tracks [quoted include macros](../designs/zig-c-code.md#header-operands) defined in source or with `-D`. Adding a file beside the including source or in an earlier search directory invalidates a hit. A path used only as a string creates no dependency. Unresolved names, conflicting definitions and computed operands produce a `local` event with a reason and leave the result uncached.
 
@@ -128,6 +133,26 @@ On misses with C, C++ or assembly sources, Gust gives Zig a fresh local compiler
 On Linux, `gust zig build` caches eligible [Zig 0.17.1 translation steps](../designs/zig-c-code.md#translate-c-headers) locally. Look for `command` equal to `translate-c` in `local` and `hit` events. The input can be one project `.h` or `.c` file with ordinary include paths, simple macro names or decimal integer definitions, target, optimization, language standard and libc options. Other versions, computed macro values and unsupported flags stay with Zig. Direct `gust zig translate-c` and its stdout are unchanged.
 
 Cache entries may retain debug paths/data and have no automatic size cap; use [`gust cache prune`](#cache-maintenance).
+
+## Uninstall
+
+On Linux, verify the running user installation and print its path without changing any files. A bare `gust uninstall` also previews.
+
+```sh
+gust uninstall --dry-run
+```
+
+After checking the path, confirm removal of that binary alone.
+
+```sh
+gust uninstall --yes
+```
+
+The only eligible path is `$HOME/.local/bin/gust`. Run as its owner without sudo. The file must be executable, unprivileged and have one hard link. Gust rejects symlinks and requires the home, `.local`, `bin` and executable to belong to the caller without group or other write access. It checks the executing file through `/proc/self/exe` and takes the update lock. There is no install receipt. A manually copied Gust at the same path qualifies too. Use the package manager for a package installation.
+
+Gust keeps the directory, other binaries, caches, configuration, installed skills, sessions and all worker files. No network access is required. Custom installation paths and macOS are outside this command's scope. If a concurrent replacement cannot be restored without overwriting another file, Gust reports the retained file's location.
+
+Both modes accept `--json`, returning `path`, `dry_run` and `removed`. Supplying both `--dry-run` and `--yes`, a destination or worker options is a usage error. An unsafe installation produces `verification`. A contested lock produces `busy`.
 
 ## For scripts and agents
 
@@ -157,6 +182,14 @@ Exit 1 **without** an error object means the command succeeded and found a probl
 
 ## Worker status
 
+To replace the selection with four explicitly allocated, trusted sessions, use
+
+```sh
+gust workers set --ranges gust-01..gust-04
+```
+
+`--ranges` interprets only the first argument as an inclusive range. Additional names follow in the given order. Both endpoints need the same nonempty prefix and increasing decimal suffixes. If either suffix has leading zeros, use equal widths. Invalid or duplicate names leave the previous enrollment intact. A normal `workers set`, `--workers` or `GUST_WORKERS` always treats dots literally. See [storage and bulk operations](configuration.md#numbered-workers).
+
 `gust workers list` inspects the local keeper without connecting. A session must match the worker name, configured provider command and gateway. Changing the provider or `GUST_SORTIE` can leave the old session open until expiry while the new route shows `closed`.
 
 | Status | Meaning |
@@ -164,6 +197,7 @@ Exit 1 **without** an error object means the command succeeded and found a probl
 | `open` | Verified session waiting for next build |
 | `in use` | Active in a build |
 | `closed` | Next build will open it |
+| `range` | More than 256 names represented by one bracketed declaration. Individual connection states are omitted |
 
 `gust workers check` connects, compares Zig versions, leaves sessions open, prints `ready`/`failed` with detail, and exits 1 if any failed. `--json` outputs `via` and `workers` (`name`, `status`, `detail`; `check` adds `zig`, `toolchain`).
 
