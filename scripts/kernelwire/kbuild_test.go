@@ -206,7 +206,7 @@ func TestKbuildPlacement(t *testing.T) {
 		{trace + remote("entry.S"), "repeated action"},
 		{strings.Replace(trace, "rmpiggy.S reads", "other.S reads", 1), "unexpected local"},
 		{remote("test_bitmap.c"), "expected C, assembly"},
-		{trace + embed, "expected C, assembly"},
+		{trace + embed, "unexpected local"},
 		{trace + remote("surplus.c"), "unexpected source"},
 		{strings.Replace(trace, "entry.S", "another.S", 1), "Kbuild compiled entry.S"},
 	} {
@@ -228,6 +228,12 @@ func TestKbuildPlacement(t *testing.T) {
 	arm := strings.NewReplacer("clang", "gcc", "Clang", "GCC").Replace(trace)
 	write("build.trace", arm)
 	runAudit("unexpected local")
-	write("build.trace", strings.ReplaceAll(arm, "rmpiggy.S", "vdso-wrap.S"))
+	saved("empty_root.dtb.o", "empty_root.dtb.S", "aarch64-linux-gnu-gcc")
+	write("build.log", strings.Replace(log, "  AS  realmode.o", "  AS vdso-wrap.o\n  AS empty_root.dtb.o", 1))
+	arm = strings.ReplaceAll(arm, "rmpiggy.S", "vdso-wrap.S")
+	local := strings.NewReplacer("clang", "gcc", "Clang", "GCC", "rmpiggy.S", "vdso-wrap.S").Replace(embed)
+	write("build.trace", arm+local)
+	runAudit("unexpected local")
+	write("build.trace", arm+strings.ReplaceAll(local, "vdso-wrap.S", "empty_root.dtb.S"))
 	runAudit("")
 }

@@ -89,9 +89,9 @@ func auditKbuild(tree, root, compiler, arch string) error {
 	if compiler != "gcc" && compiler != "clang" || tree == "" || root == "" {
 		return errors.New("use -kbuild gcc|clang -tree DIR -out DIR")
 	}
-	machine, driver, embedded := elf.EM_X86_64, compiler, "rmpiggy.S"
+	machine, driver, embedded := elf.EM_X86_64, compiler, []string{"rmpiggy.S"}
 	if arch == "arm64" && compiler == "gcc" {
-		machine, driver, embedded = elf.EM_AARCH64, "aarch64-linux-gnu-gcc", "vdso-wrap.S"
+		machine, driver, embedded = elf.EM_AARCH64, "aarch64-linux-gnu-gcc", []string{"vdso-wrap.S", "empty_root.dtb.S"}
 	} else if arch != "x86_64" {
 		return fmt.Errorf("unsupported Kbuild selection %s for %s", compiler, arch)
 	}
@@ -127,7 +127,7 @@ func auditKbuild(tree, root, compiler, arch string) error {
 	if err != nil {
 		return err
 	}
-	if r.RemoteC == 0 || r.RemoteAsm == 0 || r.LocalAsm > 1 || expected["test_bitmap.c"] != 1 {
+	if r.RemoteC == 0 || r.RemoteAsm == 0 || expected["test_bitmap.c"] != 1 {
 		return errors.New("expected C, assembly and test_bitmap module compilations")
 	}
 	for name, count := range expected {

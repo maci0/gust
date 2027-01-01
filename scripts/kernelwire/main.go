@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -70,10 +71,10 @@ type report struct {
 }
 
 func summarize(trace io.Reader, dir string) (report, error) {
-	return summarizeFor(trace, dir, "", "")
+	return summarizeFor(trace, dir, "", nil)
 }
 
-func summarizeFor(trace io.Reader, dir, compiler, embedded string) (report, error) {
+func summarizeFor(trace io.Reader, dir, compiler string, embedded []string) (report, error) {
 	r := report{sources: make(map[string]int)}
 	keys := make(map[string]bool)
 	driver := compiler
@@ -104,7 +105,8 @@ func summarizeFor(trace io.Reader, dir, compiler, embedded string) (report, erro
 				if compiler == "clang" {
 					tool = "Clang"
 				}
-				if e.Command != compiler || e.Name != embedded || e.Reason != embedded+" reads files that "+tool+" does not report" {
+				if e.Command != compiler || !slices.Contains(embedded, e.Name) || r.sources[e.Name] != 0 ||
+					e.Reason != e.Name+" reads files that "+tool+" does not report" {
 					return r, fmt.Errorf("unexpected local compilation of %s: %s", e.Name, e.Reason)
 				}
 				r.LocalAsm++
