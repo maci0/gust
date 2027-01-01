@@ -54,7 +54,7 @@ Use Zig's one-shot compiler protocol, require a successful reply naming the inst
 
 Reuse only under the existing discovery and toolchain identities. [Discovery](../../internal/zig/maker.go) inspects at most two object directory names. An absent or empty `o/` qualifies, as does one digest directory containing only the native CPU probe's files or no files yet. Zig writes `gust-maker` to its own global object cache. Regular `zig build` can still incur its own first setup cost.
 
-The [startup record](../../internal/zig/startup.go) checks the executable stamp and a SHA-256 digest for recent writes through the first settled read. [Tests](../../internal/zig/maker_test.go) cover selection, invalidation, failed probes and compile-only output parity on both Zig versions. [Measure](../cookbook/performance.md#measure-maker-without-a-project) the isolated probe and complete graph separately.
+The [startup record](../../internal/zig/startup.go) checks the executable path under the selected global cache, the file stamp and a SHA-256 digest for recent writes through the first settled read. Runner records use a new namespace so older readers cannot skip this check. Action keys stay unchanged. [Tests](../../internal/zig/maker_test.go) cover selection, invalidation, failed probes and compile-only output parity on both Zig versions. [Measure](../cookbook/performance.md#measure-maker-without-a-project) the isolated probe and complete graph separately.
 
 ### 3. Check the toolchain faster
 

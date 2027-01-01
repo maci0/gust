@@ -128,13 +128,18 @@ type runnerRecord struct {
 }
 
 func runnerFile(cache, key, id string) string {
-	return startupFile(cache, store.Sum([]byte("runner\x00"+key+"\x00"+id)))
+	// Older readers ignore the digest required by recent bootstrap records.
+	return startupFile(cache, store.Sum([]byte("runner-v2\x00"+key+"\x00"+id)))
 }
 
-func recallRunner(cache, key, id string) string {
+func (t Tool) recallRunner(cache, key, id string) string {
 	var r runnerRecord
 	data, err := os.ReadFile(runnerFile(cache, key, id))
-	if err != nil || json.Unmarshal(data, &r) != nil || !filepath.IsAbs(r.Path) {
+	if err != nil || json.Unmarshal(data, &r, json.RejectUnknownMembers(true)) != nil {
+		return ""
+	}
+	name, dir := filepath.Base(r.Path), filepath.Base(filepath.Dir(r.Path))
+	if (name != "maker" && name != bootstrapName) || !digestDir(dir) || r.Path != filepath.Join(t.Global, "o", dir, name) {
 		return ""
 	}
 	info, err := os.Lstat(r.Path)
@@ -143,12 +148,16 @@ func recallRunner(cache, key, id string) string {
 	}
 	// A freshly compiled Maker must be usable immediately. Verify its bytes
 	// on every reuse until one successful check with a settled timestamp.
+	settled := r.Stamp.SettledAt(time.Now())
+	if r.Hash == "" && !settled {
+		return ""
+	}
 	if r.Hash != "" {
 		file, err := store.Describe(r.Path, bootstrapName)
 		if err != nil || file.Hash != r.Hash {
 			return ""
 		}
-		if r.Stamp.SettledAt(time.Now()) {
+		if settled {
 			r.Hash = ""
 			saveRunner(cache, key, id, r)
 		}

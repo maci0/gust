@@ -18,7 +18,7 @@ const makerProbe = "--gust-find-maker"
 const bootstrapName = "gust-maker"
 
 func (t Tool) findMaker(ctx context.Context, cache, key, id, shim string, args []string) (*exec.Cmd, error) {
-	if maker := recallRunner(cache, key, id); maker != "" {
+	if maker := t.recallRunner(cache, key, id); maker != "" {
 		return t.runnerCommand(ctx, maker, newSeed(), shim, args), nil
 	}
 	if t.canBootstrap(args) {

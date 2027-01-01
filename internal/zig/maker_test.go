@@ -200,7 +200,7 @@ exit 1
 	expect(path)
 	put(t, root, "lib/std/std.zig", "newer")
 	other, err := tool.Fingerprint(cache)
-	if err != nil || recallRunner(cache, key, other) != "" || recallRunner(cache, "other", id) != "" {
+	if err != nil || tool.recallRunner(cache, key, other) != "" || tool.recallRunner(cache, "other", id) != "" {
 		t.Fatal("reused runner after library or startup change", err)
 	}
 	put(t, filepath.Dir(path), bootstrapName, "replacement")
@@ -214,30 +214,35 @@ exit 1
 
 func TestRecentMakerVerification(t *testing.T) {
 	cache := scratch(t)
-	path := filepath.Join(cache, bootstrapName)
-	put(t, cache, bootstrapName, "maker")
+	tool := Tool{Global: scratch(t)}
+	path := filepath.Join(tool.Global, "o", strings.Repeat("ab", 16), bootstrapName)
+	put(t, filepath.Dir(path), bootstrapName, "maker")
 	rememberRunner(cache, "key", "id", path)
-	for _, id := range []string{"id", "damaged"} {
-		info, err := os.Lstat(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if id == "damaged" {
-			saveRunner(cache, "key", id, runnerRecord{Path: path, Stamp: store.StampOf(info), Hash: store.Sum([]byte("wrong"))})
-		}
-		if got := recallRunner(cache, "key", id); (got == path) != (id == "id") {
-			t.Fatal("unexpected verification for", id, got)
-		}
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := store.StampOf(info)
+	saveRunner(cache, "key", "damaged", runnerRecord{Path: path, Stamp: stamp, Hash: store.Sum([]byte("wrong"))})
+	saveRunner(cache, "key", "missing", runnerRecord{Path: path, Stamp: stamp})
+	other := Tool{Global: scratch(t)}
+	if tool.recallRunner(cache, "key", "id") != path || other.recallRunner(cache, "key", "id") != "" ||
+		tool.recallRunner(cache, "key", "damaged") != "" || tool.recallRunner(cache, "key", "missing") != "" {
+		t.Fatal("recent runner must match the selected cache, stamp and digest")
+	}
+	old := startupFile(cache, store.Sum([]byte("runner\x00key\x00id")))
+	if _, err := os.Lstat(old); !os.IsNotExist(err) {
+		t.Fatal("exposed recent record to a reader that ignores the digest")
 	}
 	time.Sleep(store.Settled + 100*time.Millisecond)
-	if recallRunner(cache, "key", "id") != path {
+	if tool.recallRunner(cache, "key", "id") != path {
 		t.Fatal("discarded settled runner")
 	}
 	if err := os.Truncate(path, store.MaxBytes+1); err != nil {
 		t.Fatal(err)
 	}
 	rememberRunner(cache, "key", "oversize", path)
-	if recallRunner(cache, "key", "oversize") != "" {
+	if tool.recallRunner(cache, "key", "oversize") != "" {
 		t.Fatal("remembered an unreadable bootstrap")
 	}
 }
