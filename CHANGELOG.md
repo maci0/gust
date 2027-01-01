@@ -23,6 +23,7 @@
 - Run [Gentoo Portage](docs/cookbook/traditional.md#gentoo-portage) with `gust emerge`. Set `GUST_PORTAGE=ccache` to request Portage's native compiler aliases for one build.
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
+- [`gust nix build`](docs/cookbook/traditional.md#nix) preserves Nix store and substitution policy. Use the declared Zig wrapper to reuse verified objects within one sandboxed build.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
 - [`gust hare build`](docs/cookbook/traditional.md#hare) caches eligible Hare 0.26.3 module and QBE outputs on Linux x86-64 and can send misses to workers. Assembly and linking stay local.
 - Prefix [Autotools, Meson and SCons](docs/cookbook/traditional.md#autotools) with Gust. Configuration stays local. Named compiler actions can use existing wrappers and workers. `gust bitbake` delegates to BitBake. A [standalone native recipe](docs/cookbook/traditional.md#bitbake) makes Gust available inside a task.

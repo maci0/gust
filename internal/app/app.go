@@ -46,6 +46,7 @@ USAGE
   gust [options] rebrew [arguments...]
   gust [options] hare [arguments...]
   gust [options] c3c [arguments...]
+  gust [options] nix [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
   gust [options] emerge [arguments...]
@@ -79,6 +80,7 @@ TOOLS
   rebrew         Run installed Rebrew with its own compiler and isolation
   hare           Cache Hare modules and distribute eligible compiler stages
   c3c            Cache C3 programs and distribute selected objects
+  nix            Run Nix with its declared inputs and sandbox policy
   compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
                  x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
@@ -145,6 +147,7 @@ EXAMPLES
   gust go build -trimpath ./...      Compile Go packages on workers
   gust hare build                    Build with the installed Hare driver
   gust c3c build                     Build a C3 project
+  gust nix build                     Build the selected Nix output
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust emerge --version              Show the installed Portage version
@@ -213,6 +216,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runPortage(ctx, opts, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
+	case "nix":
+		return runNix(opts, args), true
 	case "cargo":
 		return runCargo(ctx, opts, args), true
 	case "dotnet", "msbuild":

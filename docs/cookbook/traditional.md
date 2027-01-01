@@ -90,6 +90,26 @@ GUST_ROUTE=remote gust --trace=json c3c compile-only hello_world.c3 --emit-only 
 
 The compiler still analyzes all supplied sources. This invocation requests `obj/linux-x64/hello_world.o`. A single module with `--single-module=yes -o name.o` is also eligible. Distribution requires the portability flags above, plain relative C3 sources, no library packages or prefix maps, and Bubblewrap on the Linux x86-64 worker. The worker receives the verified compiler on demand, inputs, compiler arguments and validated epoch. Check for `remote` and the worker name. `retry` means local fallback. A client `hit` needs no worker. `auto` keeps a single invocation local.
 
+## Nix
+
+Run an existing expression with its normal Nix arguments.
+
+```sh
+gust --trace=json nix build
+```
+
+The outer `pass` event means Nix controls the derivation, store, sandbox and substitutions. Gust leaves its arguments, builders and cache policy intact. Gust worker flags only control Gust processes. A host wrapper cannot add an undeclared compiler to a Nix sandbox.
+
+For a project that declares Gust, import [the Zig command](../../nix/zig-builder.nix) with the Gust and Zig executable paths as Nix inputs. Add its `environment` to the builder environment and pass its `command` list followed by the original Zig arguments. [The standalone example](../../examples/nix/default.nix) stages sources and outputs in the build directory, checks two compiles for byte equality and publishes the selected object. The Gust cache stays private to that build. Adding the wrapper creates a new derivation. Both launchers preserve the output path for the same derivation.
+
+On Linux x86-64, run the [isolated check](../../scripts/nix-check.sh) in the background as an ordinary user with Bubblewrap, user namespaces, jq, GNU time, binutils, tar, xz and the static Zig 0.17.1 distribution. It downloads the checksum-pinned Nix 2.36.1 binary archive with curl. Set `NIX_ARCHIVE` to an existing copy for offline use. No installed Nix or system store is needed.
+
+```sh
+make nixcheck
+```
+
+The check requires the sandbox, forbids sandbox fallback and disables substitutions in a disposable networkless namespace. It compares plain and declared Zig objects, checks the exact store references and NAR hashes, and verifies the inner `local` and `hit` events on a forced rebuild and after a source edit.
+
 ## Make and Ninja
 
 ```sh

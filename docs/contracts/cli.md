@@ -32,6 +32,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
 | `gust c3c` | [Cache supported C3 programs and objects](../cookbook/traditional.md#c3) and offer portable objects to enrolled workers with `GUST_ROUTE=remote` |
+| `gust nix` | [Run installed Nix](../cookbook/traditional.md#nix) with the original arguments and store policy. Tracing emits `pass` with command `nix`. Compiler integration requires a declared build input |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
 | `gust emerge` | Run [Gentoo Portage](../cookbook/traditional.md#gentoo-portage) with its own sandbox and compiler selection. A `pass` trace reports the wrapper request or delegation reason |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |

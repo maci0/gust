@@ -38,6 +38,7 @@ audience: users, operators, contributors
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
 | Worker cache cleanup and space accounting | [Cache measurements](reports/worker-cache.md) |
 | Gentoo package contents and compiler cache hits | [Portage comparison](reports/portage.md) |
+| Force a sandboxed Nix source build | [Declared Zig wrapper and object comparison](reports/nix.md) |
 | Test changes and cache hits | [Verification](cookbook/verification.md) |
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
@@ -108,6 +109,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Prefix more build commands with Gust](designs/build-tools.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Let Portage cache sandboxed builds](designs/portage.md) | Implemented |
+| [Declare Gust as a Nix build input](designs/nix.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
 | [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
@@ -125,6 +127,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Go builds](research/go-builds.md) | Which compiler files and processes can move to a worker? |
 | [Reaching machines](research/reaching-machines.md) | How do distcc, icecream, sccache and Remote Execution connect to their machines? |
 | [Worker cache maintenance](research/worker-cache.md) | Where should cache cleanup and its safeguards run? |
+| [Nix build inputs](research/nix.md) | How can a derivation include Gust without changing launcher policy? |
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |

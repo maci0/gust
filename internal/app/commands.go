@@ -74,6 +74,7 @@ var commands = []command{
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},
 	{name: "hare", about: "Run Hare with verified compiler caching and workers", tool: true},
 	{name: "c3c", about: "Cache C3 programs and distribute selected objects", tool: true},
+	{name: "nix", about: "Run Nix with its declared inputs and sandbox policy", tool: true},
 	{name: "reprotest", about: "Run reprotest with wrapped compilers", tool: true},
 	{name: "emerge", about: "Run Portage with sandboxed compiler caching", tool: true},
 	{name: "cc", about: "Run the C compiler", tool: true},

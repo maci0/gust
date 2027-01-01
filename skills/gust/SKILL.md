@@ -28,6 +28,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | SCons | `gust scons -j4` for eligible object actions without a configured site |
 | BitBake | `gust bitbake` delegates. Use a declared native Gust dependency inside the recipe and verify the task trace separately |
 | MSBuild | `gust dotnet build`, `gust dotnet msbuild` or installed `gust msbuild` |
+| Nix | `gust nix build` keeps Nix in control. [Declare Gust and Zig](../../docs/cookbook/traditional.md#nix) inside the derivation to cache repeated compiler actions |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Go 1.27 on Linux amd64 | `gust go build -trimpath ./...` when the build already uses `-trimpath` |
