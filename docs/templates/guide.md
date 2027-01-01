@@ -18,7 +18,7 @@ Show how to inspect an existing build. Explain the smallest useful change to its
 
 ## Try the example
 
-List prerequisites, supported tools, working directory and a small runnable example. Distinguish commands for the reader's project from commands that require a Gust checkout. Explain any forced worker settings.
+Link [the matching Gust build and worker setup](../guides/README.md#set-up-the-examples) from every language page. List prerequisites, supported tools, working directory and a small runnable example. Distinguish commands for the reader's project from commands that require a Gust checkout. Explain any forced worker settings. Stop on build failure before running an executable from a previous build.
 
 ## Verify the build
 

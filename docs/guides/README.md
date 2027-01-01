@@ -8,7 +8,7 @@ audience: project maintainers, agents
 
 ## Quick start
 
-With [Gust installed](../../README.md#quick-start) and [workers enrolled](../cookbook/sortie.md), run the usual build with a trace. For a Zig project, run this in the project root.
+With [Gust and two workers ready](#set-up-the-examples), run the usual build with a trace. For a Zig project, run this in the project root.
 
 ```sh
 gust --trace=json zig build
@@ -29,6 +29,25 @@ Link the language page directly from your project's build instructions. Each gui
 | [Go](go.md) | Packages whose imports are ready | Go links the command locally. |
 | [Hare](hare.md) | Independent module builds and ready QBE jobs | Assembly and linking run locally. |
 | [C3](c3.md) | Explicit portable object builds | The local C driver links the calculator. |
+
+## Set up the examples
+
+These guides follow the source tree. Gust 0.10.1 predates the Go, C3, Hare, Clang worker and Fil-C features. To use the matching executable without replacing your installed version, start in a [Gust checkout](https://github.com/ywy50/gust) with Go 1.27.5, Git and Make. Zig 0.17.1 enables the native shim. The Go fallback works without Zig for the other languages.
+
+```sh
+make build &&
+export PATH="$PWD/bin:$PATH" &&
+gust version
+```
+
+Workers receive source inputs and return executable code. Choose two **trusted** Linux x86-64 machines. For [Sortie](../cookbook/sortie.md), replace the names below with your allocated sessions. Setting workers replaces the saved list, so include every worker you want to keep. Skip this step if the correct workers are already enrolled. [SSH and container setup](../cookbook/providers.md) uses a different provider.
+
+```sh
+gust workers set gust-1 gust-2 &&
+gust workers list
+```
+
+The list shows enrollment. `gust workers check` tests Zig specifically. To verify another toolchain, run the corresponding guide and check which workers actually compiled its inputs.
 
 ## Check an existing build
 
