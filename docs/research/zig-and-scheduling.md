@@ -11,6 +11,12 @@ Read 2026-12-31. **Tested** = local experiment.
 
 ## Zig
 
+### Cold toolchain identity
+
+Checked 2027-01-01 against installed Go 1.27.5, Zig 0.17.1 and the [0.10.1 fingerprint](https://github.com/ywy50/gust/blob/v0.10.1/internal/zig/fingerprint.go). The compiler accounts for 185,530,576 of the [225,942,955 pure Zig bytes](../reports/toolchain.md). The full library has 19,516 files totaling 187,863,160 bytes. A cold mixed build streams the compiler twice, once before each library. Both streams begin with the same framed executable bytes. The two metadata keys use different version strings.
+
+[Go's hash.Cloner](https://pkg.go.dev/hash#Cloner) copies an independent state. It can be unavailable or return an error. State can contain input bytes, so keep it in memory. [os.ReadDir](https://pkg.go.dev/os#ReadDir) sorts each directory by name. Visiting children in those slots gives [WalkDir order](https://pkg.go.dev/io/fs#WalkDir) without a global sort. [DirEntry.Info](https://pkg.go.dev/io/fs#DirEntry) can describe a symlink or an earlier observation, so check regular files and compare a fresh walk before publishing.
+
 ### Timing a delegated action
 
 Checked 2027-01-01 against the [Zig build system guide](https://ziglang.org/learn/build-system/) and the installed release sources, [0.16.0 build runner](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/compiler/build_runner.zig) and [0.17.1 Maker](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker.zig).
