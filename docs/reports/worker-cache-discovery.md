@@ -7,7 +7,18 @@ date: 2027-01-01
 
 # Worker cache discovery
 
-**Measurement plan, before implementation.** This page is reserved for the comparison and its downloadable, self-contained HTML5 report. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
+The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
+
+## Publish each batch
+
+Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). Keep previous observations. The [Pages workflow](../../.github/workflows/pages.yml) checks the data and builds one self-contained page when report inputs land on main. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
+
+The [Pages API](https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site) and [custom workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) were checked on 2027-01-01. The repository uses the workflow publishing source. To preview the same file locally with Node.js 22 or newer, run the checks and build the page. Open `.scratch/site/index.html` offline.
+
+```sh
+scripts/headless.sh node --test scripts/cache-report.test.mjs
+scripts/headless.sh node scripts/cache-report.mjs .scratch/site
+```
 
 ## Compare the same work
 
@@ -22,6 +33,10 @@ Use reproducible seeds. For each pair, vary the generator's numeric seed by 97, 
 ### Statistical interpretation
 
 For each paired trial subtract the old hit rate from the new one. Show the distribution, median, range and wins, ties and losses. For a two-sided [exact sign test](https://itl.nist.gov/div898/software/dataplot/refman1/auxillar/signtest.htm), remove ties and double the smaller binomial tail under equal win probability, capped at one. With 100 non-tied independent pairs, at least 61 wins are needed at the 5% level. At a true win probability of 65%, power is about 83%. Ties reduce the effective sample. Always report their count. With no differences, report no evidence of a change. Shared machines, changing traffic and run order limit independence. This test is descriptive when those assumptions are uncertain. Do not generalize to all Gust users.
+
+### Distributed comparison
+
+In the first 34 complete baseline trials the client did every compilation despite four configured workers. A free client slot can beat gateway setup. Measure the cost of sending work to the fleet separately. Use the same four machines and four phases with `GUST_ROUTE=remote`, which sends portable jobs to workers and keeps local-only steps on the client. Use a separate seed range for this comparison. Do not assign objects to machines or prefill individual stores. Keep all trials including retries. Compare end-to-end times as well as hit rates against the automatic route. Each route has its own cache history. Forcing a route changes the experiment, so keep these figures outside the primary test.
 
 ### Controlled diagnostics
 
