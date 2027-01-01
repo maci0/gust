@@ -19,6 +19,7 @@ Gust protects against accidents, corruption, and stale results. **It does not pr
 | First use of a gateway | Gust binary (runs as [relay](../decisions/0005-relay.md); opens no port, stores no project files, exits with connection) | SSH host (`--via`) |
 | C/C++ on workers | Sources, every read/probed header, GCC + libraries, args, fixed compiler env vars | Selected sessions |
 | C/C++ via `distcc` | Preprocessed source, paths, args (per `distcc`) | Configured `distcc` hosts or selected sessions |
+| Fil-C on workers | Selected sources and headers, driver arguments, original paths, compiler, host libraries and six named [ABI runtime files](../../internal/cppcompile/filc.go). The distribution's runtime can embed its installation path | Selected sessions |
 | Rust on workers | `rustc` + runtime, declared sources/libraries, args, paths, Cargo-provided compile-time values | Enrolled worker |
 | Rust via `sccache` | Per `sccache` settings | `sccache` storage |
 | `gust update` | Anonymous release download (uses `gh` login only on failure) | GitHub |

@@ -49,6 +49,8 @@ Measured with `diffoscope` across two build dirs, `TZ` (`UTC` vs `Pacific/Auckla
 
 ### Known upstream compiler limitations
 
+- **Fil-C 0.687 musl** produced different `.text` sections across repeated plain builds of zlib 1.4's `test/example.c` with `-O3`, even with a fixed `SOURCE_DATE_EPOCH`. A repeat of a plain `-O0 -g` build also changed `deflate.o`. A verified hit preserves the original compilation's bytes.
+
 - **Unstripped Zig artifacts embed paths:** Zig 0.17.1 embeds cwd, Zig lib path, and global cache path in `DW_AT_comp_dir`. Use `-fstrip` or `-Osmall` for path-independent builds, or `--local`/`--no-cache` when local `DW_AT_comp_dir` is required.
 - **Zig `-Odebug` without `-j1`:** Parallel semantic analysis assigns `__anon_XXXX` suffixes nondeterministically even in one directory; pass `-j1` with `-Odebug -fstrip`.
 - **GCC/Clang/`rustc` and `BUILD_PATH_PREFIX_MAP`:** GCC 16.2.1, Clang 23.1.7, Zig 0.17.1 (`zig cc`), and `rustc` 1.101.0 ignore `BUILD_PATH_PREFIX_MAP`; pass `-ffile-prefix-map`/`-fdebug-prefix-map` or `--remap-path-prefix`. Gust preserves `BUILD_PATH_PREFIX_MAP` for tools that translate it.

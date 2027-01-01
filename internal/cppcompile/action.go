@@ -56,6 +56,9 @@ type Invocation struct {
 }
 
 func (p Invocation) checkTarget(b Bundle, args []string) error {
+	if b.FilC {
+		return p.checkFilC(args)
+	}
 	if b.Clang {
 		return p.checkClang(args)
 	}

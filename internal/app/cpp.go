@@ -62,6 +62,9 @@ type cppTool struct {
 }
 
 func cppCommand(exe string) string {
+	if cppcompile.IsFilC(exe) {
+		return "filc"
+	}
 	if cppcompile.IsClang(exe) {
 		return "clang"
 	}
@@ -288,7 +291,7 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 	if err != nil {
 		return local(err)
 	}
-	if cppcompile.IsClang(req.Compiler) {
+	if cppcompile.IsClang(req.Compiler) || cppcompile.IsFilC(req.Compiler) {
 		if err := p.ConfigureClang(req.Env, req.Args); err != nil {
 			return local(err)
 		}
