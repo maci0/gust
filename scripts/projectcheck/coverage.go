@@ -82,8 +82,6 @@ func (s *suite) invoke(ctx context.Context, p phase, args []string) (result, err
 	return r, nil
 }
 
-const computed = "computed import or embedded file"
-
 func (s *suite) coverage(p phase, tr zigcheck.Trace) error {
 	if len(tr.Retries) > 0 {
 		return fmt.Errorf("unexpected retry: %v", tr.Retries)
@@ -101,8 +99,8 @@ func (s *suite) coverage(p phase, tr zigcheck.Trace) error {
 		}
 		reasons[e.Name] = e.Reason
 	}
-	names := append(programs(s.size), "generator", "fixed", "dynamic", "capp", "consumer")
-	want := map[string]string{"computed": computed}
+	names := append(programs(s.size), "generator", "fixed", "dynamic", "capp", "consumer", "computed")
+	var want map[string]string
 	switch {
 	case p.name == "syntax":
 		names = nil
