@@ -41,6 +41,10 @@ Gust discovers C headers and libraries from compiler reports and linker output, 
 
 Client-only; see [zig-c-code.md](../designs/zig-c-code.md) for exclusions and [ccodecheck](../../scripts/ccodecheck/main.go) for syscall-trace validation.
 
+### C header translation
+
+Maker's [translation step](../../internal/zig/translate.go) goes through both shims. A fresh private compiler cache on each miss avoids stale include resolution. The [reply parser](../../internal/zig/protocol.go) requires a final digest for a successful translation. Only the expected generated Zig file is staged into the project cache, including on a local miss. All other compilations and worker replies still require a final empty error bundle. See the [protocol observations](../research/zig-c-inputs.md#zig-0171-translation).
+
 ## Worker lifecycle
 
 [pool.go](../../internal/fleet/pool.go) opens sessions lazily on cache misses, multiplexing [worker jobs](../designs/worker-slots.md) as numbered streams over one session per host. Between builds, the [keeper](../../internal/fleet/keep.go) [retains idle sessions](../designs/sessions.md). [transport.go](../../internal/fleet/transport.go) SHA-256-verifies the worker binary and uploads it on the same stream if missing; workers verify their Zig install before requesting inputs.

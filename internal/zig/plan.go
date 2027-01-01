@@ -93,6 +93,9 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 
 // PlanWorker replans a client action on a worker without reading worker SOURCE_DATE_EPOCH.
 func PlanWorker(t Tool, a Action, dir string) (Plan, error) {
+	if a.Translation() {
+		return Plan{}, errors.New("translation requires the client header environment")
+	}
 	if err := repro.ValidateSourceDateEpoch(a.SourceDateEpoch); err != nil {
 		return Plan{}, err
 	}
@@ -101,7 +104,7 @@ func PlanWorker(t Tool, a Action, dir string) (Plan, error) {
 
 func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, epoch string) (Plan, error) {
 	p := Plan{Action: Action{ToolID: id, Version: t.Version, SourceDateEpoch: epoch}, Dir: dir, Listen: listen}
-	if len(args) == 0 || !(IsCompile(args) || args[0] == "run") {
+	if len(args) == 0 || !(IsCompile(args) || args[0] == "run" || listen && args[0] == "translate-c") {
 		return p, errors.New("not a compile")
 	}
 	for _, k := range []string{"ZIG_LIBC", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK", "NIX_LDFLAGS"} {
@@ -131,6 +134,9 @@ func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, 
 	p.Cache = os.Getenv("ZIG_LOCAL_CACHE_DIR")
 	if p.Cache == "" {
 		p.Cache = ".zig-cache"
+	}
+	if args[0] == "translate-c" {
+		return p.planTranslation(t, shared, args)
 	}
 	if isForeign(args[1:]) {
 		if runtime.GOOS != "linux" {

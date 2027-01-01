@@ -23,7 +23,8 @@ Run `gust zig build` across enrolled workers without project changes, producing 
 | Modules, generated Zig files, `@embedFile`, `zig-pkg` fetched packages (verified 2026-12-31) | Works |
 | Compiled `build.zig` (Zig 0.17, Linux) | [Client-cached](../architecture/build.md#the-build-script) |
 | C sources, libc, system libraries | [Linux client cache](zig-c-code.md) only |
-| `@cImport` (Zig 0.16), `translate-c` | Uncached local pass-through |
+| `translate-c` build steps | [Local Linux cache for Zig 0.17.1](zig-c-code.md#translate-c-headers) |
+| `@cImport` (Zig 0.16), direct `translate-c` | Uncached local pass-through |
 | Non-Linux-x86-64 clients | Local cache only |
 
 ## Design

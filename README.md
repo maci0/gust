@@ -86,7 +86,7 @@ First (cold) builds still compile everything and add cache scan/store overhead (
    tests and programs run here                  compile only
 ```
 
-1. Zig runs the build and invokes Gust's shim as its compiler for each program, library, or test.
+1. Zig runs the build and invokes Gust's shim for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers).
 2. Gust resolves all dependencies and checks the cache.
 3. On a hit, Gust returns the verified output to Zig.
 4. On a miss, local CPUs compile first; overflow jobs go to enrolled workers.

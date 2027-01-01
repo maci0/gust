@@ -53,6 +53,8 @@ Check `remote` events to confirm distribution. Local CPUs run first, so small bu
 
 For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms`, and `tool_setup_ms`; inspect `wire_sent_bytes` / `wire_received_bytes` for compressed traffic and `tool_sent_bytes` to check whether the worker already held the compiler runtime.
 
+For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.
+
 ## Use Sortie workers
 
 Inspect enrolled workers first, or enroll explicitly allocated `gust-*` sessions:

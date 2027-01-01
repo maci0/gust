@@ -95,9 +95,12 @@ func TestZigShim(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	for _, n := range []int{255, 256, 257, 512, 4096, 65536} {
+	for _, n := range []int{255, 256, 257, 512, 513, 4096, 65536} {
 		want := bytes.Repeat([]byte{byte(n)}, 13984)
 		args := []string{"build-obj", strings.Repeat("a", n), "--listen=-"}
+		if n == 513 {
+			args = []string{"translate-c", "input.h", "--listen=-"}
+		}
 		c := exec.CommandContext(t.Context(), exe, args...)
 		c.Env = append(os.Environ(), "GUST_INTERNAL_SOCKET="+addr, "GUST_INTERNAL_ZIG="+filepath.Join(dir, "missing"))
 		c.Dir = dir

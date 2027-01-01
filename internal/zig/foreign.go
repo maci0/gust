@@ -598,6 +598,9 @@ func (o *observer) headers(path string) error {
 		if err := clockless(text); err != nil {
 			return err
 		}
+		if o.p.Translation() && !literalTranslationInputs(text) {
+			return fmt.Errorf("%s uses computed preprocessor inputs", filepath.Base(path))
+		}
 		if assembly.Match(text) {
 			return fmt.Errorf("%s includes files through the assembler", filepath.Base(path))
 		}
@@ -613,6 +616,9 @@ func (o *observer) headers(path string) error {
 			name := string(m[1]) + string(m[2])
 			if !utf8.ValidString(name) {
 				return fmt.Errorf("%s names a file in an unknown encoding", filepath.Base(path))
+			}
+			if !system && o.p.Translation() && (len(name) >= 256 || strings.Contains(name, "\x00")) {
+				return fmt.Errorf("%s contains an untracked include name", filepath.Base(path))
 			}
 			if len(name) < 256 && !strings.Contains(name, "\x00") {
 				o.name(name, filepath.Dir(path))

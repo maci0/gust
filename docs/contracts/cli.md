@@ -86,7 +86,9 @@ For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when
 
 Tested on Zig 0.17.1 and 0.16.0. `hit` = cache restore; `local` = Gust-driven local compile; `pass` = delegated to Zig with `reason`.
 
-Eligible: pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile`, and (on Linux clients, [local-only](../designs/zig-c-code.md)) C/C++/asm sources, libc, and system libraries. Pass-through: computed paths, symlinks, out-of-project Zig files, `@cImport`, `translate-c`, unsupported flags, and watch/incremental/interactive build-server modes. Unverifiable compiler replies rerun the original command so real diagnostics appear.
+Eligible: pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile`, and (on Linux clients, [local-only](../designs/zig-c-code.md)) C/C++/asm sources, libc, and system libraries. Pass-through: computed paths, symlinks, out-of-project Zig files, `@cImport`, unsupported flags, and watch/incremental/interactive build-server modes. Unverifiable compiler replies rerun the original command so real diagnostics appear.
+
+On Linux, `gust zig build` caches eligible [Zig 0.17.1 translation steps](../designs/zig-c-code.md#translate-c-headers) locally. Look for `command` equal to `translate-c` in `local` and `hit` events. The input can be one project `.h` or `.c` file with ordinary include paths, macro definitions, target, optimization, language standard and libc options. Other versions and unsupported flags stay with Zig. Direct `gust zig translate-c` and its stdout are unchanged.
 
 Cache entries may retain debug paths/data and have no automatic size cap; use [`gust cache prune`](#cache-maintenance).
 

@@ -16,7 +16,7 @@ fn compile(init: std.process.Init, args: []const []const u8) !Reply {
     const io = init.io;
     if (args.len < 2 or !std.mem.eql(u8, args[args.len - 1], "--listen=-")) return error.Pass;
     var eligible = false;
-    for ([_][]const u8{ "build-exe", "build-lib", "build-obj", "test", "test-obj" }) |name| {
+    for ([_][]const u8{ "build-exe", "build-lib", "build-obj", "test", "test-obj", "translate-c" }) |name| {
         if (std.mem.eql(u8, args[0], name)) eligible = true;
     }
     if (!eligible) return error.Pass;

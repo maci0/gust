@@ -30,6 +30,23 @@ scripts/headless.sh go run ./scripts/ccodecheck --target x86_64-linux-musl
 
 Always check traces—correct outputs alone do not prove cache hits or remote placement.
 
+## Zig translation
+
+On Linux, `GUST_TEST_ZIG=zig make check` runs the [translation fixture](../../internal/app/translate_test.go) with Zig 0.17.1 and the Go fallback shim. To check the embedded shim, point the same fixture at the built binary. It compares generated Zig bytes with plain builds, including header edits, a new shadowing file, an optional header, macros, target changes, unsupported options and compiler errors.
+
+```sh
+make build
+scripts/headless.sh env GUST_TEST_ZIG=zig go test ./internal/app -run '^TestTranslationGraph$' -count=1 -translate-gust="$PWD/bin/gust"
+```
+
+For a paired benchmark, install the verified 0.10.0 binary in a temporary directory. The fixture adds 2,048 declarations and measures unchanged builds, clean rebuilds and header edits. It checks output bytes and the candidate route outside the timer.
+
+```sh
+baseline=$(mktemp -d)
+scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.0
+scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test ./internal/app -run '^$' -bench '^BenchmarkTranslation$' -benchtime=12x -count=3 -translate-gust="$PWD/bin/gust" -translate-baseline="$baseline/gust"
+```
+
 ## Generated Zig projects
 
 On Linux x86-64, run the [mixed graph](../designs/project-coverage.md) with plain Zig, local Gust and four simulated workers. The default is eight programs, seed 1 and four jobs. The checker fetches a generated local archive and runs the real worker protocol offline. It shares Zig's global tool cache and gives each run fresh project, Gust and simulated worker directories.

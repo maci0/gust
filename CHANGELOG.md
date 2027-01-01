@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Linux clients can restore [Zig 0.17.1 header translations](docs/designs/zig-c-code.md#translate-c-headers) during `gust zig build`. Gust checks the headers and their search order, including files that appeared since the previous build. Direct `zig translate-c` stays with Zig.
+
 ## 0.10.0 - 2027-01-01
 
 ### Upgrade

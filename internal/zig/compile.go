@@ -69,6 +69,9 @@ func captureOutputs(s *store.Store, dir string) ([]store.File, error) {
 // CompileForeign compiles a program with C code or native libraries. The
 // result is valid even if doubt is set. Then it must not be stored.
 func (p Plan) CompileForeign(ctx context.Context, t Tool, s *store.Store) (result store.Result, facts []Fact, doubt, err error) {
+	if p.Translation() {
+		return p.compileTranslation(ctx, t, s)
+	}
 	before := p.Before(s)
 	started := time.Now()
 	var env []string
@@ -123,6 +126,6 @@ func (a Action) run(ctx context.Context, t Tool, dir, cache string, extra, env [
 	if err := cmd.Run(); err != nil {
 		return store.Result{}, Report{}, nil, fmt.Errorf("zig %s: %w: %.300s", args[0], err, diagnostics.String())
 	}
-	report, err := Parse(reply.Bytes(), a.Version)
+	report, err := parse(reply.Bytes(), a.Version, a.Translation())
 	return store.Result{Reply: reply.Bytes()}, report, diagnostics.Bytes(), err
 }

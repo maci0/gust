@@ -516,7 +516,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 }
 
 func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]byte, string, error) {
-	report, err := zig.Parse(result.Reply, b.tool.Version)
+	report, err := p.ParseResult(result)
 	if err != nil {
 		return nil, "", err
 	}
@@ -529,7 +529,7 @@ func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]
 			return nil, "", err
 		}
 	}
-	if stage {
+	if stage || p.Translation() {
 		if err := b.store.Restore(result.Files, dir, filepath.Join(p.Cache, "gust", report.Digest+".json")); err != nil {
 			return nil, "", err
 		}
