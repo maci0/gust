@@ -140,6 +140,8 @@ The [pool validates its private enrollment once](../designs/large-fleets.md#vali
 
 ### 3. Performance and resource use
 
+- [x] **Development builds and push checks**. [Verified native shim reuse](../reports/shim.md#building-gust-itself) and [shared Make prerequisites](../reports/shim.md#push-and-ci-checks) measured locally. Hosted speed, Git transport improvements and the [performance targets](../brief.md#performance) remain open.
+
 Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify workload, baseline, and resource; publish regressions too; never weaken verification.
 
 - [ ] **Go 1.27**. [go-1.27.md](../research/go-1.27.md) reviewed; pin, SIMD, and leak checks done. **Remaining:** open items in [go.md](go.md).
