@@ -118,7 +118,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Faster C and C++ linking**. [Design](../designs/linking.md). Measure installed linker options end to end. Preserve the project default and explicit selections. Offer verified opt-in acceleration where compatible, trace the choice, check native outputs, symbols, libraries and failure handling, and leave unsupported cross links untouched.
 
 ### 5. More compilers
-- [ ] **Stock Rebrew workers**. Preserve the existing Rebrew project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) covers both commands with a synthetic frontend and proves that Wine's shared prefix lock serializes CMake dispatch. Find an execution boundary that preserves native fallback and allows concurrent dispatch, then qualify real worker placement before a full Guild comparison.
+- [ ] **Stock Rebrew workers**. Preserve project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) found a shared prefix lock serializing Wine CMake dispatch. Implement the [stock unshare adapter](../designs/rebrew.md#stock-61950-client-adapter), prove concurrent dispatch and native fallback, then qualify live worker placement before a full Guild comparison.
 
 - [ ] **Go builds**. Distribute `compile`/`asm` via `-toolexec` (and `GOCACHEPROG`) using importcfg sources/embeds/exports while keeping Go cache, `cgo`, and link local; compare archives/binaries.
 - [ ] **C3 builds**. Whole-program caching by sources/libs/project/compiler, then evaluate `compile-only --emit-only` distribution.
