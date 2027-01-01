@@ -40,7 +40,10 @@ h1{font-size:clamp(2.35rem,5.45vw,4.5rem);letter-spacing:-.055em;line-height:1.0
 .steps button[aria-pressed=true] i{background:#76e6cf;color:var(--ink)}
 .sequence+.results .space{margin-top:20px}
 #setup{max-width:90ch}
-@media(max-width:980px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:980px){
+  .steps,.controls .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .controls .choices button{white-space:normal;text-wrap:balance}
+}
 @media(max-width:540px){.steps{gap:7px}.steps button{padding:10px}.steps b{font-size:.9rem;gap:5px}.steps span{font-size:.81rem}.steps i{width:19px;height:19px;font-size:.8rem}}
 @media(max-width:370px){.steps button{padding:7px}.steps b{align-items:flex-start}.steps span{font-size:.77rem}}
 .choices{justify-content:flex-start;gap:6px}

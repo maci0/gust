@@ -26,6 +26,12 @@ On 2027-01-02 the first [pilot driver](https://github.com/ywy50/gust/commit/067a
 
 **Second protocol, recorded before running it.** Keep the same compiler, machine settings, output checks, four phases, first qualifying workload rule, seeds, repetitions and thresholds. Vary the work in each compiler invocation. Each numbered Zig program now decodes a structured JSON document using Zig's standard library and computes its checked exit value from the parsed fields. This remains a generated build, with no delay loops, worker priming or artificial client limits. Try 48, 96, 192, then 384 programs in that order, identified by `automatic.Workload=json`. Only this second workload can qualify after all four earlier sizes have been rejected. A comparison against the original tiny programs would mix workloads.
 
+### Larger JSON graphs
+
+At 384 programs, the second baseline build distributed four new compilations over two workers. Both step 3 rebuilds still completed entirely on the client. That fails the predeclared requirement for worker participation on a clean checkout. The smaller JSON graphs had no new worker compilations on the baseline.
+
+**Extension recorded before further pilots.** Keep the JSON workload and every acceptance condition unchanged. Try 768 programs next, then the [project generator's](../../scripts/projectcheck/main.go) maximum of 1,024 if needed. No per-worker job settings, dispatch overrides or client delays. Preserve both attempts at each smaller size. Stop at the first qualifying size. Allow a longer total run timeout for the larger graphs without changing the timeout of any individual build.
+
 ## What each build starts with
 
 The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
@@ -115,7 +121,7 @@ done
 Use a private `GUST_CONFIG` selecting exactly four trusted Sortie workers through one gateway. Use a new directory for a new experiment. With both binaries built above, run the [automatic distribution check](../../scripts/projectcheck/automatic_test.go) as a background task. The driver starts the [pilots](#automatic-distribution-under-load) before starting either measured arm. It validates prior observations when resuming. Remove inherited scheduler settings. Supply no worker overrides or worker-specific binaries. The actual build is `gust --trace=json zig build -Doptimize=small`.
 
 ```sh
-GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 4h -count=1 -v -run '^TestAutomaticDistribution$' ./scripts/projectcheck -args -automatic-study="$PWD/.scratch/cache-study"
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 8h -count=1 -v -run '^TestAutomaticDistribution$' ./scripts/projectcheck -args -automatic-study="$PWD/.scratch/cache-study"
 ```
 
 Append `-automatic-pilots` to stop after the pilot checks. The driver writes separate JSONL files for each attempted size, then `natural-baseline.jsonl` and `natural-candidate.jsonl` under the study directory. Each `automatic` field records the build mode, revision label, graph size, pilot status and two arrays of four counts. Each position identifies one VM in enrollment order. `Compiles` counts accepted uncached remote actions. `Hits` counts accepted cached remote actions. They must agree with the trace totals and number of distinct workers. Never infer that a VM ran the compiler from a reservation, a cache lookup or an upload.
