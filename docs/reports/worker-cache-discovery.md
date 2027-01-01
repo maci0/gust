@@ -79,6 +79,15 @@ For each paired trial subtract the old hit rate from the new one. Show the distr
 
 In the first 34 complete baseline trials the client did every compilation despite four configured workers. A free client slot can beat gateway setup. Measure the cost of sending work to the fleet separately. Use the same four machines and four phases with `GUST_ROUTE=remote`, which sends portable jobs to workers and keeps local-only steps on the client. Use a separate seed range for this comparison. Do not assign objects to machines or prefill individual stores. Keep all trials including retries. Compare end-to-end times as well as hit rates against the automatic route. Each route has its own cache history. Forcing a route changes the experiment, so keep these figures outside the primary test.
 
+Wait for both automatic samples to finish first. The worker stores are shared, and starting the distributed run early could place reusable objects there during the primary test. Use 100 trials per version in the same order with a seed offset of 9,700,000, a multiple of 97. Seeded programs change keys while retaining the same behavior. Leave shared inputs and worker caches intact. Observe how often ordinary submission to the selected worker already finds a result. That can happen even without a directory.
+
+```sh
+for side in baseline candidate
+do
+  GOMAXPROCS=4 scripts/headless.sh go test -timeout=75m -count=1 -run '^TestCacheComparison$' ./scripts/projectcheck -args -measure-live -measure-remote -measure-gust="$PWD/.scratch/cache-study/$side/bin/gust" -measure-side="$side" -measure-log="$PWD/.scratch/cache-study/remote-$side.jsonl" || exit 1
+done
+```
+
 ### Controlled diagnostics
 
 Use the same compiler, target, flags, source sizes, job limits, worker slots and starting cache contents. Build a plain Zig reference. Record exact revisions, allocation, sample count and whether the worker processes run on the test host or on separate machines. Keep private paths, hostnames, credentials and raw traces out of Git. These diagnostic cases deliberately place particular results. Do not pool them with the primary sample.
