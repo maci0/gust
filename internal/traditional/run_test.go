@@ -15,6 +15,20 @@ import (
 	"gust/internal/shim"
 )
 
+func TestTerminalInput(t *testing.T) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	prev := os.Stdin
+	os.Stdin = f
+	defer func() { os.Stdin = prev }()
+	if terminalInput() || IsTerminal(f) {
+		t.Fatal("the null device is not a terminal")
+	}
+}
+
 // Exercise the exported entry point in its own process so tests can set a
 // deliberately tiny PATH, observe all three streams, and assert the exit code.
 func TestRunHelper(t *testing.T) {

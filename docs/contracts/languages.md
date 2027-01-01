@@ -19,9 +19,10 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 | Go 1.27 | `gust go build -trimpath ./...` | On Linux amd64, workers with Bubblewrap can compile and assemble [eligible packages](../cookbook/traditional.md#go-packages). Go retains its own cache, cgo and linker. |
 | C and C++ with legacy MSVC | `gust rebrew verify` or `gust cmake --build build` | Installed Rebrew runs locally by default. The [experimental worker route](../cookbook/traditional.md#rebrew) requires a compatible Rebrew producer and matching worker images. |
 | Hare | `gust hare build` | [Hare 0.26.3](../cookbook/traditional.md#hare) on Linux x86-64 can cache and distribute module and QBE compilation. The assembler, linker and test runner stay local. |
+| C3 | `gust c3c build` | [Static Linux x86-64 C3 0.8.7](../cookbook/traditional.md#c3) can reuse freestanding executables and named objects. Portable objects can compile on trusted Bubblewrap workers. |
 
 GCC and Cargo can send overflow to workers when the build has more jobs than local slots. Gust adjusts eligible top-level Make and CMake builds automatically. For Cargo, set the job count explicitly if needed. Use [`--trace`](cli.md) before the tool name to see cache hits and placement.
 
 ## Planned coverage
 
-The [roadmap](../roadmaps/plan.md) tracks direct Clang, further C/C++ cross-compiler workers, wider Go support, C3, Fil-C and Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.
+The [roadmap](../roadmaps/plan.md) tracks direct Clang, further C/C++ cross-compiler workers, wider Go support, Fil-C and Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.

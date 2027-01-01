@@ -27,6 +27,8 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 		return c.send(Ready{Error: "invalid worker handshake"})
 	}
 	switch h.Compiler {
+	case "c3c":
+		return c.serveC3(ctx, s, h)
 	case "cache":
 		return c.serveCache(s, h)
 	case "go":

@@ -95,6 +95,11 @@ harecheck: build
 	scripts/headless.sh bash scripts/harecheck/check.sh bin/gust
 	@if test -n "$(HARE_PROJECT)"; then scripts/headless.sh bash scripts/harecheck/check.sh bin/gust "$(HARE_PROJECT)"; fi
 
+.PHONY: c3check
+C3_MODE ?= --offline
+c3check: build
+	scripts/headless.sh bash scripts/c3check.sh bin/gust "$(C3_PROJECT)" "$(C3_MODE)"
+
 distcccheck: build
 	scripts/headless.sh $(GO) run ./scripts/distcccheck
 

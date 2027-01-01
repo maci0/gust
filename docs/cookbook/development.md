@@ -32,6 +32,7 @@ make check
 | `internal/worker` | Worker process, wire protocol and toolchain verification |
 | `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
 | `internal/rebrewcompile` | Admission and object validation for the private Rebrew compiler handoff |
+| `internal/c3compile` | Static C3 compiler admission, complete input manifests and ELF output checks |
 | `internal/cosmo` | Cosmopolitan (`cosmocc` / `cosmocross`) driver parsing, two-leg dependency discovery and verified multi-output caching |
 | `internal/repro` | `SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` as [reproducible-builds.org](https://reproducible-builds.org/) defines them |
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |
@@ -66,6 +67,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
 | `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
 | `make harecheck` | Compare Hare module outputs, binaries, worker placement, no-op, clean replay, edits, errors and worker outage. Set `HARE_PROJECT` to check an additional local project |
+| `make c3check` | Verify the pinned C3 release, compare the public nolibc program and check object placement with an offline worker. Set `C3_PROJECT` to an existing nolibc directory and put static 0.8.7 on `PATH` to skip downloads. |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |

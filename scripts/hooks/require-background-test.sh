@@ -26,6 +26,7 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'make kernelwire' 'scripts/headless.sh bash scripts/kernelwire/check.sh linux.tar' \
     'make harecheck' 'scripts/headless.sh bash scripts/harecheck/check.sh bin/gust' \
     'scripts/headless.sh bash scripts/harecheck/coverage.sh bin/gust .scratch/coverage.out' \
+    'make c3check' 'scripts/headless.sh bash scripts/c3check.sh bin/gust' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
     'make rebrew-stock-check' 'scripts/headless.sh uv run --offline --no-project scripts/rebrew-stock-check.py' \

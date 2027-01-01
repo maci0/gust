@@ -137,7 +137,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Stock Rebrew workers**. Preserve the existing Rebrew project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) covers both commands with a synthetic frontend and proves that Wine's shared prefix lock serializes CMake dispatch. Find an execution boundary that preserves native fallback and allows concurrent dispatch, then qualify real worker placement before a full Guild comparison.
 
 - [ ] **Go builds**. [Package workers](../designs/go-builds.md) for 0.14.0 distribute Go 1.27 `compile` and `asm` with `-trimpath` on Linux amd64. The [fixture](../../scripts/gocheck/go_test.go) and [Sortie comparison](../reports/go-builds.md) verify archive and binary parity, exports, embeds, header changes, cache reuse, errors and worker loss. Go owns `GOCACHEPROG`, cgo and links. Evaluate a Gust cache program and a larger parallel workload separately.
-- [ ] **C3 builds**. Whole-program caching by sources/libs/project/compiler, then evaluate `compile-only --emit-only` distribution.
+- [ ] **C3 builds**. [0.14 design](../designs/c3.md) and [initial implementation](#c3-programs-and-objects).
 - [ ] **Fil-C builds**. After Clang workers, ship Fil-C compiler/headers/runtime by hash (strictly isolated from Clang objects).
 - [x] **Hare builds**. [Driver research](../research/hare.md) and [design](../designs/hare.md). [`gust hare build`](../cookbook/traditional.md#hare) matched upstream `parsechk` across [four workers](../reports/hare.md#public-project-on-four-sortie-workers). [Tests](../../internal/harecompile/action_test.go) and [six-module checks](../reports/hare.md) cover typedef invalidation, edits, replay and fallback. Forced distribution was slower than plain. Assembly and linking stay local.
 - [ ] **Build tool support**. Support or document non-applicability in [traditional.md](../cookbook/traditional.md) with public fixtures, plain comparisons, and traced local reasons:
@@ -156,6 +156,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
+
+#### C3 programs and objects
+
+- [x] **Freestanding C3 0.8.7**. [Tests](../../internal/app/c3_test.go) cover executables, source libraries, distributed objects and fallback. [Four live workers](../reports/c3.md) matched the upstream nolibc object byte-for-byte. Client replay reached 1.47× on the project. The [clock and system-link inputs](../research/c3.md) still prevent general native project caching.
 
 ### 6. Cargo and Rust
 

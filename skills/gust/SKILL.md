@@ -27,6 +27,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Go 1.27 on Linux amd64 | `gust go build -trimpath ./...` when the build already uses `-trimpath` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
 | Hare | `gust hare build` (Linux x86-64, Hare 0.26.3). Check `harec` and `qbe` events. Native Hare cache hits start no compiler. Assembly and linking stay local. |
+| C3 | `gust c3c build` (static Linux x64 0.8.7 freestanding programs). For [portable objects](../../docs/cookbook/traditional.md#c3) use `GUST_ROUTE=remote` and verify `remote` with `command: "c3c"`. |
 
 For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
 
