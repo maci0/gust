@@ -34,12 +34,16 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.9.0 (done):** GCC C/C++ workers ([cpp-workers.md](../reports/cpp-workers.md)), Cosmopolitan caching, delta wire transfers ([wire.md](../reports/wire.md)), CI reproducibility checks, stale-cache audit fixes + tests.
 - **0.9.1:** [Worker job budgets](../designs/worker-slots.md), verified [Linux kernel placement](../reports/wire.md#live-kernel-placement), faster transfers and [Rebrew delegation](../cookbook/traditional.md#rebrew). Stock Rebrew worker support remains open.
 - **0.10.0** covers [larger Zig projects](../reports/project-coverage.md) on both Zig versions and four live Sortie workers. The trace now identifies named pass-throughs. Worker library archives no longer contain the temporary job path.
-- **After 0.10.0, Zig first.** Prepare the next independent changes as tested pull requests. Five subagents are authorized for this batch only. The four-worker allocation is unchanged.
+- **0.10.1** brings together the independently reviewed [coverage checks](../designs/change-coverage.md) and five follow-ups.
   1. [Four further public projects](../reports/zig-survey.md) exposed shared-library link arguments and a false header probe after the [first four packages](../reports/zig-c-code.md#what-the-public-packages-revealed).
   2. Extend [stripped Linux-musl objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) on workers to more C preprocessing cases. [Four-worker results](../reports/zig-c-code.md#explicit-target-objects-on-sortie) cover both Zig versions.
   3. Eligible Zig 0.17.1 [header translations](../reports/zig-c-code.md#header-translation) cache locally on Linux.
   4. [Worker cache limits](../designs/worker-cache.md) support one-time pruning and preview on enrolled machines.
   5. [Verified cache hits and restores](../reports/outputs.md#verification-allocations-after-0100) reuse bounded verification buffers.
+- **Cold builds after 0.10.1.** Use three new subagents for this batch only. Prepare independent tested pull requests against the release and leave them ready for review. Compare fresh builds, clean restores and edits with the same compiler and build graph. Use only the four allocated workers for live comparisons.
+  1. Reduce [toolchain fingerprint](../../internal/zig/fingerprint.go) overhead while preserving every compiler and library identity check.
+  2. Reduce I/O and allocation during [output capture](../../internal/store/store.go) without exposing unverified or partial files.
+  3. Reduce [cold worker setup](../designs/hot-path.md#transfers) costs and verify actual placement, retries and wire traffic.
 
 ### Risks
 
