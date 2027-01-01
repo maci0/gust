@@ -45,6 +45,29 @@ The live Zig fixture also compared one and four streams on a single four-core VM
 
 Configure and build a disposable checkout of that revision with the stock CMake bootstrap, an installed LLVM/Clang/LLD 23 toolchain and enrolled Gust workers. Use a fixed install prefix for the plain and Gust runs. For an initial object comparison, replay the final compile command printed by `ninja -t commands OBJECT` from the build directory with the original compiler and temporary object and dependency output paths, then compare SHA-256. A flagship pass still requires full artifact checks, edited-input verification and live worker traces.
 
+## Turborepo native tasks
+
+On 2027-01-01 [`make turbocheck`](../cookbook/traditional.md#verify-a-native-addon) built a real Node-API addon from C and C++ in an npm workspace. One sample with Turbo 2.11.19, Node 24.22.3, npm 12.2.3, GCC 16.2.1, Go 1.27.5, Ryzen 9 7950X, Linux x86-64, a 3 GiB headless limit, one task and one simulated worker. The sandbox had no network access. Other checks shared the host.
+
+The [fixture](../../scripts/cppcheck/turbo_test.go) matched both objects, both dependency files and the linked module byte for byte against plain builds. Loading it in Node returned 42 before a header edit and 43 afterwards. A worker outage compiled locally. A deliberate compiler error preserved the diagnostic marker and exit status.
+
+| Phase | Native compiler trace | Wall s | CPU s | Peak RSS KiB |
+| --- | --- | ---: | ---: | ---: |
+| Plain, first | No wrapper | 2.10 | 1.07 | 122972 |
+| Local, cold | Two local compiles | 1.50 | 1.28 | 125400 |
+| Worker, cold | Two remote compiles | 3.55 | 2.93 | 70684 |
+| Whole-task hit after worker build | No compiler calls | 0.02 | 0.02 | 60224 |
+| Forced rebuild after local build | Two client hits | 0.61 | 0.54 | 70544 |
+| Forced rebuild after worker build | Two client hits | 0.44 | 0.46 | 70764 |
+| Plain, edited | No wrapper | 0.84 | 0.84 | 127152 |
+| Worker, edited | One hit, one remote compile | 1.20 | 0.51 | 71240 |
+| Forced rebuild after edit | Two client hits | 0.48 | 0.47 | 70836 |
+| Worker unavailable, fresh client | Two local compiles | 1.16 | 1.17 | 127396 |
+
+Every executed task linked locally. Only the whole-task row used Turbo's own restore. The other rows ran the task with a write-only local task cache and removed its output tree first. GNU time measured each complete command inside the sandbox. CPU includes the worker simulator. The plain first build also initialized the temporary home, making the warm plain comparison more useful.
+
+For the same edited input, a forced rebuild from verified objects was 1.75× faster than plain Turbo and used 44% less CPU. Sending the edited compile to a worker took 43% longer than plain execution. Cold worker setup was also more expensive. New compiles still run GCC and cache hits still verify inputs and restore outputs. Neither 10,000× nor 99% was reached.
+
 ## Arch Linux packages
 
 Built with `makepkg` vs `gust makepkg` in the same dir with fixed `SOURCE_DATE_EPOCH` (`-march=native`, `-O3`, LTO, `_FORTIFY_SOURCE`):

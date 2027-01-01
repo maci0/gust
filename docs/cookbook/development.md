@@ -57,6 +57,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make zigsurvey-public-coverage` | Combine offline tests and the instrumented public survey to measure Go statement coverage. Downloads the pinned packages |
 | `make fleetcheck` | Test distribution with simulated workers |
 | `make wirecheck` | Verify Protocol v9 wire byte reduction across edits, siblings, replays and upgrades |
+| `make turbocheck` | [Check a native npm workspace](traditional.md#turborepo) with a verified Turborepo download or a supplied Linux CLI |
 | `make kernelwire` | Set `KERNEL_ARCHIVE` to a trusted Linux source tarball to compare [cold Linux worker traffic](../reports/wire.md#kernel-build) and plain build artifacts on Linux x86-64 |
 | `scripts/headless.sh go run ./scripts/wirebench --save-pairs .scratch/wire-pairs` | Save real Zig outputs in a new directory for [full round-trip measurements](../reports/wire.md#sender-and-receiver-together) |
 | `scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1` | Compare [framing, verified sends and delta reconstruction](../reports/wire.md#incremental-output-processing) |

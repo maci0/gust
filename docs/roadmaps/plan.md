@@ -155,7 +155,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
-  | Turborepo | [Native addon compiles](../cookbook/traditional.md#turborepo) use Gust's GCC path in strict tasks. [Route tests](../../internal/app/turbo_test.go) cover bypass, errors and filtered environments. Check worker and header edits separately from task hits. |
+  | Turborepo | [Native addon compiles](../cookbook/traditional.md#turborepo) use Gust's GCC path in strict tasks. [Route tests](../../internal/app/turbo_test.go) cover bypass and errors. [Measured](../reports/cpp-workers.md#turborepo-native-tasks) with a simulated worker, task hits, edited headers and an outage. JavaScript tasks remain with Turbo. |
 
 ### 6. Cargo and Rust
 

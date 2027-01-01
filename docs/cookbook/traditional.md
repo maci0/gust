@@ -71,6 +71,22 @@ Turborepo can replay a whole task, including its logs, without running any compi
 gust --trace=json turbo run build --cache=local:w
 ```
 
+### Verify a native addon
+
+On Linux x86-64 install Node with headers under `/usr/include/node`, npm, GCC, G++, GNU time and Bubblewrap with user namespaces. The [fixture](../../scripts/cppcheck/turbo_test.go) runs without network or telemetry. It compares a Node-API addon with plain Turbo, loads the module, checks strict task filtering, local compiles, one simulated worker, whole-task and object hits, header edits, an outage and a compiler error.
+
+The default check downloads the pinned Linux x86-64 Turbo 2.11.19 archive into a temporary directory and verifies SHA-256 before extraction.
+
+```sh
+make turbocheck
+```
+
+For offline use with the native Turbo binary on your search path, select it explicitly.
+
+```sh
+TURBO=turbo make turbocheck
+```
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):
