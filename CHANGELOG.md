@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Zig toolchain checks overlap compiler reads with hashing and reuse verified compiler bytes when a build also needs the complete C library. Existing fingerprints and action keys remain valid.
+
 ## 0.10.1 - 2027-01-01
 
 ### Upgrade
