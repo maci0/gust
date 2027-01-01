@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="How often did Gust reuse a verified Zig result? Explore the automatic fleet, distributed comparison and independent control one build at a time.">
+<title>Worker cache study · Gust</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f0f5f7;--ink:#102c3b;--muted:#496171;--edge:#d9e4e8;--blue:#245bb6;--green:#007665;--miss:#b85713;--navy:#092637;--soft:#def4ed}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.52 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#155c96;text-underline-offset:.21em}
+button,select{cursor:pointer;border:1px solid var(--edge);border-radius:9px;background:white;font:inherit;font-size:.925rem;font-weight:600;color:inherit;padding:.68em 1em}
+button:hover,select:hover{border-color:var(--green);color:var(--green)}
+:focus-visible{outline:3px solid #df8624;outline-offset:4px}
+header{color:white;background:radial-gradient(ellipse at 88% 82%,#104755,transparent 52%),var(--navy);position:relative;overflow:hidden}
+.wrap{width:min(1140px,92%);margin:auto}
+nav,.line,.choices,.labels,.revs,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{padding:20px 0;border-bottom:1px solid #ffffff26}
+nav svg{width:108px;height:36px;display:block}
+nav a,header a{color:#a5ede3;text-decoration:none;font-size:.925rem}
+nav a:hover,header a:hover{text-decoration:underline}
+.hero{padding:44px 0 46px;position:relative}
+.eyebrow{font:700 .76rem/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em;color:var(--green)}
+header .eyebrow{color:#78e1cd}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(2.35rem,5.45vw,4.5rem);letter-spacing:-.055em;line-height:1.09;margin:10px 0 14px}
+.hero p{color:#d1e3e8;font-size:1.1rem;max-width:545px}
+.stream{position:absolute;width:37%;right:0;top:10%;height:80%;color:#66e1cd}
+.controls{background:white;border-bottom:1px solid var(--edge);padding:16px 0}
+.choices{justify-content:flex-start;gap:6px}
+button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.actions button{border-color:#42828b;color:#d3ffef;background:#ffffff09}
+.actions button:hover{background:#155262}
+.space{margin:31px auto 16px}
+h2{font-size:clamp(1.45rem,3vw,2rem);line-height:1.2;letter-spacing:-.035em}
+h3{font-size:1.1rem;line-height:1.3;letter-spacing:-.02em}
+.intro{max-width:70ch;margin:7px 0;color:var(--muted)}
+.panel{border:1px solid var(--edge);border-radius:18px;background:#fff;padding:clamp(16px,3vw,28px);min-width:0;box-shadow:0 2px 3px #09263704}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cards .panel:last-child{border-top:4px solid var(--green);padding-top:clamp(13px,calc(3vw - 3px),25px)}
+.badge{padding:5px 10px;font-size:.8rem;border-radius:40px;background:var(--soft);color:#075e4d;font-weight:650}
+.pending{background:#eaf0f3;color:var(--muted)}
+.amount{font-size:clamp(2.7rem,5vw,4.1rem);font-weight:680;letter-spacing:-.065em;line-height:1.08}
+.score{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:22px 0 13px}
+.score span+span,small,.note,.labels,figcaption{color:var(--muted);font-size:.9rem}
+.bar{display:flex;overflow:hidden;border-radius:6px;height:14px;background:#f0f5f7}
+.client{background:#326bc0}.worker{background:#008574}.miss{background:repeating-linear-gradient(120deg,#ce6826 0 5px,#e98443 5px 8px)}
+.counts{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0;gap:10px}
+.counts b{display:block;font-size:1.45rem}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.rule{border-top:1px solid var(--edge);padding-top:14px}
+.details{margin:18px 0}
+.notice{background:#dcf1ee;border-left:4px solid #108979;border-radius:5px 12px 12px 5px;padding:18px 22px;margin:18px 0}
+.notice p{max-width:85ch}
+.plot{display:grid;grid-template-columns:repeat(50,1fr);gap:3px;align-items:end;margin:12px 0 2px}
+.sample{height:46px;border-radius:3px;position:relative;background:#eff3f6;display:flex;flex-direction:column-reverse;overflow:hidden}
+.sample>i{width:100%;display:block}
+.plot span:empty{outline:1px dashed var(--edge);outline-offset:-1px}
+.labels{justify-content:flex-start;gap:7px 20px}
+.legend{font-size:.88rem;font-weight:600}
+figcaption{margin-top:12px}
+.chartTitle{padding-top:16px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:.935rem}
+caption{text-align:left;color:var(--muted);padding:10px 0}
+td,th{white-space:nowrap;padding:10px;border-bottom:1px solid var(--edge)}
+th:first-child,td:first-child{text-align:left;padding-left:1px}
+thead{color:var(--muted)}
+tbody th{font-weight:500}
+tbody tr:hover{background:#f1faf7}
+tbody tr:last-child>*{border:0}
+summary{font-weight:650;cursor:pointer;padding:3px}
+details p{margin:14px 0;max-width:82ch}
+details li{margin:7px 0}
+footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
+[hidden]{display:none!important}
+@media(max-width:900px){.stream{display:none}.controls .line{align-items:flex-start}.controls .choices{width:100%}.controls button{flex:1 0 auto}}
+@media(max-width:700px){.cards{grid-template-columns:1fr}.plot{grid-template-columns:repeat(25,1fr)}.hero{padding:29px 0}.hero p{font-size:1rem}.wrap{width:92%}.actions a{display:none}nav svg{width:84px}.choices button{padding:.6em .65em;font-size:.84rem}.counts small{font-size:.78rem}td,th{font-size:.86rem;padding:8px 6px}.space{margin-top:24px}.sample{height:35px}.note{font-size:.85rem}}
+@media print{.stream,button,.controls{display:none}header,.hero p,header .eyebrow{background:white;color:var(--ink)}.hero{padding:10px 0}.panel,figure{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+<header>
+ <div class="wrap">
+  <nav aria-label="Study resources"><a href="https://github.com/ywy50/gust" aria-label="Gust repository"><!--gust--></a>
+   <div class="choices actions"><a href="#method">Methodology ↓</a> <button id="download">Download CSV ↓</button></div>
+  </nav>
+  <div class="hero">
+   <div class="eyebrow">Build performance &nbsp; / &nbsp; Zig 0.17.1</div>
+   <h1>Worker cache study</h1>
+   <p>When a build needs the same code again, how much can Gust reuse from the client and its workers?</p>
+   <svg class="stream" viewBox="0 0 400 180" aria-hidden="true" fill="none">
+    <defs><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#9edbdc" opacity=".18"/></pattern>
+     <linearGradient id="flow"><stop stop-color="#499add"/><stop offset="1" stop-color="#6ae9c2"/></linearGradient>
+     <g id="node"><rect x="-15" y="-13" width="30" height="26" rx="6" stroke="currentColor" fill="#104050"/><path d="M-7 -4h14m-14 8h8" stroke="#80e9d5" stroke-width="2.5" stroke-linecap="round"/></g>
+    </defs>
+    <rect width="400" height="180" rx="20" fill="url(#dots)"/>
+    <path d="M38 84H88C173 84 140 19 230 19H332 M38 90H120C184 90 172 66 242 66H332 M38 96H120C184 96 172 114 242 114H332 M38 102H88C173 102 140 161 230 161H332" stroke="url(#flow)" stroke-width="2"/>
+    <g fill="#bef9ed"><circle cx="230" cy="19" r="4"/><circle cx="139" cy="89" r="4"/><circle cx="273" cy="114" r="4"/><circle cx="207" cy="159" r="4"/></g>
+    <use href="#node" x="332" y="19"/><use href="#node" x="332" y="66"/><use href="#node" x="332" y="114"/><use href="#node" x="332" y="161"/>
+    <rect x="15" y="69" width="46" height="46" rx="10" stroke="#71bde9" fill="#0a2b42"/>
+    <path d="m28 83 8 8-8 8m11 0h9" stroke="white" stroke-width="3" stroke-linejoin="round"/>
+   </svg>
+  </div>
+ </div>
+</header>
+<div class="controls">
+ <div class="wrap line">
+  <div role="group" class="choices" aria-label="Experiment">
+   <button data-route="fleet">Automatic · 4 VMs</button>
+   <button data-route="remote">Distributed · 4 VMs</button>
+   <button data-route="control">X570 control</button>
+  </div>
+  <label>Build phase &nbsp;<select id="phase">
+   <option value="first">First build</option><option value="warm">Unchanged rebuild</option>
+   <option selected value="fresh">Fresh client</option><option value="edit">Source edit</option>
+  </select></label>
+ </div>
+</div>
+<main class="wrap">
+ <noscript>Enable JavaScript to recalculate the charts offline, or read the <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">observations</a>.</noscript>
+ <section aria-live="polite" aria-atomic="true">
+  <div class="space"><div class="eyebrow" id="tag"></div><h2 id="heading"></h2><p class="intro" id="setup"></p></div>
+  <div id="cards" class="cards"></div>
+  <div class="notice" id="finding"></div>
+ </section>
+ <div id="measured">
+  <figure class="panel details">
+   <div class="line"><h3>Every trial</h3><div class="labels"><span><i class="key client"></i>Client hit</span><span><i class="key worker"></i>Worker hit</span><span><i class="key miss"></i>Compiled</span></div></div>
+   <div id="plots"></div>
+   <figcaption>One column per trial, in run order from left to right. Each color shows a fraction of eligible actions. Empty columns await data. The table below gives exact values.</figcaption>
+  </figure>
+  <section class="panel details">
+   <h3>Work done &amp; resources</h3>
+   <div class="scroll" tabindex="0" role="region" aria-label="Resource comparison"><table id="resources"></table></div>
+   <p class="note rule">Wall time includes setup, network waits and competing machine load. Client CPU, peak memory and filesystem counters cover the measured process and waited-for children. Remote machine usage and SSH overhead are outside these counters.</p>
+  </section>
+  <details class="panel details"><summary>Inspect individual trials</summary>
+   <div class="scroll" tabindex="0" role="region" aria-label="Individual observations"><table id="runs"></table></div>
+  </details>
+ </div>
+ <details class="panel details" id="method" open><summary>How to read this study</summary>
+  <p>Each trial builds eight generated Zig programs and six related actions with eight jobs and four client Go threads. Each measured build must match plain Zig's installed bytes and program exit values. Gust uses a separate artifact store for each fresh checkout. Worker stores persist. There is no assignment of keys to workers.</p>
+  <p><b>A hit</b> reuses an accepted client result or a worker result reported as cached. A miss requires a local or remote compilation. The denominator excludes pass-throughs. A requested worker may lose a race with the client. Only completed remote actions count toward worker use.</p>
+  <p><b>Primary outcome</b> is the change in fresh-client hit rate on the automatic route. Each before and after trial shares a number, source size and expected behavior. Numbered inputs differ by 97 in the seed so the second version cannot inherit the first version's exact numbered keys. Common inputs can still carry over.</p>
+  <p>Compare each pair separately. The two-sided exact sign test doubles the smaller binomial tail, excluding ties. All ties give no evidence of a change. The baseline runs first. Changes in load and cache history limit independence. The other phases and routes are descriptive. This sample cannot establish a hit rate for every project or a fleet of millions.</p>
+  <p>Protocol bytes cover the traced worker actions and directory messages separately. The CSV includes elapsed and CPU microseconds, peak KiB, filesystem block operations, source and result bytes, retries and lookup counts. Downloading saves every published phase on the selected route.</p>
+  <div class="labels"><a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md">Measurement protocol ↗</a>
+   <a href="https://github.com/ywy50/gust/blob/main/docs/designs/result-index.md">Discovery design ↗</a>
+   <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">Source data ↗</a></div>
+ </details>
+ <footer><span>Gust &nbsp; / &nbsp; Give Us Spare Threads</span><div class="revs" id="revisions"></div></footer>
+</main>
+<script>
+/*study*/
+const data=/*observations*/;
+/*render*/
+</script>
+</html>
