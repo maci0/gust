@@ -46,6 +46,16 @@ The [generated graph exposed an absolute path](../research/zig-and-scheduling.md
 ### 2. C sources and `@cImport`
 Client cache covered in [zig-c-code.md](zig-c-code.md). For workers (explicit targets only, since native uses host libc): include C files/flags, discover headers per [cpp-workers.md](cpp-workers.md#finding-inputs) via project Zig, extend toolchain fingerprint with Zig's bundled libc only for C jobs, starting with project headers + Zig libc (system headers stay client-only).
 
+#### First worker route for Zig C objects
+
+Start with stripped `build-obj` commands targeting x86-64 or AArch64 Linux musl, including objects from `build.zig`. Accept an explicit baseline CPU or the target default. A single module can contain C sources and a Zig root. Preserve flags and normalize project source paths after excluding path-sensitive features.
+
+Use the [observed include rules](../research/zig-c-inputs.md#portable-object-experiment) to build a closed input list before dispatch. Limit preprocessing to literal sibling headers, selected bundled headers, numeric definitions and `#pragma once`. Reject ambiguous directives, line splices, clock and path macros, host flags, inline assembly, symlinks, private files and non-local paths. Missing project headers, custom search paths and unsupported commands retain the existing client route. Never forward a checkout or the launcher environment.
+
+Hash the C inputs directly with the existing Zig sources, flags and target under a separate key. Keep the normal Zig handshake and include a second fingerprint for the full Zig library. Check that fingerprint before worker lookup or upload, replan from staged files and validate the compiler input report before caching. Convert absolute project paths in verified C reports to working-directory-relative form before transport. Keep post-compile source checks, diagnostics and retry behavior.
+
+Test native and unsupported fallback, edited and missing headers, flags, target and toolchain changes, and malformed worker requests. Compare foreign objects byte for byte against plain Zig, assert exact routes on simulated and live workers, and measure cold, clean-hit and edited builds. Never execute foreign outputs.
+
 ### 3. System libraries
 Hash Zig-reported system libs in client cache only (never send to or trust worker copies).
 

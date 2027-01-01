@@ -36,7 +36,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.10.0** covers [larger Zig projects](../reports/project-coverage.md) on both Zig versions and four live Sortie workers. The trace now identifies named pass-throughs. Worker library archives no longer contain the temporary job path.
 - **After 0.10.0, Zig first.** Prepare the next independent changes as tested pull requests. Five subagents are authorized for this batch only. The four-worker allocation is unchanged.
   1. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
-  2. Distribute explicit-target Zig C-code builds.
+  2. Distribute explicit-target Zig C-code builds, starting with [stripped Linux-musl objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects).
   3. Cache Zig 0.17 `translate-c` steps.
   4. Add worker cache limits.
 
