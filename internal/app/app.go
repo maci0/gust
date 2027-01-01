@@ -36,6 +36,7 @@ USAGE
   gust [options] makepkg [arguments...]
   gust [options] cargo [arguments...]
   gust [options] rebrew [arguments...]
+  gust [options] c3c [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
   gust [options] shell [arguments...]
@@ -57,6 +58,7 @@ TOOLS
   makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
   rebrew         Run installed Rebrew with its own compiler and isolation
+  c3c            Cache C3 programs and distribute selected objects
   compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
                  x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
@@ -112,6 +114,7 @@ EXAMPLES
   gust ninja -C build                Run Ninja in a build directory
   gust makepkg -s                    Build an Arch Linux package
   gust cargo build --release         Build a release with Cargo
+  gust c3c build                     Build a C3 project
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust doctor                        Check this installation
@@ -156,6 +159,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		}
 	}
 	switch name {
+	case "c3c":
+		return runC3(ctx, opts, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":
@@ -315,6 +320,10 @@ func own(ctx context.Context, opts options, args []string, version, revision str
 
 func run(cmd *exec.Cmd) int {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return runWithStreams(cmd)
+}
+
+func runWithStreams(cmd *exec.Cmd) int {
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

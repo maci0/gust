@@ -25,6 +25,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
+| C3 | `gust c3c build` (static Linux x64 0.8.7 freestanding programs). For [portable objects](../../docs/cookbook/traditional.md#c3) use `GUST_ROUTE=remote` and verify `remote` with `command: "c3c"`. |
 
 For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
 

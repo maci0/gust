@@ -121,7 +121,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Stock Rebrew workers**. Preserve the existing Rebrew project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) covers both commands with a synthetic frontend and proves that Wine's shared prefix lock serializes CMake dispatch. Find an execution boundary that preserves native fallback and allows concurrent dispatch, then qualify real worker placement before a full Guild comparison.
 
 - [ ] **Go builds**. Distribute `compile`/`asm` via `-toolexec` (and `GOCACHEPROG`) using importcfg sources/embeds/exports while keeping Go cache, `cgo`, and link local; compare archives/binaries.
-- [ ] **C3 builds**. [0.14 design](../designs/c3.md) for whole-program caching by sources, libraries, project and compiler, then `compile-only --emit-only` distribution. Verify on the [upstream nolibc project](../research/c3.md).
+- [ ] **C3 builds**. [0.14 design](../designs/c3.md) and [initial implementation](#c3-programs-and-objects).
 - [ ] **Fil-C builds**. After Clang workers, ship Fil-C compiler/headers/runtime by hash (strictly isolated from Clang objects).
 - [ ] **Hare builds**. Investigate tool variables for wrapping `harec`/`qbe`/`as` with module sources and typedefs.
 - [ ] **Build tool support**. Support or document non-applicability in [traditional.md](../cookbook/traditional.md) with public fixtures, plain comparisons, and traced local reasons:
@@ -140,6 +140,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
+
+#### C3 programs and objects
+
+The [C3 tests](../../internal/app/c3_test.go) compare cached freestanding executables, libraries and distributed selected objects to plain static C3 0.8.7. The [clock and system-link inputs](../research/c3.md) still prevent general native project caching. Verify placement on enrolled workers with the upstream nolibc project.
 
 ### 6. Cargo and Rust
 

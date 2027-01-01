@@ -102,7 +102,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
-| [Cache C3 programs and distribute selected objects](designs/c3.md) | Planned |
+| [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 
 ## Research

@@ -17,9 +17,10 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 | C and C++ with Cosmopolitan | `gust cosmocc`, `gust cosmoc++`, or a wrapped Make, Ninja or CMake build | Gust's local cache stores and restores both architecture slices of a fat object together. See [Cosmopolitan](../cookbook/traditional.md#cosmopolitan-cosmocc). |
 | Rust | `gust cargo build` | Gust caches eligible Cargo actions and can send supported native Linux x86-64 Rust compilations and links to enrolled workers with Bubblewrap. Build scripts execute on the client. Direct `gust rustc` can use installed sccache. See [Cargo and rustc](../cookbook/traditional.md#cargo-and-rustc). |
 | C and C++ with legacy MSVC | `gust rebrew verify` or `gust cmake --build build` | Installed Rebrew runs locally by default. The [experimental worker route](../cookbook/traditional.md#rebrew) requires a compatible Rebrew producer and matching worker images. |
+| C3 | `gust c3c build` | [Static Linux x86-64 C3 0.8.7](../cookbook/traditional.md#c3) can reuse freestanding executables and named objects. Portable objects can compile on trusted Bubblewrap workers. |
 
 GCC and Cargo can send overflow to workers when the build has more jobs than local slots. Gust adjusts eligible top-level Make and CMake builds automatically. For Cargo, set the job count explicitly if needed. Use [`--trace`](cli.md) before the tool name to see cache hits and placement.
 
 ## Planned coverage
 
-The [roadmap](../roadmaps/plan.md) tracks direct Clang, further C/C++ cross-compiler workers, Go, C3, Fil-C, Hare and Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.
+The [roadmap](../roadmaps/plan.md) tracks direct Clang, further C/C++ cross-compiler workers, Go, Fil-C, Hare and Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.

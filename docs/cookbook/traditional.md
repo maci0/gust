@@ -38,6 +38,24 @@ gust rebrew verify --all-targets -j80
 
 See the [Guild full-verify preflight and pinned CLI checks](../reports/rebrew.md) for scope, runner requirements and ancillary object measurements.
 
+## C3
+
+With the [static 0.8.7 Linux x86-64 release](../research/c3.md) on `PATH`, build the upstream [nolibc example](https://github.com/c3lang/c3c/tree/v0.8.7/resources/examples/nolibc) from its directory.
+
+```sh
+gust --trace c3c build
+```
+
+Gust caches one successful executable from this project shape or `compile` with explicit sources, `-o`, `--link-libc=no` and `--use-stdlib=no`. Project support starts with root `project.json`, one Linux x64 executable, generic CPU, built-in linker, output `.`, and both libc and stdlib disabled. Use explicit source paths, `src/**` or `./**`. Simple uncompressed source libraries in the current directory are keyed by manifest and code. Other compilers, unrecognized options, time builtins, scripts, host links and the bundled standard library pass through. Runs and tests always execute locally.
+
+For a build already requesting one portable object, force a worker trial on enrolled machines. Run this in the same directory.
+
+```sh
+GUST_ROUTE=remote gust --trace=json c3c compile-only hello_world.c3 --emit-only hello_world --use-stdlib=no -g0 --threads 1 --x86cpu=baseline --linux-libc=gnu
+```
+
+The compiler still analyzes all supplied sources. This invocation requests `obj/linux-x64/hello_world.o`. A single module with `--single-module=yes -o name.o` is also eligible. Distribution requires the portability flags above, plain relative C3 sources, no library packages or prefix maps, and Bubblewrap on the Linux x86-64 worker. The worker receives the verified compiler on demand, inputs, compiler arguments and validated epoch. Check for `remote` and the worker name. `retry` means local fallback. A client `hit` needs no worker. `auto` keeps a single invocation local.
+
 ## Make and Ninja
 
 ```sh
