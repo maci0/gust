@@ -28,8 +28,11 @@ for i in {1..12}; do
 done
 cat >Makefile <<'EOF'
 all: $(patsubst src/%.c,out/%.o,$(wildcard src/*.c)) $(patsubst src/%.cc,out/%.o,$(wildcard src/*.cc))
+ifdef CROSS_COMPILE
+ARM_ASFLAGS := -Wa,-march=armv8.5-a
+endif
 out/%.o: src/%.c
-	@$(CROSS_COMPILE)gcc -g -O2 -MMD -c $< -o $@
+	@$(CROSS_COMPILE)gcc $(ARM_ASFLAGS) -g -O2 -MMD -c $< -o $@
 out/%.o: src/%.cc
 	@g++ -g -O2 -MMD -c $< -o $@
 EOF

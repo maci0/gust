@@ -63,7 +63,7 @@ var undeclared = []string{
 var plainFlag = regexp.MustCompile(`^-f[A-Za-z0-9][A-Za-z0-9+-]*(=[^/]*)?$`)
 var prefixMap = regexp.MustCompile(`^-f(file|debug|macro|profile|canon)-prefix-map=`)
 var machine = regexp.MustCompile(`^-m[A-Za-z0-9.,=_+-]+$`)
-var assembler = regexp.MustCompile(`^-Wa(,(--noexecstack|--fatal-warnings|--no-warn|--compress-debug-sections[a-z=-]*|-mbranches-within-32B-boundaries|-mrelax-relocations=(yes|no)|-m[a-z0-9=+-]+|-g[a-z0-9-]*|--gdwarf-[2-5]))+$`)
+var assembler = regexp.MustCompile(`^-Wa(,(--noexecstack|--fatal-warnings|--no-warn|--compress-debug-sections[a-z=-]*|-mbranches-within-32B-boundaries|-mrelax-relocations=(yes|no)|-march=armv[0-9]+\.[0-9]+-a|-m[a-z0-9=+-]+|-g[a-z0-9-]*|--gdwarf-[2-5]))+$`)
 
 var plain = map[string]bool{
 	"-ansi": true, "-pedantic": true, "-pedantic-errors": true, "-w": true, "-pipe": true, "-pthread": true, "-p": true,

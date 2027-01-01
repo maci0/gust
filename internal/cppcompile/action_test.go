@@ -19,6 +19,7 @@ func TestParse(t *testing.T) {
 		{"-gsplit-dwarf -g -fPIC -fPIE -c a.c -o b.o", "/w/b.o", "", "/w/b.dwo", "c"},
 		{"-x c++ -c a.c -march=native", "/w/a.o", "", "", "c++"},
 		{"-c a.S -Wa,--noexecstack", "/w/a.o", "", "", "assembler-with-cpp"},
+		{"-c a.c -Wa,-march=armv8.5-a", "/w/a.o", "", "", "c"},
 		{"-isystem /usr/include/x --sysroot /r -D A=1 -DB -UC -c a.c -L/x -lfoo -Wl,-z,now", "/w/a.o", "", "", "c"},
 	} {
 		p, err := Parse("/w", strings.Fields(c.args))
