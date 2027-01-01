@@ -29,6 +29,9 @@ func goFlags(flags []string) bool {
 	trim := false
 	for _, arg := range flags {
 		arg = strings.Trim(arg, "'\"")
+		if !strings.HasPrefix(arg, "-") {
+			continue
+		}
 		flag, value, _ := strings.Cut(strings.TrimPrefix(arg, "-"), "=")
 		switch flag {
 		case "trimpath", "-trimpath":

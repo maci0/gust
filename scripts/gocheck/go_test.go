@@ -66,10 +66,11 @@ func TestGo(t *testing.T) {
 	project := filepath.Join(root, "project", "go module")
 	must(os.CopyFS(project, os.DirFS("testdata/project")))
 	write := func(name, contents string) { must(os.WriteFile(filepath.Join(project, name), []byte(contents), 0600)) }
+	cgo := "0"
 	env := func(fail bool) []string {
 		env, err := zigcheck.Environment(root, driver, "", "cache", cfg, *live, fail)
 		must(err)
-		return append(env, "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local", "GOWORK=off", "GOPROXY=off", "GOMAXPROCS=2", "GOCACHEPROG=", "CGO_ENABLED=0", "GOCOVERDIR="+os.Getenv("GOCOVERDIR"), "GUST_WORKER_SLOTS=1")
+		return append(env, "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local", "GOWORK=off", "GOPROXY=off", "GOMAXPROCS=2", "GOCACHEPROG=", "CGO_ENABLED="+cgo, "GOCOVERDIR="+os.Getenv("GOCOVERDIR"), "GUST_WORKER_SLOTS=1")
 	}
 	type result struct {
 		data   []byte
@@ -113,7 +114,7 @@ func TestGo(t *testing.T) {
 				t.Fatalf("unexpected worker %s", e.Worker)
 			}
 			wire += e.Send + e.Recv + e.Tool
-			if e.Event == "remote" || e.Command == "go link" || e.Reason != "local Go tool" {
+			if e.Event == "remote" || e.Command == "go link" || e.Command == "go cgo" || e.Reason != "local Go tool" {
 				r.events = append(r.events, e)
 			}
 		}
@@ -170,6 +171,17 @@ func TestGo(t *testing.T) {
 	}
 	check(pair("explicit wrapper", false, "-a", "-toolexec=/usr/bin/env", "./word"), "local go")
 	check(pair("outage", true, "-a", "./word"), "local go asm", "local go compile", "local go asm")
+	if _, err := exec.LookPath("cc"); err == nil && !*live {
+		cgo = "1"
+		must(os.Mkdir(filepath.Join(project, "native"), 0700))
+		write("native/value.go", "package native\nimport \"C\"\nvar N C.int = 17\n")
+		native := pair("cgo", false, "./native")
+		if !slices.ContainsFunc(native.events, func(e event) bool { return e.Command == "go cgo" }) ||
+			slices.ContainsFunc(native.events, func(e event) bool { return e.Event != "local" }) {
+			t.Fatalf("cgo escaped the client: %v", native.events)
+		}
+		cgo = "0"
+	}
 	write("word/word.go", "package word\nconst Answer = undefined\nfunc Number() int\n")
 	diagnostics := func(exe string, args ...string) []byte {
 		cmd := exec.CommandContext(t.Context(), exe, args...)
