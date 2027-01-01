@@ -9,6 +9,14 @@ date: 2027-01-01
 
 The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
 
+## Matched results
+
+**Interim batch, trials 1–50 of 100.** In the [four-VM sample](cache-discovery/fleet-candidate.jsonl), all 50 fresh-client pairs tied at zero hits. The new version sent 124 directory requests containing 298 key lookups and exchanged 52,334 directory bytes without obtaining a result. It has no location to reuse when the client has always won the race to compile the object. Treat this as added work, even though the median elapsed time was lower.
+
+In the [X570 control](cache-discovery/control-candidate.jsonl), the same 50 pairs saw 108 → 341 worker hits out of 700 fresh-client actions. Compilations fell from 592 to 359. There were 49 improvements, one tie and no losses. Action protocol traffic increased from 2,681,810 to 4,420,927 bytes. These are four local worker processes sharing a host. Do not extrapolate their hit rate to the four VMs.
+
+For partial samples the interactive report compares only the matching prefix. All published baseline trials stay available in the CSV. Wait for all 100 pairs before interpreting the primary outcome.
+
 ## First 100 trials before discovery
 
 On 2027-01-02, both baselines completed 100 trials, each containing four measured builds and two plain Zig reference builds. No trials were dropped. The client kept all work on its own machine in the primary sample, even though four workers were configured. On a fresh checkout, the sum of reserved worker counts was 393 across the 100 builds. **Zero workers returned an action in those builds.** The separate host control did complete remote actions using worker processes.
