@@ -134,6 +134,35 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 
 var localInclude = regexp.MustCompile(`(?im)^[ \t]*include\s*\(\s*(?:"([^"\r\n]+\.cmake)"|([^\s()"]+\.cmake)(?:\s|\)))`)
 
+const cmakeFileLimit = 64
+
+func readCMakeFile(root *os.Root, path string, remaining *int64, allowMissing bool) (string, bool) {
+	st, err := root.Stat(path)
+	if allowMissing && os.IsNotExist(err) { // Includes may be OPTIONAL.
+		return "", true
+	}
+	if err == nil && st.Mode().IsRegular() && st.Size() <= *remaining {
+		if f, err := root.Open(path); err == nil {
+			defer f.Close()
+			data, err := io.ReadAll(io.LimitReader(f, *remaining+1))
+			*remaining -= int64(len(data))
+			return string(data), err == nil && *remaining >= 0
+		}
+	}
+	return "", false
+}
+
+func localCMakePath(path, name string) string {
+	if rel, ok := strings.CutPrefix(name, "${CMAKE_CURRENT_LIST_DIR}/"); ok {
+		name = filepath.Join(filepath.Dir(path), rel)
+	}
+	name = strings.TrimPrefix(name, "${CMAKE_CURRENT_SOURCE_DIR}/")
+	if strings.ContainsAny(name, "$;\\") || !filepath.IsLocal(name) {
+		return ""
+	}
+	return filepath.Clean(name)
+}
+
 // Scan bounded literal local files for set(... CACHE ...) launcher defaults that
 // project() would shadow; skip plain set() (overrides anyway) and return false on
 // ambiguity, unreadable files, or limit overflow.
@@ -156,34 +185,19 @@ func cmakeProjectChoices(source string, skip map[string]bool, asm *cmakeASM) boo
 var cachedLauncher = regexp.MustCompile(`(?i)\bset\s*\(\s*CMAKE_([^\s()]+)_(COMPILER|LINKER)_LAUNCHER\s[^)]*\bCACHE\b`)
 
 func scanCMakeFiles(root *os.Root, skip map[string]bool, asm *cmakeASM) bool {
-	const fileLimit = 64
 	remaining := int64(1 << 20)
 	queue := []string{"CMakeLists.txt"}
 	seen := map[string]bool{"CMakeLists.txt": true}
 	for len(queue) > 0 {
 		path := queue[0]
 		queue = queue[1:]
-		st, err := root.Stat(path)
-		if os.IsNotExist(err) { // Includes may be OPTIONAL.
-			continue
-		}
-		if err != nil || !st.Mode().IsRegular() || st.Size() > remaining {
+		text, ok := readCMakeFile(root, path, &remaining, true)
+		if !ok {
 			return false
 		}
-		f, err := root.Open(path)
-		if err != nil {
-			return false
-		}
-		data, err := io.ReadAll(io.LimitReader(f, remaining+1))
-		f.Close()
-		remaining -= int64(len(data))
-		if err != nil || remaining < 0 {
-			return false
-		}
-		text := string(data)
 		asm.observe(text)
 		if path == "CMakeLists.txt" && !asm.skip {
-			asm.project(text)
+			asm.project(root, text)
 		}
 		for _, m := range cachedLauncher.FindAllStringSubmatch(text, -1) {
 			switch m[1] {
@@ -196,22 +210,17 @@ func scanCMakeFiles(root *os.Root, skip map[string]bool, asm *cmakeASM) bool {
 				}
 			}
 		}
-		includes := localInclude.FindAllStringSubmatch(text, fileLimit+1)
-		if len(includes) > fileLimit {
+		includes := localInclude.FindAllStringSubmatch(text, cmakeFileLimit+1)
+		if len(includes) > cmakeFileLimit {
 			return false
 		}
 		for _, m := range includes {
-			name := m[1] + m[2]
-			if rel, ok := strings.CutPrefix(name, "${CMAKE_CURRENT_LIST_DIR}/"); ok {
-				name = filepath.Join(filepath.Dir(path), rel)
-			}
-			name = strings.TrimPrefix(name, "${CMAKE_CURRENT_SOURCE_DIR}/")
-			if strings.ContainsAny(name, "$;\\") || !filepath.IsLocal(name) {
+			name := localCMakePath(path, m[1]+m[2])
+			if name == "" {
 				continue
 			}
-			name = filepath.Clean(name)
 			if !seen[name] {
-				if len(seen) == fileLimit {
+				if len(seen) == cmakeFileLimit {
 					return false
 				}
 				seen[name] = true

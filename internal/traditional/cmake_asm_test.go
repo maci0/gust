@@ -2,6 +2,7 @@ package traditional
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,7 +27,25 @@ func TestCMakeASMChoices(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.cmake"), []byte("set("+choice+" explicit)"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	for name, body := range map[string]string{
+		"hooks.cmake":  `set(CMAKE_PROJECT_mixed_INCLUDE custom.cmake CACHE FILEPATH "")`,
+		"nested.cmake": `include("${unknown}/settings.cmake")`,
+		"safe.cmake":   "set(SAFE ON)",
+		"outer.cmake":  `include("${CMAKE_CURRENT_LIST_DIR}/safe.cmake")`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	module := filepath.Join(dir, "asm-"+store.Sum(asmModule)+".cmake")
+	var many strings.Builder
+	for i := range cmakeFileLimit {
+		name := fmt.Sprintf("include%d.cmake", i)
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&many, "include(${CMAKE_SOURCE_DIR}/%s)\n", name)
+	}
 	for _, tc := range []struct {
 		name, body string
 		args, env  []string
@@ -40,6 +59,17 @@ func TestCMakeASMChoices(t *testing.T) {
 		{"project-hook", project, []string{"-D" + key + "=user.cmake"}, nil, false},
 		{"global-hook", project, nil, []string{"CMAKE_PROJECT_INCLUDE=user.cmake"}, false},
 		{"local-include", project + "include(config.cmake)", nil, nil, false},
+		{"source-root-hook", "include(\"${CMAKE_SOURCE_DIR}/hooks.cmake\")\n" + project, nil, nil, false},
+		{"source-root-safe", "include(${CMAKE_SOURCE_DIR}/safe.cmake)\n" + project, nil, nil, true},
+		{"nested-root-safe", "include(outer.cmake)\ninclude(safe.cmake)\n" + project, nil, nil, true},
+		{"unresolved-path", "include(\"${unknown}/hooks.cmake\")\n" + project, nil, nil, false},
+		{"unresolved-segment", "include(\"${CMAKE_CURRENT_LIST_DIR}/${unknown}/../safe.cmake\")\n" + project, nil, nil, false},
+		{"unresolved-file", "include(${hooks})\n" + project, nil, nil, false},
+		{"unresolved-module", "include(CustomHooks)\n" + project, nil, nil, false},
+		{"nested-unresolved", "include(nested.cmake)\n" + project, nil, nil, false},
+		{"missing-before", "include(missing.cmake OPTIONAL)\n" + project, nil, nil, false},
+		{"too-many-before", many.String() + project, nil, nil, false},
+		{"unresolved-after", project + "include(${hooks})", nil, nil, true},
 		{"target-launcher", project + "set_property(TARGET t PROPERTY ASM_COMPILER_LAUNCHER custom)", nil, nil, false},
 		{"project-rule", project + "set(CMAKE_ASM_COMPILE_OBJECT custom)", nil, nil, false},
 		{"C-only", "project(mixed C)", nil, nil, false},
@@ -91,6 +121,9 @@ func TestCMakeASMChoices(t *testing.T) {
 			if !slices.Equal(cmd.Args[1:], want) {
 				t.Fatalf("arguments %q, want %q", cmd.Args[1:], want)
 			}
+			if strings.HasPrefix(tc.name, "unresolved") && (!slices.Contains(cmd.Env, cmakeC+"="+launcher) || !slices.Contains(cmd.Env, cmakeCXX+"="+launcher)) {
+				t.Fatal("ASM decision changed C or C++ launcher defaults")
+			}
 		})
 	}
 }
@@ -117,7 +150,7 @@ func TestCMakeASMReal(t *testing.T) {
 	const project = "cmake_minimum_required(VERSION 3.19)\nproject(mixed ASM)\nadd_library(parts OBJECT entry.S)\n"
 	log := filepath.Join(dir, "calls")
 	backend := compiler{program: filepath.Join(dir, "record")}
-	run := func(gust bool, args ...string) {
+	run := func(t *testing.T, gust bool, args ...string) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 		defer cancel()
@@ -130,6 +163,23 @@ func TestCMakeASMReal(t *testing.T) {
 			t.Fatalf("cmake %q: %v\n%s", args, err, out)
 		}
 	}
+	write("hooks.cmake", `set(CMAKE_PROJECT_mixed_INCLUDE "${CMAKE_SOURCE_DIR}/required.cmake" CACHE FILEPATH "")`)
+	write("required.cmake", "set(required_hook_loaded ON)\n")
+	for _, tc := range []struct{ name, include string }{
+		{"root-hook", `include("${CMAKE_SOURCE_DIR}/hooks.cmake")`},
+		{"dynamic-hook", `set(hooks "${CMAKE_SOURCE_DIR}/hooks.cmake")
+include("${hooks}")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write("CMakeLists.txt", "cmake_minimum_required(VERSION 3.19)\n"+tc.include+`
+project(mixed C ASM)
+if(NOT required_hook_loaded)
+  message(FATAL_ERROR "required project hook was shadowed")
+endif()
+`)
+			run(t, true, "-S.", "-B", tc.name, "-GNinja")
+		})
+	}
 	for _, tc := range []struct{ dir, suffix, option string }{
 		{"new", "", ""},
 		{"unsupported", "", "-DCMAKE_SYSTEM_NAME=Generic"},
@@ -141,11 +191,11 @@ func TestCMakeASMReal(t *testing.T) {
 		if tc.option != "" {
 			args = append(args, tc.option)
 		}
-		run(true, args...)
+		run(t, true, args...)
 		for _, gust := range []bool{true, false} {
 			write("calls", "")
-			run(gust, "--build", tc.dir, "--parallel", "1", "--clean-first")
-			run(gust, "--build", tc.dir, "--parallel", "1")
+			run(t, gust, "--build", tc.dir, "--parallel", "1", "--clean-first")
+			run(t, gust, "--build", tc.dir, "--parallel", "1")
 			calls, err := os.ReadFile(log)
 			want := 0
 			if gust && tc.dir == "new" {

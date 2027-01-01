@@ -28,11 +28,47 @@ func (a *cmakeASM) observe(text string) {
 	a.skip = a.skip || asmChoice.MatchString(text)
 }
 
-func (a *cmakeASM) project(text string) {
-	m := asmProject.FindStringSubmatch(text)
-	if m != nil && slices.Contains(strings.Fields(m[2]), "ASM") {
-		a.name = m[1]
+var includeCall = regexp.MustCompile(`(?im)^[ \t]*include\s*\(`)
+
+func (a *cmakeASM) project(root *os.Root, text string) {
+	m := asmProject.FindStringSubmatchIndex(text)
+	if m == nil || !slices.Contains(strings.Fields(text[m[4]:m[5]]), "ASM") {
+		return
 	}
+	a.name = text[m[2]:m[3]]
+	// -D wins over set(... CACHE ...) in pre-project hooks. Require a
+	// complete bounded scan here without changing C/C++ launcher selection.
+	remaining := int64(1<<20) - int64(len(text))
+	seen := map[string]bool{"CMakeLists.txt": true}
+	var inspect func(string, string) bool
+	inspect = func(path, body string) bool {
+		includes := localInclude.FindAllStringSubmatch(body, cmakeFileLimit+1)
+		if len(includes) > cmakeFileLimit || len(includeCall.FindAllStringIndex(body, cmakeFileLimit+1)) != len(includes) {
+			return false
+		}
+		for _, inc := range includes {
+			raw := inc[1] + inc[2]
+			_, suffix, _ := strings.Cut(raw, "/")
+			name := localCMakePath(path, strings.TrimPrefix(raw, "${CMAKE_SOURCE_DIR}/"))
+			// Check the uncleaned suffix too. A later .. can hide a variable.
+			if name == "" || strings.ContainsAny(suffix, "$;\\") {
+				return false
+			}
+			if seen[name] {
+				continue
+			}
+			if len(seen) == cmakeFileLimit {
+				return false
+			}
+			seen[name] = true
+			data, ok := readCMakeFile(root, name, &remaining, false)
+			if !ok || asmChoice.MatchString(data) || !inspect(name, data) {
+				return false
+			}
+		}
+		return true
+	}
+	a.skip = !inspect("CMakeLists.txt", text[:m[0]])
 }
 
 //go:embed cmake_asm.cmake

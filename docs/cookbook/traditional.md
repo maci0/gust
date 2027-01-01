@@ -298,6 +298,8 @@ For a project that lists `ASM` in its top-level `project()`, configure a **fresh
 
 CMake's standard launcher property [excludes ASM](../research/cpp-and-linkers.md#cmake-assembly-rules). Gust stores a project-specific CMake include beside the launcher and prefixes the stock assembly object rule for system `cc`, `gcc` or `clang`. Links keep the project's normal commands. Existing trees, presets, toolchain files, custom rules, explicit launchers and unsupported targets retain their original assembly route.
 
+Before adding its include, Gust checks local files loaded before `project()` for an existing project hook. This includes paths rooted at `CMAKE_SOURCE_DIR`. If a path cannot be inspected, Gust leaves the assembly rule alone and retains the normal C and C++ launcher selection.
+
 ## Gust inside Gust
 
 Nested calls (`gust make CC='gust cc'`, `MAKE='gust make'`, recipes, `CC='gust cc' cmake`) inherit the outer build's workers, local slots, and sessions; inner `--local`/`--no-cache` apply only to that inner call. If an earlier `cc` (or other tool) on `PATH` points to Gust, Gust skips to the next executable; undetectable wrapper loops abort after 40 levels.
