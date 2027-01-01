@@ -199,13 +199,13 @@ Build [examples/rust](../../examples/rust) twice with isolated `sccache` (tested
 
 ## JVM builds
 
-Use the project's usual launcher. For Gradle with a checked-in wrapper, run
+Use the project's usual launcher. This Gradle command selects a checked-in wrapper.
 
 ```sh
 gust ./gradlew build
 ```
 
-For Maven with its installed driver, run
+This Maven command selects the installed driver.
 
 ```sh
 gust mvn package
@@ -218,6 +218,8 @@ gust --trace=json sbt compile
 ```
 
 `gust gradle`, `gust mvn` and `gust sbt` resolve the installed command on PATH. Only `./gradlew`, `./mvnw` and `./sbt` explicitly select a launcher in the project. Gust forwards arguments and streams, preserves the exit status and reports one `pass`. The JVM build tool owns its graph and [shared caches](../research/jvm-builds.md). Even with `GUST_ROUTE=remote`, Gust opens no worker. Gust flags such as `--local` and `--no-cache` leave the tool's own cache and network settings unchanged.
+
+Use [the JVM check](development.md#jvm-build-checks) to verify shared cache behavior. Look for `compileJava FROM-CACHE` in Gradle and a cached build in Maven's Build Cache Extension. In sbt, check that `pullRemoteCache` extracted the compile artifact and the next `compile` ran no compiler. A test artifact can be restored independently.
 
 ## Keep builds local
 

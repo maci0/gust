@@ -2,7 +2,7 @@
 kind: design
 topic: JVM build delegation and native cache measurements
 audience: contributors
-status: in progress
+status: implemented
 ---
 
 # Preserve JVM build tool decisions
