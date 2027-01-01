@@ -10,6 +10,12 @@
 - Overlap independent verification work on large delta transfers while requiring both hashes to pass before publication. Use `wirebench --save-pairs` to reproduce [full transfer timings](docs/reports/wire.md#sender-and-receiver-together).
 - Reuse a verified base index for sibling outputs and send up to 16 MiB of verified worker cache hits per request without a second disk read.
 - Skip the delta index for localized edits and avoid whole-file compression when it cannot beat the patch. See [incremental output timings](docs/reports/wire.md#incremental-output-processing).
+- Pass the experimental Rebrew worker socket to CMake builds for compatible compiler producers.
+- Accept upstream Rebrew's draft compile-action protocol with bounded input snapshots, nonblocking worker selection and native fallback.
+
+### Added
+
+- Offer an experimental private compiler socket to compatible Rebrew builds using `GUST_REBREW=sortie`. Use matching Wine and MSVC installations on enrolled workers. Rebrew retains local compilation when an action or its result cannot be verified.
 
 - Run installed Rebrew with [`gust rebrew`](docs/cookbook/traditional.md#rebrew), preserving its arguments, runner and sandbox.
 

@@ -21,7 +21,11 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
     'make rebrew-stock-check' 'scripts/headless.sh uv run --offline --no-project scripts/rebrew-stock-check.py' \
-    'scripts/rebrew-verify-pair.sh'; do
+    'scripts/headless.sh uv run --offline --no-project scripts/rebrew-action-check.py' \
+    'scripts/rebrew-verify-pair.sh' \
+    'scripts/rebrew-image-pack.sh' \
+    'scripts/rebrew-worker-setup.sh' \
+    'scripts/rebrew-worker-stage.sh'; do
     foreground 2 "$command"
     foreground 0 "$command" ',"run_in_background":true'
 done

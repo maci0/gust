@@ -95,6 +95,8 @@ ENVIRONMENT
   DISTCC_HOSTS      Trusted distcc hosts for C and C++
   GUST_DISTCC       Set to sortie to use enrolled distcc workers
   GUST_DISTCCD      Absolute distccd path on those workers
+  GUST_REBREW       Set to sortie to enable the experimental Rebrew compiler route
+  GUST_REBREW_SOCKET Private compiler socket set for compatible Rebrew subprocesses
 
 EXAMPLES
   gust workers set gust-1 gust-2     Remember two trusted workers
@@ -153,7 +155,7 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 	}
 	switch name {
 	case "rebrew":
-		return runRebrew(opts, args), true
+		return runRebrew(ctx, opts, args), true
 	case "cargo":
 		return runCargo(ctx, opts, args), true
 	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++":

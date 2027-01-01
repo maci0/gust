@@ -51,6 +51,57 @@ scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
   "$state" bin/gust "$pinned_rebrew" wine 8
 ```
 
+### Sortie comparison procedure
+
+For the experimental worker route, use a private Guild snapshot and a Rebrew build that implements the cooperative socket. Use `/var/tmp/gust-rebrew-project` with the first hook version, or set `compiler.gust_guest_root = true` and point `GUST_REBREW_VERIFY_PROJECT` at an ordinary snapshot with the newer hook. The common guest path keeps MSVC include paths identical across the plain and worker sandboxes. Keep reference binaries in the local snapshot. Prepare matching compiler images on the enrolled workers and run the synthetic worker smoke before a full comparison.
+
+For repeated worker setup, use `scripts/rebrew-image-pack.sh` to archive the prepared images as `wine-images.tar.zst`. Put it beside `uv`, the Rebrew compiler module overlay `rebrew-helper.tar`, and `SHA256SUMS` for those three files. `scripts/rebrew-worker-stage.sh` sends the bundle to a named Gust worker, resumes partial transfers and invokes `scripts/rebrew-worker-setup.sh` there. Setup checks the digests, installs the pinned Rebrew and Python versions, restores the images and exposes the worker entry point in `$HOME/.local/bin`. Only compiler tooling and the prepared images go in this bundle.
+
+The pilot Sortie VM passed the synthetic check using the admitted MSVC 6 SP5 image and Wine with a fixed build clock. Four worker actions returned five COFF objects byte-identical to the local Wine objects. The actions exercised one source, a batch and a declared project header. Changing the source or header changed its object. Each worker action had a `rebrew_remote` trace event.
+
+```sh
+GUST_WORKERS=gust-rebrew-01 scripts/headless.sh timeout 220 \
+  uv run --offline --no-project scripts/rebrew-worker-smoke.py \
+  --gust bin/gust --image "$image" --local-worker "$local_helper"
+```
+
+Pass a sixth argument for the Gust run's job count. The pair compares every binding and exit status, verifies unchanged metadata and requires each explicitly listed worker to return an admitted result. It records worker counts and client elapsed time, CPU time and peak RSS separately from parity.
+
+For a repeat on the same source snapshot and pinned toolchain, `GUST_REBREW_VERIFY_BASELINE` can reference the state directory of a completed plain run. The runner checks the tracked verification metadata before reusing that report. When testing the guest-root opt-in, verify the project configuration differs only by that setting and disclose the change with the timings.
+
+```sh
+GUST_WORKERS=gust-rebrew-01 GUST_WORKER_SLOTS=4 \
+  scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
+  "$state" bin/gust "$pinned_rebrew" wine 8 4
+```
+
+### One-worker Guild result
+
+The full Wine verification matched all 19,840 binding verdicts on six targets, with exit 0 on both routes. The trial used the same pinned Rebrew 6.195.0 base, Wine 8.0 and three prepared legacy MSVC image profiles. Plain Rebrew used eight local jobs and took 91.85 seconds. Gust used four jobs and one four-core Sortie VM, taking 1,313.33 seconds. The trace recorded 646 verified worker actions and zero worker transport fallbacks. Rebrew diagnostics recorded 15 decisions to keep an action local. Both runs left the checked metadata unchanged.
+
+The pilot established parity. Its timings capture fresh worker-side Wine invocations and one worker's capacity. The twenty-worker check uses Rebrew's [batch job override](https://github.com/maci0/rebrew/pull/151) so `-j80` reaches batch compilation as well as final verification.
+
+A separate Guild snapshot at an ordinary checkout path used the `gust_guest_root` opt-in with `server.dll` as the selected target. Plain and Gust verification matched all 316 verdicts and exited 0. The trace recorded 62 remote compiler actions and four worker requests in flight at peak. The optional `GUST_REBREW_VERIFY_TARGET` input runs this narrower check with the same parity assertions as the all-target comparison.
+
+### Twenty-worker Guild result
+
+The cooperative Rebrew prototype matched all 19,840 verdicts across the six targets, with zero compile errors and exit 0 on both routes. Local Rebrew took 100.48 seconds at eight jobs; the 20 Sortie workers took 752.77 seconds at `-j80`. The trace recorded 2,174 admitted remote results across all 20 workers, between 105 and 117 per worker, and peaked at 80 in-flight requests. It recorded no worker failures. Rebrew declined 111 actions locally at the input boundary.
+
+The run used Rebrew 6.195.0 with the compiler hook and batch-job override at `76e6e1ce7`. The large job count split batches more aggressively and worker actions used fresh Wine namespaces. This experiment demonstrates worker placement and verdict parity. The local route completed about 7.5 times sooner. Rebrew's later batch-sizing change was outside this run. The benchmark script was edited during execution and its trailing comparison did not run. The standalone comparator then passed on the two complete reports with the original exit records.
+
+## Upstream action loopback
+
+The upstream draft producer and executor completed headless, single-host Verify and CMake comparisons on [Rebrew PR #155](https://github.com/maci0/rebrew/pull/155) at `5546a0c8f`, with the same Rebrew code on both sides. Verify matched two exact bindings in one executor batch. The sources read a header through the project's read-only guest mount. A CMake/Ninja Release rebuild submitted three object-only compiles through Gust. The generated graph kept the project's launcher and passed `/Zm1000`. Rebrew reported accepting all three outputs and each object matched its native build byte for byte.
+
+The runs used isolated caches, the prepared MSVC 6.0 SP5 image, Wine and a fixed build clock. The executor ran through a local Sortie stand-in. This check covers native `unshare` CMake guest-path replay on one host. Live Sortie placement and full Guild coverage remain open.
+
+Run the check as a bounded background task. Supply matching Rebrew producer and executor code in one executable and the path to a prepared Rebrew `experimental-unshare` cache. The script copies the selected image into temporary caches and uses local transport. The `--cmake` check requires CMake and Ninja.
+
+```sh
+scripts/headless.sh timeout -k 10s 220s uv run --offline --no-project scripts/rebrew-action-check.py \
+  --gust bin/gust --rebrew "$rebrew" --prepared "$prepared_cache" --cmake
+```
+
 ## Installed CLI parity
 
 The pinned schema enumerated 242 commands. The [CLI checker](../../scripts/rebrew-cli-check.py) compared that schema, the root help page, 41 root command pages and 236 nested command pages. Stdout, stderr and exit status matched for all 278 help pages, version output and two root/nested parse failures. Only help and schema were used for commands that can mutate files, start servers or contact services.

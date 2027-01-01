@@ -1,0 +1,295 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"gust/internal/fleet"
+	"gust/internal/rebrewcompile"
+)
+
+const rebrewSocketEnv = "GUST_REBREW_SOCKET"
+const rebrewActionSocketEnv = "REBREW_ACTION_SOCKET"
+const rebrewWorkerCommand = `PATH="$HOME/.local/bin:$PATH" exec rebrew-gust-worker`
+const rebrewActionWorkerCommand = `PATH="$HOME/.local/bin:$PATH" exec rebrew toolchain execute-action`
+
+type rebrewWorkers struct {
+	config    fleet.Config
+	ready     chan string
+	opts      options
+	active    atomic.Int64
+	project   string
+	tempRoots []string
+}
+
+func rebrewWorkersDisabled(opts options) bool {
+	return opts.local || opts.bypass || os.Getenv("GUST_ROUTE") == "local" || os.Getenv("GUST_REBREW") == "off"
+}
+
+func withRebrewWorkers(ctx context.Context, opts options, buildDir string, runBuild func(string) int) (int, bool) {
+	if rebrewWorkersDisabled(opts) {
+		return 0, false
+	}
+	if os.Getenv(rebrewSocketEnv) != "" || os.Getenv(rebrewActionSocketEnv) != "" {
+		// A nested call already has an owning coordinator.
+		return 0, false
+	}
+	mode := os.Getenv("GUST_REBREW")
+	if mode != "" && mode != "sortie" {
+		return 0, false
+	}
+	config, err := fleet.Load(opts.names, opts.via)
+	if err != nil {
+		if mode == "" {
+			return 0, false
+		}
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 2, true
+	}
+	if (mode == "" && !config.Rebrew) || len(config.Workers) == 0 || config.Route == "local" {
+		return 0, false
+	}
+	if config.WorkerSlots > 1024 {
+		fmt.Fprintln(os.Stderr, "gust: Rebrew needs at most 1024 slots per worker")
+		return 2, true
+	}
+	tmp := os.TempDir()
+	if len(tmp) > 65 {
+		// A deep project temp directory can exceed the Unix socket path limit.
+		tmp = "/tmp"
+	}
+	dir, err := os.MkdirTemp(tmp, "gust-rebrew-")
+	if err != nil {
+		return 0, false
+	}
+	defer os.RemoveAll(dir)
+	socket := filepath.Join(dir, "compiler.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		return 0, false
+	}
+	if err := os.Chmod(socket, 0600); err != nil {
+		listener.Close()
+		return 0, false
+	}
+	slots := max(1, config.WorkerSlots)
+	workers := rebrewWorkers{config: config, ready: make(chan string, len(config.Workers)*slots), opts: opts}
+	workers.project = rebrewProjectDir(buildDir)
+	for _, root := range rebrewTempRoots() {
+		if real, err := filepath.EvalSymlinks(root); err == nil {
+			workers.tempRoots = append(workers.tempRoots, real)
+		} else {
+			workers.tempRoots = append(workers.tempRoots, root)
+		}
+	}
+	for range slots {
+		for _, name := range config.Workers {
+			workers.ready <- name
+		}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var handlers sync.WaitGroup
+		defer handlers.Wait()
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			handlers.Go(func() { workers.serve(ctx, conn) })
+		}
+	}()
+	code := runBuild(socket)
+	cancel()
+	listener.Close()
+	<-done
+	return code, true
+}
+
+func rebrewProjectDir(buildDir string) string {
+	if buildDir == "" {
+		buildDir = "."
+	}
+	start, err := filepath.Abs(buildDir)
+	if err != nil {
+		return ""
+	}
+	start, err = filepath.EvalSymlinks(start)
+	if err != nil {
+		return ""
+	}
+	for dir := start; ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(filepath.Join(dir, "rebrew-project.toml")); err == nil && info.Mode().IsRegular() {
+			return dir
+		}
+		if filepath.Dir(dir) == dir {
+			return start
+		}
+	}
+}
+
+func rebrewTempRoots() []string {
+	roots := []string{os.TempDir()}
+	if cache, err := os.UserCacheDir(); err == nil {
+		roots = append(roots, filepath.Join(cache, "rebrew", "tmp"))
+	}
+	return roots
+}
+
+func (w *rebrewWorkers) serve(ctx context.Context, conn net.Conn) {
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	var raw json.RawMessage
+	if rebrewcompile.ReadMessage(conn, &raw) != nil {
+		return
+	}
+	var envelope struct{ Protocol string }
+	if json.Unmarshal(raw, &envelope) != nil {
+		return
+	}
+	if envelope.Protocol != "" {
+		w.serveOffer(ctx, conn, raw)
+		return
+	}
+	var action rebrewcompile.Action
+	result := rebrewcompile.Result{Decision: "local"}
+	if rebrewcompile.ReadMessage(bytes.NewReader(append(raw, '\n')), &action) == nil && action.Validate() == nil {
+		result = w.compile(ctx, action)
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = json.NewEncoder(conn).Encode(result)
+}
+
+func (w *rebrewWorkers) serveOffer(ctx context.Context, conn net.Conn, raw json.RawMessage) {
+	local := rebrewcompile.OfferResult{Version: 1, Decision: "local"}
+	result := local
+	var offer rebrewcompile.Offer
+	if len(raw) < rebrewcompile.MaxOffer && json.Unmarshal(raw, &offer) == nil &&
+		offer.TimeoutMS > 0 && offer.TimeoutMS <= 3_600_000 {
+		_ = conn.SetReadDeadline(time.Time{})
+		ctx, cancel := context.WithTimeout(ctx, time.Duration(offer.TimeoutMS)*time.Millisecond)
+		defer cancel()
+		go func() {
+			var done [1]byte
+			_, _ = conn.Read(done[:])
+			cancel()
+		}()
+		result = w.compileOffer(ctx, offer, local)
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = json.NewEncoder(conn).Encode(result)
+}
+
+func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Offer, local rebrewcompile.OfferResult) rebrewcompile.OfferResult {
+	var name string
+	select {
+	case name = <-w.ready:
+		defer func() { w.ready <- name }()
+	default:
+		return local
+	}
+	if ctx.Err() != nil {
+		return local
+	}
+	action, err := offer.Prepare(w.project, w.tempRoots)
+	if err != nil {
+		return local
+	}
+	cmd, err := w.config.Exec(ctx, name, rebrewActionWorkerCommand)
+	if err != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	var request bytes.Buffer
+	if err := json.NewEncoder(&request).Encode(action); err != nil || request.Len() > rebrewcompile.MaxOfferRequest {
+		return local
+	}
+	cmd.Stdin = &request
+	cmd.WaitDelay = 2 * time.Second
+	stdout, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	defer w.start(name)()
+	var result rebrewcompile.OfferResult
+	readErr := rebrewcompile.ReadFrame(stdout, &result, rebrewcompile.MaxOfferResponse)
+	if readErr != nil {
+		_ = cmd.Process.Kill()
+	}
+	if err := cmd.Wait(); err != nil || readErr != nil || result.Validate(action) != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	w.trace("rebrew_remote", name)
+	return result
+}
+
+func (w *rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action) rebrewcompile.Result {
+	local := rebrewcompile.Result{Decision: "local"}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(action.TimeoutMS)*time.Millisecond)
+	defer cancel()
+	var name string
+	select {
+	case <-ctx.Done():
+		return local
+	case name = <-w.ready:
+		defer func() { w.ready <- name }()
+	}
+	cmd, err := w.config.Exec(ctx, name, rebrewWorkerCommand)
+	if err != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	var request bytes.Buffer
+	if err := json.NewEncoder(&request).Encode(action); err != nil || request.Len() > rebrewcompile.MaxMessage {
+		return local
+	}
+	cmd.Stdin = &request
+	cmd.WaitDelay = 2 * time.Second
+	stdout, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	defer w.start(name)()
+	var result rebrewcompile.Result
+	readErr := rebrewcompile.ReadMessage(stdout, &result)
+	if readErr != nil {
+		cancel()
+	}
+	if err := cmd.Wait(); err != nil || readErr != nil || result.Validate(action) != nil {
+		w.trace("rebrew_fallback", name)
+		return local
+	}
+	w.trace("rebrew_remote", name)
+	return result
+}
+
+func (w *rebrewWorkers) start(name string) func() {
+	active := w.active.Add(1)
+	if w.opts.json {
+		_ = json.NewEncoder(os.Stderr).Encode(map[string]any{"event": "rebrew_start", "worker": name, "inflight": active})
+	}
+	return func() { w.active.Add(-1) }
+}
+
+func (w *rebrewWorkers) trace(event, name string) {
+	if w.opts.json {
+		_ = json.NewEncoder(os.Stderr).Encode(map[string]string{"event": event, "worker": name})
+	} else if w.opts.trace {
+		fmt.Fprintf(os.Stderr, "gust: %s: %s\n", event, name)
+	}
+}

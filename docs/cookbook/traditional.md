@@ -20,7 +20,25 @@ Prefix an installed Rebrew command with Gust.
 gust rebrew --version
 ```
 
-Rebrew retains control of its graph, CMake toolchain, warm sessions and selected Wine, Wibo or Zine runner. Gust delegates the whole invocation, including compiler driver calls. Gust cannot observe the complete compiler inputs inside Rebrew's sandbox, so this route cannot reuse or distribute them. Use `gust --trace rebrew …` to see the delegation reason.
+Rebrew retains control of its graph, CMake toolchain, warm sessions and selected Wine, Wibo or Zine runner. The default route delegates the whole invocation. Use `gust --trace rebrew …` to see the route.
+
+The experimental worker route requires the cooperative Rebrew hook and matching Wine and MSVC images on each enrolled machine. Enable it for a single build with `GUST_REBREW=sortie`, or set `"rebrew": true` in the trusted [worker configuration](../contracts/configuration.md#worker-file) to keep using ordinary `gust rebrew` commands. Rebrew can still compile locally when a request or worker result cannot be verified. The worker needs Python 3.15, a C compiler, `pkg-config`, json-c development files and working user namespaces. The [worker setup and benchmark tools](../reports/rebrew.md#sortie-comparison-procedure) verify the artifacts and the selected worker route.
+
+The draft route also passes its socket to the configured CMake build and its children. Rebrew's draft compiler producer currently covers staged Verify compiles. CMake action admission and stock Rebrew routing remain open.
+
+The experimental Verify benchmark used the [Rebrew guest-root opt-in](https://github.com/maci0/rebrew/pull/151) in the project's existing `[compiler]` table to match sandbox path spellings without moving the checkout.
+
+```toml
+[compiler]
+execution_backend = "unshare"
+gust_guest_root = true
+```
+
+Once the worker and project options are set, run the usual command.
+
+```sh
+gust rebrew verify --all-targets -j80
+```
 
 See the [Guild full-verify preflight and pinned CLI checks](../reports/rebrew.md) for scope, runner requirements and ancillary object measurements.
 

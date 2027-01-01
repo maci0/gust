@@ -13,7 +13,8 @@ BINDING_FIELDS = ("module", "va", "symbol", "filepath")
 
 
 def read_report(path: Path, expected: set[str]) -> dict[str, dict]:
-    reports = json.loads(path.read_bytes())["targets"]
+    payload = json.loads(path.read_bytes())
+    reports = payload.get("targets", {payload.get("target"): payload})
     if reports.keys() != expected:
         raise SystemExit("verify report scope differs from the configured targets")
     for target, report in reports.items():
@@ -39,6 +40,7 @@ def binding_verdicts(rows: list[dict]) -> Counter:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--target", help="expect one configured target instead of every target")
     parser.add_argument("--plain-exit", required=True, type=int)
     parser.add_argument("--gust-exit", required=True, type=int)
     parser.add_argument("plain", type=Path)
@@ -47,6 +49,10 @@ def main() -> None:
     if args.plain_exit != args.gust_exit or args.plain_exit not in (0, 1):
         raise SystemExit("expected equal completed verify exit statuses (0 or 1)")
     expected = set(tomllib.loads(args.config.read_text())["targets"])
+    if args.target is not None:
+        if args.target not in expected:
+            raise SystemExit("verify target is missing from the project configuration")
+        expected = {args.target}
     plain = read_report(args.plain, expected)
     gust = read_report(args.gust, expected)
     totals = {}

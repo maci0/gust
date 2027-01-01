@@ -31,6 +31,7 @@ You need Go 1.27.5, Git, Make and Bash. Zig 0.17.1 is needed for the embedded sh
 | `internal/delta` | Deterministic pure-Go binary delta codec and base similarity matcher |
 | `internal/worker` | Worker process, wire protocol and toolchain verification |
 | `internal/traditional` | Make, CMake, Ninja, Cargo and compiler wrapper selection |
+| `internal/rebrewcompile` | Admission and object validation for the private Rebrew compiler handoff |
 | `internal/cosmo` | Cosmopolitan (`cosmocc` / `cosmocross`) driver parsing, two-leg dependency discovery and verified multi-output caching |
 | `internal/repro` | `SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` as [reproducible-builds.org](https://reproducible-builds.org/) defines them |
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |

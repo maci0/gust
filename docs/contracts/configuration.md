@@ -43,6 +43,9 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
 | `GUST_RUSTC` | `rustc` in the worker enrollment, if set | Absolute path to the compiler Gust supplies to Cargo on local and distributed routes |
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
+| `GUST_REBREW` | worker configuration | `sortie` offers a private compiler socket to a compatible Rebrew build. `off` disables it for the invocation. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
+| `GUST_REBREW_SOCKET` | unset | Private compiler socket set by Gust for the Rebrew subprocess or the CMake build and its children |
+| `REBREW_ACTION_SOCKET` | unset | Upstream Rebrew's private action socket. The experimental Gust coordinator passes it to the child process tree and respects an inherited launcher socket |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
 
 Gust also respects the usual settings of the tools it wraps, such as `DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRAPPER` and `ZIG_GLOBAL_CACHE_DIR`. The [wrapper guide](../cookbook/traditional.md) explains how each one affects the selected route.
@@ -75,6 +78,7 @@ Explicit Cargo choices take precedence. Gust leaves `RUSTC`, `CARGO_BUILD_RUSTC`
 
 An optional `provider` field uses the same values as `GUST_PROVIDER`. Without it, the workers are Sortie sessions, and their names must begin with `gust-`. Other providers accept host and pod names. Duplicate names, unsafe names and shell syntax are rejected.
 The optional `slots` field uses the same values as `GUST_WORKER_SLOTS`, which overrides it.
+Set `"rebrew": true` in the trusted worker configuration to enable the experimental compiler route for ordinary `gust rebrew` calls. This setting defaults to false and project files cannot add worker destinations.
 
 ## Files
 

@@ -63,7 +63,29 @@ type cppTool struct {
 }
 
 func runCPP(ctx context.Context, opts options, name string, args []string) int {
-	o := traditional.Options{Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass}
+	var socket, actionSocket string
+	if name == "cmake" && !rebrewWorkersDisabled(opts) {
+		var buildDir string
+		if len(args) > 1 && args[0] == "--build" {
+			buildDir = args[1]
+		}
+		if code, ok := withRebrewWorkers(ctx, opts, buildDir, func(socket string) int {
+			return runCPPBuild(ctx, opts, name, args, socket, socket)
+		}); ok {
+			return code
+		}
+		socket = os.Getenv(rebrewSocketEnv)
+		actionSocket = os.Getenv(rebrewActionSocketEnv)
+	}
+	return runCPPBuild(ctx, opts, name, args, socket, actionSocket)
+}
+
+func runCPPBuild(ctx context.Context, opts options, name string, args []string, rebrewSocket, actionSocket string) int {
+	o := traditional.Options{
+		Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass,
+		RebrewSocket:       rebrewSocket,
+		RebrewActionSocket: actionSocket,
+	}
 	run := func() int { return traditional.Run(ctx, name, args, o) }
 	if !opts.bypass && slices.Contains([]string{"make", "cmake", "ninja", "makepkg"}, name) && usesCosmo(args) {
 		// Cosmopolitan's compilers have their own cache beside any other route.
