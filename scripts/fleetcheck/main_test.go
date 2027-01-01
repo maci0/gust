@@ -140,8 +140,8 @@ func TestTraceChecks(t *testing.T) {
 			t.Fatalf("accepted %q", data)
 		}
 	}
-	edited := trace{actions: map[string]event{}}
-	for name, action := range initial.actions {
+	edited := trace{Actions: map[string]event{}}
+	for name, action := range initial.Actions {
 		if name != "east" {
 			action.Event = "hit"
 			action.Cached = true
@@ -150,12 +150,12 @@ func TestTraceChecks(t *testing.T) {
 		} else {
 			action.Key = store.Sum([]byte("edited"))
 		}
-		edited.actions[name] = action
+		edited.Actions[name] = action
 	}
 	if err := edited.checkGraph("edit", workers, initial); err != nil {
 		t.Fatal(err)
 	}
-	edited.actions["east"] = initial.actions["east"]
+	edited.Actions["east"] = initial.Actions["east"]
 	if edited.checkGraph("edit", workers, initial) == nil {
 		t.Fatal("accepted a stale key after an edit")
 	}

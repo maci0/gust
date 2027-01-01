@@ -98,7 +98,7 @@ func (s *suite) invoke(ctx context.Context, label, cache string, args ...string)
 	}
 	var remoteHits int
 	var sent, received, wireTotal int64
-	for _, a := range tr.actions {
+	for _, a := range tr.Actions {
 		if a.Event == "remote" && a.Cached {
 			remoteHits++
 		}
@@ -106,8 +106,8 @@ func (s *suite) invoke(ctx context.Context, label, cache string, args ...string)
 		received += a.Received
 		wireTotal += a.WireSent + a.WireReceived
 	}
-	fmt.Fprintf(s.out, "%-10s %6d %6d %6d %6d %6d %5d %10d %10d %10d %10s\n", label, tr.summary.Remote, remoteHits, tr.summary.Hits, tr.summary.Local, len(tr.retries), tr.summary.Pass, sent, received, wireTotal, elapsed)
-	if len(tr.retries) > 0 && !offline {
+	fmt.Fprintf(s.out, "%-10s %6d %6d %6d %6d %6d %5d %10d %10d %10d %10s\n", label, tr.Summary.Remote, remoteHits, tr.Summary.Hits, tr.Summary.Local, len(tr.Retries), tr.Summary.Pass, sent, received, wireTotal, elapsed)
+	if len(tr.Retries) > 0 && !offline {
 		return tr, fmt.Errorf("%s: unexpected retry\n%s", label, diagnostics.String())
 	}
 	return tr, nil
@@ -182,9 +182,9 @@ func (s *suite) graph(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			minimum := min(len(s.cfg.Workers), tr.summary.Remote)
-			if got := len(strings.Fields(string(contacts))); got < minimum || got > tr.summary.Remote {
-				return fmt.Errorf("%s: expected %d to %d sessions, opened %d", phase, minimum, tr.summary.Remote, got)
+			minimum := min(len(s.cfg.Workers), tr.Summary.Remote)
+			if got := len(strings.Fields(string(contacts))); got < minimum || got > tr.Summary.Remote {
+				return fmt.Errorf("%s: expected %d to %d sessions, opened %d", phase, minimum, tr.Summary.Remote, got)
 			}
 		}
 		if phase == "initial" {
@@ -208,7 +208,7 @@ func (s *suite) graph(ctx context.Context) error {
 				}
 			}
 		}
-		for _, a := range tr.actions {
+		for _, a := range tr.Actions {
 			if a.Event == "remote" {
 				routes[a.Worker] = append(routes[a.Worker], phase+"/"+a.Name)
 			}
@@ -235,12 +235,12 @@ func (s *suite) automatic(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		sum, hits := tr.summary, 0
+		sum, hits := tr.Summary, 0
 		if label == "auto-warm" {
 			hits = len(directions)
 		}
-		if len(tr.actions) != len(directions) || sum.Pass != 0 || sum.Hits != hits {
-			return fmt.Errorf("%s: %d actions, %d hits, %d pass-throughs", label, len(tr.actions), sum.Hits, sum.Pass)
+		if len(tr.Actions) != len(directions) || sum.Pass != 0 || sum.Hits != hits {
+			return fmt.Errorf("%s: %d actions, %d hits, %d pass-throughs", label, len(tr.Actions), sum.Hits, sum.Pass)
 		}
 		for _, dir := range directions {
 			want := dir
@@ -281,7 +281,7 @@ func (s *suite) compareSlots(ctx context.Context, parallel int) error {
 		if err := tr.checkGraph("initial", s.cfg.Workers, trace{}); err != nil {
 			return err
 		}
-		for _, a := range tr.actions {
+		for _, a := range tr.Actions {
 			if a.Cached {
 				return errors.New("comparison must compile each action on the worker")
 			}
