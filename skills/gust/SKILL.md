@@ -45,7 +45,7 @@ gust --trace=json zig build 2> gust-trace.jsonl
 | `retry` | Worker failed; compiling locally |
 | `script` | `build.zig` compiled (or restored if `cached: true`); excluded from totals |
 | `unavailable` | `worker` failed to open; build continues without it |
-| `pass` | Delegated to original compiler (`reason` explains why) |
+| `pass` | Delegated to original compiler. Group by `reason` and the optional Zig graph artifact `name` |
 | `cache` | Cache maintenance note in `reason` |
 | `summary` | Build totals |
 

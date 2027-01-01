@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Zig build graph [JSON traces](docs/contracts/cli.md) identify the named artifact for each compiler pass-through.
+
 ### Fixed
 
 - Keep worker job paths out of Zig static archive member names. [Zig library actions](docs/designs/zig-workers.md#static-library-member-paths) rebuild once to discard older entries. Other Zig keys are unchanged.

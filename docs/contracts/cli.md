@@ -72,7 +72,7 @@ Each JSON trace line has an `event` field (filter stderr for lines starting with
 | `retry` | Worker failed; retrying locally |
 | `script` | `build.zig` compiled locally (or restored if `cached: true`); excluded from totals |
 | `unavailable` | Auto route could not open `worker` (`reason` explains); build continues (`worker: "the relay"` means fallback to per-worker SSH) |
-| `pass` | Delegated to original compiler (`reason` explains) |
+| `pass` | Delegated to original compiler. Check `reason` and, for named Zig build steps, the artifact `name` in JSON |
 | `cache` | Cache entry discarded or not saved (`reason` explains) |
 | `summary` | Build totals (client hits, local compiles, remote submissions, pass-throughs) |
 

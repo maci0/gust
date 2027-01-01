@@ -123,13 +123,13 @@ func (b *build) handle(c net.Conn) {
 	}
 	if err != nil {
 		if !errors.Is(err, zig.ErrScript) {
-			b.fallback(err)
+			b.fallback(err, args...)
 		}
 		reply = nil
 	}
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	if err := shim.Reply(c, reply); err != nil {
-		b.fallback(fmt.Errorf("shim did not deliver reply: %w", err))
+		b.fallback(fmt.Errorf("shim did not deliver reply: %w", err), args...)
 	}
 }
 

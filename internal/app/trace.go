@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	"gust/internal/fleet"
@@ -109,7 +111,21 @@ func (b *build) record(start time.Time, kind, key string, p zig.Plan, done fleet
 	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: done.Worker, Cached: kind == "hit" || done.Cached, Sent: done.Sent, Received: done.Received, WireSent: done.WireSent, WireReceived: done.WireReceived, Reason: reason, Duration: time.Since(start).Milliseconds()})
 }
 
-func (b *build) fallback(err error) {
+// Planning can stop before the build runner's --name option. Report only
+// an explicit artifact name, never the unvalidated compiler argument list.
+func graphName(args []string) string {
+	i := slices.Index(args, "--name")
+	if i < 1 || i+1 >= len(args) || slices.Contains(args[i+1:], "--name") {
+		return ""
+	}
+	name := args[i+1]
+	if strings.HasPrefix(name, "-") || strings.ContainsAny(name, "/\\\x00\r\n") {
+		return ""
+	}
+	return name
+}
+
+func (b *build) fallback(err error, graphArgs ...string) {
 	b.fallbacks.Add(1)
-	b.report(event{Event: "pass", Reason: err.Error()})
+	b.report(event{Event: "pass", Name: graphName(graphArgs), Reason: err.Error()})
 }
