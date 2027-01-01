@@ -53,7 +53,9 @@ scripts/headless.sh timeout -k 20s 6000s scripts/rebrew-verify-pair.sh \
 
 ### Sortie comparison procedure
 
-For the experimental worker route, use a private Guild snapshot and a Rebrew build that implements the cooperative socket. Use `/var/tmp/gust-rebrew-project` with the first hook version, or set `compiler.gust_guest_root = true` and point `GUST_REBREW_VERIFY_PROJECT` at an ordinary snapshot with the newer hook. The common guest path keeps MSVC include paths identical across the plain and worker sandboxes. Keep reference binaries in the local snapshot. Prepare matching compiler images on the enrolled workers and run the synthetic worker smoke before a full comparison.
+For the [stock client route](../cookbook/traditional.md#rebrew), set `GUST_REBREW_VERIFY_PROJECT` to a private mode-0700 snapshot. Keep its unshare project configuration intact, supply the project's fixed `SOURCE_DATE_EPOCH` and prepare the matching images and upstream action executors on trusted workers. The paired runner preserves the same build clock for both routes and rejects a saved baseline with a different clock. Older baselines require an unset clock. A failed worker result or an unmatched action start fails the placement check.
+
+The earlier cooperative prototype used a private Guild snapshot and a Rebrew build with its own socket hook. Use `/var/tmp/gust-rebrew-project` with the first hook version, or set `compiler.gust_guest_root = true` and point `GUST_REBREW_VERIFY_PROJECT` at an ordinary snapshot with the newer hook. The common guest path keeps MSVC include paths identical across the plain and worker sandboxes. Keep reference binaries in the local snapshot. Prepare matching compiler images on the enrolled workers and run the synthetic worker smoke before a full comparison.
 
 For repeated worker setup, use `scripts/rebrew-image-pack.sh` to archive the prepared images as `wine-images.tar.zst`. Put it beside `uv`, the Rebrew compiler module overlay `rebrew-helper.tar`, and `SHA256SUMS` for those three files. `scripts/rebrew-worker-stage.sh` sends the bundle to a named Gust worker, resumes partial transfers and invokes `scripts/rebrew-worker-setup.sh` there. Setup checks the digests, installs the pinned Rebrew and Python versions, restores the images and exposes the worker entry point in `$HOME/.local/bin`. Only compiler tooling and the prepared images go in this bundle.
 
@@ -166,8 +168,28 @@ The fixture repeats the checks for stock Rebrew's Zine and Wine OCI command shap
 
 Guild uses Rebrew's native `unshare` backend, which invokes its own helper and bypasses the OCI frontend. Production interception, equivalent local fallback, real Wine and Sortie execution, and full Guild parity over stock Rebrew remain open.
 
-Install stock Rebrew 6.195.0, i686 MinGW-w64 GCC, CMake and Ninja to run the headless check. Set `REBREW` to the pinned executable if it is outside PATH.
+Install stock Rebrew 6.195.0, i686 MinGW-w64 GCC or Clang with the i686 Windows GNU target, CMake, Ninja and uv. Set `REBREW` to the pinned executable if it is outside PATH. Run this check in the background.
 
 ```sh
 make rebrew-stock-check
 ```
+
+## Stock unshare loopback
+
+On 2027-01-01, the [same check](../../scripts/rebrew_stock_unshare.py) exercised stock 6.195.0's `unshare` dispatch with a synthetic image manifest, a native Clang i686 COFF compiler in place of the sandbox executor and two local Sortie stand-ins. It ran no Wine, PE code, container or VM. The project and installed Rebrew files stayed unchanged. The CMake build reused a plain, already configured Ninja Release graph.
+
+- Plain Verify and Gust both returned two exact verdicts in one batch. A damaged digest on one returned object forced one complete local retry. The checker clears the private project cache between runs because `--no-cache` alone still allowed a run with verdicts and no compiler invocation.
+- CMake ran its own compiler launcher twice. Both workers reached a barrier before either could return. Their i386 COFF objects matched plain builds byte for byte. Changing a shared header changed both objects and matched a fresh plain comparison. Both disconnected workers triggered local retries that also matched.
+- With one busy slot, Gust reported one confirmed remote result and one unassigned fallback. A header change after both workers read the old bytes forced two native retries. Gust reported two fallbacks and zero remote successes, and both objects matched the updated plain build.
+- [Offline tests](../../internal/rebrewcompile/stock_test.py) cover unsafe or unknown flags, changed, ambiguous and symlinked headers, existing objects, damaged results and rollback after a second output races with publication.
+- With jq and GNU time installed, the [paired Verify runner](../../scripts/rebrew-verify-pair.sh) also passed a one-worker all-target comparison on the generated fixture. It rejected reuse after a one-second change to the build clock and detected an injected fallback alongside a successful remote result.
+
+One sample on a shared Linux x86-64 host with Go 1.27.5, Python 3.15.2, Clang 23.1.7, CMake 4.5.2 and Ninja 1.13.2. Each comparison used two jobs, the same generated project, empty project caches and a fixed clock. CPU includes local worker stand-ins. Times in seconds are descriptive.
+
+| Operation | Plain wall | Gust wall | Plain CPU | Gust CPU | Plain wall / Gust wall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verify batch | 0.734 | 0.718 | 0.643 | 0.631 | 1.02× |
+| CMake clean objects | 0.108 | 0.194 | 0.208 | 0.337 | 0.56× |
+| CMake after header edit | 0.118 | 0.198 | 0.221 | 0.346 | 0.60× |
+
+The best observed CPU reduction was 1.9%. Neither the 10,000× speed target nor the 99% resource target was met. A fresh compilation still runs the compiler, and any cache hit must check inputs and restore verified outputs. This small local fixture establishes dispatch and retry behavior only. MSVC object parity, live Sortie placement and six-target Guild parity on the stock route remain unverified.

@@ -24,6 +24,8 @@ type Bundle struct {
 	Loader                            string
 	Runtime                           []compiler.Library
 	Files                             []store.File
+	Clang                             bool `json:",omitempty"`
+	FilC                              bool `json:",omitempty"`
 }
 
 type Tool struct {
@@ -34,7 +36,30 @@ type Tool struct {
 
 func (b Bundle) Key() string {
 	data, _ := json.Marshal(b)
+	if b.FilC {
+		return store.Sum(append([]byte("gust-filc-tool-v1\x00"), data...))
+	}
+	if b.Clang {
+		return store.Sum(append([]byte("gust-clang-tool-v1\x00"), data...))
+	}
 	return store.Sum(append([]byte("gust-gcc-tool-v1\x00"), data...))
+}
+
+func (b Bundle) programs() []string {
+	if b.Clang {
+		return []string{b.Frontend}
+	}
+	return []string{b.Exe, b.Frontend, b.Assembler, b.Objcopy}
+}
+
+func (b Bundle) compilerName() string {
+	if b.FilC {
+		return "Fil-C"
+	}
+	if b.Clang {
+		return "Clang"
+	}
+	return "GCC"
 }
 
 var libraryName = regexp.MustCompile(`^[A-Za-z0-9_+.-]+$`)
@@ -43,17 +68,45 @@ func systemProgram(path string) bool {
 	return absolute(path) && (within(path, "/usr/bin") || within(path, "/bin") || within(path, "/usr/lib/gcc"))
 }
 
-func (b Bundle) cross() bool {
-	return filepath.Base(b.Exe) == "aarch64-linux-gnu-gcc"
+var crossTargets = []string{"aarch64-linux-gnu", "mipsel-linux-gnu"}
+
+// CrossDrivers lists the exact bare names eligible for automatic PATH shims.
+func CrossDrivers() []string {
+	var names []string
+	for _, target := range crossTargets {
+		names = append(names, target+"-gcc", target+"-g++")
+	}
+	return names
 }
 
+func (b Bundle) crossTarget() string {
+	driver := filepath.Base(b.Exe)
+	for _, target := range crossTargets {
+		if driver == target+"-gcc" || driver == target+"-g++" {
+			return target
+		}
+	}
+	return ""
+}
+
+func (b Bundle) cross() bool { return b.crossTarget() != "" }
+
 func (b Bundle) binutil(path string) bool {
-	return systemProgram(path) || b.cross() && (path == "/usr/aarch64-linux-gnu/bin/as" || path == "/usr/aarch64-linux-gnu/bin/objcopy")
+	target := b.crossTarget()
+	if target == "" {
+		return systemProgram(path)
+	}
+	for _, name := range []string{"as", "objcopy"} {
+		if path == "/usr/"+target+"/bin/"+name || path == "/usr/bin/"+target+"-"+name {
+			return true
+		}
+	}
+	return false
 }
 
 func (b Bundle) supportsTarget(target string) bool {
-	if b.cross() {
-		return target == "aarch64-linux-gnu"
+	if prefix := b.crossTarget(); prefix != "" {
+		return target == prefix
 	}
 	return strings.HasPrefix(target, "x86_64-") && strings.HasSuffix(target, "-linux-gnu")
 }
@@ -87,11 +140,27 @@ const loader = "/lib64/ld-linux-x86-64.so.2"
 const locale = "/usr/lib/locale/C.utf8/LC_CTYPE"
 
 func (b Bundle) Check() error {
-	if b.Loader != loader || !systemProgram(b.Exe) || !systemProgram(b.Frontend) || !b.binutil(b.Assembler) || !b.binutil(b.Objcopy) ||
-		store.Validate(b.Files) != nil {
+	if b.Loader != loader || store.Validate(b.Files) != nil {
+		return errors.New("invalid C toolchain manifest")
+	}
+	required := map[string]bool{locale: false}
+	if b.FilC {
+		if !b.filcLayout() {
+			return errors.New("invalid Fil-C toolchain")
+		}
+		for _, path := range b.filcRuntime() {
+			required[path] = false
+		}
+	} else if b.Clang {
+		if !IsClang(b.Exe) || !IsClang(b.Frontend) || b.Assembler != "" || b.Objcopy != "" {
+			return errors.New("invalid integrated Clang toolchain")
+		}
+	} else if !systemProgram(b.Exe) || !systemProgram(b.Frontend) || !b.binutil(b.Assembler) || !b.binutil(b.Objcopy) {
 		return errors.New("invalid GCC toolchain manifest")
 	}
-	required := map[string]bool{b.Exe: true, b.Frontend: true, b.Assembler: true, b.Objcopy: true, locale: false}
+	for _, program := range b.programs() {
+		required[program] = true
+	}
 	names := make(map[string]bool)
 	for _, lib := range b.Runtime {
 		if names[lib.Name] || !libraryName.MatchString(lib.Name) || !strings.Contains(lib.Name, ".so") ||
@@ -107,6 +176,9 @@ func (b Bundle) Check() error {
 		return errors.New("missing GCC runtime loader")
 	}
 	for _, f := range b.Files {
+		if b.FilC && (f.Size == 0 || "/"+f.Path == b.Frontend && f.Hash != filcDigest) {
+			return errors.New("invalid Fil-C toolchain content")
+		}
 		wantExec, ok := required["/"+f.Path]
 		if !ok || wantExec && !f.Exec {
 			return errors.New("unverified GCC toolchain file")
@@ -128,8 +200,14 @@ func compilerCommand(ctx context.Context, exe string, args ...string) *exec.Cmd 
 func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 	t := &Tool{Bundle: Bundle{Exe: exe, Loader: loader}, state: make(map[string]fs.FileInfo)}
 	t.native = sync.OnceValues(func() (Native, error) { return t.detectNative(ctx) })
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || !systemProgram(exe) {
-		return nil, errors.New("GCC workers require a system compiler on Linux x86-64")
+	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" && IsFilC(exe) {
+		return t.inspectFilC(ctx)
+	}
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || !systemProgram(exe) && !IsClang(exe) {
+		return nil, errors.New("C workers require a system compiler on Linux x86-64")
+	}
+	if IsClang(exe) {
+		return t.inspectClang(ctx)
 	}
 	version, err := compilerCommand(ctx, exe, "--version").Output()
 	if err != nil || !strings.Contains(string(version), "Free Software Foundation") {
@@ -161,14 +239,48 @@ func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 	if t.Objcopy, err = program("objcopy", t.binutil); err != nil {
 		return nil, err
 	}
-	programs := []string{exe, t.Frontend, t.Assembler, t.Objcopy}
+	return t.inspectGCC(ctx, language)
+}
+
+func (t *Tool) inspectGCC(ctx context.Context, language string) (*Tool, error) {
+	exe := t.Exe
+	probe := compilerCommand(ctx, exe, "-E", "-v", "-x", language, "/dev/null")
+	var diagnostic strings.Builder
+	probe.Stderr = &diagnostic
+	if err := probe.Run(); err != nil || !strings.HasPrefix(diagnostic.String(), "Using built-in specs.\n") {
+		return nil, errors.New("unverified GCC specs")
+	}
+	if specs, err := compilerCommand(ctx, exe, "-print-file-name=specs").Output(); err != nil || strings.TrimSpace(string(specs)) != "specs" {
+		return nil, errors.New("external GCC specs are not verified")
+	}
+	return t.inspectPrograms(ctx)
+}
+
+// Recheck symlink targets using only the selected toolchain's rules.
+func (b Bundle) validProgram(path, real string) bool {
+	switch {
+	case b.FilC:
+		return real == b.Frontend
+	case b.Clang:
+		return IsClang(real)
+	case path == b.Assembler || path == b.Objcopy:
+		return b.binutil(real)
+	default:
+		return systemProgram(real)
+	}
+}
+
+func (t *Tool) inspectPrograms(ctx context.Context) (*Tool, error) {
+	programs := t.programs()
 	paths := append(slices.Clone(programs), locale)
+	if t.FilC {
+		paths = []string{locale} // The pinned frontend is already in the manifest.
+	}
 	libs := make(map[string]string)
 	for _, p := range programs {
 		real, err := filepath.EvalSymlinks(p)
-		valid := systemProgram(real) || (p == t.Assembler || p == t.Objcopy) && t.binutil(real)
-		if err != nil || !valid {
-			return nil, errors.New("unverified GCC executable path")
+		if err != nil || !t.validProgram(p, real) {
+			return nil, errors.New("unverified C compiler executable path")
 		}
 		interp, err := compiler.Interpreter(real)
 		if err != nil || interp != loader {
@@ -210,14 +322,8 @@ func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 		}
 		t.Files = append(t.Files, f)
 	}
-	probe := compilerCommand(ctx, exe, "-E", "-v", "-x", language, "/dev/null")
-	var diagnostic strings.Builder
-	probe.Stderr = &diagnostic
-	if err := probe.Run(); err != nil || !strings.HasPrefix(diagnostic.String(), "Using built-in specs.\n") {
-		return nil, errors.New("unverified GCC specs")
-	}
-	if specs, err := compilerCommand(ctx, exe, "-print-file-name=specs").Output(); err != nil || strings.TrimSpace(string(specs)) != "specs" {
-		return nil, errors.New("external GCC specs are not verified")
+	if t.Clang {
+		t.state[t.Exe] = t.state[t.Frontend]
 	}
 	if _, err := os.Stat("/etc/ld.so.preload"); !os.IsNotExist(err) {
 		return nil, errors.New("system dynamic loader preload")

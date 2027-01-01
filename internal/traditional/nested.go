@@ -36,7 +36,7 @@ func gustCall(tools []string) *regexp.Regexp {
 	return regexp.MustCompile(`\bgust["']?[ \t]+(["']?(-|__)\S*[ \t]+)*["']?(` + strings.Join(names, "|") + `)(["'\s]|$)`)
 }
 
-var compilerCall = gustCall(compilers)
+var compilerCall = gustCall(append(append([]string{}, compilers...), "filcc", "fil++"))
 
 // CompilerRunsGust recognizes this executable and scripts such as a cc that
 // runs "gust cc". They take Gust's route themselves.

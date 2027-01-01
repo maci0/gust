@@ -60,7 +60,8 @@ func cleanPath() string {
 
 func buildEnv() []string {
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, routePrefix) || strings.HasPrefix(kv, "GUST_INTERNAL_COSMO_TRACE=")
+		return strings.HasPrefix(kv, routePrefix) || strings.HasPrefix(kv, "GUST_INTERNAL_COSMO_TRACE=") ||
+			strings.HasPrefix(kv, linkWrapper+"=") || strings.HasPrefix(kv, linkTrace+"=")
 	})
 	if os.Getenv(routePrefix+"DIR") != "" {
 		env = append(env, "PATH="+cleanPath())
@@ -112,6 +113,9 @@ func (c compiler) route(cmd *exec.Cmd, role string, opts Options) {
 			cmd.Env = append(cmd.Env, routePrefix+"SET_"+kv)
 		}
 	}
+	if role == "C" && opts.FilCLauncher != "" {
+		cmd.Env = append(cmd.Env, routePrefix+"FILC="+opts.FilCLauncher)
+	}
 	if role == "C" && opts.CosmoWrapper != "" {
 		cmd.Env = append(cmd.Env, routePrefix+"COSMO="+opts.CosmoWrapper)
 		if opts.TraceJSON {
@@ -138,9 +142,27 @@ func (c compiler) direct(cmd *exec.Cmd, exe, tool string, args []string, opts Op
 	cmd.Args = append([]string{cmd.Path, exe}, args...)
 }
 
+// Keep -c on the compiler's usual route, as in the embedded launcher.
+const compileFastPath = `if [ "${GUST_INTERNAL_LINK_WRAPPER+x}" = x ]; then
+    for arg do
+        if [ "$arg" = -c ]; then
+            wrapper=$GUST_INTERNAL_LINK_WRAPPER
+            unset GUST_INTERNAL_LINK_WRAPPER GUST_INTERNAL_LINK_TRACE
+            if [ -n "$wrapper" ]; then exec "$wrapper" "$@"; fi
+            exec "$@"
+        fi
+    done
+fi
+`
+
 // Non-Zig fallback CMake launcher stores no project args or user paths; runs original compiler outside Gust.
 const cmakeFallback = `#!/bin/sh
 set -eu
+case "$1" in
+    */filcc|*/fil++|*/build/bin/clang|*/build/bin/clang++)
+        if [ -n "${GUST_INTERNAL_TRAD_FILC:-}" ]; then exec "$GUST_INTERNAL_TRAD_FILC" "$@"; fi
+        ;;
+esac
 case "${1##*/}" in
     cosmocc|cosmoc++|unknown-unknown-cosmo-cc|unknown-unknown-cosmo-c++|x86_64-unknown-cosmo-cc|x86_64-unknown-cosmo-c++|aarch64-unknown-cosmo-cc|aarch64-unknown-cosmo-c++)
         if [ -n "${GUST_INTERNAL_TRAD_COSMO:-}" ]; then exec "$GUST_INTERNAL_TRAD_COSMO" "$@"; fi
@@ -166,7 +188,7 @@ fi
 if [ "${GUST_INTERNAL_TRAD_SET_SCCACHE_IGNORE_SERVER_IO_ERROR+x}" = x ]; then
     export SCCACHE_IGNORE_SERVER_IO_ERROR="$GUST_INTERNAL_TRAD_SET_SCCACHE_IGNORE_SERVER_IO_ERROR"
 fi
-exec "$GUST_INTERNAL_TRAD_C" "$@"
+` + compileFastPath + `exec "$GUST_INTERNAL_TRAD_C" "$@"
 `
 
 func fallbackLauncher() (string, error) {

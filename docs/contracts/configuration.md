@@ -31,7 +31,7 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 | `GUST_SORTIE` | `sortie` | Path of the Sortie executable, on the gateway if there is one |
 | `GUST_WORKER_BIN` | this executable | Linux x86-64 Gust binary to install on workers. Required when the client runs another platform |
 | `GUST_ROUTE` | `auto` | Where cache misses compile with workers enrolled. `auto` fills client slots first and sends overflow to workers. `remote` offers eligible misses to workers first. `local` uses the client |
-| `GUST_LOCAL_JOBS` | calculated | How many Zig, C, C++ or Rust compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
+| `GUST_LOCAL_JOBS` | calculated | How many Zig, C, C++, eligible Go package, Rust or Hare compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
 | `GUST_KEEPALIVE` | `10m` | How long an unused worker session stays open for the next build, from `1s` to `24h`. `off` closes sessions with each build |
 | `GUST_WORKER_SLOTS` | `0` | Jobs that one worker may hold at the same time. Zero uses twice the worker's effective CPU count once connected. A positive count also contributes to the automatic job budget for `gust zig build`, ordinary top-level `gust make`, and supported `gust cmake --build` commands that leave parallelism at its default |
 | `GUST_CONFIG` | see [files](#files) | Location of the worker file |
@@ -40,12 +40,13 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 | `GUST_ZIG_SHIM` | `auto` | `auto`, `zig`, `go` or an absolute path to a trusted shim |
 | `GUST_TRACE` | off | `1` for readable traces, `json` for supported action and delegation events as JSON |
 | `GUST_CPP_SCAN_JOBS` | CPU count | C and C++ dependency scans at once, from 1 to 1024 |
-| `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS`, or its default | Local Rust compilers at once in a Cargo build with workers, from 1 to 1024 |
+| `GUST_LINKER` | `default` | Preserve the project linker, or request `auto`, `mold`, `lld` or `wild` for [native C and C++](../cookbook/traditional.md#native-links) or [local Rust links](../cookbook/traditional.md#local-rust-linker-selection). [Doctor](cli.md#installation-check) checks the selected drivers |
+| `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS`, or its default | Local Rust compilers at once on Gust's direct Cargo route, with or without workers, from 1 to 1024 |
 | `GUST_RUST_SCAN_JOBS` | same as `GUST_RUST_LOCAL_JOBS` | Rust dependency scans at once, from 1 to 1024 |
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
 | `GUST_RUSTC` | `rustc` in the worker enrollment, if set | Absolute path to the compiler Gust supplies to Cargo on local and distributed routes |
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
-| `GUST_REBREW` | worker configuration | `sortie` offers a private compiler socket to a compatible Rebrew build. `off` disables it for the invocation. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
+| `GUST_REBREW` | worker configuration | `sortie` offers a private compiler socket to a compatible Rebrew build. In a Rebrew project it also appends a temporary [stock 6.195.0 adapter](../cookbook/traditional.md#rebrew) to the child's `PYTHONPATH`. `off` disables the route. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
 | `GUST_REBREW_SOCKET` | unset | Private compiler socket set by Gust for the Rebrew subprocess or the CMake build and its children |
 | `REBREW_ACTION_SOCKET` | unset | Upstream Rebrew's private action socket. Gust preserves inherited sockets for nested builds. Local, bypass and worker-off invocations clear both Rebrew sockets before launching tools or shells |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
@@ -56,7 +57,7 @@ For automatic Zig builds using `--via` or a configured SSH gateway, a [short ini
 
 Make, Ninja, and CMake use workers when `-j` exceeds local CPUs or `GUST_ROUTE=remote` (otherwise installed `ccache`/`sccache`). `gust makepkg` always enables the worker route since package config sets `-j`.
 
-In `auto` mode, Cargo uses workers only when `-j` or `CARGO_BUILD_JOBS` exceeds local CPUs (`build.jobs` in Cargo config is not read); otherwise it uses installed `sccache`. Gust still caps local concurrency and overtakes any remote job held >1 min while the client is idle. Rust builds open up to four on-demand Sortie connections per worker (sharing cache, compile capacity, and `GUST_WORKER_SLOTS`), retained for `GUST_KEEPALIVE`.
+In `auto` mode, Cargo uses workers only when `-j` or `CARGO_BUILD_JOBS` exceeds local slots. Gust doesn't read `build.jobs` in Cargo config. With no workers or enough client slots, Cargo uses installed sccache or Gust's [local Rust cache](../cookbook/traditional.md#cargo-and-rustc). Gust caps local concurrency and overtakes any remote job held >1 min while the client is idle. Rust builds open up to four on-demand Sortie connections per worker (sharing cache, compile capacity, and `GUST_WORKER_SLOTS`), retained for `GUST_KEEPALIVE`.
 
 `gust workers set --rustc=/abs/path/to/rustc NAME...` saves a `rustc` path (`GUST_RUSTC` overrides per call); Gust passes it as `RUSTC` even with `--local`, `--no-cache`, or `GUST_ROUTE=local`. Explicit Cargo choices take precedence: `RUSTC`, `CARGO_BUILD_RUSTC`, `RUSTUP_TOOLCHAIN`, leading `+toolchain`, Cargo config compiler keys, `--config`/`-C`, and configs with includes/escapes/unreadable files (implicit rustup overrides and `rust-toolchain.toml` are not inspected; pass `+toolchain` explicitly).
 

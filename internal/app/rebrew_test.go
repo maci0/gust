@@ -204,6 +204,10 @@ func TestRebrewWorkerCompilerFailureAndFallback(t *testing.T) {
 	if result := workers.compile(t.Context(), action); result.Decision != "local" {
 		t.Fatalf("lost worker did not fall back: %+v", result)
 	}
+	prepare(`printf '%s\n' '{"decision":"compiled","image":"` + image + `","exit_code":null}'`)
+	if result := workers.compile(t.Context(), action); result.Decision != "local" {
+		t.Fatalf("missing compiler status did not fall back: %+v", result)
+	}
 }
 
 func TestRebrewReadsCurrentInputsOnEveryInvocation(t *testing.T) {
@@ -316,6 +320,11 @@ func TestRebrewUpstreamOffer(t *testing.T) {
 		if err := rebrewcompile.ReadFrame(client, &got, rebrewcompile.MaxOfferResponse); err != nil {
 			t.Fatal(err)
 		}
+		if a, ok := offer.(rebrewcompile.Offer); ok && a.Protocol == "gust-stock-rebrew" && got.Decision == "executed" {
+			if _, err := client.Write([]byte("+")); err != nil {
+				t.Fatal(err)
+			}
+		}
 		<-done
 		return got
 	}
@@ -335,6 +344,23 @@ func TestRebrewUpstreamOffer(t *testing.T) {
 	if got.Validate(offer) != nil || got.Stdout != reply.Stdout || got.Stderr != reply.Stderr {
 		t.Fatalf("valid worker result lost: %+v", got)
 	}
+	scriptWithStatus, err := os.ReadFile(peer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missingStatus := strings.Replace(string(scriptWithStatus), `"exit_code":0,`, "", 1)
+	if err := os.WriteFile(peer, []byte(missingStatus), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if exchange(offer).Decision != "local" {
+		t.Fatal("accepted valid-looking objects with no compiler status")
+	}
+	preparePeer(reply)
+	stock := offer
+	stock.Protocol = "gust-stock-rebrew"
+	if result := exchange(stock); result.Validate(offer) != nil {
+		t.Fatalf("stock handoff failed: %+v", result)
+	}
 	raw, err := os.ReadFile(requestLog)
 	if err != nil {
 		t.Fatal(err)
@@ -344,14 +370,14 @@ func TestRebrewUpstreamOffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	transferred := sent.Inputs["/work/sample.c"]
-	if transferred.Host != "" || transferred.Data == nil || string(*transferred.Data) != string(input) {
+	if sent.Protocol != rebrewcompile.OfferProtocol || transferred.Host != "" || transferred.Data == nil || string(*transferred.Data) != string(input) {
 		t.Fatalf("worker did not receive only the declared bytes: %+v", transferred)
 	}
 	if err := os.Remove(requestLog); err != nil {
 		t.Fatal(err)
 	}
 	<-workers.ready
-	if exchange(offer).Decision != "local" {
+	if exchange(offer).Decision != "local" || exchange(stock).Decision != "local" {
 		t.Fatal("busy worker did not decline")
 	}
 	workers.ready <- "gust-fixture"

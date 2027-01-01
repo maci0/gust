@@ -48,6 +48,14 @@ var groups = map[string]string{
 	"completion": "Print a shell completion script",
 }
 
+func updateCommand(name, about string) command {
+	return command{name: name, about: about, effects: idempotent, options: []option{
+		{Name: "--check", Type: "boolean", Default: false, Description: "Inspect the selected release without installing it"},
+		{Name: "--version", Type: "tag", Description: "Select vMAJOR.MINOR.PATCH, including an older release"},
+		{Name: "--from", Type: "path", Description: "Read a tagged release from this directory"}, jsonOption},
+		result: upgrade.Result{}, errors: []string{"not_found", "network", "verification", "busy", "internal"}}
+}
+
 var commands = []command{
 	{name: "zig", about: "Run Zig with caching and workers", tool: true},
 	{name: "make", about: "Run Make with compiler wrappers", tool: true},
@@ -60,7 +68,10 @@ var commands = []command{
 	{name: "scons", about: "Wrap SCons C and C++ object actions", tool: true},
 	{name: "bitbake", about: "Run BitBake with its own task environment", tool: true},
 	{name: "cargo", about: "Run Cargo with sccache", tool: true},
+	{name: "go", about: "Run Go with package workers", tool: true},
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},
+	{name: "hare", about: "Run Hare with verified compiler caching and workers", tool: true},
+	{name: "c3c", about: "Cache C3 programs and distribute selected objects", tool: true},
 	{name: "reprotest", about: "Run reprotest with wrapped compilers", tool: true},
 	{name: "cc", about: "Run the C compiler", tool: true},
 	{name: "c++", about: "Run the C++ compiler", tool: true},
@@ -68,6 +79,8 @@ var commands = []command{
 	{name: "g++", about: "Run G++", tool: true},
 	{name: "clang", about: "Run Clang", tool: true},
 	{name: "clang++", about: "Run Clang++", tool: true},
+	{name: "filcc", about: "Run Fil-C with verified caching and workers", tool: true},
+	{name: "fil++", about: "Run the Fil-C C++ driver with verified caching and workers", tool: true},
 	{name: "rustc", about: "Run rustc with sccache", tool: true},
 	{name: "cosmocc", about: "Run Cosmopolitan C compiler with verified caching", tool: true},
 	{name: "cosmoc++", about: "Run Cosmopolitan C++ compiler with verified caching", tool: true},
@@ -89,11 +102,8 @@ var commands = []command{
 		{Name: "--max-size", Type: "size", Required: true, Description: "Bytes, or a number followed by K, M, G or T"}, cacheWorker, dryRun, jsonOption}, result: cacheReport{}, errors: []string{"config", "network", "internal"}},
 	{name: "cache clear", about: "Remove every cached result", effects: idempotent, options: []option{dryRun, jsonOption}, result: cacheReport{}, errors: []string{"internal"}},
 	{name: "doctor", about: "Check this installation", effects: readOnly, options: []option{jsonOption}, result: diagnosis{}},
-	{name: "update", about: "Check for or install a release", effects: idempotent, options: []option{
-		{Name: "--check", Type: "boolean", Default: false, Description: "Inspect the selected release without installing it"},
-		{Name: "--version", Type: "tag", Description: "Select vMAJOR.MINOR.PATCH, including an older release"},
-		{Name: "--from", Type: "path", Description: "Read a tagged release from this directory"}, jsonOption},
-		result: upgrade.Result{}, errors: []string{"not_found", "network", "verification", "busy", "internal"}},
+	updateCommand("update", "Check for or install a release"),
+	updateCommand("upgrade", "Alias for update"),
 	{name: "completion bash", about: "Print the Bash completion script", effects: readOnly},
 	{name: "completion zsh", about: "Print the Zsh completion script", effects: readOnly},
 	{name: "completion fish", about: "Print the Fish completion script", effects: readOnly},

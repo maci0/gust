@@ -20,7 +20,7 @@ scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/zig
 GUST_ZIG=zig16 make smoke
 ```
 
-Verify C-code caching (header edits/shadowing, library swaps, optional `strace` cross-check; Zig 0.16 requires release mode on newer glibc):
+Verify C-code caching with header edits, library swaps and an optional `strace` cross-check. The fixture defines a quoted header in one directory and includes it from another. Both an earlier search result and a sibling of the including source must change the program. Editing a file named only in an ordinary string must hit. Computed includes must run locally twice. Zig 0.16 requires release mode on newer glibc.
 
 ```sh
 make ccodecheck
@@ -29,6 +29,12 @@ scripts/headless.sh go run ./scripts/ccodecheck --target x86_64-linux-musl
 ```
 
 Always check traces—correct outputs alone do not prove cache hits or remote placement.
+
+The [retained-cache test](../../internal/app/cobject_test.go) seeds a Zig manifest, adds a sibling header and compares local and restored objects with fresh plain builds. It runs under `GUST_TEST_ZIG=zig make check`. Repeat with Zig 0.16.0 installed as `zig16`.
+
+```sh
+scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/app -run '^TestRetainedCManifestShadow$' -count=1
+```
 
 ## Zig translation
 
@@ -153,6 +159,50 @@ Reproduce [C/C++](../reports/cpp-preprocessing.md) and [Rust](../reports/rust-in
 ```sh
 make input-check
 ```
+
+## Cargo workspace
+
+On Linux x86-64 use a native Rust toolchain, GNU C driver and Bubblewrap with user namespaces. The default uses `/usr/bin/rustc` and Cargo beside it. Set `GUST_TEST_RUSTC` to another real compiler with the same layout. The local cache check hides sccache and uses no workers.
+
+```sh
+GUST_TEST_RUSTC=/usr/bin/rustc scripts/headless.sh go test ./internal/app -run '^TestCargoLocalReplay$' -count=1
+```
+
+Compare clean release builds of 16 libraries, a procedural macro and a program with plain Cargo. One isolated offline worker is the default. Each phase checks SHA-256, executable bits, program output and placement. The error case checks Cargo exit 101 and the rendered diagnostic. The last phase repairs the source and simulates a lost worker.
+
+```sh
+make rustcheck
+```
+
+Compare eight offline workers with independent stores. Allow several GiB of scratch disk. To compare another Gust executable add `-rust-baseline` and its absolute path to `RUSTCHECK_FLAGS`.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-workers=8 -rust-size=32"
+```
+
+On a system where rustc already uses the installed LLD, include [an edited library on a worker and the final link on the client](../reports/rust-links.md). The comparison requires one LLD selection, no linker retry and byte parity with plain Cargo. This option only uses the offline workers.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-size=2 -rust-local-link"
+```
+
+Use up to four trusted, already enrolled Sortie workers. Unset `GUST_WORKERS` first. This run never provisions or clears machines. The failure simulation remains offline.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-live"
+```
+
+The [workspace fixture](../../scripts/rustcheck/workspace_test.go) reports wall and CPU milliseconds, peak single-process RSS in KiB, block reads and writes, action wire bytes sent/received, setup payload/wire bytes sent and summed phase milliseconds. Simulated workers share the client's resource accounting. Timings have no pass threshold.
+
+### Two ThinLTO links
+
+Compare two native programs sharing 16 library crates, first with plain Cargo and then with two streams on one offline worker. Use a Linux host with readable procfs `children` and `smaps_rollup` files. This mode requires local simulation. `-rust-size` sets the number of libraries with 128 generated functions apiece.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-lto -rust-size=16"
+```
+
+The [test](../../scripts/rustcheck/lto_test.go) compares archive, metadata, dependency file and executable bytes, runs both binaries against independent expected values, and rejects cache hits, missing worker actions and local retries. The [sampler](../../scripts/rustcheck/link_memory_test.go) follows children of the launched command every 50 ms. It sums proportional set size (PSS) for linking rustc processes and their descendants. `peak_pss_kib` is the largest observed sum. `concurrent` is the largest observed number of simultaneous ThinLTO compilers. Every link must yield an observation. Timing and memory values never gate correctness.
 
 ## Review test coverage
 

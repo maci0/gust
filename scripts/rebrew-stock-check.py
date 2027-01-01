@@ -1,10 +1,11 @@
-"""Check both stock Rebrew entry points against a synthetic OCI frontend."""
+"""Exercise stock Rebrew's OCI and unshare entry points without running PE code."""
 
 import argparse
 import fcntl
 import json
 import os
 from pathlib import Path
+import runpy
 import shlex
 import shutil
 import struct
@@ -195,12 +196,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gust", required=True, type=Path)
     parser.add_argument("--rebrew", default="rebrew")
-    parser.add_argument("--compiler", default="i686-w64-mingw32-gcc")
+    parser.add_argument("--compiler", help="i686 MinGW-w64 GCC or Clang")
     args = parser.parse_args()
     rebrew = shutil.which(args.rebrew)
-    compiler = shutil.which(args.compiler)
+    compiler = (shutil.which(args.compiler) if args.compiler else
+                shutil.which("i686-w64-mingw32-gcc") or shutil.which("clang"))
     if not rebrew or not compiler or not shutil.which("cmake") or not shutil.which("ninja"):
-        parser.error("install pinned Rebrew, i686 MinGW-w64 GCC, CMake and Ninja")
+        parser.error("install pinned Rebrew, i686 MinGW-w64 GCC or Clang, CMake and Ninja")
     rebrew = os.path.abspath(rebrew)
     compiler = os.path.abspath(compiler)
     gust = str(args.gust.resolve(strict=True))
@@ -208,6 +210,11 @@ def main() -> None:
         scratch = Path(temp)
         tools = scratch / "bin"
         tools.mkdir()
+        if Path(compiler).name.startswith("clang"):
+            cross = tools / "cc"
+            cross.write_text(f'#!/bin/sh\nexec {shlex.quote(compiler)} --target=i686-windows-gnu "$@"\n')
+            cross.chmod(0o700)
+            compiler = str(cross)
         docker = tools / "docker"
         command = [sys.executable, str(Path(__file__).resolve()), "--frontend", compiler]
         docker.write_text(f'#!/bin/sh\nexec {shlex.join(command)} "$@"\n')
@@ -233,6 +240,8 @@ def main() -> None:
                 raise SystemExit(f"Gust changed the {runner} CMake object or OCI compiler actions")
             print(f"Stock Rebrew {runner} OCI seam: two exact Verify verdicts and identical CMake objects")
         print("Stock Rebrew Wine OCI holds the prefix run lock during CMake compiler requests")
+        check = runpy.run_path(str(Path(__file__).with_name("rebrew_stock_unshare.py")))["check"]
+        check(scratch, env, gust, compiler, fixture, IMAGE, TAG)
 
 
 if __name__ == "__main__":

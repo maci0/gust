@@ -896,7 +896,7 @@ func (c *Conn) SubmitRust(s *store.Store, a rustcompile.Action) (Outcome, error)
 	if a.Toolchain == nil || a.Toolchain.Key() != a.ToolID {
 		return Outcome{}, errors.New("missing Rust toolchain manifest")
 	}
-	if err := c.PrepareNative(s, a.ToolID, a.Toolchain, a.Toolchain.Files); err != nil {
+	if err := c.PrepareRust(s, a.ToolID, *a.Toolchain, a.Files); err != nil {
 		return Outcome{}, err
 	}
 	setup, connect := c.setup, c.ConnectTime

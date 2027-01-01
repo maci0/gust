@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"gust/internal/cosmo"
+	"gust/internal/cppcompile"
 )
 
 // PATH shims intercept bare gcc/clang calls without editing Make variables,
@@ -17,12 +18,15 @@ import (
 func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	drivers := compilers
 	if opts.CPPLauncher != "" {
-		drivers = append(slices.Clone(drivers), "aarch64-linux-gnu-gcc")
+		drivers = slices.Concat(drivers, cppcompile.CrossDrivers())
+	}
+	if opts.CPPLauncher != "" || opts.FilCLauncher != "" {
+		drivers = append(slices.Clone(drivers), "filcc", "fil++")
 	}
 	var names []string
-	if c.program != "" {
+	if c.program != "" || opts.FilCLauncher != "" {
 		for _, name := range drivers {
-			if exe := optional(name); exe != "" && !c.wrapped(exe) {
+			if exe := optional(name); exe != "" && !c.wrapped(exe) && (c.program != "" || cppcompile.IsFilC(exe)) {
 				names = append(names, name)
 			}
 		}
@@ -70,6 +74,8 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 				script.WriteString("export GUST_INTERNAL_COSMO_TRACE=1\n")
 			}
 			fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(opts.CosmoWrapper), quote(target))
+		} else if opts.FilCLauncher != "" && cppcompile.IsFilC(target) {
+			fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(opts.FilCLauncher), quote(target))
 		} else if slices.Contains(drivers, name) {
 			if opts.Trace {
 				fmt.Fprintf(&script, "printf 'gust: %-8s %s\\n' >&2\n", name, c.label)
@@ -78,7 +84,13 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 				key, value, _ := strings.Cut(kv, "=")
 				fmt.Fprintf(&script, "export %s=%s\n", key, quote(value))
 			}
-			fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(c.program), quote(target))
+			if filepath.Base(c.program) == linkShim {
+				fmt.Fprintf(&script, "set -- %s \"$@\"\n", quote(target))
+				script.WriteString(compileFastPath)
+				fmt.Fprintf(&script, "exec %s \"$@\"\n", quote(c.program))
+			} else {
+				fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(c.program), quote(target))
+			}
 		} else {
 			fmt.Fprintf(&script, "exec %s \"$@\"\n", quote(target))
 		}
@@ -109,7 +121,7 @@ func (c compiler) packageEnv(cmd *exec.Cmd, opts Options) {
 		}
 	}
 	cmd.Env = append(cmd.Env, routePrefix+"CMAKE=1")
-	for _, key := range []string{cmakeC, cmakeCXX} {
+	for _, key := range launcherKeys() {
 		if _, explicit := os.LookupEnv(key); !explicit {
 			cmd.Env = append(cmd.Env, key+"="+launcher)
 		}

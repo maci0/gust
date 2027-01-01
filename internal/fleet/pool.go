@@ -48,8 +48,8 @@ type Pool struct {
 	binary     func() (binary, error)
 	auto       bool
 	local      *limit
-	patience   time.Duration            // how long a worker may hold a job the client cannot race
-	prepare    func(*worker.Conn) error // makes a background stream ready for its first job
+	patience   time.Duration                          // how long a worker may hold a job the client cannot race
+	prepare    func(*worker.Conn, []store.File) error // makes a background stream ready for its first job
 	spare      context.Context
 	cancel     context.CancelFunc
 	background sync.WaitGroup
@@ -85,7 +85,11 @@ func (p *Pool) WorkersRequested() int {
 }
 
 func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {
-	return newNative(ctx, c, s, t.ID, "rustc", rustcompile.Version, &t.Bundle, t.Files, slots, links)
+	p := nativePool(ctx, c, s, t.ID, "rustc", rustcompile.Version, slots, links)
+	p.prepare = func(conn *worker.Conn, inputs []store.File) error {
+		return conn.PrepareRust(s, t.ID, t.Bundle, inputs)
+	}
+	return p
 }
 
 func NewCPP(ctx context.Context, c Config, s *store.Store, t cppcompile.Bundle, slots *LocalSlots, links *RustLinks) *Pool {
@@ -93,11 +97,18 @@ func NewCPP(ctx context.Context, c Config, s *store.Store, t cppcompile.Bundle, 
 }
 
 func newNative(ctx context.Context, c Config, s *store.Store, id, name, version string, tool any, files []store.File, slots *LocalSlots, links *RustLinks) *Pool {
+	p := nativePool(ctx, c, s, id, name, version, slots, links)
+	p.prepare = func(conn *worker.Conn, _ []store.File) error {
+		return conn.PrepareNative(s, id, tool, files)
+	}
+	return p
+}
+
+func nativePool(ctx context.Context, c Config, s *store.Store, id, name, version string, slots *LocalSlots, links *RustLinks) *Pool {
 	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: version, ToolID: id, Compiler: name})
 	p.local = &slots.limit
 	// ponytail: fixed, use this build's own compile times if it proves too long or short.
 	p.patience = time.Minute
-	p.prepare = func(c *worker.Conn) error { return c.PrepareNative(s, id, tool, files) }
 	if c.provider() == sortieProvider {
 		links.mu.Lock()
 		links.config = c

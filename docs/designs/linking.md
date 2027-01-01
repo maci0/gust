@@ -2,7 +2,7 @@
 kind: design
 topic: faster C, C++ and Rust linking
 audience: contributors
-status: planned
+status: in progress
 ---
 
 # Link faster without surprising anyone
@@ -13,30 +13,38 @@ Opt-in faster linking after edits without altering program behavior.
 
 ## Current behavior
 
-Gust leaves linking untouched; after edits, link inputs change and single-threaded GNU `ld` can dominate C/C++ builds. `lld`, `mold`, and `wild` parallelize across cores (**Rust 1.90+ on x86-64 Linux already defaults to LLD**, so benchmark against LLD; see [cpp-and-linkers.md](../research/cpp-and-linkers.md#linkers)).
+By default Gust leaves linking untouched. After edits, link inputs change and GNU `ld` can dominate C/C++ builds. `lld`, `mold`, and `wild` parallelize across cores (**Rust 1.90+ on x86-64 Linux already defaults to LLD**, so benchmark against LLD; see [cpp-and-linkers.md](../research/cpp-and-linkers.md#linkers)).
 
 ## Design
 
 ### Choosing and validating a linker
 
-Inactive unless `GUST_LINKER` is set. `auto` selects the first installed linker passing a memoized C + C++ link-and-run smoke test with the project compiler (initial preference `mold` → `lld` → `wild`, finalized by [measurements](#measurement)).
+Inactive unless `GUST_LINKER` is set. `auto` selects the first eligible installed linker passing a memoized C and C++ link-and-run smoke test with the project compiler. C and C++ try mold, LLD and Wild in order. [Rust](rust-linking.md#settings) tries LLD first.
+
+Use the [driver's own selection mechanism](../research/cpp-and-linkers.md#native-link-selection). Check host ELF architecture and native target before running generated code. Link isolated, header-free inputs with `-Wl,-v`, require the requested linker banner and native ELF, then run only those probes. Memoize successful checks under Gust's cache by compiler, linker, search environment and probe version. Never cache a project's link output or test result.
+
+### Local diagnosis
+
+With the default policy, `gust doctor` does no linker work. When requested through `GUST_LINKER`, check the setting and run the same [native driver probes](../research/cpp-and-linkers.md#native-link-selection) against installed GCC and Clang drivers on PATH. Give all checks a shared time budget. Ignore saved successes and leave the probe cache unchanged, so a broken installation is visible even after a successful build. Show which drivers passed. A named linker that fails with all available drivers needs a fix. When `auto` finds no candidate the default is still usable.
 
 ### Eligible links
 
 Native Linux ELF program/shared-lib links via GCC or Clang (link-only or compile+link) with: no `-fuse-ld`, `--ld-path`, `-B`, `-T`, `-Wl,-T`, `-specs`, `-r`, `-static-pie`, or linker plugin flags (after `@file` expansion); no linker-script inputs; no LTO; no linker env vars.
 
+Check native objects and regular static archive members for [implicit LTO](../research/cpp-and-linkers.md#implicit-link-time-optimization). Include project archives found through explicit library search paths. Decline inputs whose format cannot be checked.
+
 Exception: recognize `rustc`'s own default `-fuse-ld=lld` / bundled `-B` so a second `-Clink-arg=-fuse-ld=…` detects user choice. Cross, macOS, Windows, and `zig build` links keep their original linker.
 
 ### Applying the choice
 
-[delegate.zig](../../internal/shim/delegate.zig) appends one flag (even when routed via `ccache`):
+Keep the [Zig shim](../../internal/shim/delegate.zig) and fallback launchers as forwarders. Only when enabled, supply a Go launcher in front of automatic C wrappers. The shims [send `-c` directly to the usual compiler route](../reports/delegation.md#compile-only-dispatch-with-native-linker-selection). Go passes unsupported calls to that route and appends one flag to eligible local driver links. Make and Ninja use the existing temporary aliases. CMake 3.21+ receives the stable launcher through `CMAKE_C_LINKER_LAUNCHER` and `CMAKE_CXX_LINKER_LAUNCHER` on first configure. Existing choices win. Outside Gust the launcher executes the original command.
 
 | Compiler | LLD | mold | Wild |
 | --- | --- | --- | --- |
 | GCC | `-fuse-ld=lld` (≥9) | `-fuse-ld=mold` (≥12) | `-fuse-ld=wild` (≥16) |
 | Clang | `--ld-path=<abs>` | `--ld-path=<abs>` | `--ld-path=<abs>` |
 
-Older GCC or `ARG_MAX` overflow keeps original command. For Cargo, inject via the shim's `cc` entry point (avoiding `rustc` fingerprint invalidation; changing `GUST_LINKER` takes effect on next link; custom Cargo linkers left alone). Limit concurrent accelerated links under low RAM (`mold`/`wild` spawn up to 32 threads).
+An unsupported GCC selection fails the probe. An `ARG_MAX` overflow retries the original command. [Rust links](rust-linking.md) preserve Cargo's fingerprints and check runtime versions before publication. Limiting concurrent accelerated links on low-memory hosts remains open. Mold and Wild can spawn up to 32 threads.
 
 ## Settings
 
@@ -44,7 +52,7 @@ Older GCC or `ARG_MAX` overflow keeps original command. For Cargo, inject via th
 
 ## Failure handling
 
-On accelerated link failure (unless cancelled), retry once with the original command (overwriting partial outputs):
+Hold the first attempt's diagnostics until it succeeds. On accelerated link failure (unless cancelled), retry once with the original command and its original streams, overwriting partial outputs. Exclude stdin input and other commands unsafe to run twice.
 - Retry succeeds → emit warning naming linker/program even without `--trace` (for Rust, write warning to trace only since `rustc` parses linker stderr and emits extra output as warnings in ≥1.97).
 - Retry fails → return original linker error verbatim.
 

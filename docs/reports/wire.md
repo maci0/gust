@@ -162,6 +162,63 @@ To audit the saved run again, set `RUN` to the printed directory.
 scripts/headless.sh bash scripts/kernelwire/check.sh --verify "$RUN/tree" "$RUN/ref" "$RUN/cold"
 ```
 
+### Kernel and module comparison
+
+On Linux x86-64 with the kernel prerequisites, Bubblewrap and a trusted source archive, compare a `tinyconfig` kernel with modules and the bitmap test module enabled. Set `KERNEL_ARCHIVE` to the tarball. Run in the background. Use `in` to build in the source tree, `out` for `O=`, `gcc` for GCC or `clang` for `LLVM=1` with a Clang-worker build. `KERNEL_JOBS` defaults to three. An optional `KERNEL_TOOLS` directory follows the system PATH for tools such as `bc`.
+
+```sh
+make build
+scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"
+```
+
+To compare a cross-built kernel, install the [supported AArch64 GCC layout](../cookbook/traditional.md#workers-for-c-and-c). The audit checks both the saved target and the prefixed commands. Target code is never executed.
+
+```sh
+KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"
+```
+
+The checker keeps host tools local with an absolute host compiler and uses identical paths and fixed build metadata. It compares every `.o` and `.ko`, the configuration, kernel, symbol map and module order after a cold build and an unchanged rebuild. The [audit](../../scripts/kernelwire/kbuild.go) verifies the kernel and module ELF identities, matches C and assembly names and counts from Kbuild's saved commands to cold worker events and checks the second build for recompiled objects. Host `objtool` objects require the expected host compiler. The [assembly files embedding other outputs](../research/cpp-and-linkers.md#cross-gcc-and-separate-kbuild-output) stay local, `rmpiggy.S` on x86-64 and `vdso-wrap.S` and `empty_root.dtb.S` on AArch64.
+
+Set `RUN` to the printed directory to repeat the artifact, placement and no-op checks without rebuilding.
+
+```sh
+scripts/headless.sh bash scripts/kernelwire/check.sh --verify-kbuild gcc "$RUN"
+```
+
+Linux 6.19 on 2027-01-01. The [isolated worker](#kernel-build) used three streams and fresh client and worker stores. All five builds matched plain Make, with no retries or hits. Every no-op preserved the object and module timestamps and inodes and compiled nothing.
+
+| Compiler and target | Layouts | Objects | Modules | Remote C | Remote assembly | Local assembly |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| GCC 16.2.1 x86-64 | In-tree and separate | 566 | 1 | 478 | 31 | 1 |
+| Clang 23.1.7 x86-64 | In-tree and separate | 566 | 1 | 478 | 31 | 1 |
+| GCC 16.2.0 AArch64 | Separate | 525 | 1 | 455 | 26 | 2 |
+
+Each x86-64 compiler produced the same kernel SHA-256 across its two layouts. GCC used `a375b5c` and LLVM used `5b85ab2`. The [real-mode assembly check](../research/clang-workers.md#kbuild-real-mode-assembly) caught four silently local LLVM actions before the repeated target fix. The AArch64 test used the cross tools listed [below](#aarch64-kernel-cross-build).
+
+| Compiler and target | Kernel SHA-256 |
+| --- | --- |
+| GCC x86-64 | `742e88305bbfb26509f8fa90ca57078030bd3e5203784d3548aa3c63f7856ede` |
+| Clang x86-64 | `0b34b5212d27fbd060fe99959bc186ee250886d9b86260d656576d41ea04a0bf` |
+| GCC AArch64 | `a2bf5c9723d6f4deeb29580d143804434a2fbe915c186ad4ce1a95252ade5d9f` |
+
+One three-job run per row. The separate-output x86-64 GCC run included the inventory check in the wrapped times. The LLVM and AArch64 runs used a second Linux x86-64 machine. Compare each row with its own plain build.
+
+| Compiler and layout | Plain | Cold Gust | No-op Gust | Sent bytes | Received bytes | Unshared bytes | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GCC separate | 38.57 s | 62.94 s | 1.26 s | 40,248,727 | 2,900,273 | 1,996,327,193 | 97.84% |
+| GCC in-tree | 42.51 s | 61.33 s | 1.22 s | 40,264,377 | 3,171,461 | 1,975,660,678 | 97.80% |
+| LLVM separate | 51.32 s | 80.23 s | 1.56 s | 111,057,899 | 3,011,985 | 1,995,209,676 | 94.28% |
+| LLVM in-tree | 50.91 s | 78.36 s | 1.46 s | 111,116,736 | 3,277,281 | 1,977,729,314 | 94.22% |
+| AArch64 GCC separate | 64.28 s | 84.51 s | 1.17 s | 36,770,216 | 2,865,766 | 2,324,121,681 | 98.29% |
+
+The small comparison reports traffic separately from the full-size 99% gate above. Cold Gust builds took 1.31–1.63× the plain build time. New compilations still run the selected compiler. Restoring a cache hit still verifies inputs and outputs. Neither the 10,000× speed nor the 99% resource target was met.
+
+### MIPS cross objects
+
+On 2027-01-01, the [offline Make fixture](../cookbook/traditional.md#workers-for-c-and-c) with `mipsel-linux-gnu` GCC and G++ 16.1.0 sent 12 C and 12 C++ compilations to one isolated x86-64 worker. All 24 ELF32 little-endian MIPS objects and 24 depfiles matched plain Make. The clean replay hit the client 24 times. Editing the shared header sent all 24 compilations back to the worker and again matched plain Make. Both the Zig shim and Go fallback passed.
+
+The Zig shim run sent 21,522 bytes and received 15,427 for initial actions, then sent 21,617 and received 7,883 after the edit. Replay used zero action bytes. These figures exclude toolchain and session setup. This compile-only comparison measures placement and parity. It establishes neither a 10,000× speedup nor 99% overall resource savings. A new compilation still runs GCC and each cache hit checks inputs and restores verified outputs.
+
 ### Live kernel placement
 
 On 2027-01-01 four Sortie workers handled **2,974 actions** on Linux 6.19 x86-64 `defconfig` with GCC 16.2.1 and binutils 2.47. They handled 755, 740, 737 and 742 actions respectively, with zero cache hits, retries or local actions named for C sources. All 3,043 objects, the kernel, linked object, symbol map and configuration matched plain Make. The linked kernel digest matched the cold check above.
@@ -181,6 +238,8 @@ scripts/headless.sh bash scripts/kernelwire/live.sh --verify "$LIVE" "$GUST_CONF
 ```
 
 ### AArch64 kernel cross-build
+
+The [offline Make comparison](../cookbook/traditional.md#workers-for-c-and-c) with the explicit `aarch64-linux-gnu` argument passed on 2027-01-01. Arch Linux GCC and G++ 16.2.0, binutils 2.47, glibc 2.44 and Linux API headers 7.0 were checksum-verified and mounted read-only in a private Bubblewrap overlay. The Zig shim sent 24 initial actions to an isolated worker, replayed all 24 locally and sent 24 after the header edit. All 12 C and 12 C++ ELF64 little-endian AArch64 objects and their depfiles matched plain Make each time. Nothing ran on the target.
 
 On 2027-01-01, Linux 6.19 `defconfig` cross-built for `aarch64-linux-gnu` with GCC 16.2.0 and binutils 2.47. Two x86-64 Sortie workers with four slots each handled **4,314 actions** (2,191 and 2,123), including 92 worker-cache hits. All **4,518 objects**, `.config`, `System.map`, `vmlinux.o` and `vmlinux` matched plain Make at the same path. The AArch64 `vmlinux` SHA-256 was `727b88c772349fbbc3520e4869f582561c2dbfd8bf9c853e7923b0cf0e483a71`.
 

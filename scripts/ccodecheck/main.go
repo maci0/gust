@@ -59,7 +59,8 @@ pub fn main() void {
     std.debug.print("add={d} mul={d} ext={d} half={d}\n", .{ add(1, 2), mul(3, 4), ext(), half });
 }
 `,
-	"src/add.c": `#include "add.h"
+	"src/add.c": `#include <config.h>
+#include ADD_HEADER
 #include <stdio.h>
 #define OPTIONAL "optional.h"
 #if __has_include("optional.h")
@@ -70,12 +71,13 @@ pub fn main() void {
 #endif
 int add(int a, int b) { if (a == 12345) puts("never"); return (a + b) * SCALE + ADD_MORE + EXTRA; }
 `,
-	"src/mul.c":      "#include \"local.h\"\n#include <math.h>\nint mul(int a, int b) { return a * b + LOCAL; }\n",
-	"src/half.S":     "#include \"half.h\"\n.data\n.globl half\nhalf: .long HALF\n",
-	"src/half.h":     "#define HALF 7\n",
-	"src/local.h":    "#define LOCAL 1\n",
-	"second/add.h":   "#define ADD_MORE 0\n",
-	"include/note.h": "// This directory is searched first.\n",
+	"src/mul.c":          "#include \"local.h\"\n#include <math.h>\nint mul(int a, int b) { return a * b + LOCAL; }\n",
+	"src/half.S":         "#include \"half.h\"\n.data\n.globl half\nhalf: .long HALF\n",
+	"src/half.h":         "#define HALF 7\n",
+	"src/local.h":        "#define LOCAL 1\n",
+	"second/add.h":       "#define ADD_MORE 0\n",
+	"include/config.h":   "#define ADD_HEADER \"add.h\"\n#define ORDINARY_LOG \"status.log\"\n",
+	"include/status.log": "unrelated\n",
 }
 
 type check struct {
@@ -271,8 +273,10 @@ func (c *check) run() error {
 		{"edit a C file", "src/mul.c", strings.Replace(project["src/mul.c"], "a * b", "a + b", 1), "add=9 mul=8 ext=40 half=7"},
 		{"edit a header", "src/local.h", "#define LOCAL 5\n", "add=9 mul=17 ext=40 half=7"},
 		{"edit a header of the assembler file", "src/half.h", "#define HALF 9\n", "add=9 mul=13 ext=40 half=9"},
-		{"add a header searched earlier", "include/add.h", "#define ADD_MORE 100\n", "add=109 mul=13 ext=40 half=7"},
-		{"add one beside the source", "src/add.h", "#define ADD_MORE 200\n", "add=209 mul=13 ext=40 half=7"},
+		{"edit a macro-included header", "second/add.h", "#define ADD_MORE 5\n", "add=14 mul=13 ext=40 half=7"},
+		{"shadow it in an earlier directory", "include/add.h", "#define ADD_MORE 100\n", "add=109 mul=13 ext=40 half=7"},
+		{"shadow it beside the include", "src/add.h", "#define ADD_MORE 200\n", "add=209 mul=13 ext=40 half=7"},
+		{"edit a path used only as a string", "include/status.log", "changed\n", "hit"},
 		{"add an optional header", "include/optional.h", "#define EXTRA 1000\n", "add=1009 mul=13 ext=40 half=7"},
 		{"shadow a system header", "include/math.h", "#define LOCAL_MATH\n", want},
 		{"shadow one that <stdio.h> includes", "include/features.h", "#include_next <features.h>\n", want},
@@ -367,6 +371,8 @@ func (c *check) quickEdit() error {
 func (c *check) uncached() error {
 	for _, x := range []struct{ name, text, reason string }{
 		{"a macro in __has_include", "#define NAME \"maybe.h\"\n#if __has_include(NAME)\n#endif\n", "macro in __has_include"},
+		{"a computed include", "#define READ(x) #x\n#include READ(local.h)\n", "computed include directive"},
+		{"a token-pasted header query", "#define CAT(a,b) a ## b\n#if CAT(__has_,include)(\"probe.h\")\n#endif\n", "token pasting in a preprocessor condition"},
 		{"a file read by the assembler", "__asm__(\".section .note.x\\n.incbin \\\"src/local.h\\\"\\n.text\");\n", "through the assembler"},
 	} {
 		if err := c.write("src/mul.c", x.text+project["src/mul.c"]); err != nil {

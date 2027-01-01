@@ -40,7 +40,10 @@ USAGE
   gust [options] scons [arguments...]
   gust [options] bitbake [arguments...]
   gust [options] cargo [arguments...]
+  gust [options] go [arguments...]
   gust [options] rebrew [arguments...]
+  gust [options] hare [arguments...]
+  gust [options] c3c [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
   gust [options] shell [arguments...]
@@ -49,6 +52,7 @@ USAGE
   gust cache [verify | clear] [--json]
   gust doctor [--json]
   gust update [--check] [--version TAG] [--from DIR] [--json]
+  gust upgrade [--check] [--version TAG] [--from DIR] [--json]
   gust completion bash | zsh | fish
   gust schema [COMMAND...]
   gust version [--json]
@@ -66,8 +70,12 @@ TOOLS
   scons          Wrap eligible C and C++ object actions
   bitbake        Let BitBake manage its isolated task environment
   cargo          Use enrolled Rust workers or select installed sccache
+  go             Distribute eligible Go package builds with -trimpath
   rebrew         Run installed Rebrew with its own compiler and isolation
-  compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
+  hare           Cache Hare modules and distribute eligible compiler stages
+  c3c            Cache C3 programs and distribute selected objects
+  compiler       cc, c++, gcc, g++, clang, clang++, filcc, fil++, rustc,
+                 cosmocc, cosmoc++,
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
                  x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
                  aarch64-unknown-cosmo-cc or aarch64-unknown-cosmo-c++
@@ -99,6 +107,7 @@ ENVIRONMENT
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 for traces or json for compiler events
   GUST_CPP_SCAN_JOBS    Maximum simultaneous C and C++ dependency scans
+  GUST_LINKER       Native linker: default, auto, mold, lld or wild
   GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
   GUST_RUSTC        Absolute Rust compiler path for Cargo
   GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
@@ -125,6 +134,9 @@ EXAMPLES
   gust meson compile -C build        Build a configured Meson project
   gust scons -j4                     Build four SCons jobs in parallel
   gust cargo build --release         Build a release with Cargo
+  gust go build -trimpath ./...      Compile Go packages on workers
+  gust hare build                    Build with the installed Hare driver
+  gust c3c build                     Build a C3 project
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust doctor                        Check this installation
@@ -163,7 +175,7 @@ func getenv(key, def string) string {
 // runTool runs a build tool or compiler. It reports false for any other name.
 func runTool(ctx context.Context, opts options, name string, args []string) (int, bool) {
 	extra := traditional.BuildFrontend(name)
-	if extra || slices.Contains([]string{"cargo", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
+	if extra || slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++", "rustc", "zig"}, name) {
 		if err := traditional.Enter(name); err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 126, true
@@ -182,18 +194,24 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runCPP(ctx, opts, name, args), true
 	}
 	switch name {
+	case "go":
+		return runGo(ctx, opts, args), true
+	case "hare":
+		return runHare(ctx, opts, args), true
+	case "c3c":
+		return runC3(ctx, opts, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":
 		return runCargo(ctx, opts, args), true
-	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++":
+	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++":
 		return runCPP(ctx, opts, name, args), true
 	case "cosmocc", "cosmoc++", "unknown-unknown-cosmo-cc", "unknown-unknown-cosmo-c++",
 		"x86_64-unknown-cosmo-cc", "x86_64-unknown-cosmo-c++",
 		"aarch64-unknown-cosmo-cc", "aarch64-unknown-cosmo-c++":
 		return runCosmo(ctx, opts, name, args), true
 	case "rustc":
-		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}), true
+		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass}), true
 	case "zig":
 		exe, err := traditional.Lookup(zigName())
 		if err != nil {
@@ -206,6 +224,15 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 }
 
 func Main(ctx context.Context, args []string, version, revision string) int {
+	if len(args) >= 2 && args[0] == "__go-tool" {
+		return compilerShim(args[1:], goSocket)
+	}
+	if len(args) >= 2 && args[0] == "__hare" {
+		return hareShim(args[1:])
+	}
+	if traditional.IsLinkShim() {
+		return traditional.LinkShim(ctx, args)
+	}
 	if len(args) == 2 && args[0] == "__keep" {
 		if fleet.Keep(args[1]) != nil {
 			return 1
@@ -230,6 +257,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	}
 	if len(args) > 0 && args[0] == "__shell-exec" {
 		return shellExec(ctx, args[1:])
+	}
+	if code, ok := traditional.RustLink(ctx, filepath.Base(os.Args[0]), args); ok {
+		return code
 	}
 	trace, _ := strconv.ParseBool(os.Getenv("GUST_TRACE"))
 	opts := options{trace: trace, json: os.Getenv("GUST_TRACE") == "json"}
@@ -298,15 +328,12 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 }
 
 // pages holds the longer help of commands that have one.
-var pages = map[string]string{"workers": workersHelp, "cache": cacheHelp, "doctor": doctorHelp, "completion": completionHelp}
+var pages = map[string]string{"workers": workersHelp, "cache": cacheHelp, "doctor": doctorHelp, "completion": completionHelp, "update": upgrade.Help, "upgrade": upgrade.Help}
 
 // own dispatches Gust management commands, normalizing errors to kind/hint/exit code.
 func own(ctx context.Context, opts options, args []string, version, revision string) (int, error) {
 	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
 		page, ok := pages[args[0]]
-		if args[0] == "update" {
-			page, ok = upgrade.Help, true
-		}
 		if !ok && slices.Contains(top(all), args[0]) {
 			page = help
 		} else if !ok {
@@ -327,7 +354,7 @@ func own(ctx context.Context, opts options, args []string, version, revision str
 		return doctor(ctx, opts, p, version, revision, os.Stdout)
 	case "completion":
 		completion(strings.TrimPrefix(p.name, "completion "), os.Stdout)
-	case "update":
+	case "update", "upgrade":
 		return 0, upgrade.Run(ctx, args[1:], version, revision)
 	case "workers":
 		return workers(ctx, opts, p)
@@ -341,6 +368,10 @@ func own(ctx context.Context, opts options, args []string, version, revision str
 
 func run(cmd *exec.Cmd) int {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return runWithStreams(cmd)
+}
+
+func runWithStreams(cmd *exec.Cmd) int {
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -483,25 +514,24 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	}
 	var facts []zig.Fact
 	var doubt error
+	isolate := p.IsolateC()
 	local := func(ctx context.Context) (store.Result, error) {
-		if p.Foreign != nil {
-			var result store.Result
-			var err error
-			result, facts, doubt, err = p.CompileForeign(ctx, b.tool, b.store)
-			return result, err
-		}
-		cache := p.Cache
-		if p.CLibrary != "" {
-			// A new project header may shadow a bundled one without
-			// invalidating Zig's old object. Isolate misses like worker jobs.
+		job := p
+		if isolate {
 			private, err := os.MkdirTemp(filepath.Join(b.store.Dir, "tmp"), "c-object-")
 			if err != nil {
 				return store.Result{}, err
 			}
 			defer os.RemoveAll(private)
-			cache = private
+			job.Cache = private
 		}
-		return p.Compile(ctx, b.tool, b.dir, cache, b.store)
+		if job.Foreign != nil {
+			var result store.Result
+			var err error
+			result, facts, doubt, err = job.CompileForeign(ctx, b.tool, b.store)
+			return result, err
+		}
+		return job.Compile(ctx, b.tool, b.dir, job.Cache, b.store)
 	}
 	retry := func(host string, err error) {
 		b.report(event{Event: "retry", Key: key, Name: p.Name, Command: p.Args[0], Worker: host, Reason: err.Error()})
@@ -525,7 +555,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 			return nil, "", err
 		}
 		remote := done.Worker != ""
-		reply, path, err := b.restore(p, done.Result, remote || p.CLibrary != "", done.Cached)
+		reply, path, err := b.restore(p, done.Result, remote || isolate, done.Cached)
 		if err != nil {
 			if !remote {
 				return nil, "", err

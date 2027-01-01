@@ -61,6 +61,11 @@ fleetcheck: build
 projectcheck: build
 	scripts/headless.sh $(GO) run ./scripts/projectcheck $(PROJECTCHECK_FLAGS)
 
+.PHONY: rustcheck
+RUSTCHECK_FLAGS ?=
+rustcheck: build
+	scripts/headless.sh $(GO) test ./scripts/rustcheck -count=1 -v -timeout=15m -run '^TestCargoWorkspace$$' -args -rust-gust="$(CURDIR)/bin/gust" $(RUSTCHECK_FLAGS)
+
 .PHONY: zigsurvey zigsurvey-public-coverage
 ZIGSURVEY_FLAGS ?= --project examples/zig -- -Doptimize=small
 zigsurvey: build
@@ -88,6 +93,23 @@ ccodecheck: build
 
 cosmocheck: build
 	scripts/headless.sh $(GO) run ./scripts/cosmocheck
+
+.PHONY: harecheck
+harecheck: build
+	GUST_WORKER_BIN="$(CURDIR)/bin/gust" scripts/headless.sh $(GO) test -count=1 -run '^TestHare' ./internal/app ./internal/worker
+	scripts/headless.sh bash scripts/harecheck/check.sh bin/gust
+	@if test -n "$(HARE_PROJECT)"; then scripts/headless.sh bash scripts/harecheck/check.sh bin/gust "$(HARE_PROJECT)"; fi
+
+.PHONY: c3check
+C3_MODE ?= --offline
+c3check: build
+	scripts/headless.sh bash scripts/c3check.sh bin/gust "$(C3_PROJECT)" "$(C3_MODE)"
+
+.PHONY: filccheck
+FILC_ARCHIVE ?= .scratch/filc-0.687-linux-x86_64.tar.xz
+ZLIB_ARCHIVE ?= .scratch/zlib-1.4.tar.gz
+filccheck: build
+	scripts/headless.sh bash scripts/cppcheck/filc.sh bin/gust "$(FILC_ARCHIVE)" "$(ZLIB_ARCHIVE)"
 
 distcccheck: build
 	scripts/headless.sh $(GO) run ./scripts/distcccheck

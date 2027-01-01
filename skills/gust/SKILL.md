@@ -20,6 +20,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Zig | `gust zig build` |
 | Make | `gust make -j8` |
 | AArch64 Linux Kbuild | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux` |
+| MIPS little-endian GCC and G++ | `gust make CC=mipsel-linux-gnu-gcc CXX=mipsel-linux-gnu-g++` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
 | Autotools | `gust ./configure` locally, then `gust make -j4` |
@@ -27,10 +28,20 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | SCons | `gust scons -j4` for eligible object actions without a configured site |
 | BitBake | `gust bitbake` delegates. Use a declared native Gust dependency inside the recipe and verify the task trace separately |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
+| Fil-C | `gust filcc -c main.c` or `gust fil++ -c main.cpp` with 0.687 musl's `build/bin` on PATH. Check `command=filc`, including for the package's Clang aliases |
 | Cargo | `gust cargo build` |
+| Go 1.27 on Linux amd64 | `gust go build -trimpath ./...` when the build already uses `-trimpath` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
+| Hare | `gust hare build` (Linux x86-64, Hare 0.26.3). Check `harec` and `qbe` events. Native Hare cache hits start no compiler. Assembly and linking stay local. |
+| C3 | `gust c3c build` (static Linux x64 0.8.7 freestanding programs). For [portable objects](../../docs/cookbook/traditional.md#c3) use `GUST_ROUTE=remote` and verify `remote` with `command: "c3c"`. |
 
-For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
+For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. The [stock client](../../docs/cookbook/traditional.md#rebrew) confirms publication and reports declined offers as fallback. It needs fixed-clock unshare, compatible action workers and matching images. A successful build alone cannot prove placement.
+
+For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can suppress both. Go owns cgo, links and any `GOCACHEPROG`. Explicit `-toolexec` and builds without `-trimpath` stay local.
+
+Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
+
+Only opt into a different native linker when requested. `GUST_LINKER=auto` probes mold, LLD and Wild. In `--trace=json`, check `linker` events for `reason` equal to `selected` and verify no retry to `default` followed.
 
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 
@@ -54,17 +65,25 @@ gust --trace=json zig build 2> gust-trace.jsonl
 | `cache` | Cache maintenance note in `reason` |
 | `summary` | Build totals |
 
-Check `remote` events to confirm distribution. Local CPUs run first, so small builds emit none; Cargo overflows only with `-j` above local CPU count (e.g., `gust cargo build -j 32`). Direct Rust events report `command: "rustc"`; inspect `local` reasons for Cargo fallback. Use `GUST_ROUTE=remote` to force remote placement and `--trace` to inspect wrapper selection.
+Check `remote` events to confirm distribution. Local CPUs run first. Cargo overflows only with more jobs than client slots, as in `gust cargo build -j 32`. Direct Rust events report `command: "rustc"`. Without sccache or workers, eligible Linux x86-64 Cargo libraries can still report `hit` after a `local Rust cache miss`. Use `GUST_ROUTE=remote` to force remote placement and `--trace` to inspect wrapper selection.
 
 In Zig summaries, `workers_requested: 0` confirms no worker reservation. A positive count includes cancelled or failed opens. Automatic Zig builds can wait up to one second before opening an SSH gateway for a short queue.
 
-For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms`, and `tool_setup_ms`; inspect `wire_sent_bytes` / `wire_received_bytes` for compressed traffic and `tool_sent_bytes` to check whether the worker already held the compiler runtime.
+For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms` and `tool_setup_ms`. Inspect `wire_sent_bytes` / `wire_received_bytes` for action traffic. Setup counts the compiler runtime and selected sysroot files in `tool_sent_bytes` and `tool_wire_sent_bytes` (before and after framing and compression).
+
+For opt-in local Rust links, `GUST_LINKER=auto` tries LLD first. Cargo freshness still applies. Check the final `linker` decision after Cargo exits. A retry or an unsupported selection uses the original linker.
 
 Zig workers can compile stripped release-mode C objects for explicit x86-64 and AArch64 Linux musl targets. Host C dependencies, custom search paths and complex preprocessing remain local. With a built source checkout, use `scripts/headless.sh go run ./scripts/fleetcheck --c-objects` to verify the route offline.
+
+On Linux, Zig C compilations can hit with a bare include macro that resolves to one quoted header. For repeated `local` events, inspect `reason` for a computed include, conflicting definitions or a macro in a header existence test.
 
 For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.
 
 Linux Zig executables linked to project shared libraries can show `local` followed by `hit`, even with workers enabled. Changing `-rpath` or the library's bytes invalidates the link. Use the [shared library checks](../../docs/cookbook/verification.md#shared-library-consumers) to verify this path.
+
+Zig 0.17.1 can spend most of a first build compiling Maker before the first `script` event. On Linux x86-64 Gust can compile the installed Maker with Zig's self-hosted backend when the global object cache starts empty. Keep this setup separate from project action counts.
+
+For Clang and Clang++ in Make, CMake or Ninja, check `command` equal to `clang`. Confirm `remote` and the worker name. Native CPU flags and driver configuration files keep jobs local. [Clang verification](../../docs/cookbook/traditional.md#clang-workers) compares native and AArch64 objects without executing foreign code.
 
 ## Use Sortie workers
 
@@ -90,6 +109,7 @@ Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview 
 ## When something goes wrong
 
 1. Run `gust doctor --json` and follow `fix` for any `status: "problem"` check.
+   With `GUST_LINKER` enabled, read each `linker.*` detail for driver-specific results. A pass with GCC does not guarantee that Clang passed.
 2. Rerun with `--trace` and inspect the reason.
 3. Rerun with `--no-cache`; if that fails, fix the project or toolchain.
 4. Run `gust workers check` if remote work is missing.

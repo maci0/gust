@@ -8,6 +8,24 @@ audience: users, operators, contributors
 
 Gust runs Make, Ninja, CMake, and Cargo locally: Go selects the backend once, and the embedded Zig shim handles compiler calls, restores `PATH`, and `exec`s the chosen tool (requires native C/C++/Rust compilers, no Zig install for release binaries). Installed tools keep their caches and settings. See [fleet.md](fleet.md) for Zig, [workers below](#workers-for-c-and-c), [distcc.md](distcc.md), and [delegation.md](../reports/delegation.md) for measurements.
 
+## Go packages
+
+Prefix a Go build that already uses `-trimpath` on Linux amd64. The flag changes source paths in archives and binaries, so Gust never adds it. A setting in `GOFLAGS` works too.
+
+```sh
+gust --trace go build -trimpath ./...
+```
+
+Go 1.27 keeps its build cache, any `GOCACHEPROG`, package order and `-p` parallelism. With enrolled workers, Gust can send eligible package cache misses to Bubblewrap on Linux amd64. The first job transfers the actual static compiler and assembler. Later jobs reuse verified tools and inputs. Imported archives, embedded files, assembly definitions and literal header includes travel with the corresponding package. Symlink inputs and assembly with ambiguous includes, block comments or continued macros stay local.
+
+From the Gust repository, build the [Go example](../../examples/go) with assembly and embedded text.
+
+```sh
+gust --trace go build -trimpath -o bin/go-example ./examples/go
+```
+
+The default route fills local slots first. To check placement with `GUST_ROUTE=remote`, look for `remote` events with `command` equal to `go compile` or `go asm`. A warm Go cache can skip both. The standard library, cgo, links, other Go commands, explicit `-toolexec`, custom tool flags, compiler debugging settings (including `GODEBUG`) and untrimmed builds stay local. A tool diagnostic, changed input or unavailable worker also runs the original command locally. See [verification](development.md#go-package-workers).
+
 ## Rebrew
 
 Prefix an installed Rebrew command with Gust.
@@ -18,11 +36,27 @@ gust rebrew --version
 
 Rebrew retains control of its graph, CMake toolchain, warm sessions and selected Wine, Wibo or Zine runner. The default route delegates the whole invocation. Use `gust --trace rebrew …` to see the route.
 
-The experimental worker route requires the cooperative Rebrew hook and matching Wine and MSVC images on each enrolled machine. Enable it for a single build with `GUST_REBREW=sortie`, or set `"rebrew": true` in the trusted [worker configuration](../contracts/configuration.md#worker-file) to keep using ordinary `gust rebrew` commands. Rebrew can still compile locally when a request or worker result cannot be verified. The worker needs Python 3.15, a C compiler, `pkg-config`, json-c development files and working user namespaces. The [worker setup and benchmark tools](../reports/rebrew.md#sortie-comparison-procedure) verify the artifacts and the selected worker route.
+Enable the experimental route for one invocation with `GUST_REBREW=sortie` or set `"rebrew": true` in the trusted [worker configuration](../contracts/configuration.md#worker-file). Rebrew still compiles locally when a request or worker result cannot be verified. Each enrolled worker needs a compatible executor, matching Wine and MSVC images, Python 3.15, a C compiler, `pkg-config`, json-c development files and working user namespaces.
 
-Gust passes the socket to CMake and its children. The [upstream loopback check](../reports/rebrew.md#upstream-action-loopback) covers staged Verify compiles and native CMake actions with matching draft Rebrew builds. Stock Rebrew 6.195.0 lacks this interface. Keep Wine checks on workers or CI, off developer desktops.
+**Stock Rebrew 6.195.0** can now offer eligible `unshare` compiles with the original project settings, including an existing CMake graph. Gust appends a private adapter to the child process's `PYTHONPATH`. It checks the installed module digests and uses Rebrew's admitted image and compiler arguments. Python isolation that ignores this path leaves execution local. Workers need the [upstream action executor](../reports/rebrew.md#upstream-action-loopback) with `rebrew toolchain execute-action` and support for `project_root` for CMake. A stock-only worker lacks that command.
 
-The experimental Verify benchmark used the [Rebrew guest-root opt-in](https://github.com/maci0/rebrew/pull/151) in the project's existing `[compiler]` table to match sandbox path spellings without moving the checkout.
+Use the project's existing fixed `SOURCE_DATE_EPOCH` and prepared MSVC 6 SP5, SP5-PP or SP5-CRT Wine image. Only fresh compile-only objects and direct, unambiguous quoted project headers are eligible. Other runners, response files, nested or computed includes, existing destinations and unknown side effects stay local. Guest paths, including absolute project paths, are visible to trusted workers. Keep Wine checks on workers or CI, off developer desktops.
+
+With those prerequisites, check an existing CMake build with JSON tracing.
+
+```sh
+GUST_REBREW=sortie gust --trace=json cmake --build build
+```
+
+For a Verify comparison, preserve local metadata and disable verdict promotion.
+
+```sh
+GUST_REBREW=sortie gust --trace=json rebrew verify --all-targets --no-promote --dry-run --no-cache --json
+```
+
+Check for `rebrew_start` and `rebrew_remote` per dispatched action. The stock client confirms publication. A decline, worker failure or unconfirmed result emits `rebrew_fallback`. Rebrew can satisfy a compile from its own cache. [The stock check](../reports/rebrew.md#stock-unshare-loopback) proves concurrent dispatch and local retry with synthetic executors.
+
+**Earlier cooperative prototype**. The [worker setup and benchmark tools](../reports/rebrew.md#sortie-comparison-procedure) used a separate executor. That Verify experiment used the [Rebrew guest-root opt-in](https://github.com/maci0/rebrew/pull/151) in the project's existing `[compiler]` table to match sandbox path spellings without moving the checkout. Skip this setting with stock Rebrew.
 
 ```toml
 [compiler]
@@ -38,6 +72,24 @@ gust rebrew verify --all-targets -j80
 
 See the [Guild full-verify preflight and pinned CLI checks](../reports/rebrew.md) for scope, runner requirements and ancillary object measurements.
 
+## C3
+
+With the [static 0.8.7 Linux x86-64 release](../research/c3.md) on `PATH`, build the upstream [nolibc example](https://github.com/c3lang/c3c/tree/v0.8.7/resources/examples/nolibc) from its directory.
+
+```sh
+gust --trace c3c build
+```
+
+Gust caches one successful executable from this project shape or `compile` with explicit sources, `-o`, `--link-libc=no` and `--use-stdlib=no`. Project support starts with root `project.json`, one Linux x64 executable, generic CPU, built-in linker, output `.`, and both libc and stdlib disabled. Use explicit source paths, `src/**` or `./**`. Simple uncompressed source libraries in the current directory are keyed by manifest and code. Other compilers, unrecognized options, time builtins, scripts, host links and the bundled standard library pass through. Runs and tests always execute locally.
+
+For a build already requesting one portable object, force a worker trial on enrolled machines. Run this in the same directory.
+
+```sh
+GUST_ROUTE=remote gust --trace=json c3c compile-only hello_world.c3 --emit-only hello_world --use-stdlib=no -g0 --threads 1 --x86cpu=baseline --linux-libc=gnu
+```
+
+The compiler still analyzes all supplied sources. This invocation requests `obj/linux-x64/hello_world.o`. A single module with `--single-module=yes -o name.o` is also eligible. Distribution requires the portability flags above, plain relative C3 sources, no library packages or prefix maps, and Bubblewrap on the Linux x86-64 worker. The worker receives the verified compiler on demand, inputs, compiler arguments and validated epoch. Check for `remote` and the worker name. `retry` means local fallback. A client `hit` needs no worker. `auto` keeps a single invocation local.
+
 ## Make and Ninja
 
 ```sh
@@ -45,7 +97,7 @@ gust --trace make -j4
 gust --trace ninja -C build
 ```
 
-Gust prepends temporary aliases for installed `cc`, `c++`, `gcc`, `g++`, `clang`, and `clang++` while preserving Make args, variables, and recursive jobservers. Native GCC workers also alias `aarch64-linux-gnu-gcc`. Absolute compiler paths and other unaliased names bypass aliases. Plain `cmake` inside Make receives the original `PATH` so generated trees do not capture temporary aliases.
+Gust prepends temporary aliases for installed `cc`, `c++`, `gcc`, `g++`, `clang`, and `clang++` while preserving Make args, variables and recursive jobservers. GCC workers also alias the [supported cross drivers](#workers-for-c-and-c). Absolute compiler paths and other unaliased names bypass aliases. Plain `cmake` inside Make receives the original `PATH` so generated trees do not capture temporary aliases.
 
 All six driver names also work directly after `gust`:
 
@@ -105,6 +157,33 @@ With BitBake 2.16.0 on PATH, the `en_US.UTF-8` locale, GNU Make, GCC and Bubblew
 make bitbakecheck
 ```
 
+## Native links
+
+Gust preserves the project linker by default. On Linux x86-64 or AArch64, opt into a local linker for eligible GCC and Clang executable or shared-library links. The linker must be installed on an absolute `PATH` entry. No worker needs it.
+
+Try the first verified candidate in the order mold, LLD, Wild. Check the [linker trace](../contracts/cli.md) for the choice and any retry.
+
+```sh
+GUST_LINKER=auto gust --trace make -j4
+```
+
+For CMake 3.21+ with Ninja or Makefiles, opt in at initial configuration and at build time. CMake caches separate C and C++ linker launchers. Existing project or user settings take precedence.
+
+```sh
+GUST_LINKER=lld gust cmake -S . -B build-fast
+GUST_LINKER=lld gust --trace cmake --build build-fast
+```
+
+CMake 3.27+ can request [linker-generated dependency files](https://cmake.org/cmake/help/latest/variable/CMAKE_LINK_DEPENDS_USE_LINKER.html). Gust keeps the original linker for `--dependency-file` because LLD and mold rewrote system paths and Wild converted relative input names to absolute paths in a GCC test. The trace reports `preserve linker dependency file`. Projects that use CMake's own dependency tracking can take the accelerated path.
+
+Direct compiler commands and bare Make or Ninja driver calls use the same policy. `GUST_LINKER=default` or `--no-cache` preserves the original route. Setting `mold`, `lld` or `wild` requests that linker only. On eligible links, a missing candidate or failed C or C++ smoke probe gives a diagnostic and status 2. `auto` tries the next candidate and eventually keeps the project linker. Changing this setting does not force a build system to relink up-to-date outputs.
+
+Explicit linker selections, driver wrappers, cross targets, LTO, linker scripts, stdin, unsupported options and non-link steps keep the project route. Gust checks direct ELF inputs and ordinary archives, including named libraries under `-L` or `LIBRARY_PATH`, for foreign objects and GCC or LLVM LTO sections. Thin archives stay with the project driver. Wild skips explicit libraries and repeated object paths. Mold skips `--gc-sections`. See [compatibility findings](../research/cpp-and-linkers.md#native-link-selection).
+
+If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
+
+Use [`gust doctor`](../contracts/cli.md#installation-check) with the same setting to probe installed drivers independently of saved results. Compare the [measured native links](../reports/linkers.md#after-implicit-lto-checks) before adopting a preference. [Rust selection](#local-rust-linker-selection) uses a different order.
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):
@@ -142,7 +221,14 @@ scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust
 
 The check compares 24 objects and 24 dependency files with plain Make on each build. Default Make and a shell build after a header edit must use every worker. A clean replay must hit the client cache for every source. Output columns give the worker, action count, bytes sent and bytes received for the actions. The offline nested suite reports `SKIP` for three cases if ccache is missing.
 
-The verified Linux x86-64 layout uses `/usr/bin/aarch64-linux-gnu-gcc`, its frontend under `/usr/lib/gcc`, and cross binutils under `/usr/aarch64-linux-gnu/bin`. Unverified layouts such as `/usr/lib/gcc-cross`, bare assembler lookups and native CPU settings stay with the original compiler. Gust accepts `-Wa,-march=armv8.5-a` only for the cross target. Other prefixed drivers, including `aarch64-linux-gnu-g++`, have no automatic alias.
+On Linux x86-64, automatic cross aliases cover `gcc` and `g++` prefixed by `aarch64-linux-gnu-` or `mipsel-linux-gnu-`. The compiler must report the matching target. The tested layout uses drivers in `/usr/bin`, frontends in `/usr/lib/gcc`, and binutils in the corresponding target's `bin` directory under `/usr` or with the same prefix in `/usr/bin`. Unverified layouts such as `/usr/lib/gcc-cross`, bare assembler lookups and native CPU settings stay with the original compiler. Only AArch64 accepts `-Wa,-march=armv8.5-a`.
+
+To compare 12 C and 12 C++ objects and their depfiles using an isolated local worker, install the matching cross drivers, binutils, Bubblewrap, GNU readelf, Make and jq. The fixture checks ELF class, byte order, machine, replay and header invalidation without running target code. Substitute `aarch64-linux-gnu` for a matching installation with target C headers. Use `--live-cross` in place of `--offline-cross` for enrolled workers.
+
+```sh
+make build
+scripts/headless.sh bash scripts/cppcheck/live.sh --offline-cross bin/gust mipsel-linux-gnu
+```
 
 Check the installed compiler and header invalidation locally. The test-only setting `GUST_TEST_CROSS_GCC=1` makes a missing or unsupported compiler fail the check.
 
@@ -156,7 +242,7 @@ With enrolled workers, the cross variant compares 12 AArch64 objects and their d
 scripts/headless.sh bash scripts/cppcheck/live.sh --live-cross bin/gust
 ```
 
-With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake`, and `gust makepkg` compile GCC C/C++ jobs remotely on Linux x86-64 workers with [Bubblewrap](https://github.com/containers/bubblewrap) (no remote compiler needed; Gust ships client GCC once):
+With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake`, and `gust makepkg` can compile GCC and Clang C/C++ jobs on Linux x86-64 workers with [Bubblewrap](https://github.com/containers/bubblewrap). Gust ships the client's compiler by content.
 
 ```sh
 gust cmake -S . -B build -G Ninja
@@ -167,14 +253,43 @@ Your machine compiles first and workers take the overflow. Ordinary top-level Ma
 
 Kept local (with trace reason):
 - links, archives, generated code, configure probes
-- PCH creation (consumers compile from PCH text on workers)
+- PCH creation and Clang PCH consumers (GCC consumers compile from header text on workers)
 - profiling, coverage, plugins, `-save-temps`, and extra-file flags
 - `__DATE__`/`__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
 - unenumerable inputs (`.incbin`/`.include`, complex `__has_include`)
-- non-default `PATH` assemblers
-- Clang, cross compilers other than `aarch64-linux-gnu-gcc`, localized diagnostics, and CMake assembler files
+- non-default GCC `PATH` assemblers and external Clang assemblers
+- unverified targets, localized diagnostics and CMake assembler files
 
-Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses; configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
+Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses. Configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
+
+### Clang workers
+
+Keep a project's existing Clang selection. With Linux x86-64 clients and workers, system `clang` and `clang++` can distribute single-source C, C++ and preprocessed assembly compiles. A standalone `gust clang` or `gust clang++` invocation normally fits one local slot and uses [wrapper selection](#c-and-c-backend-selection). With enrolled workers, `GUST_ROUTE=remote` also offers direct eligible compiles to workers.
+
+Gust checks the driver's dry run in the worker sandbox, including its target, resource directory and system include paths. Native x86-64 and explicit x86-64 or AArch64 Linux GNU targets accept `--target=` or `-target` and project `--sysroot` settings. Clang configs, modules, native CPU flags and uncertain options stay local. Check `command` equal to `clang` in JSON traces for both drivers.
+
+Linux Kbuild can repeat the same target. Its `-m16` assembly route requires `--target=x86_64-linux-gnu` and matching i386 code16 stages. The offline check compares a real-mode object with plain Clang and inspects its ELF machine.
+
+Without `SOURCE_DATE_EPOCH`, Clang's private dependency scan treats clock expansion as an error, including token-pasted names. Suppressed diagnostics and `-Wp,-D` definitions cannot hide the tested clock uses. The original compile keeps all warning settings. Invalid epochs stay local.
+
+Compare [the fixture](../reports/cpp-workers.md#clang-objects-and-dependency-files) against plain Make. It needs Clang, C++ system headers, Make, GNU time, readelf, jq and Bubblewrap. Run the offline variant first. It also needs CMake and Ninja, and checks split debug outputs, warnings, compiler errors, missing headers, unsupported options and worker loss.
+
+```sh
+make build
+scripts/headless.sh bash scripts/cppcheck/clang.sh --offline bin/gust
+```
+
+The live variant requires one to four trusted, enrolled Sortie workers. It sends synthetic inputs and the verified compiler. Both variants compare 19 objects and depfiles before and after a header edit, require all workers to compile and check 19 client hits on replay. Columns show total actions, counts per worker, action wire bytes in both directions and outgoing toolchain bytes.
+
+```sh
+scripts/headless.sh bash scripts/cppcheck/clang.sh --live bin/gust
+```
+
+To exercise the sandbox in a Go coverage run, include the installed Clang++ fixture. It stages the compiler and its runtime in a temporary store.
+
+```sh
+GUST_TEST_CLANG=1 make coverage
+```
 
 ## Arch Linux packages
 
@@ -198,6 +313,52 @@ Without workers (or below local CPU count), first matching row wins:
 
 Explicit `CCACHE_PREFIX` (even empty) overrides automatic prefixing; explicit `CCACHE_DISABLE` skips auto-caching. Gust sets `CCACHE_PATH` from the original `PATH` when unset. Enroll only trusted `distcc` hosts with matching compilers; Gust never opens a `distccd` listener.
 
+## Fil-C
+
+After running the [Fil-C distribution's setup](https://fil-c.org/) in its own directory, add its drivers to this shell.
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+```
+
+In your project, use the original compiler command with a Gust prefix. The package's `clang` and `clang++` spellings also work.
+
+```sh
+gust --trace filcc -O2 -MD -c main.c -o main.o
+```
+
+For a Make project using Fil-C, keep its normal driver selection.
+
+```sh
+gust --trace=json make CC=filcc CXX=fil++ -j2
+```
+
+Gust recognizes the [0.687 Linux x86-64 musl archive](../research/filc.md). Use the unpacked `build/bin` directly. Eligible native C and C++ object compilations use the verified local store even without workers. With enrolled workers, Gust can transfer the compiler, runtime and selected headers by hash. A direct compile on a quiet client normally stays local. Look for `command` equal to `filc` and a `remote` event with the expected worker, or `hit` for replay.
+
+Custom targets, sysroots, LTO, split DWARF, assembly, unrecognized packages and links run locally with the original driver. `--local` disables distribution. `--no-cache` bypasses reuse. Fil-C 0.687 can produce different machine code on repeated plain compilations of the same source. A cache hit restores the earlier bytes. See [reproducibility limits](reproducible-builds.md#known-upstream-compiler-limitations).
+
+### Verify Fil-C
+
+On Linux x86-64, obtain the official [Fil-C](https://github.com/pizlonator/fil-c/releases/tag/v0.687) and [zlib](https://zlib.net/) archives from the Gust checkout.
+
+```sh
+mkdir -p .scratch
+curl -qfsSL --max-time 120 https://github.com/pizlonator/fil-c/releases/download/v0.687/filc-0.687-linux-x86_64.tar.xz -o .scratch/filc-0.687-linux-x86_64.tar.xz
+curl -qfsSL --max-time 60 https://zlib.net/zlib-1.4.tar.gz -o .scratch/zlib-1.4.tar.gz
+```
+
+The check requires patchelf, Bubblewrap, jq, GNU time and binutils. It verifies SHA-256 before extracting into a temporary directory. Use `FILC_ARCHIVE` and `ZLIB_ARCHIVE` for existing copies. It sets up a local stand-in worker, checks the C and C++ aliases, compares diagnostics and bytes across header and runtime edits, simulates worker failure, and runs the [stock zlib static build and tests](../reports/filc.md#zlib-14-on-an-offline-worker).
+
+```sh
+make filccheck
+```
+
+To check placement on up to four explicitly allocated, enrolled `gust-*` workers, run the opt-in live check with the same archive. It prepares a temporary compiler and generated inputs in a neutral directory. The worker's tool cache stays intact. All 16 compilations must run across the enrolled list before and after a header edit, with byte-identical objects and dependency files. The intervening rebuild must hit the client 16 times.
+
+```sh
+scripts/headless.sh bash scripts/cppcheck/filc-live.sh --live bin/gust .scratch/filc-0.687-linux-x86_64.tar.xz
+```
+
 ## Cosmopolitan (`cosmocc`)
 
 [Cosmopolitan](https://github.com/jart/cosmopolitan) fat `cosmocc -c` outputs both `foo.o` (x86_64) and `.aarch64/foo.o` (aarch64), and `cosmocc -M` undefines arch macros, so `ccache` breaks linking on hits. Gust caches all eight drivers (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc/c++`, `x86_64-unknown-cosmo-cc/c++`, `aarch64-unknown-cosmo-cc/c++`) directly in its local cache (never routing through `ccache`), on CLI and inside Make/Ninja/CMake:
@@ -216,15 +377,31 @@ gust --trace cargo build
 gust --trace cargo build -j 32
 ```
 
-Uses installed `sccache` locally (and for direct `gust rustc`), or overflows to Linux x86-64 Bubblewrap workers when `-j` exceeds local CPUs (`GUST_ROUTE=remote` forces remote; see [rust-routing.md](../reports/rust-routing.md)). Gust sets `RUSTC_WRAPPER` to the shim's Rust entry point.
+Cargo uses installed `sccache` locally, as does direct `gust rustc`. Without sccache, Linux x86-64 Cargo builds use Gust's verified cache for nonincremental libraries even without workers. Local links and macro consumers stay with rustc. To check reuse, run `gust --trace=json cargo build --release` twice with a clean target directory and look for `rustc` hits.
+
+Gust sets `RUSTC_WRAPPER` to the shim's Rust entry point. Jobs overflow to Linux x86-64 Bubblewrap workers when `-j` exceeds client slots. `GUST_ROUTE=remote` forces remote attempts. See [routing measurements](../reports/rust-routing.md).
 
 Gust fingerprints `rustc`, its runtime, and sysroot, uploading the runtime by hash once per worker. Dependency scans gather declared package/workspace/`OUT_DIR` files, externs, and sysroot files. Incremental dirs from profiles are stripped on distributed jobs (`CARGO_INCREMENTAL=1` keeps jobs local/incremental). Tune `GUST_RUST_SCAN_JOBS`, `GUST_RUST_LOCAL_JOBS`, and `GUST_RUST_LOCAL_PACKAGES` (for macros needing extra files or inherited env); build scripts run locally under Cargo.
 
 Workers link supported executables, build scripts, and proc macros using the client's GNU driver, startup files, libraries, and linker (including hashed `rust-lld`/`gcc-ld` when bundled LLD is selected); Clang and unsupported links stay local while libraries still distribute. Local library compiles also cache ([rust-workers.md](../designs/rust-workers.md#results-from-the-client)), cutting 32-crate clean rebuilds to [0.8 s vs 32 s](../reports/rust-rebuilds.md).
 
-Up to four on-demand Sortie connections per worker transfer files concurrently (sharing cache and compile slots; see [configuration.md](../contracts/configuration.md#environment-variables)). JSON `rustc` events log scan, queue, staging, compile, transfer, uncompressed (`sent_bytes`/`received_bytes`) and stream (`wire_sent_bytes`/`wire_received_bytes`) bytes, plus `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` (`0` on worker runtime hit), and `tool_wire_sent_bytes`. Illegal-instruction failures warn once and fall back locally ([troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction)).
+Up to four on-demand Sortie connections per worker transfer files concurrently, sharing cache and [compile slots](../contracts/configuration.md#environment-variables). JSON `rustc` events log scan, queue, staging, compile, transfer, uncompressed (`sent_bytes`/`received_bytes`) and stream (`wire_sent_bytes`/`wire_received_bytes`) bytes, plus `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` and `tool_wire_sent_bytes`. Setup includes the runtime and selected sysroot files. A warm runtime can still need new standard libraries. Illegal-instruction failures warn once and fall back locally ([troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction)).
 
-Gust sets `CARGO_INCREMENTAL=0` only when unset (`CARGO_INCREMENTAL=1` disables `sccache` since `sccache` 0.19.0 fails version probes). Existing `RUSTC_WRAPPER` (even empty), `--config`, `-C`, config includes, unreadable configs, and config-level `CARGO_INCREMENTAL` overrides leave Cargo in control. Select `sccache` explicitly with `RUSTC_WRAPPER=sccache gust cargo build`.
+Only the automatic sccache route sets `CARGO_INCREMENTAL=0`, and only when unset. `CARGO_INCREMENTAL=1` disables automatic sccache since 0.19.0 fails version probes. Existing `RUSTC_WRAPPER` (even empty), `--config`, `-C`, config includes, unreadable configs, and config-level `CARGO_INCREMENTAL` overrides leave Cargo in control. Select `sccache` explicitly with `RUSTC_WRAPPER=sccache gust cargo build`.
+
+### Local Rust linker selection
+
+On Linux x86-64 with native GNU Rust, request a verified local linker for an ordinary Cargo program or direct rustc binary build.
+
+```sh
+GUST_LINKER=auto gust --trace=json cargo build
+```
+
+`auto` tries LLD, mold and Wild in order. Rust 1.90 and later normally use LLD already. The [measured sample](../reports/rust-links.md) was fastest with Gust's default settings. Unset `GUST_LINKER` or use `default` to preserve the existing route.
+
+Changing the preference takes effect on the next actual link. Cargo resolves its configuration first. Explicit wrappers, `-Clinker`, link arguments, foreign targets, LTO, libraries and unsupported driver options bypass selection. Eligible binaries stay local even with workers enrolled. Only rustc sees the temporary driver directory in `PATH`. Keep the default if a program embeds that variable.
+
+Look for a `linker` event with reason `selected` and check for a later retry. Gust reports these traces after the command, outside rustc diagnostics. Wild with external libraries stays on the project linker. A staged output with unverifiable runtime requirements retries the original driver, as does an unsuccessful candidate unless interrupted. A missing explicitly requested linker fails an eligible link through rustc.
 
 ### Try the Rust example
 
@@ -248,6 +425,24 @@ Build [examples/rust](../../examples/rust) twice with isolated `sccache` (tested
     ./target/debug/north
 )
 ```
+
+## Hare
+
+In a Hare project, prefix the normal build command to reuse verified module outputs and distribute eligible misses.
+
+```sh
+gust --trace hare build
+```
+
+Hare retains its cache, job count, flags, module search and build graph. A native cache hit starts no compiler, so no Gust action appears. On a clean build, check `harec` for each module's SSA and typedefs and `qbe` for assembly generation. `remote` identifies the worker, `hit` the client cache and `local` the reason for compiling here. To prefer enrolled workers for this build, set the route on the invocation.
+
+```sh
+GUST_ROUTE=remote gust --trace=json hare build -j4
+```
+
+The [verified route](../designs/hare.md) covers Linux x86-64, Hare and harec 0.26.3 and the QBE amd64 SysV backend. Workers need Bubblewrap. Gust preserves explicit `HAREC`, `QBE`, `HARECFLAGS` and `QBEFLAGS` by passing the build through. Unknown compiler flags, unverified producers, cross targets and worker failures use the original tools. Source paths return in debug directives on the client. The [assembler needs the local directory and auxiliary files](../research/hare.md). Assembly, linking and other subcommands including `hare run` and `hare test` stay local.
+
+See the [plain comparison and offline check](../reports/hare.md) for measured costs and reproduction steps.
 
 ## Keep builds local
 

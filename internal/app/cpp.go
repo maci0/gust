@@ -61,6 +61,16 @@ type cppTool struct {
 	pool *fleet.Pool
 }
 
+func cppCommand(exe string) string {
+	if cppcompile.IsFilC(exe) {
+		return "filc"
+	}
+	if cppcompile.IsClang(exe) {
+		return "clang"
+	}
+	return "gcc"
+}
+
 func runCPP(ctx context.Context, opts options, name string, args []string) int {
 	var socket, actionSocket string
 	if name == "cmake" && !rebrewWorkersDisabled(opts) {
@@ -68,22 +78,23 @@ func runCPP(ctx context.Context, opts options, name string, args []string) int {
 		if len(args) > 1 && args[0] == "--build" {
 			buildDir = args[1]
 		}
-		if code, ok := withRebrewWorkers(ctx, opts, buildDir, func(socket string) int {
-			return runCPPBuild(ctx, opts, name, args, socket, socket)
+		if code, ok := withRebrewWorkers(ctx, opts, buildDir, func(socket string, env []string) int {
+			return runCPPBuild(ctx, opts, name, args, socket, socket, env)
 		}); ok {
 			return code
 		}
 		socket = os.Getenv(rebrewSocketEnv)
 		actionSocket = os.Getenv(rebrewActionSocketEnv)
 	}
-	return runCPPBuild(ctx, opts, name, args, socket, actionSocket)
+	return runCPPBuild(ctx, opts, name, args, socket, actionSocket, nil)
 }
 
-func runCPPBuild(ctx context.Context, opts options, name string, args []string, rebrewSocket, actionSocket string) int {
+func runCPPBuild(ctx context.Context, opts options, name string, args []string, rebrewSocket, actionSocket string, env []string) int {
 	o := traditional.Options{
 		Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass,
 		RebrewSocket:       rebrewSocket,
 		RebrewActionSocket: actionSocket,
+		RebrewEnv:          env,
 	}
 	run := func() int { return traditional.Run(ctx, name, args, o) }
 	if !opts.bypass && slices.Contains([]string{"make", "cmake", "ninja", "makepkg"}, name) && usesCosmo(args) {
@@ -103,7 +114,11 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 			return run()
 		}
 	}
-	if opts.local || opts.bypass || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+	if opts.bypass || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		return run()
+	}
+	filc := usesFilC(name)
+	if opts.local && !filc {
 		return run()
 	}
 	for _, explicit := range []string{"CCACHE_PREFIX", "CCACHE_PREFIX_CPP", "DISTCC_HOSTS", "GUST_DISTCC"} {
@@ -116,13 +131,19 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		fmt.Fprintln(os.Stderr, "gust: GUST_CPP_SCAN_JOBS must be between 1 and 1024")
 		return 2
 	}
-	cfg, err := fleet.Load(opts.names, opts.via)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "gust:", err)
-		return 2
+	var cfg fleet.Config
+	if !opts.local {
+		cfg, err = fleet.Load(opts.names, opts.via)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 2
+		}
 	}
 	if len(cfg.Workers) == 0 {
-		return run()
+		if !filc {
+			return run()
+		}
+		cfg.Route = "local"
 	}
 	cpus := runtime.GOMAXPROCS(0)
 	var buildJobs int
@@ -137,7 +158,10 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 	if jobs, build := traditional.BuildJobs(name, args, cpus); buildJobs == 0 && build && cfg.Route != "remote" && jobs <= cfg.Slots() {
 		// The client can run everything this build starts. Workers would get
 		// nothing, so keep the usual route with its ccache.
-		return run()
+		if !filc {
+			return run()
+		}
+		cfg.Route = "local"
 	}
 	cacheDir, err := store.UserDir()
 	if err != nil {
@@ -169,7 +193,12 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return run()
 	}
-	o.CPPLauncher, o.CPPSocket = launcher, sock
+	o.CPPSocket = sock
+	if filc && cfg.Route == "local" {
+		o.FilCLauncher = launcher
+	} else {
+		o.CPPLauncher = launcher
+	}
 	o.BuildJobs = buildJobs
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -226,7 +255,7 @@ func (b *cppBuild) tool(exe, language string) (*cppTool, error) {
 		}
 		pool := fleet.NewCPP(b.ctx, b.config, b.cache, t.Bundle, b.local, &b.links)
 		pool.Unavailable = func(name string, err error) {
-			(&build{opts: b.opts}).report(event{Event: "unavailable", Command: "gcc", Worker: name, Reason: err.Error()})
+			(&build{opts: b.opts}).report(event{Event: "unavailable", Command: cppCommand(exe), Worker: name, Reason: err.Error()})
 		}
 		return &cppTool{Tool: t, pool: pool}, nil
 	}))
@@ -238,7 +267,7 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 	var p cppcompile.Invocation
 	var scan, scanWait int64
 	report := func(e event) {
-		e.Command, e.Scan, e.ScanWait = "gcc", scan, scanWait
+		e.Command, e.Scan, e.ScanWait = cppCommand(req.Compiler), scan, scanWait
 		if p.Source != "" {
 			e.Name = filepath.Base(p.Source)
 		}
@@ -263,7 +292,11 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 	if err != nil {
 		return local(err)
 	}
-	if err := cppcompile.SystemAssembler(req.Env); err != nil {
+	if cppcompile.IsClang(req.Compiler) || cppcompile.IsFilC(req.Compiler) {
+		if err := p.ConfigureClang(req.Env, req.Args); err != nil {
+			return local(err)
+		}
+	} else if err := cppcompile.SystemAssembler(req.Env); err != nil {
 		return local(err)
 	}
 	t, err := b.tool(req.Compiler, p.Language)

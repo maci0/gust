@@ -15,6 +15,20 @@ import (
 	"gust/internal/shim"
 )
 
+func TestTerminalInput(t *testing.T) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	prev := os.Stdin
+	os.Stdin = f
+	defer func() { os.Stdin = prev }()
+	if terminalInput() || IsTerminal(f) {
+		t.Fatal("the null device is not a terminal")
+	}
+}
+
 // Exercise the exported entry point in its own process so tests can set a
 // deliberately tiny PATH, observe all three streams, and assert the exit code.
 func TestRunHelper(t *testing.T) {
@@ -29,6 +43,7 @@ func TestRunHelper(t *testing.T) {
 		Trace: os.Getenv("TRACE") == "1", Local: os.Getenv("LOCAL") == "1", NoCache: os.Getenv("BYPASS") == "1",
 		CosmoWrapper: os.Getenv("COSMO_WRAPPER"),
 		CPPLauncher:  os.Getenv("TEST_CPP_LAUNCHER"),
+		FilCLauncher: os.Getenv("TEST_FILC_LAUNCHER"),
 	}))
 }
 
@@ -139,16 +154,20 @@ func TestCompilerSelection(t *testing.T) {
 
 func TestMakeCrossAlias(t *testing.T) {
 	f := setup(t)
-	f.toolchain("aarch64-linux-gnu-gcc", "aarch64-linux-gnu-g++", "ccache")
+	f.toolchain("aarch64-linux-gnu-gcc", "aarch64-linux-gnu-g++", "mipsel-linux-gnu-gcc", "mipsel-linux-gnu-g++", "ccache")
 	f.script("worker", `printf 'worker '; exec "$@"`)
 	f.script("make", `aarch64-linux-gnu-gcc -c "unit name.c" -Wa,-march=armv8.5-a
-aarch64-linux-gnu-g++ -c test.cc`)
-	want := "aarch64-linux-gnu-gcc <-c> <unit name.c> <-Wa,-march=armv8.5-a>\naarch64-linux-gnu-g++ <-c> <test.cc>\n"
+aarch64-linux-gnu-g++ -c test.cc
+mipsel-linux-gnu-gcc -c test.c
+mipsel-linux-gnu-g++ -c test.cc`)
+	want := "aarch64-linux-gnu-gcc <-c> <unit name.c> <-Wa,-march=armv8.5-a>\naarch64-linux-gnu-g++ <-c> <test.cc>\n" +
+		"mipsel-linux-gnu-gcc <-c> <test.c>\nmipsel-linux-gnu-g++ <-c> <test.cc>\n"
 	if out, diag := f.run(0, "make"); out != want || diag != "" {
 		t.Fatal(out, diag)
 	}
 	f.env = append(f.env, "TEST_CPP_LAUNCHER="+filepath.Join(f.bin, "worker"))
-	if out, diag := f.run(0, "make"); out != "worker "+want || diag != "" {
+	routed := "worker " + strings.ReplaceAll(strings.TrimSuffix(want, "\n"), "\n", "\nworker ") + "\n"
+	if out, diag := f.run(0, "make"); out != routed || diag != "" {
 		t.Fatal(out, diag)
 	}
 }

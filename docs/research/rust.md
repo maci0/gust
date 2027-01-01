@@ -29,3 +29,39 @@ Sources read 2026-12-31: [sccache Rust docs](https://github.com/mozilla/sccache/
 ## Not verified
 
 Cross-host `.rmeta` byte identity (needs test in [rust-workers.md](../designs/rust-workers.md)); share of crates using proc macros.
+
+## Native linker selection
+
+Sources checked 2027-01-01.
+
+| Primary source | Boundary |
+| --- | --- |
+| [Rust 1.90 release notes](https://blog.rust-lang.org/2025/09/18/Rust-1.90.0/), [rustc code generation options](https://doc.rust-lang.org/rustc/codegen-options/index.html#linker-features) | The x86-64 GNU/Linux target tries LLD. rustc passes `-fuse-ld=lld` to its C driver, can retry without it and puts user link arguments last. A single LLD flag at the driver cannot prove user intent. |
+| [Cargo target configuration](https://doc.rust-lang.org/cargo/reference/config.html#targettuplelinker) | Triple and cfg selectors, including `CARGO_TARGET_<tuple>_LINKER`, reach rustc as `-C linker`. Inspect the effective rustc invocation after Cargo resolves target and flags. |
+| [Cargo compiler wrappers](https://doc.rust-lang.org/cargo/reference/environment-variables.html#environment-variables-cargo-reads) | Cargo passes the compiler as the wrapper's first argument. Workspace wrappers affect artifact names. Respect explicit wrappers, including the empty override. |
+
+Local probe with Arch Rust 1.100.1 and GCC 16.2.1 on x86-64 Linux used `rustc --print link-args` on a minimal program. The default was `x86_64-linux-gnu-gcc -m64` with `-fuse-ld=lld` and system LLD. Explicitly setting `-Clinker` to that same driver removed the LLD flag. Replacing rustc's linker setting can therefore change the fallback. Bundled LLD and additional distributions need separate checks.
+
+### Runtime version requirements
+
+Checked 2027-01-01 with `readelf -W --dyn-syms`, `readelf -Wr` and `readelf --version-info` on the same minimal Rust executable. All three candidates ran on the build host and had 64 distinct versioned relocation names. [mold 3.0.0](https://github.com/rui314/mold/releases/tag/v3.0.0) retained an unused `GLIBC_2.39` requirement for `pidfd_getpid` and `pidfd_spawnp`. LLD 23.1.7 stopped at `GLIBC_2.34`. A discarded C function calling `puts` also left an unused import with mold and `--gc-sections`. Wild 0.11.0 changed dynamic symbol bindings, including `close` from global to weak.
+
+Use [Go ELF dynamic symbols and version requirements](https://pkg.go.dev/debug/elf#File.DynamicVersionNeeds) and the relocation symbol indices to detect versions required only by discarded imports. Go omits symbol zero from `DynamicSymbols`. Version names are scoped to their library.
+
+One verified exception is `__tls_get_addr@GLIBC_2.3` from `ld-linux-x86-64.so.2`. Both the original and explicitly selected LLD programs retained that import without a relocation. [LLD's x86-64 TLS relaxation](https://github.com/llvm/llvm-project/blob/main/lld/ELF/Arch/X86_64.cpp#L724-L760) can replace the call with direct thread-local access. Checked 2027-01-01.
+
+## Cargo jobs and sysroot selection
+
+Checked 2027-01-01.
+
+- [Cargo's environment](https://doc.rust-lang.org/cargo/reference/environment-variables.html) distinguishes an unset wrapper from an empty override. Workspace wrappers can change artifact names. Preserve both settings, including empty values.
+- [Cargo build](https://doc.rust-lang.org/cargo/commands/cargo-build.html#miscellaneous-options) accepts positive, negative and default job counts. Cargo owns parallelism even when the client's CPUs cover every job. A cache lookup requires no idle worker.
+- [The rustc book](https://doc.rust-lang.org/rustc/command-line-arguments.html#--sysroot-override-the-system-root) describes sysroot crate lookup and `--extern` candidates. A Linux x86-64 rustc 1.100.1 binary dependency scan of a library returning a constant selected 107 MiB of metadata from a 378 MiB target library directory. Uploading the whole directory would include unrelated compiler and sanitizer artifacts.
+- [The worker](../../internal/worker/slots.go) locks missing digests in order. [The stream](../../internal/worker/wire.go) allows one missing-input request per exchange. A cold runtime and the selected standard files can share one request, with per-file verification and no changes to the Cargo action key.
+
+## Concurrent link memory
+
+Checked 2027-01-01.
+
+- [Cargo profile LTO](https://doc.rust-lang.org/cargo/reference/profiles.html#lto) can request full graph ThinLTO even when codegen uses one unit. Inspect the actual `-C lto=thin` and `--emit` arguments because dependencies and compiler probes can use different modes.
+- [Linux procfs](https://www.kernel.org/doc/html/latest/filesystems/proc.html) exposes proportional set size (PSS) in `smaps_rollup`. It apportions shared resident pages between processes. Summed RSS counts shared pages repeatedly. The per-thread `children` file lists only direct children and can miss processes exiting during enumeration. Periodic samples can miss short peaks and read processes at slightly different instants.

@@ -53,6 +53,22 @@ The local test host provided LLD 23.1.7. Isolated, package-digest-verified copie
 
 - `zig cc` `-M` and prefix-map parity with Clang, and the single-core GNU `ld` claim.
 
+### Native link selection
+
+Checked 2027-01-01 on x86-64 Linux. [GCC link options](https://gcc.gnu.org/onlinedocs/gcc/Link-Options.html) select a flavor. [collect2](https://github.com/gcc-mirror/gcc/blob/master/gcc/collect2.cc) looks for `ld.mold`, `ld.lld` and **`wild`**. [Clang's driver](https://github.com/llvm/llvm-project/blob/main/clang/lib/Driver/ToolChain.cpp) accepts an absolute `--ld-path`, which takes precedence over `-fuse-ld`. Reject either existing option before selecting a linker.
+
+Local GCC and G++ 16.2.1 with `-fuse-ld=lld` and Clang and Clang++ 23.1.7 with `--ld-path` each built and ran a minimal program in both `-x c` and `-x c++` modes. `-Wl,-v` during the link identified LLD 23.1.7. GCC also printed its collect2 invocation. A compiler process exiting successfully alone does not prove the selected linker ran.
+
+[CMake's linker launcher](https://cmake.org/cmake/help/latest/prop_tgt/LANG_LINKER_LAUNCHER.html) covers executable, shared and module links with Ninja and Makefile generators since 3.21. Its [environment default](https://cmake.org/cmake/help/latest/envvar/CMAKE_LANG_LINKER_LAUNCHER.html) only fills an undefined variable at initial configuration. A compiler launcher alone misses CMake's absolute-path link commands.
+
+Two exclusions emerged in local checks on 2027-01-01. Wild 0.11.0 weakened a strong undefined reference to a weak shared-library definition. GCC 16.2.1 with `-ffunction-sections -fdata-sections -Wl,--gc-sections` discarded an unused function calling `puts`. Only mold 3.0.0 retained the undefined `puts` import in `readelf -W --dyn-syms`. GNU BFD, LLD 23.1.7 and Wild 0.11.0 omitted it. Treat these as compatibility limits even when the test executable runs.
+
+Another Wild 0.11.0 difference affects repeated object paths. Linking the same constructor object twice by name executed its constructor once. GNU BFD, LLD and mold ran it twice. Two different names for the same inode also ran it twice with Wild. Check paths after response file expansion.
+
+### Implicit link-time optimization
+
+Checked 2027-01-01 with GCC 16.2.1, Clang 23.1.7, GNU `ar` and `readelf -SW`. Both drivers wrote native ELF relocatables with `-flto -ffat-lto-objects` and ordinary archive members retained the extra sections. [GCC's LTO layout](https://gcc.gnu.org/onlinedocs/gccint/LTO-object-file-layout.html) uses `.gnu.lto_` names and [LLVM FatLTO](https://llvm.org/docs/FatLTO.html) uses `.llvm.lto`. A native ELF header and the absence of `-flto` on the final driver command do not rule out LTO. Inspect section names, including inside [ordinary ar records](https://github.com/bminor/glibc/blob/master/misc/ar.h). Leave thin archives and unknown members with the project linker.
+
 ## AArch64 GCC for Kbuild
 
 Checked 2027-01-01. [Kbuild](https://docs.kernel.org/kbuild/kbuild.html#cross-compile) uses `ARCH` for the target architecture and `CROSS_COMPILE` for the tool prefix. Linux 6.19's Makefile invokes `$(CROSS_COMPILE)gcc` for the target and `gcc` for host programs. [GCC's developer options](https://gcc.gnu.org/onlinedocs/gcc/Developer-Options.html) expose the target and subprogram paths. On the x86-64 client, GCC 16.2.0 reports `aarch64-linux-gnu`, resolves the frontend under `/usr/lib/gcc` and uses binutils from `/usr/aarch64-linux-gnu/bin`. The compile-only Make probe produced an AArch64 ELF object before any changes to Gust's worker route.
@@ -60,3 +76,11 @@ Checked 2027-01-01. [Kbuild](https://docs.kernel.org/kbuild/kbuild.html#cross-co
 Review on 2027-01-01 reproduced four [AArch64 CPU option](https://gcc.gnu.org/onlinedocs/gcc/AArch64-Options.html) cases that bypassed the exact `=native` check. The x86-64 hosted cross compiler rejected `-march=native+crypto`, `-mcpu=native+crc` and an assembler `-march=native` locally. The worker planner should leave these diagnostics with that compiler. GCC accepted the versioned `-Wa,-march=armv8.5-a` for AArch64. Compiler and target are separate checks. The [ELF header](https://gabi.xinuos.com/elf/02-eheader.html) identifies the machine even when an interpreter path is present.
 
 The saved kernel audit accepted a native ELF and an empty C inventory with 1,000 assembly records. Repeating the audit without the cross environment skipped C reconciliation. Check the architecture recorded during preparation against the actual reference ELF and require a positive count of Kbuild C compilations.
+
+## Cross GCC and separate Kbuild output
+
+Checked 2027-01-01. Both installed `mipsel-linux-gnu-gcc` and `mipsel-linux-gnu-g++` 16.1.0 produced ELF32 little-endian MIPS relocatable objects. [GCC's MIPS options](https://gcc.gnu.org/onlinedocs/gcc/MIPS-Options.html) allow byte-order overrides. Verify the actual ELF, including byte order, in a default-target comparison. [Driver queries](https://gcc.gnu.org/onlinedocs/gcc/Developer-Options.html) reported `mipsel-linux-gnu`, a frontend under `/usr/lib/gcc` and binutils via `/usr/mipsel-linux-gnu/bin` resolving to prefixed executables in `/usr/bin`. This installation lacks libstdc++. Freestanding code can exercise both frontends without a target runtime.
+
+[Kbuild](https://docs.kernel.org/kbuild/kbuild.html#kbuild-output) gives `O=` priority over `KBUILD_OUTPUT`. [The LLVM guide](https://docs.kernel.org/kbuild/llvm.html#the-llvm-argument) requires the same `LLVM=` selection throughout configuration and compilation. Linux 6.19's Makefile also selects the host compiler with this setting. Collect artifacts from the output tree and exclude host compilations from the target placement count. A same-path comparison avoids path changes in generated files and compiler arguments.
+
+The Linux 6.19 sources checked on 2027-01-01 use `.incbin` to embed [real-mode payloads on x86](https://github.com/torvalds/linux/blob/v6.19/arch/x86/realmode/rmpiggy.S), [the vDSO on arm64](https://github.com/torvalds/linux/blob/v6.19/arch/arm64/kernel/vdso-wrap.S) and [a compiled device tree](https://github.com/torvalds/linux/blob/v6.19/scripts/Makefile.dtbs) in the generated arm64 `empty_root.dtb.S`. Each produced a local action with an unreported-input diagnostic in the corresponding tinyconfig run. Check the exact architecture-specific exceptions and compare all resulting object bytes.

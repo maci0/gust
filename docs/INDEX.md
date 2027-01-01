@@ -42,10 +42,14 @@ audience: users, operators, contributors
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
+| Fil-C compiler placement, replay and runtime isolation | [Fil-C measurements](reports/filc.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
+| Go archive and binary parity on Sortie | [Go package measurements](reports/go-builds.md) |
+| Hare cache, worker and edit checks | [Hare measurements](reports/hare.md) |
+| Rust linker selection, symbol versions and edited builds | [Native Rust links](reports/rust-links.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
 | Cold compiler output capture | [Capture measurements](reports/capture.md) |
-| Combined cold builds with empty and populated compiler caches | [Cold build measurements](reports/cold-builds.md) |
+| Cold builds with empty and populated compiler caches | [Combined measurements](reports/cold-builds.md) · [First Maker compilation](reports/cold-builds.md#first-maker-compilation) |
 | Startup memoization savings | [Startup measurements](reports/startup.md) |
 | Native CPU query overhead | [Native CPU detection](reports/native.md) |
 | Native ELF linker speed and compatibility | [GCC and Clang comparisons](reports/linkers.md) |
@@ -99,12 +103,17 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |
 | [Inspect or prune one enrolled worker](designs/worker-cache.md) | Implemented |
 | [Install and update without a checkout](designs/install.md) | In progress |
-| [Link C, C++ and Rust faster](designs/linking.md) | Planned |
+| [Link C, C++ and Rust faster](designs/linking.md) | In progress |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Prefix more build commands with Gust](designs/build-tools.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
+| [Compile Fil-C objects with the selected driver](designs/filc.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
+| [Distribute Go packages](designs/go-builds.md) | Implemented |
+| [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
+| [Opt into faster native Rust links](designs/rust-linking.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
+| [Hare compiler stages](designs/hare.md) | Implemented |
 
 ## Research
 
@@ -113,20 +122,27 @@ Primary-source notes with dates and takeaways for Gust.
 | Note | Question |
 | --- | --- |
 | [Go 1.27](research/go-1.27.md) | Which language, runtime and library changes should Gust use? |
+| [Go builds](research/go-builds.md) | Which compiler files and processes can move to a worker? |
 | [Reaching machines](research/reaching-machines.md) | How do distcc, icecream, sccache and Remote Execution connect to their machines? |
 | [Worker cache maintenance](research/worker-cache.md) | Where should cache cleanup and its safeguards run? |
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
 | [Build tool compiler selection](research/build-tools.md) | Where can Gust safely intercept Autotools, Meson, SCons and BitBake? |
+| [Clang driver discovery](research/clang-workers.md) | What controls the target and header search in an isolated filesystem? |
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
+| [Fil-C](research/filc.md) | How can Gust distinguish Fil-C and ordinary Clang? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
+| [C3](research/c3.md) | Which outputs and host inputs does a C3 action have? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
+| [Hare](research/hare.md) | How do tool timestamps, imports and source paths affect a module build? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports
 
-- [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md)
+- [C3 program cache and live object parity](reports/c3.md)
+
+- [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md) · [Stock unshare loopback](reports/rebrew.md#stock-unshare-loopback)
 
 ## Templates
 

@@ -6,6 +6,8 @@ audience: users, operators
 
 # Command line
 
+Gust uses the [CLI Spec](https://clispec.dev/) to guide machine-readable output and schema discovery, and the [Command Line Interface Guidelines](https://clig.dev/) to guide help, naming, and error messages. See [CLI standards research](../research/cli-standards.md) for the conventions Gust adopts.
+
 Place Gust options before the tool; arguments after the tool belong to that tool. Gust writes diagnostics to stderr; the child owns stdout and exit status.
 
 | Command | Behavior |
@@ -22,10 +24,14 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust scons` | Wrap eligible [SCons](../cookbook/traditional.md#scons) object actions when no site is configured |
 | `gust bitbake` | Delegate to [BitBake](../cookbook/traditional.md#bitbake) with its own task environment |
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
-| `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
+| `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md). With enrolled workers and `GUST_ROUTE=remote`, offer eligible compiles to [C and C++ workers](../cookbook/traditional.md#workers-for-c-and-c). |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
-| `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
+| `gust go` | [Distribute supported Go builds](../cookbook/traditional.md#go-packages) with an existing `-trimpath`. Pass other commands to Go |
+| `gust cargo`, `gust rustc` | [Use installed sccache, Gust's local Cargo library cache or enrolled workers](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings. [Optional native linker selection](../cookbook/traditional.md#local-rust-linker-selection) keeps eligible binaries local |
+| `gust filcc`, `gust fil++` | Use the selected [Fil-C driver](../cookbook/traditional.md#fil-c) for C or C++ |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
+| `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
+| `gust c3c` | [Cache supported C3 programs and objects](../cookbook/traditional.md#c3) and offer portable objects to enrolled workers with `GUST_ROUTE=remote` |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |
 | `gust workers set`, `list`, `check`, `disconnect`, `clear` | Manage trusted workers: [Sortie sessions](../cookbook/sortie.md) or [other machines](../cookbook/providers.md). `set` accepts `--rustc=/absolute/path/to/rustc`. `list` and `check` show the saved compiler and accept `--json` |
@@ -33,6 +39,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust doctor` | [Check the installation](#installation-check) without contacting a worker |
 | `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |
 | `gust update` | [Check for, install or roll back a release](../cookbook/update.md) |
+| `gust upgrade` | Alias for `gust update` |
 | `gust schema` | [Describe every command as JSON](#for-scripts-and-agents) |
 | `gust version` | Print version and revision (`--json` adds platform, Go version, build kind) |
 | `gust help`, `--help`, `-h` | Show summary (`gust help <cmd>` shows one command) |
@@ -42,21 +49,22 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | Setting | Meaning |
 | --- | --- |
 | `--trace`, `-v`, `GUST_TRACE=1` | Report action keys, destinations, durations and totals |
-| `--trace=json` | Emit Zig and direct C, C++, Rust and Cosmopolitan action events on stderr. Zig also emits a summary. Use `--trace` for wrapper selection |
+| `--trace=json` | Emit Zig and direct C, C++, C3, Rust, Go, Hare and Cosmopolitan action events on stderr. Zig also emits a summary. Use `--trace` for wrapper selection |
 
 | `GUST_ZIG_SHIM` | Use the embedded shim by default. Set `go` for the Go fallback or an absolute path to a trusted test executable |
 | `--workers=NAMES`, `GUST_WORKERS` | Replace saved workers with a comma-separated list or `off`. Supply gateway and executable overrides again if needed |
 | `GUST_PROVIDER` | Reach workers with `sortie`, `ssh` or [your own command](../cookbook/providers.md) |
 | `--via=HOST`, `GUST_VIA` | SSH host that reaches the workers |
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
-| `GUST_ROUTE` | Where Zig, C, C++ and Cargo jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
+| `GUST_ROUTE` | Where Zig, C, C++, C3, Go, Hare and Cargo jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
 | `GUST_RUSTC` | Override the saved Rust compiler with an absolute executable path for this Cargo invocation |
-| `GUST_LOCAL_JOBS` | Client compiler slots for Zig, C, C++ and Rust with workers enrolled. `GUST_RUST_LOCAL_JOBS` overrides this for Cargo |
+| `GUST_LOCAL_JOBS` | Client compiler slots for Zig, C, C++, Go packages, Hare and Rust with workers enrolled. `GUST_RUST_LOCAL_JOBS` overrides this for Cargo |
 | `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |
 | `GUST_WORKER_SLOTS` | Override the maximum number of concurrent streams per enrolled worker. See [configuration](configuration.md#environment-variables) |
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
 | `GUST_DISTCC=sortie` | Use the [opt-in Sortie transport](../cookbook/distcc.md) when distcc is available and no distcc host or SSH setting is explicit |
 | `GUST_DISTCCD` | Absolute path to a compatible distccd on each selected worker |
+| `GUST_LINKER` | Preserve the project default or request `auto`, `mold`, `lld` or `wild` for eligible native links |
 | `--local` | Disable automatic remote compilation. Explicit external wrappers keep their settings |
 | `--no-cache` | Invoke the underlying tool directly. Its own cache still applies |
 | `GUST_CACHE_DIR` | Override the `gust` directory under the OS user cache directory |
@@ -64,9 +72,11 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | `SOURCE_DATE_EPOCH` | Validated per [reproducible-builds.org](../cookbook/reproducible-builds.md), keyed into Zig actions, forwarded to local and remote Zig compilers (malformed values pass through to the compiler), and preserved for traditional tools |
 | `BUILD_PATH_PREFIX_MAP` | Preserved verbatim for traditional build tools; never forwarded to remote Zig workers |
 
-Direct Zig, Cargo, GCC build and experimental Rebrew routes accept `--workers` and `--via`. Wrapped shells (`gust bash`, `gust zsh` and shells in `/etc/shells`) prepend a temporary shim directory for installed tools. Other commands use the original `PATH`. Shell shims forward worker selection flags only to Zig and Cargo. For Make, Ninja and CMake inside a shell, use saved enrollment or environment overrides. `--trace`, `--local` and `--no-cache` apply normally. Optional distcc uses saved enrollment or environment overrides. Lines ending in `[Zig shim]` come from the embedded binary.
+Direct Zig, Cargo, Hare, GCC build and experimental Rebrew routes accept `--workers` and `--via`. Wrapped shells (`gust bash`, `gust zsh` and shells in `/etc/shells`) prepend a temporary shim directory for installed tools. Shell shims forward worker selection flags only to Zig and Cargo. For Make, Ninja and CMake inside a shell, use saved enrollment or environment overrides. `--trace`, `--local` and `--no-cache` apply normally. Optional distcc uses saved enrollment or environment overrides. Lines ending in `[Zig shim]` come from the embedded binary.
 
-Each JSON trace line has an `event` field (filter stderr for lines starting with `{`):
+Each JSON trace line has an `event` field (filter stderr for lines starting with `{`).
+
+With `GUST_LINKER` enabled, `linker` events identify the compiler driver in `command`, the linker in `name` and the decision in `reason`. A `selected` event marks an attempted link. A later `default` with a retry reason means the project linker ran instead.
 
 | Event | Meaning |
 | --- | --- |
@@ -84,17 +94,23 @@ With a Zig worker pool, `summary.workers_requested` counts distinct workers rese
 
 `key` identifies the action. `remote` events include `worker`, `cached`, `sent_bytes`, `received_bytes` (uncompressed), `wire_sent_bytes`, `wire_received_bytes` (actual stream bytes), and `duration_ms` (empty fields omitted).
 
-For remote GCC actions, `input_bytes` and `output_bytes` sum the sizes of all files in the action and result manifests, including headers already available to the worker. A header used by two actions counts once for each action. These fields exclude compiler setup and protocol messages. See [kernel wire measurements](../reports/wire.md#kernel-build) for how to count the complete streams.
+For remote GCC, Clang and Fil-C actions, `input_bytes` and `output_bytes` sum the sizes of all files in the action and result manifests, including headers already available to the worker. A header used by two actions counts once for each action. These fields exclude compiler setup and protocol messages. Clang and Clang++ worker events use `command` equal to `clang`. Fil-C events use `filc` for all four driver aliases. See [kernel wire measurements](../reports/wire.md#kernel-build) for how to count the complete streams.
 
-For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when the command delegates in place. The experimental `GUST_REBREW=sortie` route reports `rebrew_start` with `inflight` when it starts a worker request, `rebrew_remote` for an admitted worker result and `rebrew_fallback` when its worker fails. These events include `worker`. `--trace` writes routing decisions as text. Rebrew writes its own diagnostics to the same stderr stream.
+For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when the command delegates in place. The experimental `GUST_REBREW=sortie` route reports `rebrew_start` with `inflight` when it starts a worker request, `rebrew_remote` for an admitted worker result and `rebrew_fallback` on failure. The stock adapter confirms object publication before Gust records remote success. Declines and missing confirmations count as fallback. These events include `worker`, empty for an unassigned offer. `--trace` writes routing decisions as text. Rebrew writes its own diagnostics to the same stderr stream.
 
 ## Eligibility
 
 Tested on Zig 0.17.1 and 0.16.0. `hit` = cache restore; `local` = Gust-driven local compile; `pass` = delegated to Zig with `reason`.
 
+For `gust zig build` on Linux x86-64, a direct Zig 0.17.1 installation can [bootstrap Maker](../designs/hot-path.md#first-maker-compilation) with its self-hosted backend on first use. Project backend, optimization and target choices stay unchanged. Explicit runner, library and debug selections keep their usual paths. A failed bootstrap returns to Zig discovery before the graph starts.
+
 Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinks, out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 
 Workers also accept [selected stripped release-mode C objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) built by Zig for explicit x86-64 or AArch64 Linux musl targets. Debug and native C builds, links and system dependencies stay on the client.
+
+For local C compilation on Linux, Gust tracks [quoted include macros](../designs/zig-c-code.md#header-operands) defined in source or with `-D`. Adding a file beside the including source or in an earlier search directory invalidates a hit. A path used only as a string creates no dependency. Unresolved names, conflicting definitions and computed operands produce a `local` event with a reason and leave the result uncached.
+
+On misses with C, C++ or assembly sources, Gust gives Zig a fresh local compiler cache. This prevents a [previous manifest](../research/zig-c-inputs.md#a-shadow-with-zigs-cache-retained) from hiding a new header. The global tool cache and requested output locations are unchanged.
 
 On Linux, `gust zig build` caches eligible [Zig 0.17.1 translation steps](../designs/zig-c-code.md#translate-c-headers) locally. Look for `command` equal to `translate-c` in `local` and `hit` events. The input can be one project `.h` or `.c` file with ordinary include paths, simple macro names or decimal integer definitions, target, optimization, language standard and libc options. Other versions, computed macro values and unsupported flags stay with Zig. Direct `gust zig translate-c` and its stdout are unchanged.
 
@@ -174,6 +190,14 @@ gust doctor
 
 Reports `ok`, `info` (missing optional tools), or `problem` (with fix; exits 1). `--json` outputs `version`, `revision`, `platform`, `healthy`, and `checks` (`name`, `status`, `detail`, `fix`). Runs `zig version` locally without contacting workers; use `gust workers check` for workers.
 
+With `GUST_LINKER` unset or set to `default`, doctor skips linkers. To test all three candidates with local GCC and Clang on PATH, run
+
+```sh
+GUST_LINKER=auto gust doctor --json
+```
+
+Each `linker.mold`, `linker.lld` or `linker.wild` result names the drivers tested. If neither named driver exists, doctor tries `cc`. The drivers link and run temporary native C and C++ programs under a shared 15-second budget. They ignore previous probe results and leave them unchanged. A pass with any driver is `ok`. No pass is informational for `auto` and a problem for an explicitly named linker. Invalid settings produce a `linker` problem. Project flags and compiler overrides still affect actual selection.
+
 ## Shell completion
 
 Bash (`~/.bashrc`), Zsh (`~/.zshrc` after `compinit`), and Fish:
@@ -187,5 +211,7 @@ gust completion fish > ~/.config/fish/completions/gust.fish
 Delegates completion after a wrapped tool name where the shell supports it.
 
 ## Direct outputs
+
+Gust's wrapper recursion limit also applies to indirect `go`, `hare` and `c3c` launchers. When a tool repeatedly routes back into Gust, the command exits 126 and suggests correcting PATH.
 
 Direct compiles restore primary outputs and companions together (e.g., Windows `.pdb` and DLL `.lib`: `-femit-bin=out/renamed.dll` from `demo.zig` restores `out/renamed.dll`, `out/renamed.pdb`, `out/demo.lib`). Intermediate objects stay in Zig's cache. Unfamiliar output sets, out-of-project paths, symlinks, and special files defer to Zig.

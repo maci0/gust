@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -61,13 +63,24 @@ type event struct {
 }
 type report struct {
 	Actions, LocalC, Streams                    int
+	RemoteC, RemoteAsm, LocalAsm                int
+	sources                                     map[string]int
 	Inputs, Outputs, ActionSent, ActionReceived int64
 	counts
 	Reduction float64
 }
 
 func summarize(trace io.Reader, dir string) (report, error) {
-	var r report
+	return summarizeFor(trace, dir, "", nil)
+}
+
+func summarizeFor(trace io.Reader, dir, compiler string, embedded []string) (report, error) {
+	r := report{sources: make(map[string]int)}
+	keys := make(map[string]bool)
+	driver := compiler
+	if driver == "" {
+		driver = "gcc"
+	}
 	scan := bufio.NewScanner(trace)
 	scan.Buffer(nil, 16<<20)
 	for scan.Scan() {
@@ -87,11 +100,36 @@ func summarize(trace io.Reader, dir string) (report, error) {
 			if strings.HasSuffix(e.Name, ".c") {
 				r.LocalC++
 			}
+			if compiler != "" && (strings.HasSuffix(e.Name, ".c") || strings.HasSuffix(e.Name, ".S")) {
+				tool := "GCC"
+				if compiler == "clang" {
+					tool = "Clang"
+				}
+				if e.Command != compiler || !slices.Contains(embedded, e.Name) || r.sources[e.Name] != 0 ||
+					e.Reason != e.Name+" reads files that "+tool+" does not report" {
+					return r, fmt.Errorf("unexpected local compilation of %s: %s", e.Name, e.Reason)
+				}
+				r.LocalAsm++
+				r.sources[e.Name]++
+			}
 		case "hit", "retry", "unavailable", "warning":
 			return r, fmt.Errorf("unexpected %s for %s: %s", e.Event, e.Name, e.Reason)
 		case "remote":
-			if e.Worker != worker || e.Cached || e.Command != "gcc" || len(e.Key) != 64 || e.Inputs <= 0 || e.Outputs <= 0 || e.Sent <= 0 || e.Received <= 0 {
+			if e.Worker != worker || e.Cached || e.Command != driver || len(e.Key) != 64 || e.Inputs <= 0 || e.Outputs <= 0 || e.Sent <= 0 || e.Received <= 0 {
 				return r, fmt.Errorf("invalid cold worker trace for %s", e.Name)
+			}
+			if compiler != "" {
+				if _, err := hex.DecodeString(e.Key); err != nil || keys[e.Key] {
+					return r, fmt.Errorf("invalid or repeated action key for %s", e.Name)
+				}
+				keys[e.Key] = true
+			}
+			r.sources[e.Name]++
+			switch filepath.Ext(e.Name) {
+			case ".c":
+				r.RemoteC++
+			case ".S":
+				r.RemoteAsm++
 			}
 			r.Actions++
 			r.Inputs += e.Inputs
@@ -155,8 +193,13 @@ func run() error {
 	jobs := flag.Int("jobs", 8, "parallel jobs")
 	reference := flag.String("reference", "", "directory with plain build artifacts")
 	audit := flag.Bool("audit", false, "recheck a completed run without building")
+	kbuild := flag.String("kbuild", "", "audit a tinyconfig comparison for gcc or clang")
+	arch := flag.String("arch", "x86_64", "Kbuild target for the tinyconfig audit")
 	limit := flag.Duration("timeout", time.Hour, "build timeout")
 	flag.Parse()
+	if *kbuild != "" {
+		return auditKbuild(*tree, *out, *kbuild, *arch)
+	}
 	targets := flag.Args()
 	if len(targets) == 0 {
 		targets = []string{"vmlinux"}

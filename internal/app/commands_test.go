@@ -16,7 +16,6 @@ import (
 	"gust/internal/report"
 	"gust/internal/store"
 	"gust/internal/traditional"
-	"gust/internal/upgrade"
 )
 
 func TestCacheCommand(t *testing.T) {
@@ -95,6 +94,7 @@ func TestSizes(t *testing.T) {
 }
 
 func TestDoctor(t *testing.T) {
+	t.Setenv("GUST_LINKER", "")
 	bin := t.TempDir()
 	put := func(name, body string) {
 		t.Helper()
@@ -133,6 +133,11 @@ func TestDoctor(t *testing.T) {
 		t.Fatalf("missing optional tools: %+v", got)
 	}
 	put("zig", "echo 0.17.1")
+	t.Setenv("GUST_LINKER", "invalid")
+	if got := run(1); got["linker"].Status != "problem" {
+		t.Fatalf("invalid linker: %+v", got)
+	}
+	t.Setenv("GUST_LINKER", "")
 	put("ccache", "exit 9")
 	if got := run(0); got["zig"].Status != "ok" || got["ccache"].Status != "ok" {
 		t.Fatalf("%+v", got)
@@ -176,7 +181,7 @@ func TestDoctor(t *testing.T) {
 // parts that are written by hand.
 func TestCommandTable(t *testing.T) {
 	listed := strings.SplitN(help, "TOOLS", 2)[0]
-	for _, m := range regexp.MustCompile(`(?m)^  gust (?:\[options\] )?([a-z]+)`).FindAllStringSubmatch(listed, -1) {
+	for _, m := range regexp.MustCompile(`(?m)^  gust (?:\[options\] )?([a-z][a-z0-9+-]*)`).FindAllStringSubmatch(listed, -1) {
 		if m[1] != "compiler" && m[1] != "shell" && !slices.Contains(top(all), m[1]) {
 			t.Errorf("help lists %s, which is not a command", m[1])
 		}
@@ -198,9 +203,6 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s is missing from the help", c.name)
 		}
 		page := pages[c.first()]
-		if c.first() == "update" {
-			page = upgrade.Help
-		}
 		for _, o := range c.options {
 			if page != "" && strings.HasPrefix(o.Name, "--") && !strings.Contains(page, o.Name) {
 				t.Errorf("gust help %s does not mention %s", c.first(), o.Name)
@@ -222,6 +224,15 @@ func TestCommandTable(t *testing.T) {
 	}
 }
 
+func TestUpgradeDispatch(t *testing.T) {
+	args := []string{"--check", "--from", t.TempDir(), "--version", "v1.2.3"}
+	_, updateErr := own(t.Context(), options{}, append([]string{"update"}, args...), "dev", "test")
+	_, upgradeErr := own(t.Context(), options{}, append([]string{"upgrade"}, args...), "dev", "test")
+	if updateErr == nil || upgradeErr == nil || updateErr.Error() != upgradeErr.Error() {
+		t.Fatalf("empty release directory returned update: %v, upgrade: %v", updateErr, upgradeErr)
+	}
+}
+
 func TestParse(t *testing.T) {
 	for _, tc := range []struct {
 		line, name, args string
@@ -235,6 +246,7 @@ func TestParse(t *testing.T) {
 		{"cache prune --max-size 1G", "cache prune", "", false},
 		{"schema cache prune", "schema", "cache prune", false},
 		{"update --version v1.2.3 --from dir", "update", "", false},
+		{"upgrade --check --version v1.2.3 --from dir --json", "upgrade", "", true},
 	} {
 		p, err := parse(strings.Fields(tc.line))
 		if err != nil || p.name != tc.name || strings.Join(p.args, " ") != tc.args || p.json != tc.json {
