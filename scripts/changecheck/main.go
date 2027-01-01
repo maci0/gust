@@ -4,6 +4,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -32,10 +33,19 @@ EXAMPLES
 
 type span struct{ start, end int }
 
+type location struct {
+	start, startCol, end, endCol uint32
+}
+type count struct {
+	weight int
+	hit    bool
+}
+
 type file struct {
-	changes, missed []span
-	measured        bool
-	hits, total     int
+	changes     []span
+	blocks      map[location]count
+	measured    bool
+	hits, total int
 }
 
 type change map[string]*file
@@ -92,33 +102,33 @@ func changed(data []byte) (change, error) {
 }
 
 // Parse the scanner buffer in place. The result is valid only until Scan.
-func record(line []byte) (path []byte, start, end, weight int, hit, ok bool) {
+func record(line []byte) (path []byte, loc location, c count, ok bool) {
 	p, rest, _ := bytes.Cut(line, []byte(":"))
 	path, ok = bytes.CutPrefix(p, []byte("gust/"))
 	if !ok || !bytes.HasSuffix(path, []byte(".go")) {
-		return nil, 0, 0, 0, false, false
+		return nil, loc, c, false
 	}
-	var fields [6]uint64
+	var fields [6]uint32
 	for i, sep := range []byte(".,.  \x00") {
 		at := len(rest)
 		if sep != 0 {
 			at = bytes.IndexByte(rest, sep)
 			if at < 0 {
-				return nil, 0, 0, 0, false, false
+				return nil, loc, c, false
 			}
 		}
 		v, err := strconv.ParseUint(string(rest[:at]), 10, 32)
 		if err != nil || i < 4 && v == 0 {
-			return nil, 0, 0, 0, false, false
+			return nil, loc, c, false
 		}
-		fields[i] = v
+		fields[i] = uint32(v)
 		if sep != 0 {
 			rest = rest[at+1:]
 		}
 	}
-	start, end = int(fields[0]), int(fields[2])
-	return path, start, end, int(fields[4]), fields[5] != 0,
-		start < end || start == end && fields[1] <= fields[3]
+	loc = location{fields[0], fields[1], fields[2], fields[3]}
+	return path, loc, count{int(fields[4]), fields[5] != 0},
+		loc.start < loc.end || loc.start == loc.end && loc.startCol <= loc.endCol
 }
 
 func (files change) read(r io.Reader) error {
@@ -127,7 +137,7 @@ func (files change) read(r io.Reader) error {
 		return errors.New("invalid Go coverage header")
 	}
 	for scan.Scan() {
-		path, start, end, n, hit, ok := record(scan.Bytes())
+		path, loc, c, ok := record(scan.Bytes())
 		if !ok {
 			return fmt.Errorf("invalid Gust coverage record %q", scan.Text())
 		}
@@ -138,16 +148,26 @@ func (files change) read(r io.Reader) error {
 		f.measured = true
 		// Git hunks are ordered. A block spanning two changed lines still
 		// contributes its statement count just once.
-		i := sort.Search(len(f.changes), func(i int) bool { return f.changes[i].end >= start })
-		if n == 0 || i == len(f.changes) || f.changes[i].start > end {
+		i := sort.Search(len(f.changes), func(i int) bool { return f.changes[i].end >= int(loc.start) })
+		if c.weight == 0 || i == len(f.changes) || f.changes[i].start > int(loc.end) {
 			continue
 		}
-		f.total += n
-		if !hit {
-			f.missed = append(f.missed, span{start, end})
-		} else {
-			f.hits += n
+		// -coverpkg can report the same block in several test binaries.
+		// Count it once, exercised if any of the binaries ran it.
+		if f.blocks == nil {
+			f.blocks = make(map[location]count)
 		}
+		prev, exists := f.blocks[loc]
+		if !exists {
+			f.total += c.weight
+		} else if prev.weight != c.weight {
+			return fmt.Errorf("conflicting statement counts at %s:%d", path, loc.start)
+		}
+		if c.hit && !prev.hit {
+			f.hits += c.weight
+		}
+		c.hit = c.hit || prev.hit
+		f.blocks[loc] = c
 	}
 	return scan.Err()
 }
@@ -172,8 +192,17 @@ func (files change) report(out io.Writer, strict bool) error {
 		hits += f.hits
 		total += f.total
 		fmt.Fprintf(out, "%6.2f%%             %5d/%-5d   %s\n", 100*float64(f.hits)/float64(f.total), f.hits, f.total, name)
-		for _, b := range f.missed {
-			fmt.Fprintf(out, "  missed                         %s:%d-%d\n", name, b.start, b.end)
+		var missed []location
+		for loc, c := range f.blocks {
+			if !c.hit {
+				missed = append(missed, loc)
+			}
+		}
+		slices.SortFunc(missed, func(a, b location) int {
+			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.startCol, b.startCol), cmp.Compare(a.end, b.end), cmp.Compare(a.endCol, b.endCol))
+		})
+		for _, b := range missed {
+			fmt.Fprintf(out, "  missed                         %s:%d.%d-%d.%d\n", name, b.start, b.startCol, b.end, b.endCol)
 		}
 	}
 	fmt.Fprintf(out, "Exercised %d of %d statements in changed blocks. Files without a profile: %d\n", hits, total, missing)

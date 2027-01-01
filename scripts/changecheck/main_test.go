@@ -44,11 +44,33 @@ gust/elsewhere.go:1.2,3.5 10 0
 	if err := files.report(&out, true); err == nil {
 		t.Fatal("missed block passed")
 	}
-	if !strings.Contains(out.String(), "75.00%") || !strings.Contains(out.String(), "test.go:8-9") || strings.Contains(out.String(), "other.go") {
+	if !strings.Contains(out.String(), "75.00%") || !strings.Contains(out.String(), "test.go:8.2-9.2") || strings.Contains(out.String(), "other.go") {
 		t.Fatal(out.String())
 	}
 	if err := files.report(io.Discard, false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCrossPackageProfiles(t *testing.T) {
+	f := change{"x.go": {changes: []span{{2, 4}}}}
+	err := f.read(strings.NewReader(`mode: atomic
+gust/x.go:4.1,4.2 1 0
+gust/x.go:2.1,2.4 2 0
+gust/x.go:2.6,2.7 1 0
+gust/x.go:2.1,2.4 2 1
+gust/x.go:2.1,2.4 2 0
+gust/x.go:4.1,4.2 1 0
+`))
+	if err != nil || f["x.go"].total != 4 || f["x.go"].hits != 2 {
+		t.Fatal(err, f["x.go"])
+	}
+	var out bytes.Buffer
+	if err := f.report(&out, false); err != nil || !strings.Contains(out.String(), "x.go:2.6-2.7") || strings.Index(out.String(), "x.go:2.6") > strings.Index(out.String(), "x.go:4.1") {
+		t.Fatal(err, out.String())
+	}
+	if f.read(strings.NewReader("mode: atomic\ngust/x.go:2.1,2.4 3 1\n")) == nil {
+		t.Fatal("accepted conflicting profiles")
 	}
 }
 

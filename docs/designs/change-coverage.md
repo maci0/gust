@@ -17,7 +17,7 @@ The [handbook tests](../docs_test.go) check documented commands, settings, trace
 
 ## Design
 
-Use an atomic Go test profile and the added line ranges in a zero-context diff. Count a block's statements once whenever it intersects an added range. List uncovered ranges by file and line. Separate unavailable profiles and changes outside measured statements from covered code.
+Use an atomic Go test profile and the added line ranges in a zero-context diff. Count a block's statements once whenever it intersects an added range. For cross-package profiles, combine records by filename and both line and column endpoints. Each block is covered if any test binary exercised it. List uncovered ranges in source order. Separate unavailable profiles and changes outside measured statements from covered code.
 
 ## Settings
 
@@ -39,7 +39,7 @@ Test overlapping hunks, deletes, missing profiles, partial and full coverage, in
 
 ## Measurement
 
-The [profile benchmark](../../scripts/changecheck/main_test.go) scans 12,001 records with one changed file. On a Ryzen 9 7950X with Go 1.27.5 and one CPU, the median of five 500 ms runs fell from 6.36 ms with regular expression submatches to 0.82 ms with in-place parsing (7.8×). Allocations fell from 2,884,625 to 4,240 bytes per report (99.85% less). These numbers exclude compilation and test execution.
+The [profile benchmark](../../scripts/changecheck/main_test.go) scans 12,001 records with one changed file. On a Ryzen 9 7950X with Go 1.27.5 and one CPU, the median of five 500 ms runs fell from 6.36 ms with regular expression submatches to 0.86 ms with in-place parsing and duplicate handling (7.4×). Allocations fell from 2,884,626 to 4,560 bytes per report (99.84% less). These numbers exclude compilation and test execution.
 
 ## Out of scope
 

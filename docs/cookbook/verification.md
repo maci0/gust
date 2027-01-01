@@ -110,7 +110,7 @@ To require every changed Go block to have run, check the fresh profile from the 
 scripts/headless.sh go run ./scripts/changecheck --require-full .scratch/coverage.out
 ```
 
-Each count includes all statements in a Go coverage block touching an added or modified line. A block crossing several hunks counts once. A file outside the current build may have no profile. Test files and deleted lines are excluded. The complete function report is in `.scratch/coverage-functions.txt`.
+Each count includes all statements in a Go coverage block touching an added or modified line. A block crossing several hunks counts once. When `-coverpkg` emits the same block for several test binaries, a hit in any binary covers the block. A file outside the current build may have no profile. Test files and deleted lines are excluded. The complete function report is in `.scratch/coverage-functions.txt`.
 
 An exercised block can still have untested conditions. Separate commands such as Zig smoke tests do not contribute to this profile. Verify the relevant compiler, worker and failure cases independently.
 
