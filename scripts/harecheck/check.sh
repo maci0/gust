@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
+live=0
+if [[ ${1:-} == --live ]]; then
+    live=1
+    shift
+    export GUST_CONFIG
+    GUST_CONFIG=$(realpath "${GUST_CONFIG:?Set GUST_CONFIG to the assigned workers file}")
+    workers=$(jq -ce '.workers | sort | select(length > 0 and length <= 4 and (unique | length) == length and all(.[]; test("^gust-[a-zA-Z0-9_.-]+$")))' "$GUST_CONFIG")
+fi
 if [[ $# -lt 1 || $# -gt 2 ]]; then
-    echo 'Usage: scripts/headless.sh bash scripts/harecheck/check.sh bin/gust [project-directory]' >&2
+    echo 'Usage: scripts/headless.sh bash scripts/harecheck/check.sh [--live] bin/gust [project-directory]' >&2
     exit 2
 fi
 gust=$(realpath "$1")
@@ -21,12 +29,17 @@ cd "$project"
 [[ $(hare version) == 'hare 0.26.3' && $(harec -v) == 'harec 0.26.3' ]] ||
     { echo 'Expected Hare and harec 0.26.3' >&2; exit 1; }
 command -v qbe jq bwrap >/dev/null
-export LC_ALL=C SOURCE_DATE_EPOCH=1600000000
-export HARECACHE="$root/hare" GUST_CACHE_DIR="$root/client" GUST_CONFIG="$root/config"
-export GUST_WORKERS=gust-fixture GUST_ROUTE=remote GUST_KEEPALIVE=off GUST_WORKER_SLOTS=2
-unset GUST_SORTIE GUST_VIA GUST_WORKER_BIN
-export GUST_PROVIDER="env -i PATH=/usr/bin:/bin HOME=$root/{name} GOMAXPROCS=2 sh -c {script}"
-args=(hare build -j2 -R -o "$root/program")
+export LC_ALL=C SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1600000000}
+export HARECACHE="$root/hare" GUST_CACHE_DIR="$root/client"
+export GUST_ROUTE=remote GUST_KEEPALIVE=off GUST_WORKER_SLOTS=1
+unset GUST_WORKERS GUST_PROVIDER GUST_SORTIE GUST_VIA GUST_WORKER_BIN
+if (( !live )); then
+    export GUST_CONFIG="$root/config" GUST_WORKERS=gust-fixture GUST_WORKER_SLOTS=2
+    export GUST_PROVIDER="env -i PATH=/usr/bin:/bin HOME=$root/{name} GOMAXPROCS=2 sh -c {script}"
+fi
+jobs=2
+if (( live )); then jobs=$(jq length <<<"$workers"); fi
+args=(hare build -j"$jobs" -R -o "$root/program")
 run_build() {
     local phase=$1
     shift
@@ -60,19 +73,26 @@ run_build plain
 modules=$(grep -c '\.ssa$' "$root/baseline")
 actions=$((2 * modules))
 run_build remote "$gust" --trace=json
-events 'length > 0 and all(.[]; .event == "remote" and .worker == "gust-fixture" and (.cached | not)) and
+events 'length > 0 and all(.[]; .event == "remote") and
     ([.[] | select(.command == "harec")] | length)*2 == length and ([.[] | select(.command == "qbe")] | length)*2 == length'
 jq -rs '"actions=\(length) action_wire_bytes=\(map(.wire_sent_bytes + .wire_received_bytes) | add) tool_wire_sent_bytes=\(map(.tool_wire_sent_bytes) | add)"' "$root/trace"
-blobs="$root/gust-fixture/.cache/gust/worker/blobs"
-[[ -d $blobs ]]
-if grep -rFql -- "$project" "$blobs"; then
-    echo "Unexpected checkout prefix in a worker blob" >&2
-    exit 1
+if (( live )); then
+    jq -rs 'group_by(.worker)[] | [.[0].worker,length,([.[]|select(.cached|not)]|length)] | @tsv' "$root/trace"
+    jq -es --argjson expected "$workers" '([.[]|select(.cached|not)|.worker]|unique) == $expected' "$root/trace" >/dev/null
+else
+    events 'all(.[]; .worker == "gust-fixture" and (.cached | not))'
+    blobs="$root/gust-fixture/.cache/gust/worker/blobs"
+    [[ -d $blobs ]]
+    if grep -rFql -- "$project" "$blobs"; then
+        echo "Unexpected checkout prefix in a worker blob" >&2
+        exit 1
+    fi
 fi
 run_build noop "$gust" --trace=json
 events 'true' 0
 run_build replay "$gust" --trace=json
 events 'all(.[]; .event == "hit")'
+if (( live )); then exit 0; fi
 GUST_CACHE_DIR="$root/local" run_build local "$gust" --local --trace=json
 events 'all(.[]; .event == "local" and .reason == "client selected")'
 GUST_CACHE_DIR="$root/local" run_build local_replay "$gust" --local --trace=json
