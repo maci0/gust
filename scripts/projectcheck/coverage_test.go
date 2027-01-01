@@ -3,6 +3,10 @@ package main
 import (
 	"crypto/sha256"
 	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"gust/scripts/internal/zigcheck"
@@ -55,6 +59,56 @@ func TestPlainComparison(t *testing.T) {
 		if err := s.compare("edit", bad); err == nil {
 			t.Fatal("accepted different outputs or diagnostics")
 		}
+	}
+}
+
+func TestLibraryEdit(t *testing.T) {
+	s := suite{options: options{size: 1, seed: 1}, dir: t.TempDir(), route: "local", keys: map[string]string{}}
+	tr := zigcheck.Trace{Actions: map[string]zigcheck.Event{}, Passes: []zigcheck.Event{{Name: "computed", Reason: computed}}}
+	for name, cmd := range map[string]string{"part0": "build-exe", "generator": "build-exe", "capp": "build-exe", "consumer": "build-exe", "fixed": "build-lib", "dynamic": "build-lib"} {
+		s.keys[name] = "old-" + name
+		tr.Actions[name] = zigcheck.Event{Event: "hit", Command: cmd, Key: s.keys[name], Cached: true}
+	}
+	s.keys["consumer-request"] = "old-request"
+	for name, code := range map[string]string{"bin/part0": "93", "bin/capp": "9", "bin/consumer": "16", "bin/computed": "65", "lib/libdynamic.so": "1", "lib/libfixed.a": "1"} {
+		if err := write(s.dir, "zig-out/"+name, "#!/bin/sh\nexit "+code+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(s.dir, "zig-out", name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var checked int
+	for _, p := range phases(1, 1, "pkg") {
+		switch p.name {
+		case "library":
+			if !slices.Equal(p.misses, []string{"dynamic", "consumer"}) || p.file != "dynamic.zig" {
+				t.Fatal("incorrect library edit")
+			}
+			tr.Actions["dynamic"] = zigcheck.Event{Event: "local", Command: "build-lib", Key: "edited-library"}
+			tr.Actions["consumer"] = zigcheck.Event{Event: "local", Command: "build-exe", Key: "edited-request"}
+		case "relinked":
+			tr.Actions["dynamic"] = zigcheck.Event{Event: "hit", Command: "build-lib", Key: "edited-library", Cached: true}
+			a := zigcheck.Event{Event: "hit", Command: "build-exe", Key: "old-consumer", Cached: true}
+			tr.Actions["consumer"] = a
+			if err := s.coverage(p, tr); err == nil || !strings.Contains(err.Error(), "old result key") {
+				t.Fatalf("did not detect stale shared link: %v", err)
+			}
+			a.Key = "edited-consumer"
+			tr.Actions["consumer"] = a
+		default:
+			continue
+		}
+		if err := s.coverage(p, tr); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.outputs(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		checked++
+	}
+	if checked != 2 {
+		t.Fatal("missing library phase")
 	}
 }
 

@@ -158,9 +158,17 @@ func (s *suite) coverage(p phase, tr zigcheck.Trace) error {
 		if p.extra && name == "part0" {
 			key = "extra"
 		}
+		// Client links trace a request on a miss and the discovered
+		// result on a hit. Compare each against its own previous key.
+		clientLink := name == "capp" || name == "consumer"
+		if clientLink && route != "hit" {
+			key += "-request"
+		}
 		if route == "hit" {
-			// Client links have separate lookup keys after dependency discovery.
-			if name == "capp" && p.name == "warm" || name == "consumer" && (p.name == "warm" || p.name == "relinked") {
+			if clientLink && p.name == "warm" || name == "consumer" && p.name == "relinked" {
+				if a.Key == s.keys[key] {
+					return fmt.Errorf("%s: old result key after relink", name)
+				}
 				s.keys[key] = a.Key
 			}
 			if a.Key != s.keys[key] {
