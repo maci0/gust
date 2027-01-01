@@ -81,6 +81,15 @@ Nested calls (`gust make CC='gust cc'`, `MAKE='gust make'`, recipes, `CC='gust c
 
 ## Workers for C and C++
 
+To verify one to four trusted, enrolled Sortie workers on Linux x86-64, install GCC, G++, Make and jq. Run this check in the background. It uses the saved worker file and overrides the route and slot counts for the fixture.
+
+```sh
+make build
+scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust
+```
+
+The check compares 24 objects and 24 dependency files with plain Make on each build. Default Make and a shell build after a header edit must use every worker. A clean replay must hit the client cache for every source. Output columns give the worker, action count, bytes sent and bytes received for the actions. The offline nested suite reports `SKIP` for three cases if ccache is missing.
+
 With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake`, and `gust makepkg` compile GCC C/C++ jobs remotely on Linux x86-64 workers with [Bubblewrap](https://github.com/containers/bubblewrap) (no remote compiler needed; Gust ships client GCC once):
 
 ```sh

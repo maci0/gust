@@ -9,6 +9,16 @@ date: 2026-12-31
 
 **Gust compiled gRPC, OpenCV, and LLVM on eight 4-CPU VMs with no installed compiler; 596/596 sampled objects matched local GCC byte-for-byte.** Links, archives, and PCH creation stayed local.
 
+## Four-worker Make and shell check
+
+On 2027-01-01 the [live check](../../scripts/cppcheck/live.sh) ran with Gust at `a7e6fd8` and four Sortie workers. Each row matched all 24 objects and 24 dependency files from a fresh plain GCC build. The check used one slot per worker and forced remote routing to detect local fallback. It verifies placement and correctness, not automatic scheduling speed.
+
+| Build | Remote actions by worker in enrollment order | Client hits | Local compiles |
+| --- | --- | ---: | ---: |
+| Default Make | 4, 4, 8, 8 | 0 | 0 |
+| Delete outputs and rebuild | 0, 0, 0, 0 | 24 | 0 |
+| Change the shared header and run Make inside Gust's Bash shell | 7, 7, 4, 6 | 0 | 0 |
+
 ## CMake projects
 
 Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:

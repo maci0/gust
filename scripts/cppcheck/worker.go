@@ -18,6 +18,8 @@ import (
 	"time"
 )
 
+var errNoCCache = errors.New("ccache unavailable")
+
 const workerStandIn = `#!/bin/sh
 set -eu
 test "$#" = 4 && test "$1" = exec && test "$2" = gust-gcc-fixture && test "$3" = --
@@ -113,7 +115,11 @@ func checkWorkers(ctx context.Context, gust, part string, out io.Writer) error {
 	running.Wait()
 	for i, c := range checks {
 		result := "PASS"
-		if failed[i] != nil {
+		if errors.Is(failed[i], errNoCCache) {
+			result = "SKIP"
+			c.name += " (" + errNoCCache.Error() + ")"
+			failed[i] = nil
+		} else if failed[i] != nil {
 			result = "FAIL"
 		}
 		fmt.Fprintf(out, "%s  %s\n", result, c.name)

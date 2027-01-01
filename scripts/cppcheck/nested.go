@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -131,8 +132,15 @@ func checkNestedCase(ctx context.Context, gust string, tc nestedCase) error {
 		"GUST_WORKERS=gust-gcc-fixture", "GUST_SORTIE=" + root + "/sortie", "GUST_ROUTE=remote", "GUST_KEEPALIVE=off", "GUST_TRACE=json",
 		"GUST_CONFIG=" + root + "/workers.json", "GUST_CACHE_DIR=" + root + "/cache", "FIXTURE_ROOT=" + root, "HELPER=" + bin + "/gust"}, tc.env...)
 	if ccache := len(tc.env) != 0 && tc.env[0] == "CCACHE_DISABLE="; ccache {
-		if _, err := exec.LookPath("ccache"); err != nil {
-			return nil
+		path, err := exec.LookPath("ccache")
+		if errors.Is(err, exec.ErrNotFound) {
+			return errNoCCache
+		}
+		if err != nil {
+			return fmt.Errorf("ccache: %w", err)
+		}
+		if err := os.Symlink(path, filepath.Join(bin, "ccache")); err != nil {
+			return err
 		}
 		// Only its absence turns ccache on.
 		kept := env[:0]

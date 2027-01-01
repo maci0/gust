@@ -1,11 +1,20 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestMissingCCacheIsSkipped(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	tc := nestedCase{env: []string{"CCACHE_DISABLE="}}
+	if err := checkNestedCase(t.Context(), "/unused", tc); !errors.Is(err, errNoCCache) {
+		t.Fatalf("missing ccache returned %v, want skip", err)
+	}
+}
 
 func TestCompare(t *testing.T) {
 	a := result{[]byte("same input"), []byte("same output"), "20", "29"}
