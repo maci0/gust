@@ -18,6 +18,7 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 | Get all ten flagship projects building through normal commands prefixed with Gust. Automatically split eligible compiler jobs across trusted worker cores without project edits, external compiler wrappers, or per-project remote settings. | [Flagship targets](roadmaps/target-projects.md#flagship-targets-10) |
 | Use only explicitly allocated `gust-` sessions for flagship checks. Provision serially within the current allocation and verify placement on enrolled workers. | [Sortie enrollment](cookbook/sortie.md#enroll-sessions-once) |
 | Prefix the usual command with `gust zig`, `gust make` or `gust cargo`. Gust does whatever it takes. | [Command line](contracts/cli.md) |
+| Keep the CLI Spec and Command Line Interface Guidelines visible as Gust's CLI design references. | [Command line](contracts/cli.md) |
 | Cross-compilation works the same way | [Fleet checks](cookbook/fleet.md) |
 | Use distcc, ccache and sccache transparently for traditional projects | [Compiler wrappers](cookbook/traditional.md) |
 | Run the installed Rebrew CLI with its own CMake graph, runner and isolation. Compare compile-only objects against plain Rebrew using local Guild and HolidayDecomp inputs and publish sanitized measurements. | [Rebrew boundary](designs/rebrew.md) |

@@ -6,6 +6,8 @@ audience: users, operators
 
 # Command line
 
+Gust uses the [CLI Spec](https://clispec.dev/) to guide machine-readable output and schema discovery, and the [Command Line Interface Guidelines](https://clig.dev/) to guide help, naming, and error messages. See [CLI standards research](../research/cli-standards.md) for the conventions Gust adopts.
+
 Place Gust options before the tool; arguments after the tool belong to that tool. Gust writes diagnostics to stderr; the child owns stdout and exit status.
 
 | Command | Behavior |

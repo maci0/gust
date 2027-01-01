@@ -198,6 +198,7 @@ make install-skill
 | Check whether Gust supports my language or compiler | [Supported programming languages](docs/contracts/languages.md) |
 | Fix a problem | [Troubleshooting](docs/cookbook/troubleshooting.md) |
 | Look up a command or setting | [Command line](docs/contracts/cli.md) · [Configuration](docs/contracts/configuration.md) |
+| See the CLI standards Gust draws on | [CLI Spec](https://clispec.dev/) · [Command Line Interface Guidelines](https://clig.dev/) |
 | Update or go back to an older version | [Update guide](docs/cookbook/update.md) · [Releases](RELEASES.md) · [Changelog](CHANGELOG.md) |
 | Build and verify reproducible outputs | [Reproducible builds](docs/cookbook/reproducible-builds.md) |
 | See what is planned | [Roadmap](docs/roadmaps/plan.md) · [Designs](docs/INDEX.md#designs) |
