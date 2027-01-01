@@ -48,6 +48,7 @@ audience: users, operators, contributors
 | Combined cold builds with empty and populated compiler caches | [Cold build measurements](reports/cold-builds.md) |
 | Startup memoization savings | [Startup measurements](reports/startup.md) |
 | Native CPU query overhead | [Native CPU detection](reports/native.md) |
+| Native ELF linker speed and compatibility | [GCC and Clang comparisons](reports/linkers.md) |
 | Session reuse savings | [Session measurements](reports/sessions.md) |
 | Cold worker connections and patch base copies | [Worker setup measurements](reports/worker-setup.md) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
