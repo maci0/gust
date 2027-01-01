@@ -13,6 +13,14 @@ Run the [offline check](../../scripts/harecheck/check.sh) with the [listed tools
 make harecheck
 ```
 
+To include compiler launches and worker recovery in the [changed-block check](../cookbook/verification.md#review-test-coverage), combine a fresh profile with counters from an instrumented driver. Set `BASE` to the same comparison ref for both checks.
+
+```sh
+make coverage
+make build
+scripts/headless.sh bash scripts/harecheck/coverage.sh bin/gust .scratch/coverage.out
+```
+
 Hare hashes the tool modification times and cache path into filenames that can reach the linked symbol table. The check empties the same private `HARECACHE` between comparisons. Changing its path changed the binary in the initial probe. Plain and prefixed builds then agreed on SHA-256 and names for every SSA, typedef, assembly, object and binary file.
 
 ## Six-module release build
