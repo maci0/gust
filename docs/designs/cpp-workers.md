@@ -41,6 +41,8 @@ Extend the [verified layouts](../research/cpp-and-linkers.md#cross-gcc-and-separ
 
 Extend the isolated Kbuild comparison to select GCC or `LLVM=1` consistently, with or without `O=`. Use an absolute host compiler, identical paths and fixed build metadata. Capture the plain kernel, configuration, symbol map, object inventory and any requested modules before cleaning and reconfiguring. Check the ELF machine, match target C and assembly compilations to worker traces, then repeat the wrapped build without cleaning. Reject unexpected local work, worker errors, missing traces and object recompilation. Keep the full-size wire budget separate from small correctness checks and preserve the existing live audit.
 
+Reuse the exact [AArch64 Kbuild selection](../research/cpp-and-linkers.md#aarch64-gcc-for-kbuild) for the isolated comparison. Record the target alongside the reference. Check the prefixed command saved by Kbuild, the GCC trace and the machine, class and byte order of both kernel and module. A conflicting environment or mismatched target must fail the audit.
+
 ### Eligible commands
 
 Accept single-source `-c` compiles whose expanded `@file` args all belong to known option families:

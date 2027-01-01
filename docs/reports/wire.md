@@ -187,7 +187,7 @@ The comparison sent 40,248,727 bytes and received 2,900,273 against 1,996,327,19
 
 On 2027-01-01, the [offline Make fixture](../cookbook/traditional.md#workers-for-c-and-c) with `mipsel-linux-gnu` GCC and G++ 16.1.0 sent 12 C and 12 C++ compilations to one isolated x86-64 worker. All 24 ELF32 little-endian MIPS objects and 24 depfiles matched plain Make. The clean replay hit the client 24 times. Editing the shared header sent all 24 compilations back to the worker and again matched plain Make. Both the Zig shim and Go fallback passed.
 
-The Zig shim run sent 21,522 bytes and received 15,427 for initial actions, then sent 21,617 and received 7,883 after the edit. Replay used zero action bytes. These figures exclude toolchain and session setup. This compile-only comparison measures placement and parity. It establishes neither a 10,000× speedup nor 99% overall resource savings. A new compilation still runs GCC and each cache hit checks inputs and restores verified outputs. AArch64 G++ has alias and target-guard tests only.
+The Zig shim run sent 21,522 bytes and received 15,427 for initial actions, then sent 21,617 and received 7,883 after the edit. Replay used zero action bytes. These figures exclude toolchain and session setup. This compile-only comparison measures placement and parity. It establishes neither a 10,000× speedup nor 99% overall resource savings. A new compilation still runs GCC and each cache hit checks inputs and restores verified outputs.
 
 ### Live kernel placement
 
@@ -208,6 +208,8 @@ scripts/headless.sh bash scripts/kernelwire/live.sh --verify "$LIVE" "$GUST_CONF
 ```
 
 ### AArch64 kernel cross-build
+
+The [offline Make comparison](../cookbook/traditional.md#workers-for-c-and-c) with the explicit `aarch64-linux-gnu` argument passed on 2027-01-01. Arch Linux GCC and G++ 16.2.0, binutils 2.47, glibc 2.44 and Linux API headers 7.0 were checksum-verified and mounted read-only in a private Bubblewrap overlay. The Zig shim sent 24 initial actions to an isolated worker, replayed all 24 locally and sent 24 after the header edit. All 12 C and 12 C++ ELF64 little-endian AArch64 objects and their depfiles matched plain Make each time. Nothing ran on the target.
 
 On 2027-01-01, Linux 6.19 `defconfig` cross-built for `aarch64-linux-gnu` with GCC 16.2.0 and binutils 2.47. Two x86-64 Sortie workers with four slots each handled **4,314 actions** (2,191 and 2,123), including 92 worker-cache hits. All **4,518 objects**, `.config`, `System.map`, `vmlinux.o` and `vmlinux` matched plain Make at the same path. The AArch64 `vmlinux` SHA-256 was `727b88c772349fbbc3520e4869f582561c2dbfd8bf9c853e7923b0cf0e483a71`.
 
