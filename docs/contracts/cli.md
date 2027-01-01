@@ -116,9 +116,11 @@ For `gust zig build` on Linux x86-64, a direct Zig 0.17.1 installation can [boot
 
 For Bazel and Buck2, `pass` describes delegation of the whole invocation and `command` identifies the client. Gust's `--local` and `--no-cache` cannot disable a client's own executor or cache. Use native logs to determine where actions ran.
 
-Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinked or out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
+Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Embed paths can also [join plain quoted strings](../designs/zig-workers.md#concatenated-embed-paths) with `++`. Other computed paths, symlinked or out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 
 Workers also accept [selected stripped release-mode C objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) built by Zig for explicit x86-64 or AArch64 Linux musl targets. Debug and native C builds, links and system dependencies stay on the client.
+
+For those objects, [project include directories](../designs/zig-workers.md#project-include-directories) can use top-level `-I dir` or `-Idir` before the module boundary. Use clean project subdirectories and literal quoted or angle-bracket `.h` names. All headers must resolve in the project when using `-I`. Mixed bundled and project searches, external paths, per-file include flags and unresolved names keep the original local route.
 
 For local C compilation on Linux, Gust tracks [quoted include macros](../designs/zig-c-code.md#header-operands) defined in source or with `-D`. Adding a file beside the including source or in an earlier search directory invalidates a hit. A path used only as a string creates no dependency. Unresolved names, conflicting definitions and computed operands produce a `local` event with a reason and leave the result uncached.
 
@@ -178,6 +180,14 @@ Exit 1 **without** an error object means the command succeeded and found a probl
 
 ## Worker status
 
+To replace the selection with four explicitly allocated, trusted sessions, use
+
+```sh
+gust workers set --ranges gust-01..gust-04
+```
+
+`--ranges` interprets only the first argument as an inclusive range. Additional names follow in the given order. Both endpoints need the same nonempty prefix and increasing decimal suffixes. If either suffix has leading zeros, use equal widths. Invalid or duplicate names leave the previous enrollment intact. A normal `workers set`, `--workers` or `GUST_WORKERS` always treats dots literally. See [storage and bulk operations](configuration.md#numbered-workers).
+
 `gust workers list` inspects the local keeper without connecting. A session must match the worker name, configured provider command and gateway. Changing the provider or `GUST_SORTIE` can leave the old session open until expiry while the new route shows `closed`.
 
 | Status | Meaning |
@@ -185,6 +195,7 @@ Exit 1 **without** an error object means the command succeeded and found a probl
 | `open` | Verified session waiting for next build |
 | `in use` | Active in a build |
 | `closed` | Next build will open it |
+| `range` | More than 256 names represented by one bracketed declaration. Individual connection states are omitted |
 
 `gust workers check` connects, compares Zig versions, leaves sessions open, prints `ready`/`failed` with detail, and exits 1 if any failed. `--json` outputs `via` and `workers` (`name`, `status`, `detail`; `check` adds `zig`, `toolchain`).
 

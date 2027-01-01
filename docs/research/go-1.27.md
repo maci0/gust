@@ -7,6 +7,12 @@ date: 2026-12-31
 
 # What Go 1.27 offers Gust
 
+## Repeating the Gust build
+
+Checked 2027-01-01 at `a6a7600`. Two warm `make build` runs took 2.34 s each. Zig 0.17.1 [shim compilation](../../scripts/build.sh) alone took 2.26–2.29 s. Adding an explicit `--cache-dir` still took 2.30 s on the second build. Gust's [existing direct build path](../../internal/app/app.go) instead returned a verified hit. Its output matched the direct shim byte for byte. The [workflow](../../.github/workflows/release.yml) ran separate Make invocations with a phony build prerequisite on main pushes.
+
+The [Go cache](https://pkg.go.dev/cmd/go#hdr-Build_and_test_caching) separates test results from compiled packages. `go clean -testcache` expires only the former. [setup-go](https://github.com/actions/setup-go#caching-dependency-files-and-build-outputs) supports reusing compiled objects with a `go.mod` key. [GitHub's cache scope](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache) limits a PR's own cache to its merge ref. The build requires no external Go modules. A cache miss must work. Release packaging and publishing must remain independent of restored caches.
+
 ## Measuring changed code
 
 Checked 2027-01-01 against Go 1.27.5. The [Go coverage guide](https://go.dev/doc/build-cover) shows the profile's file, positions, statement weight and execution count. [Go's instrumentation notes](https://go.dev/blog/cover#basic-blocks) explain why this cannot measure every branch. Use [Git zero-context hunks](https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---unifiedltngt) to identify affected blocks.

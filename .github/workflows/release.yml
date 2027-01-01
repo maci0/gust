@@ -25,7 +25,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: false
+          cache: ${{ github.ref_type != 'tag' }}
+          cache-dependency-path: go.mod
+      - name: Expire test results after restoring compiled Go packages
+        if: github.ref_type != 'tag'
+        run: go clean -testcache
       - name: Verify and install Zig 0.17.1
         working-directory: ${{ runner.temp }}
         run: |
@@ -45,11 +49,8 @@ jobs:
             GUST_BUILD_SHIM=on GUST_ZIG_SHIM=zig make smoke
             make shimcheck
             scripts/traditional-smoke.sh --require-shim
-            make enginecheck
-            scripts/headless.sh go run ./scripts/fleetcheck --gust "$PWD/bin/gust"
-            scripts/headless.sh go run ./scripts/ccodecheck --gust "$PWD/bin/gust"
-            make projectcheck PROJECTCHECK_FLAGS="--size 64 --jobs 16"
-            make reprocheck
+            make -j1 enginecheck fleetcheck ccodecheck projectcheck reprocheck \
+                PROJECTCHECK_FLAGS="--size 64 --jobs 16"
           fi
       - name: Compare the C3 0.8.7 nolibc project and selected object
         if: github.event_name == 'pull_request'

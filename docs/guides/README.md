@@ -8,7 +8,7 @@ audience: project maintainers, agents
 
 ## Quick start
 
-With [Gust installed](../../README.md#quick-start) and [workers enrolled](../cookbook/sortie.md), run the usual build with a trace. For a Zig project, run this in the project root.
+With [Gust and two workers ready](#set-up-the-examples), run the usual build with a trace. For a Zig project, run this in the project root.
 
 ```sh
 gust --trace=json zig build
@@ -20,6 +20,8 @@ gust --trace=json zig build
 
 Link the language page directly from your project's build instructions. Each guide explains how to inspect your build, make the smallest useful change, run an example and verify the result.
 
+**Compiling** turns source code into a file that a later step can use. An **object file** (`.o`) holds compiled code for part of a program. An **archive** can bundle code and information about the functions and types available to other components. **Linking** combines compiled parts and resolves calls between them to produce the executable you run.
+
 | Project guide | What can run at the same time | Where the example finishes |
 | --- | --- | --- |
 | [Zig](zig.md) | Independent object builds from `build.zig` | Zig links the calculator on your machine. |
@@ -30,10 +32,31 @@ Link the language page directly from your project's build instructions. Each gui
 | [Hare](hare.md) | Independent module builds and ready QBE jobs | Assembly and linking run locally. |
 | [C3](c3.md) | Explicit portable object builds | The local C driver links the calculator. |
 
+## Set up the examples
+
+These guides follow the source tree. Gust 0.10.1 predates the Go, C3, Hare, Clang worker and Fil-C features. To use the matching executable without replacing your installed version, start in a [Gust checkout](https://github.com/ywy50/gust) with Go 1.27.5, Git and Make. Zig 0.17.1 enables the native shim. The Go fallback works without Zig for the other languages.
+
+```sh
+make build &&
+export PATH="$PWD/bin:$PATH" &&
+gust version
+```
+
+Workers receive source inputs and return executable code. Choose two **trusted** Linux x86-64 machines. For [Sortie](../cookbook/sortie.md), replace the names below with your allocated sessions. Setting workers replaces the saved list, so include every worker you want to keep. Skip this step if the correct workers are already enrolled. [SSH and container setup](../cookbook/providers.md) uses a different provider.
+
+```sh
+gust workers set gust-1 gust-2 &&
+gust workers list
+```
+
+The list shows enrollment. `gust workers check` tests Zig specifically. To verify another toolchain, run the corresponding guide and check which workers actually compiled its inputs.
+
 ## Check an existing build
 
+Read [what happens on a repeat Zig build](zig.md#will-the-next-build-go-back-to-worker-a) to distinguish a local cache hit, a worker cache hit and a new compilation. Worker selection and cache reuse are separate decisions.
+
 1. Compare with a clean build using the original toolchain, target, flags and tests. Keep the build usable without Gust.
-2. Check the [trace](../contracts/cli.md) for completed `remote` events with **different workers** and `cached=false`. A worker reservation alone does not prove compilation. Cache hits can leave all workers idle.
+2. Check the [trace](../contracts/cli.md) for completed `remote` events with **different workers** and `cached=false`. This proves which machines compiled which parts. The events alone do not establish that their work overlapped in time. A reservation may end in a local retry. Cache hits can leave all workers idle.
 3. Change one component and check which outputs rebuild. Measure both clean and incremental builds before keeping a new split. For small jobs, setup and transfers can cost more than local compilation.
 
 For supported platforms, local-only compilers and builds delegated to other tools, see the [language support table](../contracts/languages.md). For connection failures, see [worker troubleshooting](../cookbook/troubleshooting.md).

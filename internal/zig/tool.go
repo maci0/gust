@@ -36,6 +36,18 @@ func Discover(ctx context.Context, exe, cache string) (Tool, error) {
 	return discover(ctx, exe, path, startupKey(path), cache, nil)
 }
 
+// DirectTool skips CPU discovery for builds with an explicit target and CPU.
+// A wrapper may change flags outside the action, so require the compiler itself.
+func DirectTool(ctx context.Context, exe string) (Tool, error) {
+	path := directCompiler(exe)
+	if path != "" {
+		if t, err := environment(ctx, path); err == nil && t.Exe == path {
+			return t, nil
+		}
+	}
+	return Tool{}, errors.New("a direct Zig executable is required")
+}
+
 // Preflight overlaps toolchain fingerprint and runner lookup after zig env,
 // joining them and the parallel CPU query before building.
 func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Tool, string, *exec.Cmd, error) {

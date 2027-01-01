@@ -54,6 +54,8 @@ Checked 2027-01-01. [GCC's search rules](https://gcc.gnu.org/onlinedocs/cpp/Sear
 
 Tested both installed compilers with `zig build-obj` and a stripped `aarch64-linux-musl` object. A sibling header and `<stdint.h>` appeared in the protocol input list. Zig 0.17.1 used absolute working-directory paths for the project files and Zig 0.16.0 used relative paths. Both identified the bundled header relative to the Zig library. [Maker's input handler](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker/Step.zig) accepts paths relative to the working directory. In a generated build graph Zig 0.16.0 passed an absolute C filename, so portable commands must exclude path-sensitive macros before converting that argument.
 
+Checked on Linux x86-64 on 2027-01-01. [GCC's search order](https://gcc.gnu.org/onlinedocs/cpp/Search-Path.html) considers the includer first for quotes and then `-I` directories in order. Zig 0.16.0 and 0.17.1 produced identical stripped ReleaseSmall AArch64 musl objects for absolute and project-relative spellings of two project directories (`-I first -Ilast`). Adding a different header under `first` changed both compilers' outputs with fresh local caches. This experiment used literal project headers only. A bundled header can have further includes subject to project shadowing.
+
 ## Quoted macro includes
 
 Checked on Linux x86-64 on 2027-01-01. The [libffi survey](../reports/zig-survey.md#a-separate-local-recompile) exposed an ordinary string in the system `paths.h`, included by `mntent.h`. The old scanner selected every quoted string on lines containing `#` or `%`. The header defines a log path but never includes it. Inspecting the header suffices to establish this distinction.

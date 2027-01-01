@@ -21,6 +21,7 @@ type sources struct {
 	files  map[string]store.File
 	parsed map[string]bool
 	shared *Sources
+	joined bool
 }
 
 func newSources(dir string, shared *Sources) *sources {
@@ -116,6 +117,7 @@ func (s *sources) add(name string, parse bool, root string, aliases map[string]b
 	s.files[name] = file
 	s.parsed[name] = true
 	for _, d := range deps {
+		s.joined = s.joined || d.joined
 		path := d.path
 		// Module names shadow same-named files (even *.zig) for @import/@embedFile.
 		if aliases[path] || path == "root" || path == "std" || path == "builtin" {
@@ -169,8 +171,38 @@ func quotedLen(b []byte) int {
 	return 0
 }
 
-// Scan literal @import/@embedFile calls, skipping comments/strings; computed paths pass through.
-func imports(b []byte, visit func(string, bool) error) error {
+var errComputedPath = errors.New("computed import or embedded file")
+
+// Zig's ++ joins string bytes. Only accept a complete chain of plain
+// literals. Never use Go escape semantics for a computed Zig expression.
+func joinedEmbed(first, rest []byte) (string, []byte, error) {
+	var path strings.Builder
+	for {
+		if bytes.IndexByte(first, '\\') >= 0 || !utf8.Valid(first) {
+			return "", nil, errComputedPath
+		}
+		path.Write(first[1 : len(first)-1])
+		if !bytes.HasPrefix(rest, []byte("++")) {
+			break
+		}
+		rest = space(rest[2:])
+		if len(rest) == 0 || rest[0] != '"' {
+			return "", nil, errComputedPath
+		}
+		n := quotedLen(rest)
+		if n == 0 {
+			return "", nil, errComputedPath
+		}
+		first, rest = rest[:n], space(rest[n:])
+	}
+	if !safePath(path.String()) {
+		return "", nil, errComputedPath
+	}
+	return path.String(), rest, nil
+}
+
+// Scan dependency calls, skipping comments and strings.
+func imports(b []byte, visit func(dependency) error) error {
 	for {
 		b = b[skipPlain(b):]
 		if len(b) == 0 {
@@ -199,29 +231,37 @@ func imports(b []byte, visit func(string, bool) error) error {
 			}
 			b = space(b[1:])
 			if len(b) == 0 || b[0] != '"' {
-				return errors.New("computed import or embedded file")
+				return errComputedPath
 			}
 			n = quotedLen(b)
 			if n == 0 {
 				return errors.New("invalid file name")
 			}
-			path, err := strconv.Unquote(string(b[:n]))
+			token := b[:n]
+			b = space(b[n:])
+			joined := !isImport && bytes.HasPrefix(b, []byte("++"))
+			var path string
+			var err error
+			if joined {
+				path, b, err = joinedEmbed(token, b)
+			} else {
+				path, err = strconv.Unquote(string(token))
+			}
 			if err != nil {
 				return err
 			}
-			b = space(b[n:])
 			if len(b) > 0 && b[0] == ',' {
 				b = space(b[1:])
 			}
 			if len(b) == 0 || b[0] != ')' {
-				return errors.New("computed import or embedded file")
+				return errComputedPath
 			}
 			b = b[1:]
 			// Named modules are already declared as -M inputs on the command line.
 			if isImport && !strings.HasSuffix(path, ".zig") && !strings.HasSuffix(path, ".zon") {
 				continue
 			}
-			if err := visit(path, isImport && strings.HasSuffix(path, ".zig")); err != nil {
+			if err := visit(dependency{path: path, source: isImport && strings.HasSuffix(path, ".zig"), joined: joined}); err != nil {
 				return err
 			}
 		default:

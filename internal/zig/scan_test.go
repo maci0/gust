@@ -15,7 +15,7 @@ import (
 
 // referenceImports is the original byte-by-byte scanner. Any faster version
 // has to report the same files and errors.
-func referenceImports(b []byte, visit func(string, bool) error) error {
+func referenceImports(b []byte, visit func(dependency) error) error {
 	for len(b) > 0 {
 		switch {
 		case bytes.HasPrefix(b, []byte("//")), bytes.HasPrefix(b, []byte(`\\`)):
@@ -46,11 +46,19 @@ func referenceImports(b []byte, visit func(string, bool) error) error {
 			if n == 0 {
 				return errors.New("invalid file name")
 			}
-			path, err := strconv.Unquote(string(b[:n]))
+			token := b[:n]
+			b = space(b[n:])
+			joined := !isImport && bytes.HasPrefix(b, []byte("++"))
+			var path string
+			var err error
+			if joined {
+				path, b, err = joinedEmbed(token, b)
+			} else {
+				path, err = strconv.Unquote(string(token))
+			}
 			if err != nil {
 				return err
 			}
-			b = space(b[n:])
 			if len(b) > 0 && b[0] == ',' {
 				b = space(b[1:])
 			}
@@ -62,7 +70,7 @@ func referenceImports(b []byte, visit func(string, bool) error) error {
 			if isImport && !strings.HasSuffix(path, ".zig") && !strings.HasSuffix(path, ".zon") {
 				continue
 			}
-			if err := visit(path, isImport && strings.HasSuffix(path, ".zig")); err != nil {
+			if err := visit(dependency{path: path, source: isImport && strings.HasSuffix(path, ".zig"), joined: joined}); err != nil {
 				return err
 			}
 		default:
@@ -72,12 +80,12 @@ func referenceImports(b []byte, visit func(string, bool) error) error {
 	return nil
 }
 
-type scanner func([]byte, func(string, bool) error) error
+type scanner func([]byte, func(dependency) error) error
 
 func scan(f scanner, data []byte) string {
 	var out strings.Builder
-	err := f(data, func(path string, source bool) error {
-		fmt.Fprintf(&out, "%q %t\n", path, source)
+	err := f(data, func(d dependency) error {
+		fmt.Fprintf(&out, "%q %t %t\n", d.path, d.source, d.joined)
 		return nil
 	})
 	fmt.Fprint(&out, err)
@@ -112,6 +120,7 @@ func TestSkipAtEveryBoundary(t *testing.T) {
 func TestScannerMatchesReference(t *testing.T) {
 	pieces := []string{
 		`@import("a.zig")`, `@import("std")`, `@embedFile("b.txt")`, `@import ( "c.zig" , )`, "@embedFile(// note\n\"d\")",
+		`@embedFile("café " ++ "data.txt")`, `@embedFile("x" ++ expr)`, `@import("a" ++ ".zig")`,
 		"@import(name)", "@cImport({})", "@intCast(x)", "@", "/", "//", "/// @import(\"no.zig\")\n", `\\\\ @import("no.zig")`, "\n",
 		`"@import(\"no.zig\")"`, `'"'`, `'\\''`, `"`, "'", `\\`, "const value = 1;", strings.Repeat("plain text ", 9), "\xff\xfe", "日本語", "\x00", " ",
 	}
@@ -185,7 +194,7 @@ func BenchmarkScanner(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				for _, data := range files {
-					_ = v.scan(data, func(string, bool) error { return nil })
+					_ = v.scan(data, func(dependency) error { return nil })
 				}
 			}
 		})
