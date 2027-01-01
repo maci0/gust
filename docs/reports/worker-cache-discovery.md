@@ -32,6 +32,8 @@ At 384 programs, the second baseline build distributed four new compilations ove
 
 **Extension recorded before further pilots.** Keep the JSON workload and every acceptance condition unchanged. Try 768 programs next, then the [project generator's](../../scripts/projectcheck/main.go) maximum of 1,024 if needed. No per-worker job settings, dispatch overrides or client delays. Preserve both attempts at each smaller size. Stop at the first qualifying size. Allow a longer total run timeout for the larger graphs without changing the timeout of any individual build.
 
+At 768 programs the [baseline](cache-discovery/pilot-768-baseline.jsonl) qualified. In one step 1 build two VMs completed three new compilations between them, and both step 3 builds received results from workers. The [candidate](cache-discovery/pilot-768-candidate.jsonl) failed. Its two step 1 builds received eight previously compiled results and only one new compilation from a worker. One qualifying version cannot start the measured comparison. The [selection table](https://ywy50.github.io/gust/?route=natural#pilots) shows both versions separately.
+
 ## What each build starts with
 
 The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
