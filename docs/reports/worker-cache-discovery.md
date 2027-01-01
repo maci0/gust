@@ -9,6 +9,21 @@ date: 2027-01-02
 
 The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. Choose **Save offline** to download the complete study as a single HTML file. **Download CSV** exports the selected experiment. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
 
+## What each build starts with
+
+The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
+
+Each numbered trial measures these four builds in order. The machine stays the same throughout. The worker caches and Zig global cache persist. **None of these four steps empties every cache.**
+
+| Step and CSV phase | Source and checkout | Client Gust cache at the start | Worker caches at the start |
+| --- | --- | --- | --- |
+| 1 · Build this version (`first`) | New numbered program inputs, checkout A | Empty | Earlier trials can supply results for unchanged shared inputs |
+| 2 · Rebuild in place (`warm`) | Same source, same checkout A | Keeps step 1 | Kept |
+| 3 · Rebuild with an empty client cache (`fresh`) | Same source copied into clean checkout B | Empty, separate from A | Can supply matching results from step 1 or earlier trials |
+| 4 · Rebuild after an edit (`edit`) | Change one embedded value in checkout B | Keeps step 3 | Kept |
+
+For example, if a worker compiles an object in step 1, the client in step 3 can fetch it. If the client alone compiled that object and nobody else had a copy, step 3 must compile it again. Plain Zig reference builds verify outputs separately and do not populate Gust worker caches.
+
 ## Matched results
 
 **Primary outcome, all 100 pairs.** With [four live VMs available](cache-discovery/fleet-candidate.jsonl), fresh-client reuse was 0 of 1,400 actions on both versions. All 100 pairs tied. The median, minimum and maximum change were zero. No non-tied pairs remain for the sign test. **There is no evidence of better reuse on this automatic workload.** The client completed every compilation. Discovery cannot find a worker copy that was never created.

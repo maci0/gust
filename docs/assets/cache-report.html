@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta name="description" content="How often did Gust reuse a verified Zig result? Explore the automatic fleet, distributed comparison and independent control one build at a time.">
+<meta name="description" content="How much can Gust reuse on a clean checkout? Compare automatic scheduling, forced remote compilation and a local simulation across four builds.">
 <title>Worker cache study · Gust</title>
 <style>
 *{box-sizing:border-box}
@@ -20,7 +20,7 @@ nav{padding:20px 0;border-bottom:1px solid #ffffff26}
 nav svg{width:108px;height:36px;display:block}
 nav a,header a{color:#a5ede3;text-decoration:none;font-size:.925rem}
 nav a:hover,header a:hover{text-decoration:underline}
-.hero{padding:44px 0 46px;position:relative}
+.hero{padding:26px 0 30px;position:relative}
 .eyebrow{font:700 .76rem/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em;color:var(--green)}
 header .eyebrow{color:#78e1cd}
 h1,h2,h3,p,figure{margin:0}
@@ -28,6 +28,21 @@ h1{font-size:clamp(2.35rem,5.45vw,4.5rem);letter-spacing:-.055em;line-height:1.0
 .hero p{color:#d1e3e8;font-size:1.1rem;max-width:545px}
 .stream{position:absolute;width:37%;right:0;top:10%;height:80%;color:#66e1cd}
 .controls{background:white;border-bottom:1px solid var(--edge);padding:16px 0}
+.controls p{font-size:.94rem;margin-top:10px;color:var(--muted)}
+.sequence{margin-top:22px}
+.sequence p{margin:4px 0 12px;max-width:92ch;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.steps button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;font-weight:400;padding:14px 16px}
+.steps b{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-size:1rem;line-height:1.3}
+.steps i{display:grid;place-items:center;background:#e2f4ee;border-radius:50%;width:24px;height:24px;flex:none;font:700 .9rem system-ui;color:#056453}
+.steps span{font-size:.9rem;color:var(--muted)}
+.steps button[aria-pressed=true] span{color:#deeff5}
+.steps button[aria-pressed=true] i{background:#76e6cf;color:var(--ink)}
+.sequence+.results .space{margin-top:20px}
+#setup{max-width:90ch}
+@media(max-width:980px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.steps{gap:7px}.steps button{padding:10px}.steps b{font-size:.9rem;gap:5px}.steps span{font-size:.81rem}.steps i{width:19px;height:19px;font-size:.8rem}}
+@media(max-width:370px){.steps button{padding:7px}.steps b{align-items:flex-start}.steps span{font-size:.77rem}}
 .choices{justify-content:flex-start;gap:6px}
 button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
 .actions button{border-color:#42828b;color:#d3ffef;background:#ffffff09}
@@ -106,7 +121,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <div class="hero">
    <div class="eyebrow">Build performance &nbsp; / &nbsp; Zig 0.17.1</div>
    <h1>Worker cache study</h1>
-   <p>When a build needs the same code again, how much can Gust reuse from the client and its workers?</p>
+   <p>The client runs the build. Each worker keeps its own cache. If nobody has compiled the same inputs with the same settings before, Gust has to compile them.</p>
    <svg class="stream" viewBox="0 0 400 180" aria-hidden="true" fill="none">
     <defs><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#9edbdc" opacity=".18"/></pattern>
      <linearGradient id="flow"><stop stop-color="#499add"/><stop offset="1" stop-color="#6ae9c2"/></linearGradient>
@@ -123,21 +138,28 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
  </div>
 </header>
 <div class="controls">
- <div class="wrap line">
+ <div class="wrap">
   <div role="group" class="choices" aria-label="Experiment">
-   <button data-route="fleet">Automatic · 4 VMs</button>
-   <button data-route="remote">Distributed · 4 VMs</button>
-   <button data-route="control">X570 control</button>
+   <button data-route="fleet">Automatic · Small build</button>
+   <button data-route="remote">Forced remote · 4 VMs</button>
+   <button data-route="control">Local simulation · X570</button>
   </div>
-  <label>Build phase &nbsp;<select id="phase">
-   <option value="first">First build</option><option value="warm">Unchanged rebuild</option>
-   <option selected value="fresh">Fresh client</option><option value="edit">Source edit</option>
-  </select></label>
+  <p id="experiment"></p>
  </div>
 </div>
 <main class="wrap">
  <noscript>Enable JavaScript to recalculate the charts offline, or read the <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">observations</a>.</noscript>
- <section aria-live="polite" aria-atomic="true">
+ <section class="sequence" aria-labelledby="steps-title">
+  <h3 id="steps-title">Four builds in each trial</h3>
+  <p>Choose a step to see its results. The same client runs all four builds. <b>Workers keep their caches throughout.</b> No step clears every cache.</p>
+  <div class="steps" role="group" aria-label="Measured build step">
+   <button data-step="first"><b><i>1</i>Build this version</b><span>New inputs · Checkout A</span><span>Client cache starts empty</span></button>
+   <button data-step="warm"><b><i>2</i>Rebuild in place</b><span>Same code · Checkout A</span><span>Client keeps step 1 results</span></button>
+   <button data-step="fresh"><b><i>3</i>Clean checkout</b><span>Same code · Checkout B</span><span>Client cache starts empty</span></button>
+   <button data-step="edit"><b><i>4</i>Change one input</b><span>Edited code · Checkout B</span><span>Client keeps step 3 results</span></button>
+  </div>
+ </section>
+ <section class="results" aria-live="polite" aria-atomic="true">
   <div class="space"><div class="eyebrow" id="tag"></div><h2 id="heading"></h2><p class="intro" id="setup"></p></div>
   <div id="cards" class="cards"></div>
   <div class="notice" id="finding"></div>
@@ -162,12 +184,12 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
  </div>
  <section class="space" id="routes">
   <div class="eyebrow">Four VMs · Same generated workload</div>
-  <div class="line"><h2>What changes when work goes to the fleet?</h2>
-   <label>Show &nbsp;<select id="scope"><option value="phase">Selected phase</option><option value="all">All four phases</option></select></label>
+  <div class="line"><h2>What changes when we force remote work?</h2>
+   <label>Show &nbsp;<select id="scope"><option value="phase">Selected step</option><option value="all">All four steps</option></select></label>
   </div>
   <div class="panel details">
-   <div class="scroll" tabindex="0" role="region" aria-label="Automatic and distributed routes"><table id="routesTable"></table></div>
-   <p class="note rule">Worker results include both worker hits and new worker compilations. Traffic includes accepted actions and directory payloads. The routes ran at different times. Only compare paired trials within a route. The four-phase total weights each phase equally.</p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Small automatic and forced remote builds"><table id="routesTable"></table></div>
+   <p class="note rule">Worker results include both worker hits and new worker compilations. Traffic includes accepted actions and directory payloads. The routes ran at different times. Only compare paired trials within a route. The four-step total weights each step equally.</p>
   </div>
  </section>
  <section class="space" id="placement">
@@ -198,9 +220,10 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   </div>
  </section>
  <details class="panel details" id="method" open><summary>How to read this study</summary>
-  <p>Each trial builds eight generated Zig programs and six related actions with eight jobs and four client Go threads. Each measured build must match plain Zig's installed bytes and program exit values. Gust uses a separate artifact store for each fresh checkout. Worker stores persist. There is no assignment of keys to workers.</p>
+  <p>The small automatic, forced remote and X570 experiments each build eight generated Zig programs and six related actions with eight jobs and four client Go threads. Each measured build must match plain Zig's installed bytes and program exit values. Gust uses a separate client cache for each checkout. Worker caches and Zig's global cache persist. No worker is assigned specific cache keys.</p>
+  <p>In the CSV, <code>first</code> is step 1, <code>warm</code> is step 2, <code>fresh</code> is step 3 and <code>edit</code> is step 4. An empty client cache in step 3 means the new checkout cannot use the client's results from step 1. A worker that compiled a matching object can still send it back.</p>
   <p><b>A hit</b> reuses an accepted client result or a worker result reported as cached. A miss requires a local or remote compilation. The headline rate counts both types of hit over all eligible actions. The worker-only rate divides worker hits by completed remote actions. A requested worker may lose a race with the client. There is no worker-only rate when no worker returns a result.</p>
-  <p><b>Primary outcome</b> is the change in fresh-client hit rate on the automatic route. Each before and after trial shares a number, source size and expected behavior. Numbered inputs differ by 97 in the seed so the second version cannot inherit the first version's exact numbered keys. Common inputs can still carry over.</p>
+  <p><b>The original primary outcome</b> is the change in hit rate in step 3 of the small automatic build. Each before and after trial shares a number, source size and expected behavior. Numbered inputs differ by 97 in the seed so the second version cannot inherit the first version's exact numbered keys. Common inputs can still carry over.</p>
   <p>Compare each pair separately. The two-sided exact sign test doubles the smaller binomial tail, excluding ties. All ties give no evidence of a change. The baseline runs first. Changes in load and cache history limit independence. The other phases and routes are descriptive. This sample cannot establish a hit rate for every project or a fleet of millions.</p>
   <p><b>Measurement limits.</b> The main client is a Ryzen 9 7950X using four VMs behind a shared gateway. The control is a Ryzen 9 5950X running four local worker processes. Both use Linux x86-64 and Go 1.27.5. Session lifetime is one minute. Other activity overlapped the runs. CPU and memory limits could not be independently verified on both hosts.</p>
   <p>Protocol bytes cover the traced worker actions and directory messages separately. The CSV includes elapsed and CPU microseconds, peak KiB, Linux filesystem block operations, source and result bytes, retries and lookup counts. Downloading saves every complete published trial on the selected route. Interrupted attempts are documented separately.</p>
