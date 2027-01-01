@@ -3,334 +3,311 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta name="description" content="How much can Gust reuse on a clean checkout? Compare automatic scheduling, forced remote compilation and a local simulation across four builds.">
-<title>Worker cache study · Gust</title>
+<meta name="description" content="Can a build reuse what other machines already compiled? We built the same Zig project with two versions of Gust, 100 times each, and compared them.">
+<title>Does Gust reuse work from other machines?</title>
 <style>
 *{box-sizing:border-box}
-:root{--bg:#f0f5f7;--ink:#102c3b;--muted:#496171;--edge:#d9e4e8;--blue:#245bb6;--green:#007665;--miss:#b85713;--navy:#092637;--soft:#def4ed}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.52 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-a{color:#155c96;text-underline-offset:.21em}
-button,select{cursor:pointer;border:1px solid var(--edge);border-radius:9px;background:white;font:inherit;font-size:.925rem;font-weight:600;color:inherit;padding:.68em 1em}
-button:hover,select:hover{border-color:var(--green);color:var(--green)}
-:focus-visible{outline:3px solid #df8624;outline-offset:4px}
-header{color:white;background:radial-gradient(ellipse at 88% 82%,#104755,transparent 52%),var(--navy);position:relative;overflow:hidden}
-.wrap{width:min(1140px,92%);margin:auto}
-nav,.line,.choices,.labels,.revs,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-nav{padding:20px 0;border-bottom:1px solid #ffffff26}
-nav svg{width:108px;height:36px;display:block}
-nav a,header a{color:#a5ede3;text-decoration:none;font-size:.925rem}
-nav a:hover,header a:hover{text-decoration:underline}
-.hero{padding:26px 0 30px;position:relative}
-.eyebrow{font:700 .76rem/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em;color:var(--green)}
-header .eyebrow{color:#78e1cd}
-h1,h2,h3,p,figure{margin:0}
-h1{font-size:clamp(2.35rem,5.45vw,4.5rem);letter-spacing:-.055em;line-height:1.09;margin:10px 0 14px}
-.hero p{color:#d1e3e8;font-size:1.1rem;max-width:545px}
-.stream{position:absolute;width:37%;right:0;top:10%;height:80%;color:#66e1cd}
-.controls{background:white;border-bottom:1px solid var(--edge);padding:16px 0}
-.controls p{font-size:.94rem;margin-top:10px;color:var(--muted)}
-.sequence{margin-top:22px}
-.sequence p{margin:4px 0 12px;max-width:92ch;color:var(--muted)}
-.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.steps button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;font-weight:400;padding:14px 16px}
-.steps b{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-size:1rem;line-height:1.3}
-.steps i{display:grid;place-items:center;background:#e2f4ee;border-radius:50%;width:24px;height:24px;flex:none;font:700 .9rem system-ui;color:#056453}
-.steps span{font-size:.9rem;color:var(--muted)}
-.steps button[aria-pressed=true] span{color:#deeff5}
-.steps button[aria-pressed=true] i{background:#76e6cf;color:var(--ink)}
-.sequence+.results .space{margin-top:20px}
-#setup{max-width:90ch}
-@media(max-width:980px){
-  .steps,.controls .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .controls .choices button{white-space:normal;text-wrap:balance}
-}
-@media(max-width:540px){.steps{gap:7px}.steps button{padding:10px}.steps b{font-size:.9rem;gap:5px}.steps span{font-size:.81rem}.steps i{width:19px;height:19px;font-size:.8rem}}
-@media(max-width:370px){.steps button{padding:7px}.steps b{align-items:flex-start}.steps span{font-size:.77rem}}
-.choices{justify-content:flex-start;gap:6px}
-button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
-.actions button{border-color:#42828b;color:#d3ffef;background:#ffffff09}
-.actions button:hover{background:#155262}
-.space{margin:31px auto 16px}
-h2{font-size:clamp(1.45rem,3vw,2rem);line-height:1.2;letter-spacing:-.035em}
-h3{font-size:1.1rem;line-height:1.3;letter-spacing:-.02em}
-.intro{max-width:70ch;margin:7px 0;color:var(--muted)}
-.panel{border:1px solid var(--edge);border-radius:18px;background:#fff;padding:clamp(16px,3vw,28px);min-width:0;box-shadow:0 2px 3px #09263704}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.cards .panel:last-child{border-top:4px solid var(--green);padding-top:clamp(13px,calc(3vw - 3px),25px)}
-.badge{padding:5px 10px;font-size:.8rem;border-radius:40px;background:var(--soft);color:#075e4d;font-weight:650}
-.pending{background:#eaf0f3;color:var(--muted)}
-.amount{font-size:clamp(2.7rem,5vw,4.1rem);font-weight:680;letter-spacing:-.065em;line-height:1.08}
-.score{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:22px 0 13px}
-.score span+span,small,.note,.labels,figcaption{color:var(--muted);font-size:.9rem}
-.bar{display:flex;overflow:hidden;border-radius:6px;height:14px;background:#f0f5f7}
-.client{background:#326bc0}.worker{background:#008574}.miss{background:repeating-linear-gradient(120deg,#ce6826 0 5px,#e98443 5px 8px)}
-.counts{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0;gap:10px}
-.counts b{display:block;font-size:1.45rem}
-.key{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
-.rule{border-top:1px solid var(--edge);padding-top:14px}
-.details{margin:18px 0}
-.notice{background:#dcf1ee;border-left:4px solid #108979;border-radius:5px 12px 12px 5px;padding:18px 22px;margin:18px 0}
-.notice p{max-width:85ch}
-.plot{display:grid;grid-template-columns:repeat(50,1fr);gap:3px;align-items:end;margin:12px 0 2px}
-.sample{height:46px;border-radius:3px;position:relative;background:#eff3f6;display:flex;flex-direction:column-reverse;overflow:hidden}
-.sample>i{width:100%;display:block}
-.plot span:empty{outline:1px dashed var(--edge);outline-offset:-1px}
-.labels{justify-content:flex-start;gap:7px 20px}
-.legend{font-size:.88rem;font-weight:600}
-figcaption{margin-top:12px}
-.chartTitle{padding-top:16px}
-.more{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px}
-.more a{font-size:.9rem;color:inherit}
-.more a:hover{color:var(--green)}
-.flow-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:16px 0;border-bottom:1px solid var(--edge)}
-.flow-row b,.flow-row small{display:block}
-.flow-row>span:last-child{text-align:right}
-.flow-row>span:nth-child(2){flex:1;height:1px;background:#8cb0b4;position:relative;min-width:9px}
-.flow-row>span:nth-child(2):after{content:"";position:absolute;right:0;top:-4px;border:solid #618489;border-width:0 1px 1px 0;transform:rotate(-45deg);width:8px;height:8px}
-.flow-row strong{color:var(--green)}
-.flow-row .compiled{color:#a0450b}
-.destination{background:#ecf4f9;border-radius:8px;text-align:center;margin:15px 0;padding:12px}
-.destination b{display:block;font-size:.94rem}
-.save{display:inline-block;text-decoration:none;border-radius:8px;color:#adf2e6;padding:8px;font-weight:600}
-@media(max-width:700px){.actions .save{display:block;padding:4px;font-size:.8rem}.actions button{font-size:.8rem}.actions{gap:4px}}
-.stripe{display:inline-block;background:#1c8070;vertical-align:middle;border-radius:3px;height:10px}
-.proportions{min-width:120px}
-#placement,#scale,#method{scroll-margin-top:20px}
-#distribution{display:flex;flex-wrap:wrap;gap:8px;font-size:.85rem;margin-top:12px}
-#distribution>span{background:#eff4f7;padding:5px 9px;border-radius:4px}
-.scroll{overflow:auto}
-table{width:100%;border-collapse:collapse;text-align:right;font-size:.935rem}
-caption{text-align:left;color:var(--muted);padding:10px 0}
-td,th{white-space:nowrap;padding:10px;border-bottom:1px solid var(--edge)}
-th:first-child,td:first-child{text-align:left;padding-left:1px}
-thead{color:var(--muted)}
-tbody th{font-weight:500}
-tbody tr:hover{background:#f1faf7}
-tbody tr:last-child>*{border:0}
-summary{font-weight:650;cursor:pointer;padding:3px}
-details p{margin:14px 0;max-width:82ch}
-details li{margin:7px 0}
-footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
+:root{--ink:#1d2b33;--muted:#566670;--line:#dde4e8;--soft:#f5f8f9;--link:#0b5c8a;--client:#3f74c4;--worker:#0a8a74;--miss:#d9dfe3;--bad:#a24412}
+html{scroll-padding-top:16px}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.65 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{width:min(820px,100% - 40px);margin:auto}
+h1,h2,h3{line-height:1.25;letter-spacing:-.015em;text-wrap:balance}
+h1{font-size:clamp(1.9rem,5vw,2.6rem);margin:0 0 12px}
+h2{font-size:1.55rem;margin:0 0 10px}
+h3{font-size:1.1rem;margin:0 0 6px}
+p{margin:0 0 14px}
+a{color:var(--link);text-underline-offset:.2em}
+:focus-visible{outline:3px solid #df8624;outline-offset:3px}
 [hidden]{display:none!important}
-.studies{padding:0;justify-content:flex-start;gap:clamp(12px,3vw,38px);border:0}
-.studies a{color:#d1e3e8;font-weight:600;padding:12px 0;border-bottom:4px solid transparent}
-.studies a[aria-current=page]{border-color:#78e1cd;color:white}
-.studies a:hover{color:white}
-.briefing{padding:30px 0 48px}
-.briefing .overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:16px;margin-top:18px}
-.briefing .overview .panel{display:flex;flex-direction:column;gap:10px}
-.briefing .overview a{margin-top:auto}
-.briefing .number{font-size:clamp(2.1rem,4vw,3.6rem);line-height:1.1;letter-spacing:-.055em;font-weight:680}
-.briefing .panel p{color:var(--muted)}
-.briefing .summary{display:flex;justify-content:space-between;align-items:center;gap:22px;flex-wrap:wrap;background:var(--navy);color:white}
-.briefing .summary p{color:#d1e3e8;max-width:68ch;margin-top:6px}
-.summary b{color:#8de3d4}
-.briefing .target{border-left:2px solid #8de3d4;padding-left:24px}
-.briefing .target span{display:block}
-.briefing .path{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0}
-.path b{padding:8px 14px;border:1px solid #b4dcd5;color:#00574c;background:#e5f7f3;border-radius:10px}
-.briefing .number{color:var(--green)}
-.briefing .cost{color:#a84513}
-.briefing .meter{display:grid;gap:5px;margin:18px 0}
-.meter span{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
-.meter i{height:9px;border-radius:5px;background:#b8d4fd}
-.meter i:last-child{background:#ffb578}
-.briefing .summary .meter{width:min(100%,320px);flex:auto}
-.briefing .summary a{color:#a5ede3}
-.briefing .summary .amount{color:#ffc38d;display:block;margin-bottom:6px}
-.briefing .summary .target .amount{color:#8de3d4}
-.briefing .overview p{font-size:.97rem}
-.briefing .overview a{font-weight:600;font-size:.92rem}
-@media(max-width:520px){.studies{gap:0;justify-content:space-between}.studies a{font-size:.83rem}.actions .save{display:block}.briefing{padding-top:16px}}
-@media(max-width:900px){.stream{display:none}.controls .line{align-items:flex-start}.controls .choices{width:100%}.controls button{flex:1 0 auto}}
-@media(max-width:700px){.cards{grid-template-columns:1fr}.plot{grid-template-columns:repeat(25,1fr)}.hero{padding:29px 0}.hero p{font-size:1rem}.wrap{width:92%}.actions a{display:none}nav svg{width:84px}.choices button{padding:.6em .65em;font-size:.84rem}.counts small{font-size:.78rem}td,th{font-size:.86rem;padding:8px 6px}.space{margin-top:24px}.sample{height:35px}.note{font-size:.85rem}}
-@media print{.stream,button,.controls{display:none}header,.hero p,header .eyebrow{background:white;color:var(--ink)}.hero{padding:10px 0}.panel,figure{break-inside:avoid}*{print-color-adjust:exact}}
+.note{color:var(--muted);font-size:.94rem}
+main section{padding:10px 0 36px}
+section+section,#study-costs+section{border-top:1px solid var(--line);padding-top:36px}
+
+.top{background:#092637}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px}
+.top svg{display:block;width:84px;height:28px;margin:12px 0}
+.top nav{display:flex;flex-wrap:wrap;gap:0 22px}
+.top nav a{color:#c9dae1;text-decoration:none;padding:13px 0 10px;border-bottom:3px solid transparent}
+.top nav a:hover{color:#fff}
+.top nav a[aria-current=page]{color:#fff;border-color:#5eead4}
+.title{padding-top:44px;padding-bottom:20px}
+.title p{font-size:1.15rem;color:var(--muted);margin:0}
+
+.answer{font-size:1.25rem;line-height:1.55}
+.scroll{overflow-x:auto;margin:0 0 14px}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:.94rem}
+caption{text-align:left;color:var(--muted);padding:0 0 8px}
+th,td{padding:9px 0 9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:400}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+thead th{color:var(--muted);vertical-align:bottom}
+#summary{font-size:1.05rem}
+#summary td:last-child{font-weight:700}
+#summary tbody th{white-space:normal}
+.group th{font-weight:700;padding-top:22px}
+
+dl{margin:0;display:grid;grid-template-columns:8.5rem 1fr;gap:8px 16px}
+dt{font-weight:700}
+dd{margin:0}
+
+button,select{font:inherit;font-size:.95rem;color:inherit;background:#fff;border:1px solid #b9c5cc;border-radius:6px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 24px}
+.steps button{text-align:left;padding:10px 12px;line-height:1.4}
+.steps b,.steps span{display:block}
+.steps span{font-size:.86rem;color:var(--muted)}
+.steps button[aria-pressed=true] span{color:#d3dfe5}
+.pick{font-weight:700;margin-bottom:6px}
+
+.result{display:grid;grid-template-columns:8rem 1fr;gap:2px 18px;align-items:center;margin:0 0 20px}
+.result .amount{font-size:1.9rem;font-weight:700;line-height:1.2}
+.result p{grid-column:2;margin:0}
+.bar{display:flex;height:20px;background:var(--miss);border-radius:3px;overflow:hidden}
+.client{background:var(--client)}.worker{background:var(--worker)}.miss{background:var(--miss)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:.92rem;margin:0 0 16px}
+.key{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:7px}
+
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:700;padding:13px 0}
+summary:hover{color:var(--link)}
+details[open]>summary{font-size:1.15rem}
+.inside{padding:2px 0 24px}
+.inside h3{margin-top:26px}
+.inside h3:first-child{margin-top:0}
+
+.plot{display:grid;grid-template-columns:repeat(50,1fr);gap:2px;margin:6px 0 18px}
+.sample{height:40px;display:flex;flex-direction:column-reverse;background:var(--miss)}
+.plot span:empty{background:none;outline:1px dashed var(--line)}
+.stripe{display:block;height:10px;background:var(--worker)}
+.proportions{width:120px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:0 0 16px}
+.pair ul{margin:0 0 8px;padding-left:20px}
+.compiled{color:var(--bad)}
+
+.item{display:grid;grid-template-columns:15rem 1fr;gap:4px 28px;padding:18px 0;border-top:1px solid var(--line)}
+.item:first-of-type{border:0}
+.item h3{margin:0}
+.item p{margin:0 0 4px}
+.meter{display:grid;gap:4px;margin:0 0 16px}
+.meter span{display:flex;justify-content:space-between}
+.meter i{height:14px;border-radius:3px;background:var(--client);margin-bottom:6px}
+.meter i:last-child{background:#d97b3c}
+.checks{padding-left:24px;margin:0}
+.checks li{padding:0 0 16px 6px}
+.checks b{display:block}
+footer{border-top:1px solid var(--line);margin-top:20px;padding:20px 0 48px;color:var(--muted);font-size:.94rem}
+footer p{margin:0 0 6px}
+.revs{display:flex;flex-wrap:wrap;gap:4px 20px}
+@media(max-width:700px){
+ body{font-size:16px}
+ .steps,.pair{grid-template-columns:1fr 1fr}
+ .pair,.item,.result,dl{grid-template-columns:1fr}
+ .result p{grid-column:1}
+ dl{gap:0}
+ dd{margin-bottom:10px}
+ .plot{grid-template-columns:repeat(25,1fr)}
+ #summary th,#summary td{padding-left:10px;white-space:normal}
+ #summary th:first-child{padding-left:0}
+}
+@media print{button,select,.top nav{display:none}*{print-color-adjust:exact}}
 </style>
+
 <header>
- <div class="wrap">
-  <nav aria-label="Study resources"><a href="https://github.com/ywy50/gust" aria-label="Gust repository"><!--gust--></a>
-   <div class="choices actions"><a id="methods-link" href="#method">Methodology ↓</a> <a class="save" href="index.html" download="gust-worker-cache.html">Save offline</a> <button id="download">Download CSV ↓</button></div>
+ <div class="top"><div class="wrap">
+  <a href="https://github.com/ywy50/gust" aria-label="Gust repository"><!--gust--></a>
+  <nav aria-label="Pages">
+   <a id="cache-link" href="?tab=cache">Results</a>
+   <a id="sustained-link" href="?tab=sustained">Next test</a>
+   <a id="caveats-link" href="?tab=caveats">Costs and limits</a>
   </nav>
-  <div class="hero">
-   <div class="eyebrow" id="kicker">Build performance &nbsp; / &nbsp; Zig 0.17.1</div>
-   <h1 id="page-title">Worker cache study</h1>
-   <p id="subtitle">The client runs the build. Each worker keeps its own cache. If nobody has compiled the same inputs with the same settings before, Gust has to compile them.</p>
-   <svg class="stream" viewBox="0 0 400 180" aria-hidden="true" fill="none">
-    <defs><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#9edbdc" opacity=".18"/></pattern>
-     <linearGradient id="flow"><stop stop-color="#499add"/><stop offset="1" stop-color="#6ae9c2"/></linearGradient>
-     <g id="node"><rect x="-15" y="-13" width="30" height="26" rx="6" stroke="currentColor" fill="#104050"/><path d="M-7 -4h14m-14 8h8" stroke="#80e9d5" stroke-width="2.5" stroke-linecap="round"/></g>
-    </defs>
-    <rect width="400" height="180" rx="20" fill="url(#dots)"/>
-    <path d="M38 84H88C173 84 140 19 230 19H332 M38 90H120C184 90 172 66 242 66H332 M38 96H120C184 96 172 114 242 114H332 M38 102H88C173 102 140 161 230 161H332" stroke="url(#flow)" stroke-width="2"/>
-    <g fill="#bef9ed"><circle cx="230" cy="19" r="4"/><circle cx="139" cy="89" r="4"/><circle cx="273" cy="114" r="4"/><circle cx="207" cy="159" r="4"/></g>
-    <use href="#node" x="332" y="19"/><use href="#node" x="332" y="66"/><use href="#node" x="332" y="114"/><use href="#node" x="332" y="161"/>
-    <rect x="15" y="69" width="46" height="46" rx="10" stroke="#71bde9" fill="#0a2b42"/>
-    <path d="m28 83 8 8-8 8m11 0h9" stroke="white" stroke-width="3" stroke-linejoin="round"/>
-   </svg>
-  </div>
-  <nav class="studies" aria-label="Study pages">
-   <a id="cache-link" href="?tab=cache">Cache results</a>
-   <a id="sustained-link" href="?tab=sustained">Sustained load</a>
-   <a id="caveats-link" href="?tab=caveats">Caveats</a>
-  </nav>
+ </div></div>
+ <div class="wrap title">
+  <h1 id="page-title">Does Gust reuse work from other machines?</h1>
+  <p id="subtitle">Gust speeds up builds by sharing compile work between computers. We tested whether a build can reuse what another computer has already compiled.</p>
  </div>
 </header>
-<main id="sustained-view" class="wrap briefing" hidden>
- <section class="panel summary">
-  <div><h2>Pilot planned</h2>
-   <p>Can a single Zig build keep a busy client and four workers compiling together? Both versions must pass every check before we measure cache reuse.</p></div>
-  <div class="target"><b class="amount">0 / 100</b><span>Matched pairs · blocked</span></div>
+
+<main id="sustained-view" class="wrap" hidden>
+ <section>
+  <p class="answer"><b>Not measured yet.</b> In the last test, the computer running the build did almost all the compiling itself. We want a build large enough to keep that computer and four workers busy together.</p>
+  <p>Only then is it worth measuring reuse again, with 100 new pairs of builds. None of the 100 has run. Both versions of Gust have to pass the three checks below first.</p>
  </section>
  <section>
-  <h2 class="space">What qualifies a build?</h2>
-  <p class="intro">These are requirements. The pilot has no results yet.</p>
-  <div class="overview">
-   <article class="panel"><span class="eyebrow">01 · Useful work</span><strong class="number">≥ 25%</strong><h3>Compiled on workers</h3><p>Count new numbered programs the client accepts from workers, divided by all numbered programs. Exclude cache hits, reservations, discarded work and the six supporting actions.</p></article>
-   <article class="panel"><span class="eyebrow">02 · Participation</span><strong class="number">4 of 4</strong><h3>VMs deliver new work</h3><p>Each VM must supply a newly compiled program in the same build. Compare files and exit values with plain Zig. Check each version separately.</p></article>
-   <article class="panel"><span class="eyebrow">03 · Concurrent use</span><strong class="number">≥ 85%</strong><h3>Client CPU in use</h3><p>After the first two checks pass, measure three more pairs. Each VM must also use at least half a CPU for compilation in the same seconds. Require this in at least half of 30 or more seconds in every build.</p></article>
-  </div>
+  <h2>What a build has to show</h2>
+  <ol class="checks">
+   <li><b>Workers compile at least 25% of the programs.</b> We count only newly compiled programs that the client accepted. Reused results, reserved workers, discarded work and the six supporting jobs do not count.</li>
+   <li><b>4 of 4 workers take part.</b> Each one has to deliver a newly compiled program in the same build. The files and exit values must match plain Zig. Each version is checked separately.</li>
+   <li><b>Everyone is busy at the same time.</b> Once the first two checks pass, we measure three more pairs of builds. The client must use at least 85% of its CPU while every worker uses at least half a CPU for compiling. This must hold in at least half of the seconds measured, over 30 seconds or more, in every build.</li>
+  </ol>
  </section>
- <section class="panel space">
-  <h2>One build, a longer queue</h2>
-  <p class="intro">Run one build per version at each size until both qualify for CPU measurement. Keep the default scheduler and change how many independent Zig programs parse JSON.</p>
-  <div class="path" aria-label="Programs per build"><b>512</b> → <b>1,024</b> → <b>2,048</b> → <b>4,096</b></div>
-  <p>Each build starts with new inputs and an empty client cache. Workers keep their stores. If every size fails, a separate 1,024-program run with <code>-j64</code> tests a wider queue. It cannot qualify the defaults.</p>
-  <p class="rule">The Ryzen 9 7950X client reaches four Sortie VMs on the X570 host through an SSH gateway. The <a href="?route=natural#proof">earlier 160-program study</a> ran directly on the X570 host. The hardware and connection both changed.</p>
+ <section>
+  <h2>How we look for a large enough build</h2>
+  <p>Each version builds 512 small Zig programs that parse JSON. If either version fails, we try 1,024 programs, then 2,048, then 4,096. We stop at the first size where both versions pass the first two checks. Gust keeps its normal settings throughout.</p>
+  <p>Every build gets new code and an empty client cache. Workers keep their caches. If every size fails, one extra run of 1,024 programs with <code>-j64</code> shows whether a longer queue helps. That run cannot count as a pass, because it changes the normal settings.</p>
+  <p class="note">The client is a Ryzen 9 7950X. It reaches four virtual machines on the X570 computer through an SSH gateway. In the <a href="?route=natural#proof">earlier test with 160 programs</a>, the client was the X570 computer itself. Both the hardware and the connection are different now.</p>
  </section>
- <div class="labels"><a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md">Full pilot protocol ↗</a><div class="revs" id="pilot-revisions"></div></div>
+ <footer><p><a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md">Full test plan</a></p><div class="revs" id="pilot-revisions"></div></footer>
 </main>
-<main id="caveats-view" class="wrap briefing" hidden>
+
+<main id="caveats-view" class="wrap" hidden>
  <div id="study-costs"></div>
  <section>
-  <h2 class="space">Earlier implementation tradeoffs</h2>
-  <p class="intro">Each comparison uses its own workload and baseline. Follow the source for the exact revisions, test conditions and raw measurements.</p>
-  <div class="overview">
-   <article class="panel"><span class="eyebrow">Cold Zig startup</span><h3>54.619 → 56.173 seconds</h3><p>Eight debug programs took longer with an empty Zig global cache than on Gust 0.10.1. When Zig’s cache was populated, the same comparison improved from 1.446 to 1.412 seconds.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/cold-builds.md#eight-debug-programs">Three rotated rounds ↗</a></article>
-   <article class="panel"><span class="eyebrow">Short queues</span><h3>Still 20.6% behind plain Zig</h3><p>Delaying a gateway connection cut the median for four debug programs from 2.63 to 1.52 seconds with two local slots. Plain Zig took 1.26 seconds.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#short-queues-after-0101">Scheduling comparison ↗</a></article>
-   <article class="panel"><span class="eyebrow">Clean rebuilds</span><h3>70 hits came from the client</h3><p>A 64-program graph reused all 70 actions locally on a clean rebuild. Starting cold with four simulated workers took 5.431 seconds against 2.207 for plain Zig. Each was a single observation.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/project-coverage.md#clean-rebuild-of-64-programs">Project coverage ↗</a></article>
-   <article class="panel"><span class="eyebrow">Worker setup</span><h3>Less allocation, slower single save</h3><p>Four concurrent requests to save a patch base allocated 99.86% fewer bytes. A single request took 0.69 ms longer. This measures one setup step.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-setup.md">Patch base measurements ↗</a></article>
-   <article class="panel"><span class="eyebrow">Incremental output</span><h3>49 bytes sent either way</h3><p>For a one-byte edit to 256 KiB, encoding took 99.65% less time. Counting store reads and verification gives 83.41% less time. Network latency sits outside that measurement.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/wire.md#incremental-output-processing">Transfer measurements ↗</a></article>
-   <article class="panel"><span class="eyebrow">Native linking</span><h3>Half the memory, longer waits</h3><p>Under pressure, sampled peak LLD memory fell 49.0% for G++ and 48.9% for Clang++. Elapsed time grew to 1.81× and 1.94× respectively. Sampling can miss short peaks.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/linkers.md#concurrent-native-links">Concurrent links ↗</a></article>
-  </div>
+  <h2>Costs found in earlier tests</h2>
+  <p>These come from other changes to Gust. Each had its own project and its own starting point, so the numbers cannot be compared with each other.</p>
+  <article class="item"><h3>The very first Zig build got slower</h3><div><p>Eight debug programs went from 54.619 to 56.173 seconds compared with Gust 0.10.1, when Zig's own cache was empty. With that cache filled, they went from 1.446 to 1.412 seconds.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/cold-builds.md#eight-debug-programs">Three rounds of measurements</a></div></article>
+  <article class="item"><h3>Small builds are still 20.6% slower than plain Zig</h3><div><p>Waiting before connecting to the workers cut four debug programs from 2.63 to 1.52 seconds (median, two local jobs at a time). Plain Zig took 1.26 seconds.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#short-queues-after-0101">Scheduling comparison</a></div></article>
+  <article class="item"><h3>A first build with simulated workers took over twice as long</h3><div><p>A 64-program project took 5.431 seconds with four simulated workers and 2.207 with plain Zig. A clean rebuild then reused all 70 jobs, and every one came from the client's own cache. Each was measured once.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/project-coverage.md#clean-rebuild-of-64-programs">Project coverage</a></div></article>
+  <article class="item"><h3>Preparing a worker uses less memory, but one save got slower</h3><div><p>Four simultaneous requests to save a patch base allocated 99.86% fewer bytes. A single request took 0.69 ms longer. This is one step of setting up a worker.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-setup.md">Patch base measurements</a></div></article>
+  <article class="item"><h3>Faster packing did not shrink the data</h3><div><p>After a one-byte edit to a 256 KiB file, Gust sends 49 bytes, as it did before. Encoding them takes 99.65% less time, or 83.41% less once reading and checking the stored file are included. Network delay is not included.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/wire.md#incremental-output-processing">Transfer measurements</a></div></article>
+  <article class="item"><h3>Linking with half the memory takes almost twice as long</h3><div><p>When memory is short, peak use by the LLD linker fell 49.0% for G++ and 48.9% for Clang++. Linking took 1.81 and 1.94 times as long. Memory was sampled, so short peaks may be missing.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/linkers.md#concurrent-native-links">Linking several programs at once</a></div></article>
  </section>
- <aside class="panel space"><h2>How far does this evidence reach?</h2><p class="intro">A simulated enrollment range of a billion positions tests lookup logic. The live comparisons used four VMs. A full directory scan of 1,025 copies took 65 page requests in a separate test. Actual retrieval can stop once a copy is verified.</p><a href="?route=natural#scale">Inspect scale and lookup costs →</a></aside>
+ <section>
+  <h2>How far can you trust this for large fleets?</h2>
+  <p>The real tests used four virtual machines. A billion workers were only simulated, to check that finding the right one stays fast. In a separate test, listing all 1,025 copies of one result took 65 requests. A real build can stop at the first copy that passes its check.</p>
+  <p><a href="?route=natural#scale">Lookup costs at each size</a></p>
+ </section>
 </main>
-<div id="cache-view">
-<div class="controls">
- <div class="wrap">
-  <div role="group" class="choices" aria-label="Experiment">
-   <button data-route="natural">Automatic · Larger build</button>
-   <button data-route="fleet">Automatic · Small build</button>
-   <button data-route="remote">Forced remote · 4 VMs</button>
-   <button data-route="control">Local simulation · X570</button>
+
+<main id="cache-view" class="wrap">
+ <noscript><p>This page calculates its numbers in the browser and needs JavaScript. You can also read the <a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md">written report</a> or the <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">raw data</a>.</p></noscript>
+ <section>
+  <div id="answer"></div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Main result"><table id="summary"></table></div>
+  <p class="note">We ran 100 of these builds with each version. This is one generated project on one set of machines. Other projects may behave differently. See <a href="?tab=caveats">costs and limits</a>.</p>
+ </section>
+
+ <section>
+  <h2>What we compared</h2>
+  <p>The <b>old version</b> of Gust picks a worker first and then checks whether that worker happens to have the result. The <b>new version</b> can first look up which workers have it, and then ask one of them. The worker checks the file before sending it.</p>
+  <dl>
+   <dt>Client</dt><dd>The computer that runs the build. It can also compile.</dd>
+   <dt>Worker</dt><dd>Another machine that compiles for the client. Here there are four.</dd>
+   <dt>Cache</dt><dd>Finished results that a machine keeps. The client and every worker each have their own.</dd>
+   <dt>Job</dt><dd>One run of the compiler. A build consists of many jobs.</dd>
+   <dt>Reused</dt><dd>The result came from a cache, so nothing had to be compiled.</dd>
+  </dl>
+ </section>
+
+ <section>
+  <h2>Look at each build</h2>
+  <p>Every trial consists of four builds in a row, all started by the same client. <b>Workers keep their caches throughout.</b> The result at the top of this page is build 3, a fresh copy of the same code.</p>
+  <div class="steps" role="group" aria-label="Which build">
+   <button data-step="first"><b>1. New code</b><span>Checkout A. The client cache is empty.</span></button>
+   <button data-step="warm"><b>2. Same code again</b><span>Checkout A. The client kept build 1.</span></button>
+   <button data-step="fresh"><b>3. Clean checkout</b><span>Same code, checkout B. The client cache is empty.</span></button>
+   <button data-step="edit"><b>4. One small edit</b><span>Checkout B. The client kept build 3.</span></button>
   </div>
-  <p id="experiment"></p>
- </div>
-</div>
-<main class="wrap">
- <noscript>Enable JavaScript to recalculate the charts offline, or read the <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">observations</a>.</noscript>
- <section class="sequence" aria-labelledby="steps-title">
-  <h3 id="steps-title">Four builds in each trial</h3>
-  <p>Choose a step to see its results. The same client runs all four builds. <b>Workers keep their caches throughout.</b> No step clears every cache.</p>
-  <div class="steps" role="group" aria-label="Measured build step">
-   <button data-step="first"><b><i>1</i>Build this version</b><span>New inputs · Checkout A</span><span>Client cache starts empty</span></button>
-   <button data-step="warm"><b><i>2</i>Rebuild in place</b><span>Same code · Checkout A</span><span>Client keeps step 1 results</span></button>
-   <button data-step="fresh"><b><i>3</i>Clean checkout</b><span>Same code · Checkout B</span><span>Client cache starts empty</span></button>
-   <button data-step="edit"><b><i>4</i>Change one input</b><span>Edited code · Checkout B</span><span>Client keeps step 3 results</span></button>
+  <p class="pick" id="tests-label">Choose a test</p>
+  <div class="choices" role="group" aria-labelledby="tests-label">
+   <button data-route="natural">Main test</button>
+   <button data-route="fleet">Small project</button>
+   <button data-route="remote">Workers forced</button>
+   <button data-route="control">Simulated workers</button>
+  </div>
+  <p class="note" id="experiment"></p>
+
+  <div aria-live="polite" aria-atomic="true">
+   <h3 id="heading"></h3>
+   <p class="note" id="tag"></p>
+   <p id="setup"></p>
+   <div class="legend"><span><i class="key client"></i>Reused from the client</span><span><i class="key worker"></i>Reused from a worker</span><span><i class="key miss"></i>Compiled</span></div>
+   <div id="cards"></div>
+   <div id="finding"></div>
+   <div id="restart" hidden></div>
   </div>
  </section>
- <section class="results" aria-live="polite" aria-atomic="true">
-  <div class="space"><div class="eyebrow" id="tag"></div><h2 id="heading"></h2><p class="intro" id="setup"></p></div>
-  <p class="note details"><b>Before discovery</b>, Gust chose a worker and then checked its cache. <b>With discovery</b>, Gust can first look up which workers reported the exact result. A worker must verify it before returning it.</p>
-  <div id="cards" class="cards"></div>
-  <div class="notice" id="finding"></div>
-  <section id="proof" class="panel details" hidden>
-   <h3>Did workers actually compile code?</h3>
-   <p class="intro" id="participation"></p>
-   <div class="scroll" tabindex="0" role="region" aria-label="Work completed on each VM"><table id="machines"></table></div>
-   <p class="note">The table counts results the build accepted. A compilation produced a new result. A hit reused an existing result. If the client and a worker raced to compile the same code, only the winning result counts. A reservation alone counts as neither. VM numbers follow the order in the worker configuration.</p>
-  </section>
-  <aside class="panel details" id="restart" hidden></aside>
-  <div id="distribution"></div>
-  <div class="more"><a href="#pilots">Workload selection ↓</a><a href="#routes">Small build comparison ↓</a><a href="#placement">Follow two objects ↓</a><a href="#scale">Simulated scale ↓</a><a href="#method">Method &amp; data ↓</a></div>
+
+ <section>
+  <h2>All the details</h2>
+  <p>The tables about workers, trials and measurements show the test and build you chose above.</p>
+  <details id="proof"><summary>Did the workers really compile anything?</summary><div class="inside">
+   <p id="participation"></p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Work completed on each worker"><table id="machines"></table></div>
+   <p class="note">Only results the build accepted are counted. If the client and a worker raced to compile the same code, only the winner counts. Reserving a worker counts as nothing. Workers are numbered in the order they were configured.</p>
+  </div></details>
+  <div id="measured">
+   <details id="trials"><summary>How much did it vary between trials?</summary><div class="inside">
+    <p id="variation"></p>
+    <div id="plots"></div>
+    <p class="note">One column per trial, in the order they ran. Colors are the same as above. Empty columns are trials that have not run yet.</p>
+    <h3>Change in the share of reused jobs</h3>
+    <div class="scroll" tabindex="0" role="region" aria-label="Distribution of changes"><table id="distribution"></table></div>
+   </div></details>
+   <details id="measurements"><summary>Time, traffic, memory and all other counts</summary><div class="inside">
+    <div class="scroll" tabindex="0" role="region" aria-label="All measurements"><table id="resources"></table></div>
+    <p class="note">Build time includes setup, waiting for the network and whatever else the machines were doing. Client CPU, memory and disk figures cover the measured process and the child processes it waited for. They leave out the workers' own usage and SSH.</p>
+   </div></details>
+   <details><summary>Every single build</summary><div class="inside">
+    <div class="scroll" tabindex="0" role="region" aria-label="Individual builds"><table id="runs"></table></div>
+   </div></details>
+  </div>
+
+  <details id="pilots"><summary>How we chose the project for the main test</summary><div class="inside">
+   <p>Small builds never reach the workers, because the client finishes first. We tried larger and larger projects until workers took part, with two builds per version at each size.</p>
+   <p>To qualify, each version had to compile on at least two workers during a single build 1, and receive a result from a worker in build 3. The first project to pass was used. These tryouts are not part of the results.</p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Projects tried"><table id="attempts"></table></div>
+   <p class="note">“Workers compiling” is the most workers that compiled new code during one build 1. Reused results do not count. The 7950X client reaches the workers through an SSH gateway. The 5950X client runs Sortie, which manages the virtual machines, directly. Both use the same four real virtual machines. <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">Raw data</a>.</p>
+  </div></details>
+
+  <details id="routes"><summary>What happens if workers must do the compiling?</summary><div class="inside">
+   <p>This uses the small project with eight programs. Left to decide for itself, Gust compiled everything on the client. The other rows show the same project with Gust forced to use the four workers.</p>
+   <p><label>Show <select id="scope"><option value="phase">the build chosen above</option><option value="all">all four builds together</option></select></label></p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Small project with and without forcing"><table id="routesTable"></table></div>
+   <p class="note">“From workers” includes both reused and newly compiled results. Traffic covers accepted jobs and lookups. The two tests ran at different times, so only compare old with new inside the same test. The total for all four builds gives each build equal weight.</p>
+  </div></details>
+
+  <details id="placement"><summary>Example: follow two files back to the client</summary><div class="inside">
+   <p>A small calculator needs two compiled files, <code>add.o</code> and <code>mul.o</code>. The client has neither. Choose what the two workers, A and B, had before the build.</p>
+   <div class="choices" role="group" aria-label="What the workers had">
+    <button data-case="scarce">A has add.o, B has both</button>
+    <button data-case="only-B">A has nothing, B has both</button>
+   </div>
+   <div class="pair" id="paths" aria-live="polite"></div>
+   <p id="traffic"></p>
+   <p class="note">Each version ran once, on its own pair of virtual machines, with caches we filled on purpose. Traffic covers the two accepted jobs. It leaves out lookups, SSH and setup. This example is not part of the main test. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md#two-live-workers">See the live checks</a>.</p>
+  </div></details>
+
+  <details id="scale"><summary>Does the lookup stay fast with a billion workers?</summary><div class="inside">
+   <p>In a simulation, yes. We gave the scheduler the same two requests and a longer and longer list of workers. Only the first and last worker in the list had work. Each row also has one worker named separately from the list.</p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Simulated lookup costs"><table id="scales"></table></div>
+   <p class="note">These workers are only names. The test measures matching after the workers are registered. It leaves out the network, reading results from disk, compiling and registering. More real machines, more simultaneous jobs or more copies of a file need more capacity. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#matching-with-simulated-enrollment">Matching details</a> and <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#reading-actual-directory-records">lookup measurements</a>.</p>
+   <h3>Many copies of one file cost more</h3>
+   <p>The lookup runs on a real file system and returns up to 16 locations at a time. Two files with three copies between them needed one request at every simulated size. Listing every copy of a popular file needs more.</p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Cost of listing every copy"><table id="copies"></table></div>
+   <p class="note">A full page of 16 needs another request to check for more. A real build can stop at the first copy that passes its check. Memory is the total allocated during the scan. Traffic to workers is not included. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/result-directory.csv">Download these measurements</a>.</p>
+  </div></details>
+
+  <details id="method"><summary>How the tests were run</summary><div class="inside">
+   <h3>The projects</h3>
+   <p>The main test builds 160 generated Zig programs plus six related jobs. Gust decides how many jobs to run at once and where. No worker is forced and the client has no job limit. The old and new version take turns going first, switching every ten pairs.</p>
+   <p>The other three tests build eight generated programs plus six related jobs, with eight jobs at a time and four Go threads on the client. In these tests the old version always ran first.</p>
+   <p>Every measured build must produce the same installed files and program exit values as plain Zig. Each checkout has its own client cache. Worker caches and Zig's global cache are kept. No worker is told which results to hold.</p>
+   <h3>How reuse is counted</h3>
+   <p>The share of reused jobs is every result from the client's or a worker's cache, divided by all jobs that could have been reused. Everything else had to be compiled, on the client or on a worker.</p>
+   <p>The share for workers alone divides reused worker results by all results workers returned. A worker that was asked may lose the race against the client. If no worker returned anything, there is no such share.</p>
+   <h3>How versions are compared</h3>
+   <p>Each old and new trial form a pair with the same number, source size and expected behavior. Their input numbers differ by 97, so the new version cannot reuse programs the old one just built. Shared files can still carry over.</p>
+   <p>Build 3 of the small project was the comparison we planned first. Build 3 of the main test shows whether a second checkout can reuse results from an earlier build of the same code.</p>
+   <p>The two-sided exact sign test doubles the smaller binomial tail and ignores ties. If all pairs tie, there is no evidence of a change. Changing load and cache history mean the trials are not fully independent. The sample cannot tell you the reuse rate for every project or for millions of workers.</p>
+   <h3>The machines</h3>
+   <p>In the main test the client is a Ryzen 9 5950X (the X570 computer) that reaches its four virtual machines directly. For the small project and the forced test, the client is a Ryzen 9 7950X that reaches the same four machines through a shared SSH gateway. Only the simulated test uses worker processes on the X570 computer itself.</p>
+   <p>Both computers run Linux x86-64 with Go 1.27.5 and Zig 0.17.1. Connections stayed open for one minute in the three smaller tests and for the default time in the main test. Other programs were running during the tests. CPU and memory limits could not be confirmed independently on both computers.</p>
+   <h3>The data</h3>
+   <p>The CSV holds every complete published trial of the chosen test. In its <code>Phase</code> column, <code>first</code>, <code>warm</code>, <code>fresh</code> and <code>edit</code> are builds 1 to 4. The old version is <code>baseline</code> and the new one is <code>candidate</code>. Times are in microseconds and peak memory in KiB. It also has Linux disk block operations, source and result bytes, retries and lookup counts. Worker traffic and lookup traffic are separate columns. The main test adds reused and compiled counts per worker. Interrupted attempts are documented separately.</p>
+   <p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md">Full report and test plan</a><br>
+   <a href="https://github.com/ywy50/gust/blob/main/docs/designs/result-index.md">How the lookup works</a> (called “discovery” in the documentation)<br>
+   <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">Raw data</a></p>
+  </div></details>
  </section>
- <div id="measured">
-  <figure class="panel details">
-   <div class="line"><h3>Every trial</h3><div class="labels"><span><i class="key client"></i>Client hit</span><span><i class="key worker"></i>Worker hit</span><span><i class="key miss"></i>Compiled</span></div></div>
-   <div id="plots"></div>
-   <figcaption>One column per trial, in run order from left to right. Each color shows a fraction of eligible actions. Empty columns await data. The table below gives exact values.</figcaption>
-  </figure>
-  <section class="panel details">
-   <h3>Work done &amp; resources</h3>
-   <div class="scroll" tabindex="0" role="region" aria-label="Resource comparison"><table id="resources"></table></div>
-   <p class="note rule">Wall time includes setup, network waits and competing machine load. Client CPU, peak memory and filesystem counters cover the measured process and waited-for children. Remote machine usage and SSH overhead are outside these counters.</p>
-  </section>
-  <details class="panel details"><summary>Inspect individual trials</summary>
-   <div class="scroll" tabindex="0" role="region" aria-label="Individual observations"><table id="runs"></table></div>
-  </details>
- </div>
- <section class="space" id="pilots">
-  <div class="eyebrow">Automatic scheduling · Four live VMs</div>
-  <h2>Which builds reached the workers?</h2>
-  <p class="intro">We tried two builds per version at each size before starting the comparison. Each version had to compile on at least two VMs in one step 1 build and receive a worker result in step 3. The first workload that passed both checks qualified. Pilot runs stay outside the comparison.</p>
-  <div class="panel details">
-   <div class="scroll" tabindex="0" role="region" aria-label="Workload selection checks"><table id="attempts"></table></div>
-   <p class="note">The VM columns show the largest number of distinct workers that compiled new code in a single step 1 build. A cache hit does not count as a compilation. The 7950X contacts workers through an SSH gateway. The 5950X runs Sortie directly. Both clients use the same four real VMs. <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">Pilot observations</a></p>
-  </div>
- </section>
- <section class="space" id="routes">
-  <div class="eyebrow">Four VMs · Original eight-program workload only</div>
-  <div class="line"><h2>What changes when we force remote work?</h2>
-   <label>Show &nbsp;<select id="scope"><option value="phase">Selected step</option><option value="all">All four steps</option></select></label>
-  </div>
-  <div class="panel details">
-   <div class="scroll" tabindex="0" role="region" aria-label="Small automatic and forced remote builds"><table id="routesTable"></table></div>
-   <p class="note rule">Worker results include both worker hits and new worker compilations. Traffic includes accepted actions and directory payloads. The routes ran at different times. Only compare paired trials within a route. The four-step total weights each step equally.</p>
-  </div>
- </section>
- <section class="space" id="placement">
-  <div class="eyebrow">Controlled check · Two live workers</div>
-  <h2>Where did each object come from?</h2>
-  <p class="intro">One calculator build needs two object files. The client starts with neither. Choose which files were available on the workers before this build.</p>
-  <div class="choices details" role="group" aria-label="Initial worker contents">
-   <button data-case="scarce">A has addition · B has both</button>
-   <button data-case="only-B">A is empty · B has both</button>
-  </div>
-  <div class="cards" id="paths" aria-live="polite"></div>
-  <p class="notice" id="traffic"></p>
-  <p class="note">One run per version on separate pairs of VMs, with a deliberately arranged cache. Protocol bytes include the two accepted actions. Directory traffic, SSH and setup are excluded. These examples stay outside the automatic sample. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md#two-live-workers">See the live checks</a>.</p>
- </section>
- <section class="space" id="scale">
-  <div class="eyebrow">Simulation · Two active workers</div>
-  <h2>What grows with enrollment?</h2>
-  <p class="intro">The scheduler matched the same two requests against successively larger numeric ranges. Only the first and last positions had work. Each row adds one explicit name outside the range.</p>
-  <div class="panel details">
-   <div class="scroll" tabindex="0" role="region" aria-label="Simulated scheduler results"><table id="scales"></table></div>
-   <p class="note rule">The names are simulated. This measures matching after enrollment. More real machines, simultaneous jobs or copies of one object require more capacity. Network, disk lookup, compilation and enrollment are outside this benchmark. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#matching-with-simulated-enrollment">Matching details</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#reading-actual-directory-records">Separate directory measurements</a>.</p>
-  </div>
-  <div class="panel details">
-   <h3>Directory reads on a real filesystem</h3>
-   <p class="intro">Two keys with three published copies required one request at every simulated range size. Reading all copies of one popular key costs more. The directory returns up to 16 locations at a time.</p>
-   <div class="scroll" tabindex="0" role="region" aria-label="Cost of reading every copy"><table id="copies"></table></div>
-   <p class="note rule">A full page needs a follow-up request to check for more copies. Real retrieval can stop at the first verified result. Heap bytes are cumulative allocations during the scan. These measurements exclude worker traffic. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/result-directory.csv">Downloadable measurements</a>.</p>
-  </div>
- </section>
- <details class="panel details" id="method" open><summary>How to read this study</summary>
-  <p>The small automatic, forced remote and X570 experiments each build eight generated Zig programs and six related actions with eight jobs and four client Go threads. Each measured build must match plain Zig's installed bytes and program exit values. Gust uses a separate client cache for each checkout. Worker caches and Zig's global cache persist. No worker is assigned specific cache keys.</p>
-  <p>In the CSV, <code>first</code> is step 1, <code>warm</code> is step 2, <code>fresh</code> is step 3 and <code>edit</code> is step 4. An empty client cache in step 3 means the new checkout cannot use the client's results from step 1. A worker that compiled a matching object can still send it back.</p>
-  <p><b>A hit</b> reuses an accepted client result or a worker result reported as cached. A miss requires a local or remote compilation. The headline rate counts both types of hit over all eligible actions. The worker-only rate divides worker hits by completed remote actions. A requested worker may lose a race with the client. There is no worker-only rate when no worker returns a result.</p>
-  <p><b>The original primary outcome</b> is the change in hit rate in step 3 of the small automatic build. Each before and after trial shares a number, source size and expected behavior. Numbered inputs differ by 97 in the seed so the second version cannot inherit the first version's exact numbered keys. Common inputs can still carry over.</p>
-  <p><b>Automatic scheduling under load.</b> The larger experiment changes the build graph and lets Gust choose the job count and placement. No worker is forced and the client has no manual job limit. Before and after runs alternate order every ten pairs. Step 3 measures whether a second checkout can reuse results after an earlier build of the same code. The CSV includes separate counts of hits and new compilations on each VM.</p>
-  <p>The two-sided exact sign test doubles the smaller binomial tail, excluding ties. All ties give no evidence of a change. In the three original experiments the baseline ran first. Changes in load and cache history limit independence. This sample cannot establish a hit rate for every project or a fleet of millions.</p>
-  <p><b>Machine roles.</b> The original live experiments use a Ryzen 9 7950X with four VMs behind a shared SSH gateway. The second client, a Ryzen 9 5950X, can access those VMs directly. Only the X570 simulation uses local worker processes. Both hosts use Linux x86-64 and Go 1.27.5. The original runs used a one-minute session lifetime. The larger experiment uses the default. Other activity overlapped the runs. CPU and memory limits could not be independently verified on both hosts.</p>
-  <p>Protocol bytes cover the traced worker actions and directory messages separately. The CSV includes elapsed and CPU microseconds, peak KiB, Linux filesystem block operations, source and result bytes, retries and lookup counts. Downloading saves every complete published trial on the selected route. Interrupted attempts are documented separately.</p>
-  <div class="labels"><a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md">Measurement protocol ↗</a>
-   <a href="https://github.com/ywy50/gust/blob/main/docs/designs/result-index.md">Discovery design ↗</a>
-   <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">Source data ↗</a></div>
- </details>
- <footer><span>Gust &nbsp; / &nbsp; Give Us Spare Threads</span><div class="revs" id="revisions"></div></footer>
+ <footer>
+  <div class="choices"><button id="download">Download this test as CSV</button></div>
+  <p><a href="index.html" download="gust-worker-cache.html">Save this page for offline use</a></p>
+  <div class="revs" id="revisions"></div>
+ </footer>
 </main>
-</div>
 <script>
 /*study*/
 const data=/*observations*/;
