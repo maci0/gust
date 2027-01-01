@@ -24,6 +24,8 @@ The [underlying probes](../research/rust.md#runtime-version-requirements) found 
 
 An offline worker fixture requested remote placement. The coordinator reported `opt-in Rust link on client`, the program returned the expected result and the fixture recorded zero attempts to contact a worker.
 
+The [mixed Cargo workspace check](../cookbook/verification.md#cargo-workspace) used one simulated worker, two libraries, a procedural macro and a program. With default settings all four compiled remotely, then all four hit the cache. With LLD requested after a library edit, the edited library compiled remotely, two artifacts hit the cache and the final link ran locally without retry. Outputs matched plain Cargo byte for byte. Macro edits, compiler diagnostics and simulated worker loss also passed.
+
 Changing the preference on a fresh Cargo target performed no link. A custom Cargo driver ran and a direct `-Clinker` survived. Both a Cargo build script and a direct `-Clink-args` wrote the requested symbol maps. AArch64 metadata diagnostics and status matched plain rustc. A missing symbol produced the original linker error and rustc status 1 after the retry. The diagnostic comparison normalizes only rustc's random temporary directory and removes Gust trace events. No foreign binaries or workers ran.
 
 ## Edited build measurements

@@ -157,6 +157,12 @@ Compare eight offline workers with independent stores. Allow several GiB of scra
 make rustcheck RUSTCHECK_FLAGS="-rust-workers=8 -rust-size=32"
 ```
 
+On a system where rustc already uses the installed LLD, include [an edited library on a worker and the final link on the client](../reports/rust-links.md). The comparison requires one LLD selection, no linker retry and byte parity with plain Cargo. This option only uses the offline workers.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-size=2 -rust-local-link"
+```
+
 Use up to four trusted, already enrolled Sortie workers. Unset `GUST_WORKERS` first. This run never provisions or clears machines. The failure simulation remains offline.
 
 ```sh

@@ -25,6 +25,7 @@ var (
 	workspaceGust    = flag.String("rust-gust", "", "Gust executable for real Cargo workspace comparisons")
 	workspaceBase    = flag.String("rust-baseline", "", "optional second Gust executable")
 	workspaceLive    = flag.Bool("rust-live", false, "use enrolled Sortie workers for successful builds")
+	workspaceLink    = flag.Bool("rust-local-link", false, "check an edited remote library with a local LLD program link")
 	workspaceWorkers = flag.Int("rust-workers", 1, "number of offline workers")
 	workspaceSize    = flag.Int("rust-size", 16, "independent library crates")
 )
@@ -53,6 +54,9 @@ func TestCargoWorkspace(t *testing.T) {
 	}
 	if *workspaceLive && os.Getenv("GUST_WORKERS") != "" {
 		t.Fatal("live checks require saved enrollment")
+	}
+	if *workspaceLive && *workspaceLink {
+		t.Fatal("the local LLD comparison requires offline workers")
 	}
 	cfg, err := zigcheck.Configuration(*workspaceLive, "")
 	if err != nil || cfg.Provider != "" && cfg.Provider != "sortie" {
@@ -163,6 +167,9 @@ func TestCargoWorkspace(t *testing.T) {
 				exe := cargo
 				if !plain {
 					exe, args = program, append([]string{"--trace=json", "cargo"}, args...)
+					if phase == "mixed" {
+						env = append(env, "GUST_LINKER=lld")
+					}
 				}
 				cmd := exec.CommandContext(t.Context(), exe, args...)
 				cmd.Dir, cmd.Env = filepath.Join(root, "project"), env
@@ -178,9 +185,20 @@ func TestCargoWorkspace(t *testing.T) {
 				var hit, remote, local int
 				events := make(map[string]workspaceEvent)
 				placements := make(map[string]int)
+				var selected int
 				for line := range bytes.Lines(stderr.Bytes()) {
 					var e workspaceEvent
-					if json.Unmarshal(line, &e) != nil || e.Command != "rustc" {
+					if json.Unmarshal(line, &e) != nil {
+						continue
+					}
+					if e.Event == "linker" {
+						if phase != "mixed" || e.Name != "lld" || e.Reason != "selected" {
+							t.Fatalf("%s unexpected linker decision: %s", phase, line)
+						}
+						selected++
+						continue
+					}
+					if e.Command != "rustc" {
 						continue
 					}
 					if _, ok := events[e.Name]; ok || e.Name == "" {
@@ -236,6 +254,9 @@ func TestCargoWorkspace(t *testing.T) {
 				if !plain && len(events) != *workspaceSize+2 {
 					t.Fatalf("expected one action per crate\n%s", &stderr)
 				}
+				if phase == "mixed" && !plain && (selected != 1 || events["runner"].Reason != "opt-in Rust link on client") {
+					t.Fatalf("expected one verified local LLD link\n%s", &stderr)
+				}
 				out, err := exec.CommandContext(t.Context(), filepath.Join(target, "release", "runner")).Output()
 				if err != nil || string(out) != fmt.Sprintln(expected) {
 					t.Fatalf("runner output %q, expected %d: %v", out, expected, err)
@@ -277,6 +298,19 @@ func TestCargoWorkspace(t *testing.T) {
 			total := (*workspaceSize)*(*workspaceSize+1)/2 + 1
 			check("fresh", total, all)
 			check("replay", total, func(string) string { return "hit" })
+			if *workspaceLink && label == "candidate" {
+				write(leaf(0)+"/src/lib.rs", "pub const VALUE:u64=3;\n")
+				check("mixed", total+2, func(name string) string {
+					switch name {
+					case "runner":
+						return "local"
+					case leaf(0):
+						return "remote"
+					default:
+						return "hit"
+					}
+				})
+			}
 			leaves(2)
 			total += *workspaceSize
 			check("warm", total, func(name string) string {
