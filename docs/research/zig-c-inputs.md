@@ -55,3 +55,7 @@ With Zig 0.17.1 and 0.16.0, `zig cc -E -Ifirst -Ilast src/test.c` expanded `#inc
 On the same Linux client, both Zig versions chose the literal backslash name in `#include "windows\sample.h"` when both the backslash and slash paths existed, for native preprocessing and `-target x86_64-windows-gnu`. Capstone uses such a spelling in an inactive branch.
 
 On 2027-01-01 both versions also turned `CAT(__has_,include)("probe.h")` into a file query in `#if` when `CAT(a,b)` expanded to `a ## b`. Adding the absent file changed the preprocessed result without changing the original source. [Token pasting](https://gcc.gnu.org/onlinedocs/cpp/Concatenation.html) can construct an identifier from arguments, so looking for the completed identifier misses this query.
+
+## A shadow with Zig's cache retained
+
+Checked on 2027-01-01 with Zig 0.16.0 and 0.17.1 on Linux x86-64. A stripped ReleaseSmall object included `HEADER` from the example above. After adding `src/option.h`, Gust recorded a local compile on both versions but each object still matched the previous bytes. Plain Zig reusing its own local cache made the same choice. A fresh local cache with the same global cache produced the changed object. The [Zig manifest](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/Build/Cache.zig) checks its recorded inputs. A new search candidate can change header selection without changing a recorded file. The installed `zig build-obj --help` lists separate local and global cache overrides.
