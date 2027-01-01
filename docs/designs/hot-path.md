@@ -50,6 +50,8 @@ Preserve both [0.10.1 byte streams](../research/zig-and-scheduling.md#cold-toolc
 
 On a miss, hash the observed files and check exact read lengths. Walk again before publication and reject a changed compiler, file set or metadata. A pure Zig miss can also save the SHA-256 state just after reading the compiler. Keep this state private to the current build. Resume a full-library miss from a clone only for the same settled compiler path, device, inode, size, mode, mtime and ctime. If cloning is unavailable, the compiler is recent or any stamp differs, hash from scratch. Never persist intermediate state or infer a full-library result from the pure result.
 
+For a compiler larger than 1 MiB, [overlap reading with hashing](../research/zig-and-scheduling.md#cold-toolchain-identity) using two 256 KiB halves of one buffer and an unbuffered channel. Feed SHA-256 in file order, drain the reader before closing the file and reject read errors or length changes. Reuse the buffer for library files. Small compilers and resumed streams keep the 128 KiB sequential path.
+
 Check both keys against an independent sequential walk. Exercise changes, unreadable inputs, malformed memos, fallback and concurrent lookups. Measure fresh stores, clean restores and edits separately with a fixed Zig global cache. Verify output bytes and traces before reporting timings.
 
 ### 4. Skip outputs that are already correct
