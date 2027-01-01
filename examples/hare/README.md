@@ -1,12 +1,14 @@
 # Hare compass example
 
-Four small programs (`north`, `east`, `south`, `west`) share the `compass` module.
+## Quick start
 
-Gust does not support `hare` yet. Install [Hare](https://harelang.org) and run its own command from this directory:
+Install [Hare](https://harelang.org) and Gust. From this directory, build and run one program.
 
 ```sh
-hare build -o north cmd/north
+gust --trace hare build -j2 -o north cmd/north
 ./north
 ```
 
-`hare run cmd/east` compiles and runs a program in one step.
+The four programs (`north`, `east`, `south`, `west`) share the `compass` module. [Build one executable across workers](../../docs/guides/hare.md) to see which modules each machine compiles.
+
+Plain `hare build -o north cmd/north` builds the same command. `hare run cmd/east` compiles and runs a program in one step.
