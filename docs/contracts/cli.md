@@ -89,7 +89,7 @@ With a Zig worker pool, `summary.workers_requested` counts distinct workers rese
 
 For remote GCC actions, `input_bytes` and `output_bytes` sum the sizes of all files in the action and result manifests, including headers already available to the worker. A header used by two actions counts once for each action. These fields exclude compiler setup and protocol messages. See [kernel wire measurements](../reports/wire.md#kernel-build) for how to count the complete streams.
 
-For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when the command delegates in place. The experimental `GUST_REBREW=sortie` route reports `rebrew_start` with `inflight` when it starts a worker request, `rebrew_remote` for an admitted worker result and `rebrew_fallback` when its worker fails. These events include `worker`. `--trace` writes routing decisions as text. Rebrew writes its own diagnostics to the same stderr stream.
+For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when the command delegates in place. The experimental `GUST_REBREW=sortie` route reports `rebrew_start` with `inflight` when it starts a worker request, `rebrew_remote` for an admitted worker result and `rebrew_fallback` on failure. The stock adapter confirms object publication before Gust records remote success. Declines and missing confirmations count as fallback. These events include `worker`, empty for an unassigned offer. `--trace` writes routing decisions as text. Rebrew writes its own diagnostics to the same stderr stream.
 
 ## Eligibility
 

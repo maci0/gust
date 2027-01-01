@@ -37,13 +37,23 @@ The [draft producer](../reports/rebrew.md#upstream-action-loopback) covers stage
 
 ## Upstream action transport
 
-[Rebrew PR #153](https://github.com/maci0/rebrew/pull/153) defines `REBREW_ACTION_SOCKET` for a private process tree. The draft benchmark socket remains compatible. Gust recognizes the upstream frame by its protocol tag and declines when no slot is free or the action exceeds the admitted limits. Closing the Rebrew connection cancels the worker attempt.
+[Rebrew PR #153](https://github.com/maci0/rebrew/pull/153) defines `REBREW_ACTION_SOCKET` for a private process tree. The draft benchmark socket remains compatible. Gust recognizes the upstream frame by its protocol tag and declines when no slot is free or the action exceeds the admitted limits. Closing the Rebrew connection cancels the worker attempt. Cancellation closes the result pipe even if a transport descendant retains stdout. Both worker protocols require an explicit compiler exit status.
 
 The first executor supports Verify's `/work` layout. A worker receives declared guest paths, the exact compiler command and sandbox environment, and digest-verified input bytes. Host locator paths remain on the client. The worker wire cap is 32 MiB per request and 64 MiB per response. Gust admits up to 64 objects directly under `/work` for Verify and checks the combined decoded object size against 40 MiB. Decline unrecognized environments, invalid worksets, other runner kinds, and incomplete or failed worker results. Rebrew runs declined actions natively.
 
 The proposed CMake extension adds the optional v1 `project_root` field. Treat the root as authoritative and forward it together with `cwd`, argv and guest paths unchanged. Compare it with the local project selected by the launch directory or an explicit CMake build directory. Require `cwd` to be declared and all files and directories to be inside the root. Read only declared, digest-verified inputs whose host locations match their guest paths. Without the field the Verify layout remains `/work`. The upstream executor must bind a private staging directory to the guest project root inside the sandbox and must never create that path on the host. Workers without the extension decline these actions and leave native execution in charge.
 
 Check the Go adapter offline with a fake worker before enabling it on an enrolled worker. Compare exit-0 objects and streams, reject a changed input or wrong image, and verify cancellation. Live acceptance requires the upstream producer and worker command together.
+
+## Stock 6.195.0 client adapter
+
+For an opted-in build inside a Rebrew project, stage a private Python package beside Gust's socket. Add its directory to the child's `PYTHONPATH`, preserving explicit paths. Load the original installed package. Adapt only stock 6.195.0 Verify and CMake CL commands after checking the [native compiler modules](../research/rebrew.md#stock-unshare-dispatch) against their source digests. Leave modified versions, cooperative producers, other backends and other runners in control. This works with an absolute compiler in a preconfigured CMake graph. No installation or project file changes.
+
+Offer the admitted `unshare` run through the existing v1 action socket before Rebrew chooses a fresh or warm sandbox. Require a fixed clock, a prepared matching image, compile-only arguments, known mounts, simple literal project includes and fresh object destinations. Preserve the guest paths, environment, streams and Verify batch. Reject unknown reads and side outputs. The Go coordinator reopens and verifies declared files, assigns slots and validates every returned COFF object. Workers need Rebrew's compatible `toolchain execute-action` command and the matching image.
+
+On a decline, invalid result, timeout, changed input or publication failure, invoke the original local function with the original run. Stage all validated objects before publishing any and roll back partial publication. Test with the pinned CLI, generated Ninja graph and a native cross compiler in place of both Wine executors. Require two distinct workers at a barrier, byte equality, matching verdicts, header invalidation and native fallback. Keep actual Wine, Sortie and Guild acceptance separate.
+
+Worker validation precedes client input revalidation and publication. The private stock client marks its local frame `gust-stock-rebrew`. Gust forwards the unchanged upstream protocol to the worker. Report `rebrew_remote` only after the stock client sends a `+` byte confirming publication. An early disconnect, missing acknowledgement or declined offer counts as `rebrew_fallback`, with an empty worker field when no slot was assigned. Wait at most five seconds for confirmation. Do not retry a published compile if only the acknowledgement failed.
 
 ## Verification
 

@@ -55,7 +55,8 @@ export PATH="$state/bin:$PATH" XDG_CACHE_HOME="$state/cache"
 export REBREW_RUNNER="$runner" REBREW_CONTAINER_RUNTIME=/bin/false REBREW_RECOMPILE_URL=
 export GUST_TRACE=0 GUST_CACHE_DIR="$state/gust-cache" PYTHONDONTWRITEBYTECODE=1
 export LC_ALL=C TZ=UTC0
-unset SOURCE_DATE_EPOCH GUST_REBREW_SOCKET GUST_REBREW
+unset GUST_REBREW_SOCKET GUST_REBREW
+printf '%s:%s\n' "${SOURCE_DATE_EPOCH+x}" "${SOURCE_DATE_EPOCH-}" >"$state/build-clock"
 
 sha256sum rebrew-*.toml >"$state/metadata-before"
 flags=(--no-input verify --no-promote --dry-run --no-cache --json)
@@ -88,6 +89,16 @@ if [[ -n $baseline ]]; then
         echo 'A saved baseline requires Sortie jobs and complete plain reports' >&2
         exit 2
     fi
+    # Older reports always ran with SOURCE_DATE_EPOCH unset.
+    if [[ -e $baseline/build-clock ]]; then
+        cmp -s "$state/build-clock" "$baseline/build-clock" || {
+            echo 'Saved baseline and current build clocks differ' >&2
+            exit 2
+        }
+    elif [[ -v SOURCE_DATE_EPOCH ]]; then
+        echo 'Saved baseline predates fixed-clock comparisons' >&2
+        exit 2
+    fi
     # The project TOML may have the guest-root opt-in. Source selection and
     # the remaining tracked metadata must be the same as the saved run.
     cmp <(awk '$2 != "rebrew-project.toml"' "$baseline/metadata-before") \
@@ -101,7 +112,14 @@ if [[ -n $remote_jobs ]]; then
     jq -Rr 'fromjson? | objects | select(.event == "rebrew_remote") | .worker' "$state/gust.stderr" | LC_ALL=C sort >"$state/remote-actions"
     diff -u <(printf '%s\n' "$GUST_WORKERS" | tr ',' '\n' | LC_ALL=C sort) <(uniq "$state/remote-actions")
     uniq -c "$state/remote-actions"
-    jq -Rn '[inputs | fromjson? | objects | select(.event == "rebrew_start") | .inflight] | max | {peak_worker_requests: .}' "$state/gust.stderr"
+    jq -Ren '
+        [inputs | fromjson? | objects | select(.event == "rebrew_start" or .event == "rebrew_remote" or .event == "rebrew_fallback")] as $events |
+        [$events[] | select(.event == "rebrew_start")] as $starts |
+        if any($events[]; .event == "rebrew_fallback") or
+           ($starts | map(.worker) | sort) != ([$events[] | select(.event == "rebrew_remote") | .worker] | sort)
+        then error("worker fallback or incomplete Rebrew placement")
+        else {peak_worker_requests: ($starts | map(.inflight) | max)}
+        end' "$state/gust.stderr"
 else
     run_one gust "$jobs" env GUST_WORKERS=off "$gust" --trace=json rebrew
     grep -q '^{"event":"rebrew_delegate",' "$state/gust.stderr"

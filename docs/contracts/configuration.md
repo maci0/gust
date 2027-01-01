@@ -45,7 +45,7 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
 | `GUST_RUSTC` | `rustc` in the worker enrollment, if set | Absolute path to the compiler Gust supplies to Cargo on local and distributed routes |
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
-| `GUST_REBREW` | worker configuration | `sortie` offers a private compiler socket to a compatible Rebrew build. `off` disables it for the invocation. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
+| `GUST_REBREW` | worker configuration | `sortie` offers a private compiler socket to a compatible Rebrew build. In a Rebrew project it also appends a temporary [stock 6.195.0 adapter](../cookbook/traditional.md#rebrew) to the child's `PYTHONPATH`. `off` disables the route. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
 | `GUST_REBREW_SOCKET` | unset | Private compiler socket set by Gust for the Rebrew subprocess or the CMake build and its children |
 | `REBREW_ACTION_SOCKET` | unset | Upstream Rebrew's private action socket. Gust preserves inherited sockets for nested builds. Local, bypass and worker-off invocations clear both Rebrew sockets before launching tools or shells |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |

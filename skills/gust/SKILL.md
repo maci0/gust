@@ -33,7 +33,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Hare | `gust hare build` (Linux x86-64, Hare 0.26.3). Check `harec` and `qbe` events. Native Hare cache hits start no compiler. Assembly and linking stay local. |
 | C3 | `gust c3c build` (static Linux x64 0.8.7 freestanding programs). For [portable objects](../../docs/cookbook/traditional.md#c3) use `GUST_ROUTE=remote` and verify `remote` with `command: "c3c"`. |
 
-For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
+For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. The [stock client](../../docs/cookbook/traditional.md#rebrew) confirms publication and reports declined offers as fallback. It needs fixed-clock unshare, compatible action workers and matching images. A successful build alone cannot prove placement.
 
 For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can suppress both. Go owns cgo, links and any `GOCACHEPROG`. Explicit `-toolexec` and builds without `-trimpath` stay local.
 
