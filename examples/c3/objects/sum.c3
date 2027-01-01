@@ -1,0 +1,6 @@
+module sum;
+
+fn int add(int a, int b) @export("add")
+{
+    return a + b;
+}

@@ -13,6 +13,9 @@ audience: users, operators, contributors
 | Structure Zig code for parallel compilation | [Build one Zig executable on two workers](guides/zig.md) |
 | Follow one compiler call to a worker and back | [Transfers, verification and recovery](architecture/build.md#one-compilation-across-the-network) |
 | Check which languages and compilers Gust can cache or distribute | [Supported programming languages](contracts/languages.md) |
+| Build one Go executable on multiple workers | [Go packages](guides/go.md) |
+| Build one Hare executable on multiple workers | [Hare modules](guides/hare.md) |
+| Link two separately compiled C3 objects into one executable | [C3 objects](guides/c3.md) |
 | Find out what was asked for and how to work | [The brief](brief.md) |
 | Use Gust from an agent | [Agent skill](../skills/gust/SKILL.md) |
 | Fix a problem | [Troubleshooting](cookbook/troubleshooting.md) |
