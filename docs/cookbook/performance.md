@@ -42,7 +42,7 @@ Before optimizing, test equivalence against the old implementation on normal, ra
 
 ## 3. Compare complete builds
 
-Compare before/after binaries in alternating pairs (private caches, verifies every key/output; options in [verification.md](verification.md#compare-two-gust-revisions)):
+Compare before/after binaries in alternating pairs. The checker uses private caches and verifies every action key and output. It accepts Zig 0.17's separate `configurer` event only during graph warm-up. Every timed compile must hit. See [verification.md](verification.md#compare-two-gust-revisions) for options.
 
 ```sh
 scripts/headless.sh uv run --offline --no-project scripts/compare-builds.py path/to/before path/to/after --samples 80

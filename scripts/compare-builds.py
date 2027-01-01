@@ -174,6 +174,17 @@ def run_one(binary, cwd, env, command, files, warming=False):
     records = [
         json.loads(line) for line in p.stderr.splitlines() if line.startswith(b"{")
     ]
+    # Zig 0.17 compiles build.zig before the first project action. The
+    # script has a separate cache and does not count toward summary hits.
+    if (
+        warming
+        and command[0] == "build"
+        and records
+        and records[0].get("event") == "script"
+        and records[0].get("name") == "configurer"
+        and records[0].get("command") == "build-exe"
+    ):
+        records = records[1:]
     if len(records) != len(files) + 1 or records[-1].get("event") != "summary":
         raise ValueError("expected one JSON trace per action followed by a summary")
     allowed = ("local", "hit") if warming else ("hit",)

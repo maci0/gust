@@ -85,6 +85,11 @@ class CompareBuilds(unittest.TestCase):
             events[0]["key"] = "private-other"
         if fault == "miss":
             events[0]["event"] = "local"
+        if fault in ("script", "twice"):
+            script = {"event": "script", "name": "configurer", "command": "build-exe"}
+            events.insert(0, script)
+            if fault == "twice":
+                events.insert(0, script)
         events.append({"event": "summary", "hits": len(files)})
         trace = "\n".join(map(json.dumps, events))
         return subprocess.CompletedProcess(argv, 0, b"", trace.encode())
@@ -132,7 +137,7 @@ class CompareBuilds(unittest.TestCase):
             return json.loads(output)
 
     def test_local_hits(self):
-        result = self.invoke("--samples", "2")
+        result = self.invoke("--samples", "2", faults={2: "script"})
         self.assertEqual(self.calls, ["zig"] + list("aabbabba") * 2)
         for command in ("build", "build-obj"):
             self.assertEqual(result[command]["baseline_ns"], [20, 20])
@@ -145,6 +150,13 @@ class CompareBuilds(unittest.TestCase):
         self.assertEqual(result["worker_count"], 2)
         self.assertEqual(result["samples"], 8)
         self.assertEqual(result["workers"]["candidate_wins"], 8)
+
+    def test_only_one_script_during_graph_warmup(self):
+        for at, fault in ((2, "twice"), (6, "script"), (10, "script")):
+            with self.subTest(at=at):
+                self.invoke(
+                    "--samples", "2", error="one JSON trace", faults={at: fault}
+                )
 
     def test_reject_invalid_config_before_zig(self):
         link = self.root / "linked.json"
