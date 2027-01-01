@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package linkcheck checks native ELF linkers using the installed drivers.
 package linkcheck
 
@@ -71,9 +73,14 @@ func (s suite) compile(name, body, driver string, debug bool) {
 
 func (s suite) link(driver, name, output string, args ...string) sample {
 	s.t.Helper()
-	guard := name == "wild" && slices.Contains(args, "-lbase")
-	if guard && *gust == "" && !*rawWild {
-		s.t.Log("using the default driver for the external weak import, use -link-raw-wild to test Wild directly")
+	guard := ""
+	if name == "wild" && slices.Contains(args, "-lbase") {
+		guard = "Wild cannot preserve external library bindings"
+	} else if name == "wild" && slices.Contains(args, "repeat.c.o") {
+		guard = "Wild merges repeated object paths"
+	}
+	if guard != "" && *gust == "" && !*rawWild {
+		s.t.Log(guard, "using the default driver, use -link-raw-wild to test Wild directly")
 		name = "default"
 	}
 	program := driver
@@ -106,12 +113,12 @@ func (s suite) link(driver, name, output string, args ...string) sample {
 			var e struct{ Event, Name, Reason string }
 			if json.Unmarshal([]byte(line), &e) == nil && e.Event == "linker" {
 				selected = selected || e.Name == name && e.Reason == "selected"
-				keptDefault = keptDefault || e.Name == "default" && e.Reason == "Wild cannot preserve external library bindings"
+				keptDefault = keptDefault || e.Name == "default" && e.Reason == guard
 			}
 		}
-		if guard && *gust != "" {
+		if guard != "" && *gust != "" {
 			if !keptDefault || selected || banner {
-				s.t.Fatalf("expected original linker for weak import: %s", log)
+				s.t.Fatalf("expected original linker for %s: %s", guard, log)
 			}
 		} else if !banner || *gust != "" && !selected {
 			s.t.Fatalf("unconfirmed %s link of %s: %s", name, output, log)
@@ -225,6 +232,7 @@ int main(int argc, char **argv) {
 }
 
 func (s suite) verify(names []string) {
+	s.compile("repeat.c", "extern int probe_count; __attribute__((constructor)) static void add(void){probe_count+=128;}", s.cc, false)
 	var original []contract
 	for _, name := range names {
 		s.link(s.cc, name, "libbase.so", "-shared", "base.c.o", "-Wl,-soname,libbase.so,--version-script=version.map")
@@ -237,6 +245,9 @@ func (s suite) verify(names []string) {
 			s.t.Fatalf("%s changed the ELF contract\ndefault %+v\nactual  %+v", name, original, got)
 		}
 		s.execute(0)
+		s.link(s.cxx, name, "app", "-pie", "-rdynamic", "unit.cpp.o", "base.c.o", "throw.cpp.o", "1/member.c.o", "2/member.c.o", "repeat.c.o", "repeat.c.o")
+		s.inspect("app")
+		s.execute(2)
 		s.t.Logf("%s %s verified dynamic metadata, symbols and execution", s.cc, name)
 	}
 }
