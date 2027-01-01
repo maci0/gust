@@ -259,7 +259,7 @@ func inspect(data []byte) fact {
 // traceable checks macros from the command line like the text of a file.
 func traceable(args []string) error {
 	for i, arg := range args {
-		value, ok := strings.CutPrefix(arg, "-D")
+		value, ok := strings.CutPrefix(strings.TrimPrefix(arg, "-Wp,"), "-D")
 		if ok && value == "" && i+1 < len(args) {
 			value = args[i+1]
 		}
@@ -437,10 +437,21 @@ func parseSearch(log string) (search, error) {
 
 // Plan lists all command inputs via local -M plus separate __has_include resolution.
 func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []string, p Invocation) (Action, func() error, error) {
-	if err := p.checkTarget(t.Bundle); err != nil {
+	if err := p.checkTarget(t.Bundle, args); err != nil {
 		return Action{}, nil, err
 	}
 	a := Action{Dir: dir, ToolID: t.Key(), Args: args, Env: append(slices.Clone(env), "PWD="+dir)}
+	if t.Clang {
+		if p.noColor {
+			a.Env = append(a.Env, "NO_COLOR=1")
+		}
+		digest, err := p.clangPlan(ctx, t.Exe, a)
+		if err != nil {
+			return a, nil, err
+		}
+		a.ClangPlan = digest
+		p.scan = append(slices.Clone(p.scan), "--no-default-config")
+	}
 	if p.Native {
 		n, err := t.native()
 		if err != nil {
@@ -448,7 +459,8 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		}
 		a.Native = &n
 	}
-	if err := traceable(args); err != nil {
+	// The scan list splits every -Wp group into its individual definitions.
+	if err := traceable(p.scan); err != nil {
 		return a, nil, err
 	}
 	started := time.Now()
@@ -462,11 +474,18 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		}
 		return cmd
 	}
-	cmd := preprocess("-M", "-MT", "gust-inputs", "-MF", "-", "-v")
+	dated := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SOURCE_DATE_EPOCH=") })
+	mode := []string{"-M"}
+	if t.Clang && !dated {
+		// -M suppresses warnings. Check the exit code even for pasted clock
+		// names or when the user's diagnostics omit the warning option.
+		mode = []string{"-E", "-MD", "-o", os.DevNull, "-Wno-error", "-Werror=date-time", "-Wsystem-headers"}
+	}
+	cmd := preprocess(append(mode, "-MT", "gust-inputs", "-MF", "-", "-v")...)
 	var output, log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &log
 	if err := cmd.Run(); err != nil {
-		return a, nil, errors.New("GCC dependency scan failed")
+		return a, nil, fmt.Errorf("%s dependency scan failed", t.compilerName())
 	}
 	text, ok := strings.CutPrefix(output.String(), "gust-inputs:")
 	if !ok {
@@ -512,6 +531,22 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	if _, err := tr.visit(dir); err != nil {
 		return a, nil, errors.New("unavailable compiler working directory")
 	}
+	if t.Clang {
+		// Clang rediscovers its C++ include directories from this marker.
+		for line := range strings.SplitSeq(log.String(), "\n") {
+			if gcc, ok := strings.CutPrefix(line, "Selected GCC installation: "); ok {
+				if _, err := add(gcc + "/crtbegin.o"); err != nil {
+					return a, nil, err
+				}
+				if p.code16 && strings.Contains(log.String(), "\nSelected multilib: 32;") {
+					if _, err := add(gcc + "/32/crtbegin.o"); err != nil {
+						return a, nil, err
+					}
+				}
+				break
+			}
+		}
+	}
 	dirs := slices.Concat(lookup.quote, lookup.angle)
 	for _, d := range slices.Concat(dirs, lookup.duplicate) {
 		if _, err := tr.visit(at(d)); err != nil && !errors.Is(err, errMissing) {
@@ -530,14 +565,16 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 			return a, nil, err
 		}
 		if f.unsure {
-			return a, nil, fmt.Errorf("%s reads files that GCC does not report", filepath.Base(path))
+			return a, nil, fmt.Errorf("%s reads files that %s does not report", filepath.Base(path), t.compilerName())
 		}
 		read = append(read, origin{filepath.Dir(at(path)), f})
 	}
 	a.Precompiled = a.Precompiled || precompiled(at, dirs, slices.Concat(inputs, p.Extra))
-	dated := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SOURCE_DATE_EPOCH=") })
+	if t.Clang && a.Precompiled {
+		return a, nil, errors.New("Clang precompiled headers stay local")
+	}
 	if slices.ContainsFunc(read, func(o origin) bool { return o.mtime || o.clock && !dated }) &&
-		(slices.ContainsFunc(read, func(o origin) bool { return o.hidden }) || readsClock(preprocess, p.scan, dated)) {
+		(slices.ContainsFunc(read, func(o origin) bool { return o.hidden }) || readsClock(preprocess, args, dated)) {
 		return a, nil, errors.New("source uses the clock")
 	}
 	if err := pl.queries(args, dirs, read, add); err != nil {
@@ -546,8 +583,10 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	// GCC #pragma once deduplicates equal files only with matching mtimes; sandbox equalizes them.
 	byHash := make(map[string]fact)
 	for _, f := range facts {
-		if prev, ok := byHash[f.file.Hash]; ok && f.once && prev.stamp.Modified != f.stamp.Modified {
-			return a, nil, errors.New("identical headers with #pragma once and different times")
+		if prev, ok := byHash[f.file.Hash]; ok && f.once && (t.Clang || prev.stamp.Modified != f.stamp.Modified) {
+			// Identical worker inputs may share an inode. Clang uses that
+			// identity even when both client headers have the same timestamp.
+			return a, nil, errors.New("ambiguous identical headers with #pragma once")
 		}
 		byHash[f.file.Hash] = f
 	}
@@ -627,7 +666,7 @@ func readsClock(preprocess func(...string) *exec.Cmd, scan []string, dated bool)
 	if slices.Contains(scan, "-w") {
 		return true // It hides the answer.
 	}
-	cmd := preprocess("-E", "-o", os.DevNull, "-Wdate-time", "-Wsystem-headers", "-Wno-error")
+	cmd := preprocess("-E", "-o", os.DevNull, "-Wdate-time", "-Wsystem-headers", "-Wno-error", "-fdiagnostics-show-option")
 	var log strings.Builder
 	cmd.Stderr = &log
 	if cmd.Run() != nil {

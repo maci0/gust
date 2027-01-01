@@ -43,6 +43,19 @@ Extend the isolated Kbuild comparison to select GCC or `LLVM=1` consistently, wi
 
 Reuse the exact [AArch64 Kbuild selection](../research/cpp-and-linkers.md#aarch64-gcc-for-kbuild) for the isolated comparison. Record the target alongside the reference. Check the prefixed command saved by Kbuild, the GCC trace and the machine, class and byte order of both kernel and module. A conflicting environment or mismatched target must fail the audit.
 
+### Clang on Linux x86-64
+
+Use the same Make, Ninja, CMake and package-build route for system `clang` and `clang++`. Keep explicit wrappers and project settings. See [driver discovery](../research/clang-workers.md).
+
+1. Verify the x86-64 ELF driver, interpreter and loaded libraries. Ship the integrated toolchain once by content. Recreate the invoked name and canonical driver path so C++ mode, diagnostics and resource lookup survive. Keep Clang tool and action keys distinct from GCC.
+2. Check the original driver's `-###` plan per invocation, including user config lookup on the client only. Admit native x86-64 and explicit x86-64 or AArch64 Linux GNU targets. Keep implicit configs, CPU detection, plugins, modules, precompiled headers, external assemblers and undeclared outputs local. Validate options on both sides.
+3. Reuse the source, symlink, header, existence-query and output checks. Include the selected GCC installation's lookup marker when necessary. Hash the dry run, normalizing only the temporary file between the two integrated assembly stages. Recheck that digest in the worker sandbox before executing the original command. Retry locally on any discrepancy.
+4. Compare plain and remote objects, depfiles and diagnostics for C, C++ and assembly. Test replay, header changes, missing headers, target changes, unsupported flags and worker loss. Inspect foreign objects without executing them. Trace Clang actions under `clang`.
+
+[Kbuild real-mode assembly](../research/clang-workers.md#kbuild-real-mode-assembly) may repeat an identical target. Preserve both occurrences and reject conflicting ones. Admit Clang `-m16` only for preprocessed assembly with explicit `x86_64-linux-gnu` and matching `i386-unknown-linux-code16` stages. Compare the resulting i386 object without executing it.
+
+Check [clock expansion](../research/clang-workers.md#clock-diagnostics) by exit status during Clang dependency discovery without `SOURCE_DATE_EPOCH`. Keep warning suppression on the actual compile. Inspect every forwarded `-Wp,-D` macro alongside direct definitions. Reject uncertain reads before consulting the cache.
+
 ### Eligible commands
 
 Accept single-source `-c` compiles whose expanded `@file` args all belong to known option families:

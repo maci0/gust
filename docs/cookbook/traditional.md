@@ -111,7 +111,7 @@ With enrolled workers, the cross variant compares 12 AArch64 objects and their d
 scripts/headless.sh bash scripts/cppcheck/live.sh --live-cross bin/gust
 ```
 
-With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake`, and `gust makepkg` compile GCC C/C++ jobs remotely on Linux x86-64 workers with [Bubblewrap](https://github.com/containers/bubblewrap) (no remote compiler needed; Gust ships client GCC once):
+With [enrolled workers](sortie.md), `gust make`, `gust ninja`, `gust cmake`, and `gust makepkg` can compile GCC and Clang C/C++ jobs on Linux x86-64 workers with [Bubblewrap](https://github.com/containers/bubblewrap). Gust ships the client's compiler by content.
 
 ```sh
 gust cmake -S . -B build -G Ninja
@@ -122,14 +122,43 @@ Your machine compiles first and workers take the overflow. Ordinary top-level Ma
 
 Kept local (with trace reason):
 - links, archives, generated code, configure probes
-- PCH creation (consumers compile from PCH text on workers)
+- PCH creation and Clang PCH consumers (GCC consumers compile from header text on workers)
 - profiling, coverage, plugins, `-save-temps`, and extra-file flags
 - `__DATE__`/`__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
 - unenumerable inputs (`.incbin`/`.include`, complex `__has_include`)
-- non-default `PATH` assemblers
-- Clang, other cross compilers, localized diagnostics and CMake assembler files
+- non-default GCC `PATH` assemblers and external Clang assemblers
+- unverified targets, localized diagnostics and CMake assembler files
 
-Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses; configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
+Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses. Configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
+
+### Clang workers
+
+Keep a project's existing Clang selection. With Linux x86-64 clients and workers, system `clang` and `clang++` can distribute single-source C, C++ and preprocessed assembly compiles. Direct `gust clang` and `gust clang++` still use [wrapper selection](#c-and-c-backend-selection).
+
+Gust checks the driver's dry run in the worker sandbox, including its target, resource directory and system include paths. Native x86-64 and explicit x86-64 or AArch64 Linux GNU targets accept `--target=` or `-target` and project `--sysroot` settings. Clang configs, modules, native CPU flags and uncertain options stay local. Check `command` equal to `clang` in JSON traces for both drivers.
+
+Linux Kbuild can repeat the same target. Its `-m16` assembly route requires `--target=x86_64-linux-gnu` and matching i386 code16 stages. The offline check compares a real-mode object with plain Clang and inspects its ELF machine.
+
+Without `SOURCE_DATE_EPOCH`, Clang's private dependency scan treats clock expansion as an error, including token-pasted names. Suppressed diagnostics and `-Wp,-D` definitions cannot hide the tested clock uses. The original compile keeps all warning settings. Invalid epochs stay local.
+
+Compare [the fixture](../reports/cpp-workers.md#clang-objects-and-dependency-files) against plain Make. It needs Clang, C++ system headers, Make, GNU time, readelf, jq and Bubblewrap. Run the offline variant first. It also needs CMake and Ninja, and checks split debug outputs, warnings, compiler errors, missing headers, unsupported options and worker loss.
+
+```sh
+make build
+scripts/headless.sh bash scripts/cppcheck/clang.sh --offline bin/gust
+```
+
+The live variant requires one to four trusted, enrolled Sortie workers. It sends synthetic inputs and the verified compiler. Both variants compare 19 objects and depfiles before and after a header edit, require all workers to compile and check 19 client hits on replay. Columns show total actions, counts per worker, action wire bytes in both directions and outgoing toolchain bytes.
+
+```sh
+scripts/headless.sh bash scripts/cppcheck/clang.sh --live bin/gust
+```
+
+To exercise the sandbox in a Go coverage run, include the installed Clang++ fixture. It stages the compiler and its runtime in a temporary store.
+
+```sh
+GUST_TEST_CLANG=1 make coverage
+```
 
 ## Arch Linux packages
 

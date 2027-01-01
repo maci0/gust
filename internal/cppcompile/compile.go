@@ -136,7 +136,7 @@ func (a Action) Compile(ctx context.Context, t Bundle, staged string, s *store.S
 	args := []string{"--unshare-all", "--die-with-parent", mount, m.root, "/",
 		"--proc", "/proc", "--dev", "/dev", "--tmpfs", "/gust-runtime/tmp", "--ro-bind", staged, "/gust-toolchain"}
 	bound := make(map[string]bool)
-	for _, file := range []string{t.Exe, t.Frontend, t.Assembler, t.Objcopy, locale} {
+	for _, file := range append(t.programs(), locale) {
 		path, err := m.physical(file)
 		if err != nil {
 			return result, err
@@ -155,6 +155,11 @@ func (a Action) Compile(ctx context.Context, t Bundle, staged string, s *store.S
 		bound[real] = true
 		m.links[real] = target
 		return nil
+	}
+	if t.Clang && t.Exe != t.Frontend {
+		if err := alias(t.Exe, t.Frontend); err != nil {
+			return result, err
+		}
 	}
 	for _, lib := range t.Runtime {
 		mounted := filepath.Join("/gust-toolchain", lib.Path)
@@ -218,9 +223,18 @@ func (a Action) Compile(ctx context.Context, t Bundle, staged string, s *store.S
 	defer env.Close()
 	args = append(args, "--args", "3", "--", t.Exe)
 	args = append(args, command...)
-	cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)
-	cmd.Env = []string{"LC_ALL=C"}
-	cmd.ExtraFiles = []*os.File{env}
+	sandbox := func() *exec.Cmd {
+		cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)
+		cmd.Env = []string{"LC_ALL=C"}
+		cmd.ExtraFiles = []*os.File{env}
+		return cmd
+	}
+	if t.Clang {
+		if err := p.verifyClang(sandbox(), env, a.ClangPlan); err != nil {
+			return result, err
+		}
+	}
+	cmd := sandbox()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	finish := func() []byte { return stderr.Bytes() }
@@ -244,7 +258,7 @@ func (a Action) Compile(ctx context.Context, t Bundle, staged string, s *store.S
 		}
 		for line := range strings.SplitSeq(string(messages), "\n") {
 			if strings.Contains(line, "error") {
-				return result, fmt.Errorf("worker GCC: %.240s", line)
+				return result, fmt.Errorf("worker %s: %.240s", t.compilerName(), line)
 			}
 		}
 		return result, fmt.Errorf("worker GCC compile failed: %w", err)
