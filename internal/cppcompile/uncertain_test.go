@@ -116,35 +116,30 @@ func TestQueriesAfterComments(t *testing.T) {
 	}
 }
 
-func TestPrecompiledHeadersAreNotRecorded(t *testing.T) {
+func TestPrecompiledHeadersStayLocal(t *testing.T) {
 	tool := gcc(t)
 	dir := fixture(t, map[string]string{"p.h": "#define V 1\n", "a.c": "#include \"p.h\"\nint v = V;\n"})
 	args := []string{"-c", "a.c"}
-	plan := func() Action {
+	plan := func(wantPCH bool) {
 		t.Helper()
 		p, err := Parse(dir, args)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var pl Planner
-		a, _, err := pl.Plan(context.Background(), tool, dir, args, []string{"LC_ALL=C"}, p)
-		if err != nil {
-			t.Fatal(err)
+		_, _, err = pl.Plan(t.Context(), tool, dir, args, []string{"LC_ALL=C"}, p)
+		if (err != nil) != wantPCH || err != nil && !strings.Contains(err.Error(), "precompiled") {
+			t.Fatalf("%v: want PCH rejection %v, got %v", args, wantPCH, err)
 		}
-		return a
 	}
-	if plan().Precompiled {
-		t.Fatal("no header is precompiled yet")
-	}
+	plan(false)
 	cmd := compilerCommand(t.Context(), tool.Exe, "-x", "c-header", "p.h", "-o", "p.h.gch")
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	// GCC reads this file instead of the header, even if it is out of date.
-	if !plan().Precompiled {
-		t.Fatal("missed a precompiled header")
-	}
+	plan(true)
 	// It also finds one in an earlier directory that lacks the header itself.
 	if err := os.MkdirAll(filepath.Join(dir, "pch"), 0o755); err != nil {
 		t.Fatal(err)
@@ -156,9 +151,31 @@ func TestPrecompiledHeadersAreNotRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	args = []string{"-Ipch", "-I.", "-c", "a.c"}
-	if !plan().Precompiled {
-		t.Fatal("missed a precompiled header in another directory")
+	plan(true)
+	// Quoted includes first search the source directory, even without -I.
+	if err := os.WriteFile(filepath.Join(dir, "pch", "read.c"), []byte("#include \"p.h\"\nint v = V;\n"), 0600); err != nil {
+		t.Fatal(err)
 	}
+	args = []string{"-I.", "-c", "pch/read.c"}
+	plan(true)
+	// A .gch may itself be a directory of candidate PCH files.
+	if err := os.Mkdir(filepath.Join(dir, "p.h.gch"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "pch/p.h.gch"), filepath.Join(dir, "p.h.gch/variant")); err != nil {
+		t.Fatal(err)
+	}
+	args = []string{"-I.", "-include", "p.h", "-c", "a.c"}
+	plan(true)
+	// An explicitly named .gch dependency also stays local.
+	if err := os.WriteFile(filepath.Join(dir, "plain.gch"), []byte("#define V 1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plain.c"), []byte("int v = V;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args = []string{"-include", "plain.gch", "-c", "plain.c"}
+	plan(true)
 }
 
 func TestEnvironmentAndAssembler(t *testing.T) {

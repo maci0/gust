@@ -55,6 +55,8 @@ Bazel and Buck2 emit one `pass` event under `--trace=json`. Verify placement wit
 
 For MSBuild, the driver reports `local` for managed tools. Look for `remote` or `hit` on `gcc` actions from Unix tasks. MSVC and managed compilers have no worker route.
 
+For GCC and G++, expect `local` with reason `GCC precompiled headers stay local` when Gust detects a PCH candidate. These compiles bypass Gust's cache even with forced remote routing.
+
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 
 ## See what happened

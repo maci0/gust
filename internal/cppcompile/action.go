@@ -13,7 +13,8 @@ import (
 	"gust/internal/store"
 )
 
-const Version = "gcc-v3"
+// v3 could reuse a text-only object for a precompiled header, or vice versa.
+const Version = "gcc-v4"
 
 // absolute accepts a clean absolute path outside the sandbox's own mounts.
 func absolute(path string) bool {
@@ -336,8 +337,6 @@ type Action struct {
 	ClangPlan string `json:",omitempty"`
 	// Columns is the width of the terminal for messages, or 0 for a pipe.
 	Columns int `json:",omitempty"`
-	// Precompiled marks client PCH reads (output may differ from worker, so uncached).
-	Precompiled bool `json:"-"`
 }
 
 func (a Action) Key() string {

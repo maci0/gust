@@ -77,6 +77,24 @@ At `fe93b8f` the same 19-source checks passed with a fresh client store and prev
 
 The offline replay beat the previous Gust route by 1.68× while using 29% more CPU. It still lost to plain Make. Offline checks also matched a Kbuild-style i386 real-mode assembly object and direct Clang's colored diagnostics and exit statuses for warnings, syntax errors and missing headers.
 
+## GCC precompiled headers
+
+On 2027-01-01, GCC 16.2.1 on Linux x86-64 reproduced a [wrong object and depfile](../research/cpp-and-linkers.md#gcc-precompiled-header-consumers) with Gust `0a1055b`. The [regression test](../../scripts/cppcheck/pch_test.go) at `169d6ef` failed when a new PCH left an earlier text-only entry eligible for replay.
+
+The corrected planner matched plain GCC after adding the PCH, editing the original header, regenerating the PCH and removing it. A malformed PCH with `-Werror=invalid-pch` matched stderr and exit status 1. One isolated worker handled the initial text compile. Every PCH case ran locally and removing the PCH restored a client hit. An [older GCC entry](../../internal/app/cpp_test.go) could no longer satisfy the text compile. Clang keeps its existing action keys.
+
+Run the compiler comparison, CMake Ninja fixture and planner checks on Linux x86-64 with GCC, G++, CMake, Ninja and Bubblewrap. Check for skips if user namespaces or the system GCC layout are unavailable.
+
+```sh
+scripts/headless.sh go test -count=1 -v ./internal/app ./internal/cppcompile ./scripts/cppcheck -run 'Test(GCCIgnoresOldPCHEntry|PrecompiledHeadersStayLocal|GCCPrecompiled)'
+```
+
+The [correction in 7bb4603](https://github.com/ywy50/gust/commit/7bb4603df1777cf4df4fac340e736fb1e4814805) passed `make check`, `make traditional-smoke` and `make smoke` with Go 1.27.5 and Zig 0.17.1. [Strict coverage](../cookbook/verification.md#review-test-coverage) against `0a1055b` exercised 14 of 14 changed statements. The embedded shim passed both [CMake generators](../cookbook/development.md#which-checks-to-run), [19 Clang actions](#clang-objects-and-dependency-files) and [24 MIPS actions](wire.md#mips-cross-objects) on isolated workers. Three nested wrapper checks skipped because ccache was absent. Initial setup errors required a `-trimpath` worker binary and removing a `ZIG_LOCAL_CACHE_DIR` override that redirected a Zig test fixture.
+
+### C++ modules remain local
+
+G++ 16.2.1 compiled a two-file C++20 module with `-std=c++20 -fmodules-ts -c`. The interface exported `int val() {return 42;}` from module `basic`. A second file imported `basic` and returned `val()`. Both actions ran locally under `gust make` with forced remote routing, including after deleting the outputs. Both objects matched plain Make. The `.gnu.c++.README` section of `gcm.cache/basic.gcm` recorded different build times across a one-second boundary. With `SOURCE_DATE_EPOCH=1600000000` and the same build path, the module file also matched.
+
 ## CMake projects
 
 Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:
@@ -87,7 +105,7 @@ Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client c
 | OpenCV 5.1.0 (4 modules) | 167 s | 942 | 6 PCH | 109 s | 196/196 |
 | LLVM 23.1.8 (Clang+LLD) | 852 s | 3,084 | 537 (fixed since) | 6,083 s | 200/200 |
 
-After fixing the `__DATE__`/`__TIME__` rule below, a warm-store LLVM rebuild hit 3,084 units and compiled all 537 remotely with 0 local (no clean LLVM timing rerun). Client CPU includes dependency scans, codegen, local compiles, archives, and links; excluded from table: 123 gRPC + 8 OpenCV CMake asm files (no CMake launcher) and 27 OpenCV NASM files. Covers per-file ISAs up to AVX-512, PCH consumers, generated headers, and deep include graphs.
+After fixing the `__DATE__`/`__TIME__` rule below, a warm-store LLVM rebuild hit 3,084 units and compiled all 537 remotely with 0 local (no clean LLVM timing rerun). Client CPU includes dependency scans, codegen, local compiles, archives and links. The table excludes 123 gRPC and 8 OpenCV CMake assembly files without a launcher, plus 27 OpenCV NASM files. It covers per-file ISAs up to AVX-512, generated headers, deep include graphs and PCH consumers under the [earlier worker policy](#gcc-precompiled-headers).
 
 ## Zig compiler bootstrap probe
 

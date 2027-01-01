@@ -339,7 +339,7 @@ Your machine compiles first and workers take the overflow. Ordinary top-level Ma
 
 Kept local (with trace reason):
 - links, archives, generated code, configure probes
-- PCH creation and Clang PCH consumers (GCC consumers compile from header text on workers)
+- precompiled header creation and consumption with GCC, G++ and Clang
 - profiling, coverage, plugins, `-save-temps`, and extra-file flags
 - `__DATE__`/`__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
 - unenumerable inputs (`.incbin`/`.include`, complex `__has_include`)
@@ -347,6 +347,8 @@ Kept local (with trace reason):
 - unverified targets, localized diagnostics and CMake assembler files
 
 Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses. Configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
+
+GCC can select a `.gch` file before the header text. Even a rejected candidate can affect diagnostics. Gust leaves these compiles to the client without looking up or recording an object. Expect `local` with reason `GCC precompiled headers stay local` when the scan detects a candidate. [Verify object, depfile and diagnostic parity](../reports/cpp-workers.md#gcc-precompiled-headers).
 
 ### Clang workers
 
