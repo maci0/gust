@@ -19,6 +19,21 @@ import (
 	"gust/internal/zig"
 )
 
+func TestLibraryCacheAvoidsGeneratedInputs(t *testing.T) {
+	dir := t.TempDir()
+	first, err := libraryCache(dir)
+	if err != nil || first != filepath.Join(dir, ".zig-cache") {
+		t.Fatal(first, err)
+	}
+	if err := os.WriteFile(first+"-1", []byte("source"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	second, err := libraryCache(dir)
+	if err != nil || second != first+"-2" {
+		t.Fatal(second, err)
+	}
+}
+
 func TestBadHandshake(t *testing.T) {
 	for _, h := range []Hello{
 		{Protocol: Protocol + 1, Version: "0.17.1", ToolID: store.Sum(nil)},

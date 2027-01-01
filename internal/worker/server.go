@@ -92,8 +92,15 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 		if err := validate(t, a, dir); err != nil {
 			return c.send(answer{Error: err.Error()})
 		}
+		cache := filepath.Join(work, "cache")
+		if a.Args[0] == "build-lib" {
+			cache, err = libraryCache(dir)
+			if err != nil {
+				return c.send(answer{Error: err.Error()})
+			}
+		}
 		result, err = withCompileSlot(ctx, s, func() (store.Result, error) {
-			return a.Compile(ctx, t, dir, filepath.Join(work, "cache"), s)
+			return a.Compile(ctx, t, dir, cache, s)
 		})
 		if err != nil {
 			return c.send(answer{Error: err.Error()})
@@ -103,6 +110,20 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 		}
 	}
 	return c.sendResult(s, answer{Result: result, Hit: hit}, snapshots)
+}
+
+// Zig records the absolute job path in archive members if its cache is
+// outside the working directory. Never reuse a staged source directory.
+func libraryCache(dir string) (string, error) {
+	base := filepath.Join(dir, ".zig-cache")
+	path := base
+	for i := 1; ; i++ {
+		err := os.Mkdir(path, 0700)
+		if !os.IsExist(err) {
+			return path, err
+		}
+		path = fmt.Sprintf("%s-%d", base, i)
+	}
 }
 
 // Keep verified bytes only until the fetch for this action. A damaged file

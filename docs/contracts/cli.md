@@ -57,7 +57,7 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | `--no-cache` | Invoke the underlying tool directly. Its own cache still applies |
 | `GUST_CACHE_DIR` | Override the `gust` directory under the OS user cache directory |
 | `GUST_ZIG` | Select a Zig executable by path or command name |
-| `SOURCE_DATE_EPOCH` | Validated per [reproducible-builds.org](../cookbook/reproducible-builds.md), keyed into `gust-zig-v4` actions, forwarded to local and remote Zig compilers (malformed values pass through to the compiler), and preserved for traditional tools |
+| `SOURCE_DATE_EPOCH` | Validated per [reproducible-builds.org](../cookbook/reproducible-builds.md), keyed into Zig actions, forwarded to local and remote Zig compilers (malformed values pass through to the compiler), and preserved for traditional tools |
 | `BUILD_PATH_PREFIX_MAP` | Preserved verbatim for traditional build tools; never forwarded to remote Zig workers |
 
 Direct Zig, Cargo, GCC build and experimental Rebrew routes accept `--workers` and `--via`. Wrapped shells (`gust bash`, `gust zsh` and shells in `/etc/shells`) prepend a temporary shim directory for installed tools. Other commands use the original `PATH`. Shell shims forward worker selection flags only to Zig and Cargo. For Make, Ninja and CMake inside a shell, use saved enrollment or environment overrides. `--trace`, `--local` and `--no-cache` apply normally. Optional distcc uses saved enrollment or environment overrides. Lines ending in `[Zig shim]` come from the embedded binary.

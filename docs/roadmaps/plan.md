@@ -36,7 +36,6 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.10.0 (next, Zig first):**
   1. Implement the [generated project](../designs/project-coverage.md) end to end from current main in a separate worktree. Include an actionable cache gap report, automated regression checks and `make projectcheck`. Verify offline and on the four allocated `gust-` Sortie VMs.
   2. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
-  - The generated graph also exposed [absolute worker paths in static libraries](../research/zig-and-scheduling.md#archive-paths). Fix staging before accepting the worker comparison.
   3. Distribute explicit-target Zig C-code builds.
   4. Cache Zig 0.17 `translate-c` steps.
   5. Add worker cache limits.
@@ -154,7 +153,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 ### 6. Real projects and reproducible builds
 
-- [ ] **Reproducible builds**. Follow the [reproducible-builds.org](https://reproducible-builds.org/) specifications. **Done:** `SOURCE_DATE_EPOCH` is part of each Zig action, and [`make reprocheck`](../cookbook/reproducible-builds.md) compares outputs across directories, time zones and workers.
+- [ ] **Reproducible builds**. Follow the [reproducible-builds.org](https://reproducible-builds.org/) specifications. **Done:** `SOURCE_DATE_EPOCH` is part of each Zig action, [`make reprocheck`](../cookbook/reproducible-builds.md) compares outputs across directories, time zones and workers, and [worker library caches](../../internal/worker/server_test.go) avoid embedding absolute staging paths in archive member names.
 - [ ] **Target projects**. Make the [ten flagship projects](target-projects.md#flagship-targets-10) work with a Gust prefix and enrolled workers, then verify the remaining targets. Use normal project builds, no source or build-file edits, and the project's own compiler. Record artifact parity, verified worker placement, invalidation and cold, warm and edited timings. Start with the Zig compiler bootstrap with LLVM, then cover the other build graphs in dependency order. None is verified end to end yet.
 - [ ] **Linux From Scratch**. Run the [unmodified build](target-projects.md#prerequisite-unmodified-linux-from-scratch) through Gust and pass its own checks.
 - [ ] **BLFS workstation**. Build and boot the [Beyond Linux From Scratch workstation](target-projects.md#final-challenge-a-bootable-blfs-workstation), verify its desktop and applications headlessly, and rebuild a package with the installed toolchain.

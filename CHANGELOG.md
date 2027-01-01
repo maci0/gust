@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Keep worker job paths out of Zig static archive member names. [Zig library actions](docs/designs/zig-workers.md#static-library-member-paths) rebuild once to discard older entries. Other Zig keys are unchanged.
+
 ## 0.9.1 - 2027-01-01
 
 ### Upgrade

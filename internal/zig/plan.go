@@ -27,6 +27,10 @@ type Action struct {
 
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
+	// Previous worker archives may contain absolute, per-job member paths.
+	if len(a.Args) != 0 && a.Args[0] == "build-lib" {
+		return store.Sum(append([]byte("gust-zig-lib-v5\x00"), data...))
+	}
 	// v4 includes validated SOURCE_DATE_EPOCH in the portable action contract.
 	return store.Sum(append([]byte("gust-zig-v4\x00"), data...))
 }

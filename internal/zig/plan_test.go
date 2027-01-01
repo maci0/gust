@@ -2,6 +2,7 @@ package zig
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +31,20 @@ func scratch(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestOnlyLibraryKeysInvalidateOldWorkerPaths(t *testing.T) {
+	for _, cmd := range []string{"build-lib", "build-obj", "build-exe", "test"} {
+		a := Action{Args: []string{cmd, "unit.zig"}}
+		data, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := store.Sum(append([]byte("gust-zig-v4\x00"), data...))
+		if (a.Key() != old) != (cmd == "build-lib") {
+			t.Errorf("unexpected key migration for %s", cmd)
+		}
+	}
 }
 
 func TestDependencies(t *testing.T) {
