@@ -26,6 +26,8 @@ On both compilers, a stripped program linked to `libsample.so.1.2.3` had `DT_NEE
 
 The [public survey](../reports/zig-survey.md) found that even byte-identical libraries can occupy different Zig cache directories across clean builds. Changing or stripping that directory in an action key could replay a stale loader path.
 
+In a direct `zig run` probe, both versions launched from the global cache. A `build-exe` launched from the project cache resolved `$ORIGIN/../../..` to a different directory and found a library that the original command missed. The [regression test](../../internal/app/shared_object_test.go) places the library beside the global cache and checks delegation and successful execution.
+
 ## Implications
 
 - Use Zig's input report directly (no `-M` pre-pass needed), plus negative search paths so newly added shadowing headers invalidate.

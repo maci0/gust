@@ -32,6 +32,11 @@ func runtimePath(path string) bool {
 }
 
 func (p *Plan) planShared(src *sources) error {
+	// zig run loads the executable from its global cache. Replacing it
+	// with a build-exe in the project cache can change $ORIGIN.
+	if p.Run {
+		return errors.New("shared library run requires Zig's original loader path")
+	}
 	if p.Args[0] != "build-exe" || !slices.ContainsFunc(p.Foreign.Inputs, sharedObject) || slices.Contains(p.Args, "-fallow-so-scripts") {
 		return errors.New("unsupported shared library link")
 	}

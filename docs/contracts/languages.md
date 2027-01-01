@@ -22,7 +22,7 @@ GCC and Cargo can send overflow to workers when the build has more jobs than loc
 
 ### Zig shared libraries
 
-Linux clients can cache `build-exe` with an explicit project `.so` and `-rpath`, or a dotted numeric version such as `.so.1.98.0`. Gust preserves the loader path exactly. The [consumer link](../designs/project-coverage.md#cache-linux-shared-library-consumers) stays on the client. Zig handles external or symlinked inputs, text scripts and ambiguous runtime paths such as unquoted whitespace in the linker log.
+Linux clients can cache `build-exe` with an explicit project `.so` and `-rpath`, or a dotted numeric version such as `.so.1.98.0`. Gust preserves the loader path exactly. The [consumer link](../designs/project-coverage.md#cache-linux-shared-library-consumers) stays on the client. Zig handles external or symlinked inputs, text scripts and ambiguous runtime paths such as unquoted whitespace in the linker log. Direct `zig run` with these shared library arguments stays with Zig so `$ORIGIN` resolves from its original executable directory.
 
 ## Planned coverage
 

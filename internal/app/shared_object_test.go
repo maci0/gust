@@ -75,13 +75,13 @@ func (f sharedFixture) buildLibrary(soname string) {
 	f.run(f.zig, "build-lib", "-j1", "-fstrip", f.opt, "-dynamic", "-fsoname="+soname, "source.zig", "-femit-bin="+sharedLibrary)
 }
 
-func (f sharedFixture) link(tool, file, path string) (*os.ProcessState, []byte) {
+func (f sharedFixture) link(tool, file, path string, extra ...string) (*os.ProcessState, []byte) {
 	f.t.Helper()
 	args := []string{"build-exe", "-j1", "-fstrip", f.opt, "main.zig", file, "-rpath", "$ORIGIN/../lib", "-rpath", path, "-femit-bin=consumer"}
 	if tool != f.zig {
 		args = append([]string{"--local", "--trace=json", "zig"}, args...)
 	}
-	return f.run(tool, args...)
+	return f.run(tool, append(args, extra...)...)
 }
 
 func (f sharedFixture) output() []byte {
@@ -107,11 +107,11 @@ func (f sharedFixture) clean() {
 func TestSharedLinkELF(t *testing.T) {
 	f := newSharedFixture(t)
 	gust := gustBinary(t)
-	check := func(label, file, soname, path, want string) {
+	check := func(label, file, soname, path, want string, extra ...string) {
 		t.Helper()
-		f.link(f.zig, file, path)
+		f.link(f.zig, file, path, extra...)
 		ref := f.output()
-		_, log := f.link(gust, file, path)
+		_, log := f.link(gust, file, path, extra...)
 		assertSingleZigAction(t, label, want, "main", "build-exe", log)
 		got := f.output()
 		if !bytes.Equal(got, ref) {
@@ -141,6 +141,40 @@ func TestSharedLinkELF(t *testing.T) {
 	check("new dependency", sharedLibrary, "libvalue.so.2", "second", "hit")
 	f.write("script.so.1", "INPUT ( "+sharedLibrary+" )\n")
 	check("linker script", "script.so.1", "libvalue.so.2", "second", "pass")
+
+	// A private C compiler cache must leave the project's RUNPATH intact.
+	f.write("main.zig", "extern fn bridge() u8; pub fn main() u8 { return bridge() - 7; }\n")
+	f.write("bridge.c", "extern unsigned char value(void); unsigned char bridge(void) { return value(); }\n")
+	rp := ".zig-cache/o/0123456789abcdef0123456789abcdef"
+	for _, route := range []string{"local", "hit"} {
+		f.clean()
+		if err := os.MkdirAll(filepath.Join(f.dir, rp), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(filepath.Join(f.dir, sharedLibrary), filepath.Join(f.dir, rp, sharedLibrary)); err != nil {
+			t.Fatal(err)
+		}
+		check("mixed C link", rp+"/"+sharedLibrary, "libvalue.so.2", rp, route, "bridge.c")
+	}
+}
+
+func TestSharedLinkRunOrigin(t *testing.T) {
+	f := newSharedFixture(t)
+	// Only Zig's global-cache executable resolves this $ORIGIN to the
+	// directory containing the SONAME link.
+	root := filepath.Join(f.dir, "runtime")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(f.dir, sharedLibrary), filepath.Join(root, "libvalue.so.1")); err != nil {
+		t.Fatal(err)
+	}
+	f.env = append(f.env, "ZIG_GLOBAL_CACHE_DIR="+filepath.Join(root, "zig"))
+	f.write("run.zig", "extern fn value() u8; pub fn main() u8 { return value() - 7; }\n")
+	args := []string{"run", "-j1", "-fstrip", f.opt, "run.zig", sharedLibrary, "-rpath", "$ORIGIN/../../.."}
+	f.run(f.zig, args...)
+	_, log := f.run(gustBinary(t), append([]string{"--local", "--trace=json", "zig"}, args...)...)
+	assertSingleZigAction(t, "run origin", "pass", "", "", log)
 }
 
 var sharedBaseline = flag.String("shared-baseline", "", "Gust executable before shared consumer caching")
