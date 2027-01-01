@@ -41,14 +41,14 @@ These requirements apply to every implementation, investigation, benchmark, revi
 | --- | --- |
 | Before reporting a result or deleting its only copy | **Commit and push the evidence to Git.** Confirm the remote commit and link it or its tracked files from the plan. |
 | At the end of each slice, even while its PR is open | Collect all results, stop task-owned processes and remove temporary files, logs, downloads, source archives, build outputs, private caches and remote staging directories created for that slice. |
-| Immediately after each merge | Remove the merged worktrees and their local and remote feature branches. Include every constituent of an integration PR. This also applies when someone else merges it. |
+| Immediately after each merge | Remove the merged worktree and its local and remote feature branches. This also applies when someone else merges the PR. |
 | Before calling the slice complete | Verify no task-owned processes, disposable files, private caches or merged worktrees remain. Check `git worktree list` and `git worktree prune --dry-run`. |
 
 **What belongs in Git.** Commit reproducible tests or commands and the relevant inputs, versions, baseline, results, limitations and failures in tests, reports or research pages. A PR comment, local log or expiring CI artifact alone is insufficient. Never commit raw logs, cache directories, binaries, personal details, private paths, credentials or session data as evidence. Keep credentials on the client. Once the sanitized evidence is pushed, delete the disposable copies. Do not keep a local evidence archive.
 
 **Safe removal.** From another checkout, confirm the PR merged and its commits are accounted for. Inspect tracked, untracked and ignored files, worktree locks and active users. Use `git worktree remove` without force. Never remove the primary checkout, unrelated files, uncommitted changes, unmerged work or shared caches belonging to other work.
 
-**Branch cleanup.** Fetch the destination, verify that the entire branch tip is reachable from the merged target, and compare the current remote tip with the reviewed commit. Check all worktrees and open PR heads and bases before deletion. Remove only finished task branches in this repository. Preserve the default branch, tags, contributor forks, active work and any branch that has advanced. Verify the local and remote lists afterward.
+**Branch cleanup.** Fetch the destination, verify that the entire branch tip is reachable from the merged target, and compare the current remote tip with the reviewed commit. Check all worktrees and open PR heads and bases before deletion. Remove only finished task branches in this repository. Preserve the default branch, tags, contributor forks, active work and any branch that has advanced. Verify the local and remote lists afterward. For an intentional stack, wait for dependent PRs to move off a branch before deleting it.
 
 **Blocked cleanup.** Retain only what is still in use or cannot safely be removed. Identify the specific dependency or blocker, the responsible agent and the next cleanup trigger. The coordinator must retry as soon as the blocker clears and report anything still outstanding. A possible future use is insufficient reason to keep files.
 
