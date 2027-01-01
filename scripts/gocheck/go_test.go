@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,27 @@ import (
 var gust = flag.String("gust", "", "Gust executable (default builds a temporary binary)")
 var live = flag.Bool("live", false, "use explicitly enrolled workers")
 var workers = flag.String("workers", "", "comma-separated subset of enrolled workers")
+
+// Implement the read-only Go cache protocol in the test executable. Recording
+// each get proves that Go kept the caller's cache program active.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "__cache" {
+		fmt.Println(`{"KnownCommands":["get"]}`)
+		requests := json.NewDecoder(os.Stdin)
+		var req struct {
+			ID      int64
+			Command string
+		}
+		for requests.Decode(&req) == nil {
+			if req.Command != "get" || os.WriteFile(os.Args[2], []byte("get"), 0600) != nil {
+				os.Exit(1)
+			}
+			fmt.Printf("{\"ID\":%d,\"Miss\":true}\n", req.ID)
+		}
+		return
+	}
+	os.Exit(m.Run())
+}
 
 type event struct {
 	Event, Command, Worker, Reason, Name string
@@ -67,10 +89,11 @@ func TestGo(t *testing.T) {
 	must(os.CopyFS(project, os.DirFS("testdata/project")))
 	write := func(name, contents string) { must(os.WriteFile(filepath.Join(project, name), []byte(contents), 0600)) }
 	cgo := "0"
+	cacheProgram := ""
 	env := func(fail bool) []string {
 		env, err := zigcheck.Environment(root, driver, "", "cache", cfg, *live, fail)
 		must(err)
-		return append(env, "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local", "GOWORK=off", "GOPROXY=off", "GOMAXPROCS=2", "GOCACHEPROG=", "CGO_ENABLED="+cgo, "GOCOVERDIR="+os.Getenv("GOCOVERDIR"), "GUST_WORKER_SLOTS=1")
+		return append(env, "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local", "GOWORK=off", "GOPROXY=off", "GOMAXPROCS=2", "GOCACHEPROG="+cacheProgram, "CGO_ENABLED="+cgo, "GOCOVERDIR="+os.Getenv("GOCOVERDIR"), "GUST_WORKER_SLOTS=1")
 	}
 	type result struct {
 		data   []byte
@@ -171,6 +194,18 @@ func TestGo(t *testing.T) {
 	}
 	check(pair("explicit wrapper", false, "-a", "-toolexec=/usr/bin/env", "./word"), "local go")
 	check(pair("outage", true, "-a", "./word"), "local go asm", "local go compile", "local go asm")
+	if !*live {
+		test, err := os.Executable()
+		must(err)
+		marker := filepath.Join(root, "get")
+		cacheProgram = fmt.Sprintf("'%s' __cache '%s'", test, marker)
+		cached := build("GOCACHEPROG", true, false, "./word")
+		check(cached, "remote go asm", "remote go compile", "remote go asm")
+		if data, err := os.ReadFile(marker); err != nil || string(data) != "get" {
+			t.Fatal("Go cache program was bypassed")
+		}
+		cacheProgram = ""
+	}
 	if _, err := exec.LookPath("cc"); err == nil && !*live {
 		cgo = "1"
 		must(os.Mkdir(filepath.Join(project, "native"), 0700))

@@ -108,7 +108,7 @@ scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/ru
 
 ## Go package workers
 
-On Linux amd64 with Go 1.27, Bubblewrap and user namespaces, compare assembly-backed archives and linked programs against plain Go on a simulated worker. With a C compiler, the offline test also checks byte parity and local execution for cgo. It prints placement, cache state, wall time, CPU time, peak RSS and worker traffic. It runs in the Go suite and skips unsupported hosts.
+On Linux amd64 with Go 1.27, Bubblewrap and user namespaces, compare assembly-backed archives and linked programs against plain Go on a simulated worker. The offline test checks a read-only `GOCACHEPROG` and, with a C compiler, byte parity and local execution for cgo. It prints placement, cache state, wall time, CPU time, peak RSS and worker traffic. It runs in the Go suite and skips unsupported hosts.
 
 ```sh
 scripts/headless.sh go test -count=1 -v ./scripts/gocheck

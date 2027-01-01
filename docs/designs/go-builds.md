@@ -21,6 +21,10 @@ Prefix a normal `go build` with `gust`. Go still owns its graph, cache, configur
 
 The [Go module check](../../scripts/gocheck/go_test.go) compares archives and linked binaries from a real module using package imports, embedded data and assembly. It tests placement, warm Go cache reuse, source and data invalidation, failure diagnostics and worker loss. Use the [same checker](../cookbook/development.md#go-package-workers) on explicitly assigned workers.
 
+## Go cache programs
+
+The [read-only cache fixture](../../scripts/gocheck/go_test.go) records a real `get` request. Returning a miss lets Gust dispatch the same assembly-backed package through `-toolexec`. Go itself can satisfy a hit before any compiler process starts. Cache requests identify content and actions by digest and carry no source list or compiler arguments. A new cache program could store archives and report local paths but would replace the user's selected cache and still require the compiler hook for new actions. Keep existing programs active.
+
 ## Scope
 
 The first route targets Go 1.27 on Linux amd64. A Gust-provided `GOCACHEPROG`, untrimmed project paths and additional platforms require separate validation.
