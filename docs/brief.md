@@ -49,6 +49,8 @@ State these two limits plainly in reports:
 
 Publish measured ratios with workload and baseline (tracked in [resource evidence](roadmaps/plan.md#3-performance-and-resource-use)).
 
+For the five parallel changes after 0.10.0, deliver review-ready pull requests. Cover every changed behavior with automated tests and documentation, including failures and fallback. Measure coverage, compare performance and resource use with the previous behavior, and report any shortfall against both targets. Preserve functionality and verification throughout.
+
 ## Go
 
 Build with the newest stable Go 1.27 release; track release notes and patches in [Go adoption](roadmaps/go.md) and the plan.

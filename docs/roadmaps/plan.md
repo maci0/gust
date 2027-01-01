@@ -39,6 +39,7 @@ Target releases in priority order (push tested work immediately; intermediate re
   2. Distribute explicit-target Zig C-code builds.
   3. Cache Zig 0.17 `translate-c` steps.
   4. Add worker cache limits.
+  5. Profile and optimize the verified hot cache path. Compare allocations and latency for hits and restores against 0.10.0.
 
 ### Risks
 
