@@ -1,6 +1,7 @@
 package zig
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -85,12 +86,14 @@ func TestStartupIsRemembered(t *testing.T) {
 	t.Setenv("ZIG_GLOBAL_CACHE_DIR", filepath.Join(root, "global"))
 
 	// calls runs one build start and reports what it asked Zig.
+	var prefix *compilerPrefix
 	calls := func() string {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
 		tool, id, runner, err := Preflight(t.Context(), exe, cache, "/shim", []string{"test"})
+		prefix = tool.prefix
 		if err != nil || id == "" || tool.CPU != "baseline+aes" || tool.Exe != exe || runner == nil ||
 			runner.Path != filepath.Join(root, maker) || !slices.Contains(runner.Args, "--zig=/shim") || runner.Args[len(runner.Args)-1] != "test" {
 			t.Fatalf("%+v %q %v %v", tool, id, runner, err)
@@ -113,7 +116,13 @@ func TestStartupIsRemembered(t *testing.T) {
 
 	time.Sleep(store.Settled + 100*time.Millisecond)
 	expect("a settled compiler", all)
+	if cloneHash(sha256.New()) != nil && (prefix == nil || prefix.path != exe) {
+		t.Fatal("fresh preflight discarded compiler state")
+	}
 	expect("nothing changed", "")
+	if prefix != nil {
+		t.Fatal("compiler state survived across builds")
+	}
 
 	t.Setenv("ZIG_VERBOSE_CC", "1")
 	expect("a Zig setting changed", all)
