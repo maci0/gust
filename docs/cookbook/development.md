@@ -58,6 +58,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make fleetcheck` | Test distribution with simulated workers |
 | `make wirecheck` | Verify Protocol v9 wire byte reduction across edits, siblings, replays and upgrades |
 | `make kernelwire` | Set `KERNEL_ARCHIVE` to a trusted Linux source tarball to compare [cold Linux worker traffic](../reports/wire.md#kernel-build) and plain build artifacts on Linux x86-64 |
+| `scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"` | [Compare a kernel and module](../reports/wire.md#kernel-and-module-comparison), trace placement and verify a no-op rebuild. Also accepts `clang` and `in` |
 | `scripts/headless.sh go run ./scripts/wirebench --save-pairs .scratch/wire-pairs` | Save real Zig outputs in a new directory for [full round-trip measurements](../reports/wire.md#sender-and-receiver-together) |
 | `scripts/headless.sh go test ./internal/worker -run '^$' -bench WorkerTransfer -cpu 1` | Compare [framing, verified sends and delta reconstruction](../reports/wire.md#incremental-output-processing) |
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |

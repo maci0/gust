@@ -162,6 +162,27 @@ To audit the saved run again, set `RUN` to the printed directory.
 scripts/headless.sh bash scripts/kernelwire/check.sh --verify "$RUN/tree" "$RUN/ref" "$RUN/cold"
 ```
 
+### Kernel and module comparison
+
+On Linux x86-64 with the kernel prerequisites, Bubblewrap and a trusted source archive, compare a `tinyconfig` kernel with modules and the bitmap test module enabled. Set `KERNEL_ARCHIVE` to the tarball. Run in the background. Use `in` to build in the source tree, `out` for `O=`, `gcc` for GCC or `clang` for `LLVM=1` with a Clang-worker build. `KERNEL_JOBS` defaults to three. An optional `KERNEL_TOOLS` directory follows the system PATH for tools such as `bc`.
+
+```sh
+make build
+scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"
+```
+
+The checker keeps host tools local with an absolute host compiler and uses identical paths and fixed build metadata. It compares every `.o` and `.ko`, the configuration, kernel, symbol map and module order after a cold build and an unchanged rebuild. The [audit](../../scripts/kernelwire/kbuild.go) verifies the kernel and module ELF identities, matches C and assembly names and counts from Kbuild's saved commands to cold worker events and checks the second build for recompiled objects. Host `objtool` objects require the expected host compiler. `rmpiggy.S` remains local because it embeds two files invisible to the compiler dependency scan.
+
+Set `RUN` to the printed directory to repeat the artifact, placement and no-op checks without rebuilding.
+
+```sh
+scripts/headless.sh bash scripts/kernelwire/check.sh --verify-kbuild gcc "$RUN"
+```
+
+Linux 6.19, GCC 16.2.1, separate output, 2027-01-01. The [local worker](#kernel-build) compiled 478 C and 31 assembly actions across three streams. All 566 objects and the module matched. The second build preserved object and module timestamps and inodes and compiled nothing. The kernel SHA-256 was `742e88305bbfb26509f8fa90ca57078030bd3e5203784d3548aa3c63f7856ede`.
+
+The comparison sent 40,248,727 bytes and received 2,900,273 against 1,996,327,193 unshared bytes, saving 97.84%. The small comparison reports traffic separately from the full-size 99% gate above. A single three-job run took 38.57 s plain and 62.94 s through Gust including the first inventory check, then 1.26 s on the no-op pass. New compilations still run GCC. Restoring a cache hit still verifies inputs and outputs. Neither the 10,000× speed nor the 99% resource target was met.
+
 ### MIPS cross objects
 
 On 2027-01-01, the [offline Make fixture](../cookbook/traditional.md#workers-for-c-and-c) with `mipsel-linux-gnu` GCC and G++ 16.1.0 sent 12 C and 12 C++ compilations to one isolated x86-64 worker. All 24 ELF32 little-endian MIPS objects and 24 depfiles matched plain Make. The clean replay hit the client 24 times. Editing the shared header sent all 24 compilations back to the worker and again matched plain Make. Both the Zig shim and Go fallback passed.
