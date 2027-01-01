@@ -9,6 +9,19 @@ date: 2027-01-01
 
 The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
 
+## First 100 trials before discovery
+
+On 2027-01-02, both baselines completed 100 trials, each containing four measured builds and two plain Zig reference builds. No trials were dropped. The client kept all work on its own machine in the primary sample, even though four workers were configured. On a fresh checkout, the sum of reserved worker counts was 393 across the 100 builds. **Zero workers returned an action in those builds.** The separate host control did complete remote actions using worker processes.
+
+| Phase | Four VMs available, client hits / worker hits / misses | Four processes on X570, client hits / worker hits / misses |
+| --- | ---: | ---: |
+| First build | 0 / 0 / 1,400 | 0 / 153 / 1,247 |
+| Unchanged rebuild | 1,400 / 0 / 0 | 1,400 / 0 / 0 |
+| Fresh client | 0 / 0 / 1,400 | 0 / 230 / 1,170 |
+| Edit | 1,200 / 0 / 200 | 1,200 / 0 / 200 |
+
+The [primary client](cache-discovery/fleet-baseline.jsonl) used an AMD Ryzen 9 7950X with a shared SSH gateway to four Sortie VMs. The [X570 control](cache-discovery/control-baseline.jsonl) ran on a Ryzen 9 5950X. Both ran on shared Linux x86-64 hosts. No pass-throughs or retries occurred. Worker and Zig caches could persist. The headless runner requested 8 GiB and 2,800 tasks locally and 8 GiB and 2,000 tasks on the second host. Enforced systemd limits could not be verified. The first measurements overlapped other checks. Timing and resource counters describe the observed conditions. Do not infer a speedup from them alone.
+
 ## Publish each batch
 
 Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). Keep previous observations. The [Pages workflow](../../.github/workflows/pages.yml) checks the data and builds one self-contained page when report inputs land on main. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
@@ -21,6 +34,32 @@ scripts/headless.sh node scripts/cache-report.mjs .scratch/site
 ```
 
 ## Compare the same work
+
+Use [the measurement harness](../../scripts/projectcheck/measure_test.go) on Linux x86-64 with Zig 0.17.1 and Go 1.27.5. Build the exact embedded-shim binaries into separate folders. This keeps the tested code independent of changes to this report. Use an empty scratch directory for a new comparison.
+
+```sh
+mkdir -p .scratch/cache-study
+for spec in baseline=e84b9606fcc71e968751a863264f1da10906c3da candidate=4b3a39732bab0bec256472e16266194f8c478abd
+do
+  side=${spec%=*}
+  revision=${spec#*=}
+  destination=.scratch/cache-study/$side
+  mkdir "$destination" || exit 1
+  git archive "$revision" | tar -C "$destination" -xf -
+  (cd "$destination" && GUST_BUILD_SHIM=on REVISION="${revision:0:12}" scripts/headless.sh scripts/build.sh bin/gust) || exit 1
+done
+```
+
+For a live comparison, use a private Gust configuration with exactly four trusted Sortie workers. The runner uses all four on the same route. It sets a one-minute session lifetime, checks the names of machines returning a result and disconnects its own sessions at exit. Each trial checks output hashes and program exit values against plain Zig outside the timed interval. Use Bash in a background task with a log and timeout per run. The log appends to allow a restart with `-measure-first` and `-measure-last`. Preserve failures, resume only at complete trial boundaries and never include duplicate numbers.
+
+```sh
+for side in baseline candidate
+do
+  GOMAXPROCS=4 scripts/headless.sh go test -timeout=75m -count=1 -run '^TestCacheComparison$' ./scripts/projectcheck -args -measure-live -measure-gust="$PWD/.scratch/cache-study/$side/bin/gust" -measure-side="$side" -measure-log="$PWD/.scratch/cache-study/fleet-$side.jsonl" || exit 1
+done
+```
+
+For the independent host control, run the same command on the second machine without `-measure-live`, using `control-` for the file prefix. This selects four separate worker processes with private stores on that host. For the distributed comparison, keep `-measure-live`, add `-measure-remote` and use `remote-` as the prefix.
 
 ### Primary comparison
 
@@ -52,6 +91,28 @@ Use the same compiler, target, flags, source sizes, job limits, worker slots and
 | Lost or broken copy | Evict, damage or disconnect one holder. Include a newer publication racing with an older miss. | Stale reports, surviving copies, rejected bytes and fallback. |
 
 ## Read the numbers
+
+### Two live workers
+
+One deliberately arranged run per version on two different pairs from the four allocated VMs. Same calculator source, seed 26181501, Zig 0.17.1, two jobs, one slot per worker, remote route and session reuse off. For each pair the harness builds on B, tries a new client with A listed first, then builds a second source version on B and adds its addition object to A. Both versions checked the installed calculator against plain Zig and ran it. A and B identify roles within each pair. The setup is a diagnostic of placement. It cannot estimate the normal hit rate or a speedup.
+
+| New client | Before discovery | With discovery | Source bytes before → after | Action protocol bytes before → after |
+| --- | --- | --- | ---: | ---: |
+| Only B has both objects | B returned addition. A compiled multiplication. | B returned both objects. | 104 → 0 | 8,312 → 4,361 |
+| Both have addition, only B has multiplication | B returned addition. A compiled multiplication. | A returned addition. B returned multiplication. | 104 → 0 | 4,965 → 7,737 |
+
+**The second case used more action protocol bytes.** That counter excludes directory messages, relay setup, worker installation and SSH. The two live cases together went from two worker hits and two new compilations to four hits and zero compilations. The unchanged client restored both locally. After editing addition, only addition recompiled. See the [original observations](cache-discovery/before.json), [candidate observations](cache-discovery/after.json) and [separate isolated-worker checks](routing.md#two-isolated-workers) for damaged files, reversed enrollment and actual compiler starts. The live JSON metrics are seconds elapsed, user seconds, system seconds, peak KiB, input blocks and output blocks.
+
+The [live harness](../../scripts/fleetcheck/discovery-live.sh) requires two private configuration files, each selecting a different pair. Set `BEFORE_CONFIG` and `AFTER_CONFIG` to their paths. Use an unused numeric seed for a new run to avoid prior copies. The original seed is shown here for reproducibility.
+
+```sh
+scripts/headless.sh bash scripts/fleetcheck/discovery-live.sh --live .scratch/cache-study/baseline/bin/gust "$BEFORE_CONFIG" 26181501
+scripts/headless.sh bash scripts/fleetcheck/discovery-live.sh --live .scratch/cache-study/candidate/bin/gust "$AFTER_CONFIG" 26181501
+```
+
+The [full four-worker check](../cookbook/fleet.md#check-enrolled-sortie-workers) passed on `4b3a397`. It verified native execution, four tests, AArch64 output, client and worker reuse, session reuse, the retry path and C objects including edits and diagnostics. In its separate automatic case three worker cache hits and one local action completed. The unchanged case restored all four actions locally.
+
+### Metric definitions
 
 Count each eligible object request once. A client `hit` reuses the local result. A `remote` completion with `cached=true` reuses a worker result. A fresh local or remote compile is a result miss. Count rejected directory suggestions, retries, pass-throughs and the final link separately. A missed directory lookup followed by a normal worker hit is still a worker hit. Do not infer compilation from a worker reservation. Report actual compiler starts separately if there is a race or a retry.
 
