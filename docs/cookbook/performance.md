@@ -63,6 +63,19 @@ mkdir -p .scratch/bench
 scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes plain,none --parts 8 --rounds 3 --repeat 10
 ```
 
+### Include Zig's own first use
+
+By default each `routebench` sample starts a fresh project and Gust store while inheriting the compiler cache settings. Add `--fresh-global` to isolate the client Zig global cache per route and round and ignore inherited local cache overrides. That global cache survives the warm, restore and edit phases of the sample. No developer or worker cache is cleared. Compare both modes before attributing a first-use improvement to other builds.
+
+This three-round comparison uses four jobs and rotates plain Zig, Gust 0.10.1 and the current build. The installer puts the reference executable in a temporary directory. The JSON lines preserve per-run measurements for later comparisons.
+
+```sh
+make build
+baseline=$(mktemp -d)
+scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.1
+scripts/headless.sh env GOMAXPROCS=4 go run ./scripts/routebench --gust "$PWD/bin/gust" --baseline "$baseline/gust" --parts 8 --routes plain-4,none-4@old,none-4 --rounds 3 --repeat 2 --fresh-global --out "$baseline/first-use.jsonl"
+```
+
 ## 4. Avoid common mistakes
 
 - **Idle host:** never run concurrent benchmarks.
