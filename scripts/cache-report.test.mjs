@@ -57,8 +57,11 @@ test('offline report runs on all phases and routes without an external script',(
   assert.match(elements.tag.textContent,/Independent host control/);
   execute('?route=remote');
   assert.match(elements.tag.textContent,/Distributed comparison/);
+  const remote=JSON.parse(html.match(/const data=(.*);/)[1]).remote;
+  if(!remote.candidate||remote.candidate.length===400) assert.match(elements.resources.innerHTML,/52.17%/);
   execute('?route=__proto__');
   assert.match(elements.tag.textContent,/Automatic scheduling/);
+  assert.match(elements.resources.innerHTML,/No worker results/);
   execute('');
   assert.match(elements.cards.innerHTML,/actions reused/);
   assert.match(elements.routesTable.innerHTML,/Fresh client/);

@@ -98,6 +98,7 @@ function showRestart(before,after){
 const measures=[
   ['Local compilations',s=>s.local],['Worker compilations',s=>s.remote],
   ['Worker reservations¹',s=>s.total('workers_requested')],['Worker results',s=>s.worker+s.remote],
+  ['Worker hits / worker results',s=>s.worker+s.remote?percent(s.worker/(s.worker+s.remote)):'No worker results'],
   ['Retries',s=>s.total('Retries')],['Pass-throughs',s=>s.total('Passes')],
   ['Directory requests',s=>s.total('directory_requests')],['Result lookups',s=>s.total('result_lookups')],
   ['Fetch attempts',s=>s.total('result_fetches')],['Confirmed stale copies',s=>s.total('result_misses')],
@@ -136,7 +137,11 @@ function render(){
   byId('download').disabled=!rows[0].length;
   byId('plots').innerHTML=armNames.map((a,i)=>rows[i].length?plot(a,rows[i]):'').join('');
   byId('resources').innerHTML=table('Totals across the trials shown, except where labeled. ¹Requested workers summed over builds, including unused reservations.',
-    ['Metric','Before','With discovery'],measures.map(([label,f])=>[label,...stats.map(s=>s?fmt(f(s)):'—')]));
+    ['Metric','Before','With discovery'],measures.map(([label,f])=>[label,...stats.map(s=>{
+      if(!s) return '—';
+      const value=f(s);
+      return typeof value==='number'?fmt(value):value;
+    })]));
   byId('runs').innerHTML=table('All verified builds for this phase. Scroll across for timing and CPU.',
     ['Version','Trial','Client hits','Worker hits','Compiled locally','On workers','Wall ms','CPU ms'],
     rows.flatMap((rs,i)=>rs.map(r=>[labels[armNames[i]],r.Trial,r.ClientHits,r.WorkerHits,r.LocalCompiles,r.RemoteCompiles,fmt(r.WallUS/1000),fmt(r.CPUUS/1000)])));
