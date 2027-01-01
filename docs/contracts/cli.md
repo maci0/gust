@@ -47,7 +47,7 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
 | `GUST_ROUTE` | Where Zig, C, C++ and Cargo jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
 | `GUST_RUSTC` | Override the saved Rust compiler with an absolute executable path for this Cargo invocation |
-| `GUST_LOCAL_JOBS` | Limit for Zig compilers on the client while workers are enrolled |
+| `GUST_LOCAL_JOBS` | Client compiler slots for Zig, C, C++ and Rust with workers enrolled. `GUST_RUST_LOCAL_JOBS` overrides this for Cargo |
 | `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |
 | `GUST_WORKER_SLOTS` | Override the maximum number of concurrent streams per enrolled worker. See [configuration](configuration.md#environment-variables) |
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
@@ -60,7 +60,7 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | `SOURCE_DATE_EPOCH` | Validated per [reproducible-builds.org](../cookbook/reproducible-builds.md), keyed into `gust-zig-v4` actions, forwarded to local and remote Zig compilers (malformed values pass through to the compiler), and preserved for traditional tools |
 | `BUILD_PATH_PREFIX_MAP` | Preserved verbatim for traditional build tools; never forwarded to remote Zig workers |
 
-`--workers` and `--via` target Zig and Cargo. Wrapped shells (`gust bash`, `gust zsh`, shells in `/etc/shells`, etc.) prepend a temporary shim dir for only the installed tools above; other commands run from original `PATH`. Inside wrapped shells, `--workers`/`--via` apply only to `zig` and `cargo`; `--trace`, `--local`, and `--no-cache` apply normally. Optional `distcc` uses saved enrollment or env overrides. Lines ending in `[Zig shim]` come from the embedded binary.
+Direct Zig, Cargo, GCC build and experimental Rebrew routes accept `--workers` and `--via`. Wrapped shells (`gust bash`, `gust zsh` and shells in `/etc/shells`) prepend a temporary shim directory for installed tools. Other commands use the original `PATH`. Shell shims forward worker selection flags only to Zig and Cargo. For Make, Ninja and CMake inside a shell, use saved enrollment or environment overrides. `--trace`, `--local` and `--no-cache` apply normally. Optional distcc uses saved enrollment or environment overrides. Lines ending in `[Zig shim]` come from the embedded binary.
 
 Each JSON trace line has an `event` field (filter stderr for lines starting with `{`):
 

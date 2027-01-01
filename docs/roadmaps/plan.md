@@ -93,6 +93,8 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 ### 4. Make, CMake, Ninja, C and C++
 
+- [x] **Make and shell placement**. [Four Sortie workers](../reports/cpp-workers.md#four-worker-make-and-shell-check) compiled 24 C and C++ sources with matching objects and dependencies before and after a header edit. Clean replay hit the client cache 24 times.
+
 - [x] **Transparent delegation**. Reuse available ccache, sccache and distcc through `gust make`, `gust cmake`, `gust ninja` and direct compilers. Preserve explicit launchers, nested builds and cache settings. See [traditional verification](../cookbook/traditional.md#verify-the-integration) and [timings](../reports/delegation.md).
 - [x] **Cosmopolitan caching**. [Design](../designs/cosmopolitan.md). Cache `cosmocc`, `cosmoc++` and `*-unknown-cosmo-{cc,c++}` directly and through `gust make`, `gust ninja` and `gust cmake` in Gust's verified local store, preserving `.aarch64` companions, dependency files and per-architecture header invalidation. See [Cosmopolitan research](../research/cosmopolitan.md) and [`make cosmocheck`](../../scripts/cosmocheck/main.go).
 - [x] **distcc on Sortie**. Keep distccd on one-shot standard streams. Verify matching C and C++ compilers, actual remote execution, header edits and replay in [the distcc suite](../cookbook/distcc.md).
