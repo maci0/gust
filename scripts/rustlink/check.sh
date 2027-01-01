@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -lt 1 || $# -gt 2 || ! ${2:-0} =~ ^[0-9]+$ ]]; then
+    echo 'Usage: scripts/headless.sh bash scripts/rustlink/check.sh bin/gust [edit-rounds]' >&2
+    exit 2
+fi
+if [[ $(uname -sm) != "Linux x86_64" ]] || ! grep -qx 'host: x86_64-unknown-linux-gnu' <<<"$(rustc -vV)"; then
+    echo 'SKIP Rust links require Linux x86-64 and native GNU rustc'
+    exit 0
+fi
+gust=$(realpath "$1")
+rounds=${2:-0}
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+cd "$root"
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" RUSTUP_AUTO_INSTALL=0
+export HOME="$root/home" CARGO_HOME="$root/cargo" CARGO_BUILD_JOBS=2 CARGO_NET_OFFLINE=true
+export GUST_WORKERS=off GUST_CACHE_DIR="$root/cache" CARGO_INCREMENTAL=1 LC_ALL=C
+unset GUST_TRACE GUST_RUSTC GUST_CONFIG GUST_LINKER RUSTC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER
+unset CARGO_BUILD_TARGET CARGO_TARGET_DIR CARGO_ENCODED_RUSTFLAGS CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER
+export RUSTFLAGS='-L native=native'
+mkdir -p src native "$HOME"
+cat > Cargo.toml <<'TOML'
+[package]
+name = "rustlink"
+version = "0.1.0"
+edition = "2021"
+TOML
+cat > src/main.rs <<'RS'
+#[link(name = "fixture", kind = "static")]
+extern "C" { fn gust_native(x: i32) -> i32; }
+fn main() { println!("{}", unsafe { gust_native(include!("input.rs")) }); }
+RS
+cc -x c -c -fPIC -o native/fixture.o - <<'C'
+static __thread int offset = 3;
+__attribute__((constructor)) static void start(void) { offset += 7; }
+int gust_native(int x) { return x + offset; }
+C
+ar rcs native/libfixture.a native/fixture.o
+app=target/debug/rustlink
+build=(cargo build --quiet --offline)
+route=plain
+fail(){ echo "$route: $*" >&2; cat log >&2; exit 1; }
+event(){ grep -Fq "\"name\":\"$1\",\"reason\":\"$2\"" log; }
+inspect(){
+    readelf -Wld "$1" | grep -E 'Requesting program interpreter|NEEDED|R[U]?N?PATH|SONAME|FLAGS(_1)? ' | sed -E 's/^ +//'
+    readelf -Wl "$1" | awk '/GNU_STACK/{print $1,$7} /GNU_RELRO/{print $1}'
+    readelf --version-info "$1" | awk '/File: / {lib=$5} /Name: / {print lib,$3,$5}' | sort
+    nm --defined-only "$1" | awk '$3=="gust_native" || $3=="main" {print $2, $3}' | sort
+}
+build_one(){
+    local input=$1
+    echo "$input" > src/input.rs
+    local -a command=("${build[@]}")
+    if [[ $route != plain ]]; then
+        command=(env "GUST_LINKER=$route" "$gust" --local --trace=json "${build[@]}")
+    fi
+    if ((rounds)); then
+        command=(/usr/bin/time -a -o times -f "$route %e %U %S %M %I %O" "${command[@]}")
+    fi
+    "${command[@]}" 2>log || fail "Cargo failed"
+    [[ $("$app") == $((input + 10)) ]] || fail "Rust/C behavior changed"
+    case "$route" in
+        plain|default) [[ ! -s log ]] || fail "unexpected diagnostics" ;;
+        wild) event default "Wild cannot preserve external library bindings" || fail "unguarded external bindings" ;;
+        *)
+            event "$route" selected || fail "missing selection"
+            if event default "retry after $route failure"; then
+                grep -Eq '(unused library version requirement|strong library version for weak references)' log ||
+                    fail "unexpected fallback"
+            else
+                grep -iq "$route" <<<"$(readelf -p .comment "$app")" || fail "linker marker missing"
+            fi
+            ;;
+    esac
+    if [[ $route == plain ]]; then
+        inspect "$app" > expected
+        grep -q 'T gust_native' expected || fail "missing C symbol"
+    else
+        inspect "$app" | diff -u expected - || fail "ELF contract changed"
+    fi
+}
+
+routes=(plain default wild)
+for linker in lld mold; do
+    if command -v "ld.$linker" >/dev/null && printf 'int main(void){return 0;}' |
+        cc -x c - "-fuse-ld=$linker" -o probe >/dev/null 2>&1; then
+        routes+=("$linker")
+    fi
+done
+for route in "${routes[@]}"; do
+    cargo clean --offline --quiet
+    build_one 32
+    printf 'Rust/C %s passed\n' "$route"
+    cat log
+done
+GUST_LINKER=auto "$gust" --local --trace=json "${build[@]}" 2>log || fail 'no-op'
+[[ ! -s log ]] || fail 'changing preference rebuilt a fresh target'
+
+if ((rounds)); then
+    : >"times"
+    for ((i=0; i<rounds; i++)); do
+        for ((j=0; j<${#routes[@]}; j++)); do
+            route=${routes[(i+j) % ${#routes[@]}]}
+            build_one "$((33+i*${#routes[@]}+j))"
+        done
+    done
+    echo 'ROUTE WALL_S USER_S SYS_S MAXRSS_KIB INPUT_BLOCKS OUTPUT_BLOCKS'
+    cat times
+fi
+
+route=custom
+cat > custom <<'SH'
+#!/bin/sh
+echo called >custom.log
+exec cc "$@"
+SH
+chmod +x custom
+cargo clean --offline --quiet
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$root/custom" GUST_LINKER=auto "$gust" --local --trace=json "${build[@]}" 2>log || fail "custom linker failed"
+event default "explicit Rust linker settings" && [[ -s custom.log ]] || fail "lost custom linker"
+GUST_LINKER=auto "$gust" --local --trace=json rustc -L native=native src/main.rs -Clinker=cc -o direct 2>log || fail "direct rustc"
+event default "explicit Rust linker settings" && [[ $(./direct) == $((10 + $(cat src/input.rs))) ]] || fail "direct linker override"
+cross=(--target=aarch64-unknown-linux-gnu --emit=metadata src/main.rs)
+plain_code=0
+rustc "${cross[@]}" 2>plain-cross || plain_code=$?
+cross_code=0
+GUST_LINKER=auto "$gust" --local --trace=json rustc "${cross[@]}" 2>log || cross_code=$?
+[[ $plain_code == "$cross_code" ]] || fail "cross status changed"
+event default "cross target" || fail "cross target intercepted"
+grep -v '"event":"linker"' log >gust-cross || true
+diff -u plain-cross gust-cross || fail "cross diagnostics changed"
+if [[ " ${routes[*]} " == *" lld "* ]]; then
+    printf 'extern "C" { fn gust_missing(); } fn main() { unsafe { gust_missing(); } }\n' > broken.rs
+    code=0
+    GUST_LINKER=lld "$gust" --local --trace=json rustc broken.rs 2>log || code=$?
+    if [[ $code != 1 ]] || ! grep -q 'gust_missing' log || ! event default 'retry after lld failure'; then
+        fail "lost original linker error or exit status"
+    fi
+fi
+echo 'Rust freshness, linker overrides and cross-target guard passed'

@@ -333,6 +333,8 @@ if ((require_shim)); then verify 'gust: +gust-rustc +sccache \[Zig shim\]' rustc
 test -s direct.rlib
 echo 'Cargo incremental build, explicit wrapper and direct rustc passed'
 
+bash "$repo/scripts/rustlink/check.sh" "$gust"
+
 if ((installed)); then
     ccache --print-stats > cc.stats
     awk '/^direct_cache_hit|^preprocessed_cache_hit/ {n+=$2} END {exit !(n>=2)}' cc.stats || { cat cc.stats >&2; exit 1; }
