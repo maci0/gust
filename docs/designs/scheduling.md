@@ -19,6 +19,30 @@ Add worker capacity without ever making a build slower than compiling locally.
 
 ### Routes
 
+```mermaid
+flowchart TD
+    accTitle: Automatic placement of compile misses
+    Miss([Cache miss]) --> Free{Free local slot?}
+    Free -->|Yes| Local[Compile locally]
+    Free -->|No| Queue[Queue action and open workers as needed]
+    Queue --> First{First slot to free up}
+    First -->|Client| Local
+    First -->|Worker| Remote[Compile on worker]
+    Remote -->|Remote failure| Retry[Retry or fall back locally]
+    Remote -.->|Idle client and empty queue| Race[Race remote action locally]
+    Local --> Done([Publish first verified result])
+    Remote --> Done
+    Retry --> Done
+    Race --> Done
+
+    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
+    classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
+    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
+    class Miss,Free,Local,Queue,First control;
+    class Done verified;
+    class Remote,Retry,Race worker;
+```
+
 1. Take a free local slot if available.
 2. Otherwise take the first free local or remote slot.
 3. When local slots go idle with no waiting work, race outstanding remote actions locally and keep the first verified reply.

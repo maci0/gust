@@ -543,6 +543,25 @@ Up to four on-demand Sortie connections per worker transfer files concurrently, 
 
 Only the automatic sccache route sets `CARGO_INCREMENTAL=0`, and only when unset. `CARGO_INCREMENTAL=1` disables automatic sccache since 0.19.0 fails version probes. Existing `RUSTC_WRAPPER` (even empty), `--config`, `-C`, config includes, unreadable configs, and config-level `CARGO_INCREMENTAL` overrides leave Cargo in control. Select `sccache` explicitly with `RUSTC_WRAPPER=sccache gust cargo build`.
 
+```mermaid
+flowchart LR
+    accTitle: How Gust selects a Cargo compiler route
+    accDescr: Gust preserves explicit wrappers. Eligible overflow builds use native Rust workers. Local builds can use installed sccache or Gust's local Rust cache on Linux x86-64.
+    Cargo([gust cargo build]) --> Route{Select route}
+    Route -->|Explicit wrapper| Project[Cargo uses project wrapper]
+    Route -->|Eligible worker route| Worker[Gust Rust cache and workers]
+    Route -->|Automatic local route| Cache{Eligible installed sccache?}
+    Cache -->|Yes| Sccache[sccache invokes rustc on misses]
+    Cache -->|No| Local[Eligible Gust local cache or plain rustc]
+
+    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
+    classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
+    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
+    class Cargo,Route,Project,Local control;
+    class Cache,Sccache verified;
+    class Worker worker;
+```
+
 ### Local Rust linker selection
 
 On Linux x86-64 with native GNU Rust, request a verified local linker for an ordinary Cargo program or direct rustc binary build.

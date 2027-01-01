@@ -33,7 +33,7 @@ Keep one home per fact and link from other pages.
 
 1. Start from the template with required `kind`, `topic`, and `audience` front matter.
 2. Lead with the answer or goal; add background after.
-3. Place explanations before fenced blocks; keep code blocks copy-pasteable commands only.
+3. Place explanations before command blocks. Use Mermaid for process, topology, and sequence diagrams, with an accessible title and a description where the surrounding text does not explain the flow.
 4. Separate shipped behavior from plans.
 5. Cite primary sources with dates; mark unverified claims.
 6. Omit personal names, accounts, hostnames, and local paths (public repo).

@@ -53,6 +53,27 @@ Exit 0 = completed (including no-op). Failures emit an [error object](../contrac
 
 ## Verification and recovery
 
+```mermaid
+flowchart TD
+    accTitle: How Gust verifies and installs an update
+    Start([gust update or gust upgrade]) --> Source{Release source}
+    Source -->|GitHub| Web[Resolve tag and native asset]
+    Source -->|Local package| Disk[Read tagged binary and checksum manifest]
+    Web --> Verify[Verify digest, platform, and build record]
+    Disk --> Verify
+    Verify -->|Validation fails| Keep([Keep installed binary])
+    Verify -->|Validation passes| Stage[Lock installed file and stage sibling copy]
+    Stage -->|Staging or identity check fails| Keep
+    Stage -->|Ready| Replace([Atomically replace binary])
+
+    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
+    classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
+    classDef keep fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
+    class Start,Source,Web,Disk control;
+    class Verify,Stage,Replace verified;
+    class Keep keep;
+```
+
 On 2027-01-01, a disposable Linux x86-64 copy returned identical JSON from `update --check` and `upgrade --check` and retained its original hash. `upgrade --version v0.10.1` installed the published GitHub release. The installed binary reported version 0.10.1, and its next `update --check` returned `current`.
 
 [internal/upgrade/command.go](../../internal/upgrade/command.go) selects the OS/arch asset, requires a unique SHA-256 entry, and inspects the embedded Go build record (name, version, platform, release flags) without executing the candidate. Online mode downloads by numeric asset ID, verifies sizes and SHA-256 against GitHub metadata, and matches the binary's Git revision to the tag commit. Checksums detect corruption but share the publisher's trust boundary (no independent signature).
