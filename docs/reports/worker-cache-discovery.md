@@ -34,6 +34,14 @@ At 384 programs, the second baseline build distributed four new compilations ove
 
 At 768 programs the [baseline](cache-discovery/pilot-768-baseline.jsonl) qualified. In one step 1 build two VMs completed three new compilations between them, and both step 3 builds received results from workers. The [candidate](cache-discovery/pilot-768-candidate.jsonl) failed. Its two step 1 builds received eight previously compiled results and only one new compilation from a worker. One qualifying version cannot start the measured comparison. The [selection table](https://ywy50.github.io/gust/?route=natural#pilots) shows both versions separately.
 
+### Direct access to the same VMs
+
+The 1,024-program baseline returned newly compiled work in both step 1 builds, but only one VM did so in each build. It failed the multi-worker check. A worker count across several builds cannot satisfy the requirement within a single build.
+
+**Separate topology, declared before testing.** Run both revisions on the Ryzen 9 5950X host running Sortie. Use the same four real VMs directly, without the original client's SSH hop. This differs from the earlier X570 simulation, which ran four ordinary processes with private local stores. It changes both the client and transport, so it cannot isolate a transport speedup or substitute for the original client's rejected pilots.
+
+Use the same JSON program generator with 80, 160, 320, 640 and then 960 programs. The distinct sizes keep the paired key ranges apart. Mark these observations with `Workload=json-direct`. Require all earlier rejected pilots and the same two-revision, multi-worker and step 3 checks. Keep automatic routing and client concurrency at their ordinary defaults. The only allowed provider is the live Sortie executable with four enrolled sessions. No simulated worker homes. Use a private client directory for the index. Leave the VM caches untouched. Run the same 100 matched pairs on the first qualifying workload. Include the host and connection type on the page.
+
 ## What each build starts with
 
 The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
