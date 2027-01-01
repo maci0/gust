@@ -53,6 +53,9 @@ func (b Bundle) programs() []string {
 }
 
 func (b Bundle) compilerName() string {
+	if b.FilC {
+		return "Fil-C"
+	}
 	if b.Clang {
 		return "Clang"
 	}

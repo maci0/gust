@@ -138,4 +138,21 @@ func TestInstalledFilC(t *testing.T) {
 	if a.Key() == edited.Key() || verify() == nil {
 		t.Fatal("Fil-C edit did not invalidate")
 	}
+	if err := os.WriteFile(filepath.Join(dir, "unit.c"), []byte("const char *stamp = __TIME__;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := planner.Plan(t.Context(), tool, dir, args, nil, p); err == nil || !strings.Contains(err.Error(), "Fil-C") {
+		t.Fatal("unseeded Fil-C clock did not stay local", err)
+	}
+	seeded := func(epoch string) string {
+		t.Helper()
+		a, _, err := planner.Plan(t.Context(), tool, dir, args, []string{"SOURCE_DATE_EPOCH=" + epoch}, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Key()
+	}
+	if seeded("1000") == seeded("2000") {
+		t.Fatal("Fil-C reused a clock expansion across epochs")
+	}
 }
