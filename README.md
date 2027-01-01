@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <em>Give Us Spare Threads. Prefix <code>zig build</code> with <code>gust</code>: previously compiled outputs
-  restore in milliseconds, and new compilations overflow to idle CPUs on your other machines.</em>
+  <em>Give Us Spare Threads. Prefix <code>zig build</code> with <code>gust</code> to restore verified outputs
+  in milliseconds and <a href="#how-distributed-compilation-works">distribute new compilations</a> to idle CPUs on your other machines.</em>
 </p>
 
 <p align="center">
@@ -17,37 +17,22 @@
   <img alt="platform: Linux, macOS" src="https://img.shields.io/badge/platform-linux%20%7C%20macOS-lightgrey">
 </p>
 
-<p align="center">
-  <img src="docs/assets/demo.svg" width="720" alt="Building the zstd package again after deleting its cache takes 2.47 seconds with zig build and 0.13 seconds with gust zig build.">
-</p>
-
-Zig keeps its cache inside each project folder, so a new worktree, clean checkout, or fresh CI job recompiles unchanged code—and new builds run solely on your local machine while other machines sit idle.
-
-Gust brings ccache and distcc semantics to Zig:
-
-- **Shared verified cache.** One cache serves all projects: the [example](examples/zig) builds in a fresh folder in 61 ms instead of 765 ms.
-- **Overflow distribution.** When local CPUs are busy, extra compilations run on enrolled machines over [Sortie](https://github.com/maci0/sortie), SSH, or containers.
-- **Zero project changes.** `build.zig`, flags, diagnostics, and exit codes stay untouched; unverifiable calls pass through to the original compiler.
-- **Strict verification.** Cached outputs reuse only when compiler, flags, and every dependency (including C headers and system libraries) match.
-
-Gust also wires Cargo, Make, CMake, and Ninja to [installed cache tools and workers](#other-build-tools).
-
 ## Quick start
 
-Install the latest release (checksum-verified):
+Install the latest release with checksum verification.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ywy50/gust/main/scripts/release-install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Prefix your normal Zig build:
+Prefix your normal Zig build.
 
 ```sh
 gust zig build
 ```
 
-Clear Zig's cache and rebuild with `--trace` to verify `hit` events:
+Clear Zig's cache and rebuild with `--trace` to verify `hit` events.
 
 ```sh
 rm -rf .zig-cache zig-out
@@ -55,6 +40,21 @@ gust --trace zig build
 ```
 
 ## When it helps
+
+Zig's project cache lives in the project folder. A new worktree, clean checkout or fresh CI job can recompile unchanged code while other machines sit idle.
+
+<p align="center">
+  <img src="docs/assets/demo.svg" width="720" alt="Building the zstd package again after deleting its cache takes 2.47 seconds with zig build and 0.13 seconds with gust zig build.">
+</p>
+
+Gust brings ccache and distcc semantics to Zig.
+
+- **Shared verified cache.** One cache serves all projects. The [example](examples/zig) builds in a fresh folder in 61 ms instead of 765 ms.
+- **[Distributed compilation](#how-distributed-compilation-works).** When local CPUs are busy, extra compilations run on enrolled machines over [Sortie](https://github.com/maci0/sortie), SSH or containers.
+- **Zero project changes.** `build.zig`, flags, diagnostics and exit codes stay untouched. Unverifiable calls pass through to the original compiler.
+- **Strict verification.** Reuse requires a matching compiler, flags and every dependency, including C headers and system libraries.
+
+Gust also wires Cargo, Make, CMake and Ninja to [installed cache tools and workers](#other-build-tools).
 
 | Scenario | Without Gust | With Gust |
 | --- | --- | --- |
@@ -80,13 +80,13 @@ First (cold) builds still compile everything and add cache scan/store overhead (
 flowchart LR
     accTitle: One Zig build, three ways to get a compiled artifact
     accDescr: Zig sends compile requests through Gust. Verified cache hits restore locally. Misses compile locally or overflow to enrolled workers. Tests and programs run on the client.
-    Build([gust zig build]) -->|Compile request to Gust| Cache{Verified cache hit?}
-    Cache -->|Yes| Restore[Restore cached artifact]
-    Cache -->|Miss and local capacity| Local[Compile on this machine]
-    Cache -->|Miss and overflow| Remote[Compile on an enrolled worker]
-    Restore --> Output([Zig receives the artifact<br/>Tests and programs run locally])
+    Build([gust zig build]) --> Cache{Gust cache}
+    Cache -->|Hit| Restore[Restore artifact]
+    Cache -->|Miss| Local[CPU free<br/>Compile here]
+    Cache -->|Miss| Remote[CPUs busy<br/>Use a worker]
+    Restore --> Output([Verified artifact<br/>back to Zig])
     Local --> Output
-    Remote -->|Verified output| Output
+    Remote --> Output
 
     classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
     classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
@@ -96,12 +96,41 @@ flowchart LR
     class Remote worker;
 ```
 
-1. Zig runs the build and invokes Gust's shim for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers).
-2. Gust resolves all dependencies and checks the cache.
-3. On a hit, Gust returns the verified output to Zig.
-4. On a miss, local CPUs compile first; overflow jobs go to enrolled workers.
+Zig runs the build and invokes Gust's shim for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers). Gust checks each request's dependencies. A verified client hit needs no network. By default, local CPUs take misses first. Zig runs tests and programs on the client.
 
-See [build architecture](docs/architecture/build.md) for details.
+### How distributed compilation works
+
+Suppose `gust zig build` has more independent compilations ready than your machine can run. The local scheduler can send each eligible cache miss to a different [enrolled worker](#use-your-other-machines). Follow one such job from start to finish.
+
+```mermaid
+sequenceDiagram
+    accTitle: How distributed compilation works
+    accDescr: The local scheduler sends one eligible miss to a trusted worker with a matching Zig toolchain. A worker cache hit skips input transfer and compilation. Otherwise the worker requests missing files by hash and compiles in a fresh directory. Gust verifies and restores the result on the client. If the connection fails, Gust can retry another ready worker or compile locally. Zig runs tests and programs on the client.
+    participant Z as Local Zig runner
+    participant G as Gust on the client
+    participant W as Enrolled worker
+    Z->>G: Request one compile
+    Note over G: Choose a worker by load<br/>and cached inputs
+    G->>W: Zig version and toolchain hash
+    W-->>G: Matching toolchain verified
+    G->>W: Flags, target and input hashes
+    alt Worker cache hit
+        Note over W: Verify cached output
+    else Worker cache miss
+        W-->>G: Request missing inputs by hash
+        G->>W: Only the requested files
+        Note over W: Check inputs and compile<br/>in a fresh directory
+    end
+    W-->>G: Compiler reply and output hashes
+    G->>W: Request missing outputs
+    W-->>G: Only the requested bytes
+    Note over G: Recheck local inputs<br/>Verify and restore outputs
+    G-->>Z: Return the artifact
+    Note over Z: Run tests and programs<br/>on the client
+    Note over G,W: If the connection drops at any stage,<br/>try another ready worker or compile locally.
+```
+
+A worker hit skips both source upload and compilation. On a miss, the worker gets only the files it needs. If Gust detects an input change during compilation, it discards the result and lets Zig rebuild locally. See the [worker protocol](docs/architecture/build.md#worker-lifecycle).
 
 ## Use your other machines
 

@@ -60,6 +60,24 @@ make links
 
 Also read modified pages for clarity and condensation.
 
+### Preview README diagrams
+
+On Linux, use an installed Mermaid CLI (`mmdc`), its headless Chromium and Bubblewrap. This renders the README in both themes without network access or write access to the checkout outside `.scratch`.
+
+```sh
+(
+    set -e
+    mkdir -p .scratch
+    for theme in default dark; do
+        scripts/headless.sh bwrap --unshare-net --ro-bind / / \
+            --bind "$PWD/.scratch" "$PWD/.scratch" --dev /dev --proc /proc --tmpfs /tmp \
+            -- mmdc -t "$theme" -b transparent -i README.md -o ".scratch/$theme.svg"
+    done
+)
+```
+
+Expect two numbered SVGs per theme. Check that each has a title and description and that labels fit at README width. Remove the generated previews after review.
+
 ## Publish it
 
 Commit and push docs as soon as ready. In agent sessions, edit with a visible edit tool (never a script) and report "done" only after pushing.
