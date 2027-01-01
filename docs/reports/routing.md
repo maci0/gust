@@ -69,6 +69,32 @@ The traced candidate started zero object compilers on all three fresh-client cas
 
 The separate late-page test registered 1,025 copies and enrolled only the final location. Only that worker was contacted. [Worker read tests](../../internal/worker/result_test.go) distinguish a lost copy from a read error. The outage tests keep both reports after a connection failure while fetching the surviving copy through direct and gateway transports.
 
+### Reading actual directory records
+
+The [directory benchmark](../../internal/fleet/directory_cost_test.go) measured lookup and resolution of enrolled names separately from matching. It read real files in a temporary per-user directory. The positions in each numeric range were simulated. The first experiment used two action keys, two holders of the first result and one of the second. Each lookup made **one directory request, read three records and opened zero worker sessions** at every range size. The final explicit worker name was outside the range.
+
+| Numeric range | Median µs per lookup | Heap bytes allocated | Allocations |
+| ---: | ---: | ---: | ---: |
+| 2 | 30.076 | 6,904 | 66 |
+| 10,000 | 30.017 | 6,984 | 68 |
+| 100,000 | 29.587 | 7,000 | 68 |
+| 1,000,000 | 34.062 | 7,016 | 68 |
+| 10,000,000 | 29.992 | 7,016 | 68 |
+| 100,000,000 | 29.965 | 7,024 | 68 |
+| 1,000,000,000 | 29.014 | 7,024 | 68 |
+
+**More copies of one key do cost more to scan.** With a simulated range of 100 million and one extra name, reading all 1,025 copies required 65 page requests. Normally a verified copy can finish the search earlier. With exactly 16 copies the final request detects an empty page. Allocated bytes accumulate across the entire lookup. They do not measure peak live memory.
+
+| One key, reported copies | Directory requests | Median µs for full scan | Median allocated bytes |
+| ---: | ---: | ---: | ---: |
+| 1 | 1 | 12.256 | 3,200 |
+| 16 | 2 | 96.861 | 27,606 |
+| 17 | 2 | 102.176 | 29,190 |
+| 257 | 17 | 1,551.879 | 420,128 |
+| 1,025 | 65 | 6,368.876 | 1,673,247 |
+
+[All 36 observations](result-directory.csv) · [Reproduce the checks](../cookbook/performance.md#worker-directory-costs). On 2027-01-02, `72a0b36`, Linux x86-64, Ryzen 9 5950X, Go 1.27.5, four Go threads, three samples of 200 iterations with warm files on a temporary filesystem. Setup, publication, network, worker access, matching and compilation are excluded. The counts are deterministic. Times describe this host. An enrollment size of a billion positions does not establish service capacity on a billion connected machines.
+
 ### Compatibility checks
 
 On 2027-01-02 the discovery worktree passed `GUST_TEST_ZIG=zig make check`, including race tests and the SIMD suite. The headless wrapper's resource-limit self-test reported no systemd user session and skipped the cgroup check. [Smoke tests](../cookbook/verification.md) passed with Zig 0.17.1 and 0.16.0. The [offline fleet](../cookbook/fleet.md#check-offline-first) passed on four stand-ins with 0.17.1 and two with 0.16.0, including session reuse, cross-compilation, local retry, changed inputs and header invalidation. The calculator discovery and portable include-order tests also passed under the race detector with Zig 0.16.0.
