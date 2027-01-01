@@ -292,6 +292,14 @@ gust --trace cmake --build build
 
 Configuration supplies C/C++ compiler-launcher defaults persisting a cache-backed launcher beside Gust's shim (outside Gust, it invokes the original compiler directly; if the cache is deleted, reconfigure in a fresh build dir). Explicit launcher env vars/CLI args (even empty) and plain `set(CMAKE_C_COMPILER_LAUNCHER ...)` win. Gust scans top-level and literal local `.cmake` includes (capped at 64 files / 1 MiB; beyond that, sets launcher only if workers are enrolled) and respects cached launcher settings.
 
+### Preprocessed assembly
+
+For a project that lists `ASM` in its top-level `project()`, configure a **fresh** `-B` directory with direct workers enrolled. Use CMake 3.19 or newer on native Linux with Ninja or Unix Makefiles. The [assembly check](../reports/cpp-workers.md#cmake-assembly) verified GCC `.S` sources, compiler flags, header edits and the resulting linked program. Check `--trace=json` for a `remote` or `hit` event named after the source.
+
+CMake's standard launcher property [excludes ASM](../research/cpp-and-linkers.md#cmake-assembly-rules). Gust stores a project-specific CMake include beside the launcher and prefixes the stock assembly object rule for system `cc`, `gcc` or `clang`. Links keep the project's normal commands. Existing trees, presets, toolchain files, custom rules, explicit launchers and unsupported targets retain their original assembly route.
+
+Before adding its include, Gust checks local files loaded before `project()` for an existing project hook. This includes paths rooted at `CMAKE_SOURCE_DIR`. If a path cannot be inspected, Gust leaves the assembly rule alone and retains the normal C and C++ launcher selection.
+
 ## Gust inside Gust
 
 Nested calls (`gust make CC='gust cc'`, `MAKE='gust make'`, recipes, `CC='gust cc' cmake`) inherit the outer build's workers, local slots, and sessions; inner `--local`/`--no-cache` apply only to that inner call. If an earlier `cc` (or other tool) on `PATH` points to Gust, Gust skips to the next executable; undetectable wrapper loops abort after 40 levels.
@@ -344,7 +352,7 @@ Kept local (with trace reason):
 - `__DATE__`/`__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
 - unenumerable inputs (`.incbin`/`.include`, complex `__has_include`)
 - non-default GCC `PATH` assemblers and external Clang assemblers
-- unverified targets, localized diagnostics and CMake assembler files
+- unverified targets, localized diagnostics and assembly outside the [supported CMake route](#preprocessed-assembly)
 
 Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses. Configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
 
