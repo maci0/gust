@@ -53,6 +53,8 @@ Run prepared projects or an opt-in set of pinned public archives. Verify downloa
 
 Reconcile individual actions with Gust's JSON summary. Match each named pass to its unique [Zig compile duration](../research/zig-and-scheduling.md#timing-a-delegated-action). Rank clean rebuilds by summed lower bounds with upper bounds and stable ties, exposing unmatched actions separately. Fail on tool errors, invalid traces or changed outputs. Record whole-build wall time and resource use independently of the ranking.
 
+For the pinned shared-library consumers only, allow the cache directory ID in ELF `DT_RUNPATH` to vary when two clean plain builds already differ in that exact field. Verify every other byte and the content of the library reached through the path. Report each exception. Local projects retain strict byte checks.
+
 ## Checks
 
 Seed determinism, failing tests for wrong coverage counts or stale cache entries, and safe parallel runs of two checkers.
