@@ -42,6 +42,7 @@ audience: users, operators, contributors
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
+| Fil-C compiler placement, replay and runtime isolation | [Fil-C measurements](reports/filc.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
 | Cold compiler output capture | [Capture measurements](reports/capture.md) |

@@ -46,4 +46,4 @@ Run the [zlib 1.4](https://zlib.net/) static build with the same compiler and co
 
 ## Out of scope
 
-The glibc distribution, Peregrine, host architectures other than Linux x86-64 and live Sortie placement require separate evidence.
+The glibc distribution, Peregrine and hosts other than Linux x86-64 require separate evidence. See [live Sortie placement](../reports/filc.md) for the musl distribution.

@@ -211,6 +211,12 @@ The check requires patchelf, Bubblewrap, jq, GNU time and binutils. It verifies 
 make filccheck
 ```
 
+To check placement on up to four explicitly allocated, enrolled `gust-*` workers, run the opt-in live check with the same archive. It prepares a temporary compiler and generated inputs in a neutral directory. The worker's tool cache stays intact. All 16 compilations must run across the enrolled list before and after a header edit, with byte-identical objects and dependency files. The intervening rebuild must hit the client 16 times.
+
+```sh
+scripts/headless.sh bash scripts/cppcheck/filc-live.sh --live bin/gust .scratch/filc-0.687-linux-x86_64.tar.xz
+```
+
 ## Cosmopolitan (`cosmocc`)
 
 [Cosmopolitan](https://github.com/jart/cosmopolitan) fat `cosmocc -c` outputs both `foo.o` (x86_64) and `.aarch64/foo.o` (aarch64), and `cosmocc -M` undefines arch macros, so `ccache` breaks linking on hits. Gust caches all eight drivers (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc/c++`, `x86_64-unknown-cosmo-cc/c++`, `aarch64-unknown-cosmo-cc/c++`) directly in its local cache (never routing through `ccache`), on CLI and inside Make/Ninja/CMake:

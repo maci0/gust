@@ -126,7 +126,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 - [ ] **Go builds**. Distribute `compile`/`asm` via `-toolexec` (and `GOCACHEPROG`) using importcfg sources/embeds/exports while keeping Go cache, `cgo`, and link local; compare archives/binaries.
 - [ ] **C3 builds**. Whole-program caching by sources/libs/project/compiler, then evaluate `compile-only --emit-only` distribution.
-- [ ] **Fil-C builds**. [Design](../designs/filc.md). The [Linux x86-64 musl adapter](#fil-c-workers) covers 0.687. Live worker placement remains open.
+- [x] **Fil-C builds**. [Design](../designs/filc.md). The [Linux x86-64 musl adapter](#fil-c-workers) covers 0.687. [Four live workers](../reports/filc.md) compiled 16 objects before and after a header edit. Replay restored all 16 on the client.
 - [ ] **Hare builds**. Investigate tool variables for wrapping `harec`/`qbe`/`as` with module sources and typedefs.
 - [ ] **Build tool support**. Support or document non-applicability in [traditional.md](../cookbook/traditional.md) with public fixtures, plain comparisons, and traced local reasons:
 

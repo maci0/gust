@@ -28,7 +28,7 @@ slow="$slow"'|(\./)?scripts/([a-z]+-smoke|release-check|release-stage|container-
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?kernelwire|((bash|sh)[[:space:]]+)?(\./)?scripts/(kernelwire/(check|live)|cppcheck/(live|clang))\.sh'
 slow="$slow"'|go[[:space:]]+run[[:space:]]+\./scripts/[a-z]+'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?zigsurvey(-public-coverage)?'
-slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?filccheck|((bash|sh)[[:space:]]+)?(\./)?scripts/cppcheck/filc\.sh'
+slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?filccheck|((bash|sh)[[:space:]]+)?(\./)?scripts/cppcheck/filc(-live)?\.sh'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'
 slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/(compare-builds|rebrew-bench|rebrew-cli-check|rebrew-stock-check|rebrew-action-check|rebrew-worker-smoke)\.py)'
 if printf '%s' "$call" | grep -Eq "$start$prefix$slow([[:space:]\"\\\\;&|)]|\$)"; then
