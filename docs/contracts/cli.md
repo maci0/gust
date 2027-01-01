@@ -92,6 +92,8 @@ Workers also accept [selected stripped release-mode C objects](../designs/zig-wo
 
 For local C compilation on Linux, Gust tracks [quoted include macros](../designs/zig-c-code.md#header-operands) defined in source or with `-D`. Adding a file beside the including source or in an earlier search directory invalidates a hit. A path used only as a string creates no dependency. Unresolved names, conflicting definitions and computed operands produce a `local` event with a reason and leave the result uncached.
 
+On misses with C, C++ or assembly sources, Gust gives Zig a fresh local compiler cache. This prevents a [previous manifest](../research/zig-c-inputs.md#a-shadow-with-zigs-cache-retained) from hiding a new header. The global tool cache and requested output locations are unchanged.
+
 On Linux, `gust zig build` caches eligible [Zig 0.17.1 translation steps](../designs/zig-c-code.md#translate-c-headers) locally. Look for `command` equal to `translate-c` in `local` and `hit` events. The input can be one project `.h` or `.c` file with ordinary include paths, simple macro names or decimal integer definitions, target, optimization, language standard and libc options. Other versions, computed macro values and unsupported flags stay with Zig. Direct `gust zig translate-c` and its stdout are unchanged.
 
 Cache entries may retain debug paths/data and have no automatic size cap; use [`gust cache prune`](#cache-maintenance).

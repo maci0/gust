@@ -258,6 +258,18 @@ func (p Plan) Key() string {
 // Local reports whether the action has to run on this machine.
 func (p Plan) Local() bool { return p.Script || p.Foreign != nil }
 
+// IsolateC keeps a previous Zig manifest from hiding a new shadowing
+// header. Translation already uses a private cache of its own.
+func (p Plan) IsolateC() bool {
+	return p.CLibrary != "" || p.Foreign != nil && !p.Translation() && slices.ContainsFunc(p.Foreign.Inputs, func(path string) bool {
+		switch filepath.Ext(path) {
+		case ".c", ".cc", ".cpp", ".cxx", ".C", ".s", ".S":
+			return true
+		}
+		return false
+	})
+}
+
 const (
 	notesFile = "notes.json"
 	notFile   = "not a file"

@@ -30,6 +30,27 @@ func TestForeignNotesKeyMigration(t *testing.T) {
 	}
 }
 
+func TestIsolateCMisses(t *testing.T) {
+	for _, path := range []string{"a.c", "a.cc", "a.cpp", "a.cxx", "a.C", "a.s", "a.S"} {
+		p := Plan{Foreign: &Foreign{Inputs: []string{"archive.a", path}}}
+		if !p.IsolateC() {
+			t.Errorf("reused compiler cache for %s", path)
+		}
+	}
+	if !(Plan{Action: Action{CLibrary: "bundled"}}).IsolateC() {
+		t.Fatal("portable object needs isolation")
+	}
+	for _, p := range []Plan{
+		{},
+		{Foreign: &Foreign{Inputs: []string{"library.so", "unit.o", "archive.a"}}},
+		{Action: Action{Args: []string{"translate-c"}}, Foreign: &Foreign{Inputs: []string{"api.c"}}},
+	} {
+		if p.IsolateC() {
+			t.Fatalf("unnecessary isolation for %+v", p)
+		}
+	}
+}
+
 func TestHeaderOperands(t *testing.T) {
 	dir := scratch(t)
 	log := filepath.Join(dir, "ordinary.log")
