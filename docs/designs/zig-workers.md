@@ -22,7 +22,7 @@ Run `gust zig build` across enrolled workers without project changes, producing 
 | Kept sessions; multi-job workers | [Implemented](sessions.md), [Implemented](worker-slots.md) |
 | Modules, generated Zig files, `@embedFile`, `zig-pkg` fetched packages (verified 2026-12-31) | Works |
 | Compiled `build.zig` (Zig 0.17, Linux) | [Client-cached](../architecture/build.md#the-build-script) |
-| C sources, libc, system libraries | [Linux client cache](zig-c-code.md) only |
+| C sources, libc, system libraries | [Linux client cache](zig-c-code.md) and [selected C objects on workers](#first-worker-route-for-zig-c-objects) |
 | `@cImport` (Zig 0.16), `translate-c` | Uncached local pass-through |
 | Non-Linux-x86-64 clients | Local cache only |
 
@@ -48,9 +48,9 @@ Client cache covered in [zig-c-code.md](zig-c-code.md). For workers (explicit ta
 
 #### First worker route for Zig C objects
 
-Start with stripped `build-obj` commands targeting x86-64 or AArch64 Linux musl, including objects from `build.zig`. Accept an explicit baseline CPU or the target default. A single module can contain C sources and a Zig root. Preserve flags and normalize project source paths after excluding path-sensitive features.
+The [planner](../../internal/zig/cobject.go) accepts `build-obj` with `-fstrip` and an explicit `-target x86_64-linux-musl` or `-target aarch64-linux-musl`, including objects from `build.zig`. Accept an explicit baseline CPU or the target default. A single module can contain C sources and a Zig root. Preserve flags and normalize project source paths after excluding path-sensitive features.
 
-Use the [observed include rules](../research/zig-c-inputs.md#portable-object-experiment) to build a closed input list before dispatch. Limit preprocessing to literal sibling headers, selected bundled headers, numeric definitions and `#pragma once`. Reject ambiguous directives, line splices, clock and path macros, host flags, inline assembly, symlinks, private files and non-local paths. Missing project headers, custom search paths and unsupported commands retain the existing client route. Never forward a checkout or the launcher environment.
+Use the [observed include rules](../research/zig-c-inputs.md#portable-object-experiment) to build a closed input list before dispatch. A quoted `.h` file must resolve relative to its includer. The supported bundled headers are `stdint.h`, `stddef.h`, `stdbool.h`, `limits.h` and `stdarg.h`. Optional flags include `-lc`, numeric definitions and C11 or C17. Simple definitions and `#pragma once` are accepted. Conditionals, block comments, ambiguous directives, line splices, clock and path macros, host flags, inline assembly, hard links, symlinks, private files, missing headers and custom search paths retain the client route. A portable scan admits up to 64 MiB of C inputs and 128 levels including the source. Never forward a checkout or the launcher environment.
 
 Hash the C inputs directly with the existing Zig sources, flags and target under a separate key. Keep the normal Zig handshake and include a second fingerprint for the full Zig library. Check that fingerprint before worker lookup or upload, replan from staged files and validate the compiler input report before caching. Convert absolute project paths in verified C reports to working-directory-relative form before transport. Keep post-compile source checks, diagnostics and retry behavior.
 

@@ -61,6 +61,7 @@ func TestCObjectInputContract(t *testing.T) {
 	}
 	for _, bad := range []Action{
 		{Args: initial.Args},
+		{CLibrary: initial.CLibrary},
 		{CLibrary: initial.CLibrary, Args: []string{"build-obj", "main.zig"}},
 		{CLibrary: initial.CLibrary, Args: []string{"translate-c", "main.c"}},
 		{CLibrary: initial.CLibrary, Args: initial.Args, SourceDateEpoch: "wrong"},
@@ -233,6 +234,14 @@ func TestCInputChangesAndLimits(t *testing.T) {
 	}
 	if src.addC(root, name, map[string]bool{}, &budget, 0) {
 		t.Fatal("accepted a different version of a previous input")
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(filepath.Join(dir, name), 0); err != nil {
+			t.Fatal(err)
+		}
+		if src.addC(root, name, map[string]bool{}, &budget, 0) {
+			t.Fatal("accepted unreadable source")
+		}
 	}
 }
 

@@ -30,9 +30,9 @@ Notes capture: C sources/headers (compiler report), CLI objects/libs, linker-rep
 
 Uncached (compiled locally without storing): `__DATE__`/`__TIME__`/`__TIMESTAMP__`, `.incbin`/`.include`, macro `__has_include` outside system headers, unknown compiler flags (e.g., `-include`, plugins), non-Linux clients, and C-toolchain env vars other than `CC`.
 
-### Local only
+### Client and worker boundary
 
-Client-only so host headers/libraries never leak to workers (explicit-target C using Zig's bundled libc can later distribute per [zig-workers.md](zig-workers.md#2-c-sources-and-cimport)).
+Host headers and libraries stay on the client. [Selected explicit-target C objects](zig-workers.md#first-worker-route-for-zig-c-objects) use a complete portable input manifest instead of the two-step client lookup.
 
 ## Settings
 

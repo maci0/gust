@@ -36,7 +36,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.10.0** covers [larger Zig projects](../reports/project-coverage.md) on both Zig versions and four live Sortie workers. The trace now identifies named pass-throughs. Worker library archives no longer contain the temporary job path.
 - **After 0.10.0, Zig first.** Prepare the next independent changes as tested pull requests. Five subagents are authorized for this batch only. The four-worker allocation is unchanged.
   1. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
-  2. Distribute explicit-target Zig C-code builds, starting with [stripped Linux-musl objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects).
+  2. Extend [stripped Linux-musl objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) on workers to more C preprocessing cases.
   3. Cache Zig 0.17 `translate-c` steps.
   4. Add worker cache limits.
 
@@ -62,7 +62,7 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [x] **Verified input and output cache**. Key compiler, target, flags, imports, and embeds; verify outputs, reject concurrent edits, pass through unsupported work ([build.md](../architecture/build.md), [fleet.md](../cookbook/fleet.md)).
 - [x] **Project coverage**. [`make projectcheck`](../cookbook/verification.md#generated-zig-projects) compares a deterministic mixed graph with plain Zig through edits, failures, concurrency and foreign targets. [Regression checks](../../scripts/projectcheck/coverage_test.go) enforce cache keys, per-artifact pass-throughs and placement. [Measured](../reports/project-coverage.md) on Zig 0.16.0 and 0.17.1 with four live workers. The computed embed and `-rpath` remain uncached.
 - [ ] **Public Zig project survey**. Follow the [coverage design](../designs/project-coverage.md) to rank remaining fallback time on public projects, separately from the synthetic graph.
-- [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go)). **Next:** explicit-target [workers](../designs/zig-workers.md#2-c-sources-and-cimport), `translate-c`, and macOS clients.
+- [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go)). [Portable C objects](../cookbook/fleet.md#verify-c-objects-in-zig-builds) work on Zig workers. Remaining work includes additional search paths, macro includes, linked programs, `translate-c` and macOS clients.
 - [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md): client-only system-lib caching verified by [ccodecheck](../../scripts/ccodecheck/main.go) and [foreign_test.go](../../internal/zig/foreign_test.go) (search paths, linker scripts, negative paths).
 
 ### 2. Sortie distribution

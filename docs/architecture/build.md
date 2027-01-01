@@ -39,7 +39,9 @@ Zig still runs the script uncached; if Zig's generated global-cache file disappe
 
 Gust discovers C headers and libraries from compiler reports and linker output, storing them as [notes](../../internal/zig/foreign.go) alongside the result—including negative search paths checked without finding a match. Hits require every noted file's content to match and every negative path to stay absent. Note keys cover args, project path, native system, and the C compiler Zig queries for libc.
 
-Client-only; see [zig-c-code.md](../designs/zig-c-code.md) for exclusions and [ccodecheck](../../scripts/ccodecheck/main.go) for syscall-trace validation.
+This observation path runs on the client. See [zig-c-code.md](../designs/zig-c-code.md) for exclusions and [ccodecheck](../../scripts/ccodecheck/main.go) for syscall-trace validation.
+
+For [portable C objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects), Gust hashes project C inputs directly into the `gust-zig-c-object-v1` action with the existing Zig inputs and a second fingerprint covering the complete Zig library. Workers check that fingerprint before looking up an action or requesting files. Each job replans the staged inputs and validates the compiler report. Absolute C input names in verified replies become relative to the working directory before caching. The client rechecks sources on hits and misses.
 
 ## Worker lifecycle
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -529,6 +530,37 @@ func TestUploadLinkedSystemTool(t *testing.T) {
 	}
 	if err := upload("/", system); err == nil {
 		t.Error("sent a compiler with other contents than its hash")
+	}
+}
+
+func TestStagedCObjectReplan(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux C objects")
+	}
+	s := testStore(t)
+	h, log := fakeTool(t, s)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(dir, "unit.c")
+	if err := os.WriteFile(source, []byte("int a;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	planner := &zig.Sources{Cache: s.Dir}
+	tool := zig.Tool{Exe: filepath.Join(filepath.Dir(log), "zig"), Lib: filepath.Join(filepath.Dir(log), "lib"), Version: h.Version}
+	p, err := planner.Plan(tool, h.ToolID, dir, []string{"build-obj", "unit.c", "-target", "x86_64-linux-musl", "-fstrip"}, false)
+	if err != nil || p.Local() {
+		t.Fatalf("unexpected object plan %+v %v", p, err)
+	}
+	if err := validate(tool, p.Action, dir, planner); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source, []byte("int b;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if validate(tool, p.Action, dir, planner) == nil {
+		t.Fatal("staged C file changed")
 	}
 }
 
