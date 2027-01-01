@@ -2,7 +2,7 @@
 kind: design
 topic: Swift Package Manager and Xcode delegation
 audience: contributors
-status: proposed
+status: implemented
 ---
 
 # Keep Swift and Xcode in charge of their graphs

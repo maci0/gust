@@ -35,6 +35,8 @@ USAGE
   gust [options] ninja [arguments...]
   gust [options] makepkg [arguments...]
   gust [options] cargo [arguments...]
+  gust [options] swift [arguments...]
+  gust [options] xcodebuild [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
@@ -56,6 +58,8 @@ TOOLS
   ninja          Wrap C and C++ drivers found on PATH
   makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
+  swift          Run the installed Swift driver and SwiftPM locally
+  xcodebuild     Run the selected Xcode build locally
   rebrew         Run installed Rebrew with its own compiler and isolation
   compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
@@ -156,6 +160,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		}
 	}
 	switch name {
+	case "swift", "xcodebuild":
+		return runSwift(ctx, opts, name, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":

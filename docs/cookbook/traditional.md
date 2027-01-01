@@ -124,6 +124,24 @@ Kept local (with trace reason):
 
 Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses; configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
 
+## Swift Package Manager and Xcode
+
+Use the selected Swift toolchain and normal package arguments.
+
+```sh
+gust --trace swift build
+```
+
+On macOS with Xcode installed, the same prefix forwards the original command.
+
+```sh
+gust --trace xcodebuild -list
+```
+
+Gust leaves `CC`, `CXX`, `SWIFT_EXEC`, `SWIFT_EXEC_MANIFEST`, `DEVELOPER_DIR` and `SDKROOT` in the caller's control. It adds no compiler launcher and contacts no workers. A JSON `pass` event names `swift` or `xcodebuild` and gives the reason. Missing commands return 127.
+
+[SwiftPM can select Clang by absolute path](../research/swift.md). Its default Swift Build engine can request serialized diagnostics and generated response files alongside objects and depfiles. Gust delegates the whole graph, including plugins, tests, links and signing. Swift and Apple SDK worker support and a real Xcode comparison on macOS remain open.
+
 ## Arch Linux packages
 
 ```sh

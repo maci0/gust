@@ -55,6 +55,8 @@ var commands = []command{
 	{name: "ninja", about: "Run Ninja with compiler wrappers", tool: true},
 	{name: "makepkg", about: "Build an Arch Linux package with compiler wrappers", tool: true},
 	{name: "cargo", about: "Run Cargo with sccache", tool: true},
+	{name: "swift", about: "Run the installed Swift driver and package manager locally", tool: true},
+	{name: "xcodebuild", about: "Run the selected Xcode build locally", tool: true},
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},
 	{name: "reprotest", about: "Run reprotest with wrapped compilers", tool: true},
 	{name: "cc", about: "Run the C compiler", tool: true},

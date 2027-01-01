@@ -17,6 +17,7 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 | C and C++ with Cosmopolitan | `gust cosmocc`, `gust cosmoc++`, or a wrapped Make, Ninja or CMake build | Gust's local cache stores and restores both architecture slices of a fat object together. See [Cosmopolitan](../cookbook/traditional.md#cosmopolitan-cosmocc). |
 | Rust | `gust cargo build` | Gust caches eligible Cargo actions and can send supported native Linux x86-64 Rust compilations and links to enrolled workers with Bubblewrap. Build scripts execute on the client. Direct `gust rustc` can use installed sccache. See [Cargo and rustc](../cookbook/traditional.md#cargo-and-rustc). |
 | C and C++ with legacy MSVC | `gust rebrew verify` or `gust cmake --build build` | Installed Rebrew runs locally by default. The [experimental worker route](../cookbook/traditional.md#rebrew) requires a compatible Rebrew producer and matching worker images. |
+| Swift and Clang through SwiftPM or Xcode | `gust swift build` or `gust xcodebuild` | [Local delegation](../cookbook/traditional.md#swift-package-manager-and-xcode). The build tool owns generated files and caches. Xcode requires macOS. |
 
 GCC and Cargo can send overflow to workers when the build has more jobs than local slots. Gust adjusts eligible top-level Make and CMake builds automatically. For Cargo, set the job count explicitly if needed. Use [`--trace`](cli.md) before the tool name to see cache hits and placement.
 
