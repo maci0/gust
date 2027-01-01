@@ -21,13 +21,13 @@ Use three checks.
 
 1. For Cargo, inspect resolved rustc arguments through a temporary outer `RUSTC_WRAPPER` only when Cargo has no explicit wrapper. Pass compiler queries, libraries and unsupported actions to the previous route. For direct `gust rustc`, inspect the arguments before delegation. Keep accelerated links local. Skip custom linkers, link arguments, LTO, response files, foreign targets and unsupported code generation options.
 2. Give just the accepted rustc process temporary aliases for its native C driver on `PATH`. These names execute Gust's Go coordinator. Remove that directory before finding the real driver. Require the native rustlib search path and expected GNU link shape, reject ambiguous selections and remove only rustc's default LLD selection from the candidate. Let the shared selector probe the driver, run the candidate and retain the exact original arguments for fallback.
-3. Stage the candidate in a private sibling directory before publication. Check the native ELF type, machine and dynamic version requirements. Reject [unused library versions](../research/rust.md#runtime-version-requirements) with no matching relocation and skip Wild's incompatible dynamic bindings. Publish by rename only on success. Otherwise run the original command against its original output path.
+3. Stage the candidate in a private sibling directory before publication. Check the native ELF type, machine and dynamic version requirements. Reject [unused library versions](../research/rust.md#runtime-version-requirements) with no matching relocation except the verified TLS relaxation. Skip Wild's incompatible dynamic bindings. Publish by rename only on success. Otherwise run the original command against its original output path.
 
 The compiler sees the alias directory in `PATH`. Programs embedding compiler environment variables can observe it. Keep Cargo, build scripts and other child tools outside that path. Rustc captures linker stderr, so forward trace events independently to the invoking Gust process. Never send alias paths or the fast link command to a worker.
 
 ## Settings
 
-`GUST_LINKER` uses the [shared settings](linking.md#settings). Disabled by default and with `--no-cache`. Changing the preference takes effect on the next actual link. Leave Cargo's freshness decisions intact.
+`GUST_LINKER` uses the [shared settings](linking.md#settings). Rust `auto` tries LLD, mold and Wild in that order. Disabled by default and with `--no-cache`. Changing the preference takes effect on the next actual link. Leave Cargo's freshness decisions intact.
 
 ## Failure handling
 
