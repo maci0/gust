@@ -1,0 +1,62 @@
+---
+kind: guide
+topic: parallel Cargo dependencies for a single Rust executable
+audience: users
+---
+
+# Build one Rust executable on two workers
+
+**Two workers can compile two independent library crates at the same time.** Cargo then builds the binary that uses both. If your program already has independent dependencies, keep your code and manifests.
+
+The [calculator](../../examples/rust-crates/Cargo.toml) has one binary and two local dependencies.
+
+| Step | What runs | Where |
+| --- | --- | --- |
+| 1 | Compile [add](../../examples/rust-crates/add/src/lib.rs) | Worker 1 |
+| 1 | Compile [mul](../../examples/rust-crates/mul/src/lib.rs) | Worker 2 |
+| 2 | Compile and link [calc](../../examples/rust-crates/src/main.rs) using both libraries | One eligible worker or your machine |
+| 3 | Run `calc` | Your machine |
+
+The **build** of `mul` has no dependency on `add`, even though the **program** multiplies the result of an addition.
+
+## In your project
+
+Use Linux x86-64, a native Rust toolchain and [Gust](../../README.md#quick-start). Enroll two trusted Linux x86-64 workers with Bubblewrap using [Sortie](../cookbook/sortie.md#enroll-sessions-once) or [another provider](../cookbook/providers.md). Workers receive build inputs and return executable code.
+
+Inspect the dependencies of your package. Choose two libraries that can build without each other. Cargo already knows how to schedule them.
+
+```sh
+cargo tree
+```
+
+If you only have a single crate, adding `mod` declarations or moving modules to other files leaves them in one `rustc` call. To create separate compile jobs where the code has a natural boundary, follow the example.
+
+1. Put each independent library in its own package with a [Cargo.toml](../../examples/rust-crates/add/Cargo.toml) and `src/lib.rs`. Expose the functions the binary needs with `pub`. Give each library its own dependencies and features.
+2. In the binary's [manifest](../../examples/rust-crates/Cargo.toml), add a path dependency for each library under `[dependencies]`. Declare both directly. If one library needs the other, Cargo must respect that order.
+3. In [main.rs](../../examples/rust-crates/src/main.rs), call the functions through their crate names. Build and test with plain Cargo first. Check that feature selection, inputs and program output still match your original build.
+
+Prefix the usual command with `gust`. Allow at least two jobs. By default, jobs that fit on your machine can stay there. Use the settings below to demonstrate distribution with a small build.
+
+## Try the example
+
+From the Gust checkout, build the calculator with only its two local dependencies. `-j2` lets Cargo run both compiles together. `GUST_ROUTE=remote` offers eligible work to workers first. `GUST_WORKER_SLOTS=1` allows one active job on each worker.
+
+```sh
+cd examples/rust-crates
+GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json cargo build \
+    --release --locked --offline -j2
+./target/release/calc
+```
+
+## Verify the build
+
+Expect `42`. In the JSON lines on standard error, find the `rustc` events named `add` and `mul`. Both should have `event: remote`, `cached: false` and **different worker names**. Either worker can take either crate. A third event named `calc` shows where the final binary was built.
+
+With Rust 1.100.1 and two offline worker processes, the libraries compiled on different workers. One worker built `calc`. The executable printed `42` and matched a plain release build byte for byte. The [workspace check](../cookbook/verification.md#cargo-workspace) also covers edits and worker loss.
+
+## Limits
+
+- Cargo can skip fresh crates entirely. A `hit` or `cached: true` means Gust reused an earlier result. Editing just the binary leaves unchanged libraries alone.
+- A single crate remains one compiler job even with many code generation units. For tiny libraries, transferring the compiler and dependencies can take longer than compiling locally.
+- Cargo runs build scripts locally. Supported native GNU links can run on workers. [Explicit local linker selection](../cookbook/traditional.md#local-rust-linker-selection) keeps the final link on your machine.
+- For missing worker events, check [Cargo wrapper settings](../cookbook/traditional.md#cargo-and-rustc), `CARGO_INCREMENTAL=1` and [worker diagnostics](../cookbook/troubleshooting.md). Keep packages whose macros read private files or environment variables local with [`GUST_RUST_LOCAL_PACKAGES`](../contracts/configuration.md#environment-variables).
