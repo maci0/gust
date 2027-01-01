@@ -145,7 +145,7 @@ Gust detects installed cache wrappers and connects them without modifying projec
 
 | Project | Command | Backend |
 | --- | --- | --- |
-| **Cargo** | `gust cargo build` | `sccache` |
+| **Cargo** | `gust cargo build` | [Installed sccache or Gust's Rust cache and workers](docs/cookbook/traditional.md#cargo-and-rustc) |
 | **Make** | `gust make -j8` | `ccache`, `distcc`, or `sccache` |
 | **CMake** | `gust cmake -S . -B build` then `gust cmake --build build` | Same |
 | **Ninja** | `gust ninja` | Same |
