@@ -43,3 +43,5 @@ The five-area review started at `0a1055b`. Treat a wrong artifact or a successfu
 | Worker status and caches | [Provider changes and unused caches](sessions.md#provider-changes-and-unused-caches) now show only matching sessions and preserve zero counts and preview status. |
 
 These checks cover the reported failures. The [roadmap](../roadmaps/plan.md#release-readiness) tracks the remaining release checks.
+
+On Linux x86-64 at `33f3c93`, `make check` passed with the project guides and the five remaining fixes integrated on top of `bbc697a`. With Zig 0.17.1, Clang and Rust integration tests enabled, the ordinary suite covered 63.4% of Go statements. [Changed-block coverage](../cookbook/verification.md#review-test-coverage) exercised 207 of 207 statements relative to `bbc697a`. The earlier [Rust macro correction](rust-rebuilds.md#private-macro-inputs) has its own checks.

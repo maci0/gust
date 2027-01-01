@@ -58,6 +58,12 @@ Repeat the completed Zig 0.16 C comparison using the binary from the survey buil
 scripts/headless.sh go run ./scripts/ccodecheck --zig zig16 --optimize ReleaseSmall
 ```
 
+The isolated ReleaseFast rerun at `570b29c` with Zig 0.16.0 and four Go threads completed within its separate 16-minute limit. All 304 compiler observations appeared in the notes. The outputs matched plain Zig byte for byte, including the edit, undo and diagnostic checks.
+
+```sh
+GOMAXPROCS=4 scripts/headless.sh go run ./scripts/ccodecheck --gust bin/gust --zig zig16 --optimize ReleaseFast
+```
+
 ### Cost of checking aliases
 
 The [existing benchmark](../../internal/zig/header_notes_bench_test.go) collects four facts with zero or 128 unrelated string constants. Medians of five alternating 300 ms samples per revision on a shared Ryzen 9 7950X, Go 1.27.5, one benchmark CPU. Time varied with other jobs. Both routes allocated 87 and 352 times per call respectively.
