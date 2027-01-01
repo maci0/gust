@@ -30,6 +30,7 @@ INPUTS
   --project DIR   Use one trusted project with dependencies already in zig-pkg
 
 OPTIONS
+  --check-shared  Require clean hits for pinned shared links (with --public)
   --gust PATH     Gust executable (default bin/gust)
   --zig PATH      Project compiler or public Zig 0.17.1 (default zig)
   --zig16 PATH    Public Zig 0.16.0 (default zig16)
@@ -44,7 +45,7 @@ EXAMPLES
 
 type options struct {
 	gust, zig, zig16, project string
-	public                    bool
+	public, checkShared       bool
 	jobs, samples             int
 	timeout                   time.Duration
 }
@@ -64,6 +65,7 @@ func parse(args []string, w io.Writer) (options, []string, error) {
 	f.StringVar(&o.zig16, "zig16", "zig16", "")
 	f.StringVar(&o.project, "project", "", "")
 	f.BoolVar(&o.public, "public", false, "")
+	f.BoolVar(&o.checkShared, "check-shared", false, "")
 	f.IntVar(&o.jobs, "jobs", 2, "")
 	f.IntVar(&o.samples, "samples", 1, "")
 	f.DurationVar(&o.timeout, "timeout", 15*time.Minute, "")
@@ -72,6 +74,9 @@ func parse(args []string, w io.Writer) (options, []string, error) {
 	}
 	if o.public == (o.project != "") || o.public && f.NArg() > 0 {
 		return o, nil, errors.New("choose --public or --project DIR with optional build arguments")
+	}
+	if o.checkShared && !o.public {
+		return o, nil, errors.New("--check-shared requires --public")
 	}
 	if o.jobs < 1 || o.samples < 1 || o.timeout <= 0 {
 		return o, nil, errors.New("jobs, samples and timeout must be positive")
@@ -171,7 +176,7 @@ func (o options) measure(ctx context.Context, p project, root string, r ranking,
 		return err
 	}
 	fmt.Fprintf(w, "\n%s\n%-9s %5s %5s %5s %9s %9s %9s %9s %9s\n", p.name, "PHASE", "HIT", "LOCAL", "PASS", "WALL ms", "CPU ms", "RSS KiB", "READ KiB", "WRITE KiB")
-	var ref snapshot
+	var ref, cold snapshot
 	allowed := map[string]bool{}
 	for round := 0; round < o.samples; round++ {
 		for _, phase := range []string{"prepare", "plain", "cold", "clean"} {
@@ -227,6 +232,14 @@ func (o options) measure(ctx context.Context, p project, root string, r ranking,
 				}
 				if phase == "cold" && tr.Summary.Hits != 0 {
 					return errors.New("unexpected cold client hit")
+				}
+				if o.checkShared && p.library != "" {
+					if phase == "cold" {
+						cold = files
+					}
+					if err := p.checkShared(phase, tr, cold, files); err != nil {
+						return err
+					}
 				}
 				counts = fmt.Sprintf("%5d %5d %5d", tr.Summary.Hits, tr.Summary.Local, tr.Summary.Pass)
 				if phase == "clean" {

@@ -106,6 +106,12 @@ To reproduce the [public measurements](../reports/zig-survey.md), install Zig 0.
 make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3"
 ```
 
+To verify the [shared link cache](#shared-library-consumers), add `--check-shared`. Each pinned Capstone, Gifsicle and Expat action must compile locally and hit after deletion. The [checker](../../scripts/zigsurvey/shared.go) requires all eight named actions, including the three libraries, and identical installed trees between cold and clean Gust builds. A changed RUNPATH fails this comparison even if independent plain builds varied.
+
+```sh
+make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3 --check-shared"
+```
+
 After building Gust, use `--project` for a trusted source directory with dependencies already in `zig-pkg`. Build arguments go after `--`. The project must install files under `zig-out` and support read-only inputs. Top-level symlinks are refused. Keep secrets out of the source tree. The runner omits `.git`, `.scratch`, existing Zig outputs and host worker settings.
 
 ```sh
