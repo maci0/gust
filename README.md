@@ -76,14 +76,24 @@ First (cold) builds still compile everything and add cache scan/store overhead (
 
 ## How it works
 
-```text
- your machine                                   your other machines
-┌──────────────────────────────┐              ┌──────────────┐
-│ zig build ─→ shim ─→ gust    │── overflow ─→│ machine 1    │
-│                       │      │              ├──────────────┤
-│               local cache    │←─ outputs ───│ machine 2    │
-└──────────────────────────────┘              └──────────────┘
-   tests and programs run here                  compile only
+```mermaid
+flowchart LR
+    accTitle: One Zig build, three ways to get a compiled artifact
+    accDescr: Zig sends compile requests through Gust. Verified cache hits restore locally. Misses compile locally or overflow to enrolled workers. Zig links and runs on the client.
+    Build([gust zig build]) -->|Compile request to Gust| Cache{Verified cache hit?}
+    Cache -->|Yes| Restore[Restore cached artifact]
+    Cache -->|Miss and local capacity| Local[Compile on this machine]
+    Cache -->|Miss and overflow| Remote[Compile on an enrolled worker]
+    Restore --> Output([Zig receives artifact<br/>Links and runs locally])
+    Local --> Output
+    Remote -->|Verified output| Output
+
+    classDef control fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px;
+    classDef verified fill:#ccfbf1,stroke:#0f766e,color:#134e4a,stroke-width:2px;
+    classDef worker fill:#ffedd5,stroke:#b45309,color:#78350f,stroke-width:2px;
+    class Build,Local control;
+    class Cache,Restore,Output verified;
+    class Remote worker;
 ```
 
 1. Zig runs the build and invokes Gust's shim for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers).

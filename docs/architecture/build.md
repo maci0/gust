@@ -6,6 +6,31 @@ audience: contributors
 
 # How a Zig build runs
 
+```mermaid
+sequenceDiagram
+    accTitle: Compiler request and verified artifact lifecycle
+    participant Z as Zig runner
+    participant S as Compiler shim
+    participant G as Gust coordinator
+    participant K as Verified cache
+    participant C as Local or worker compiler
+    Z->>S: Invoke compiler with original arguments
+    S->>G: Send working directory and arguments
+    G->>G: Resolve inputs and fingerprint toolchain
+    G->>K: Look up action key
+    alt Verified hit
+        K-->>G: Restore output and saved reply
+    else Miss
+        G->>C: Compile with the selected toolchain
+        C-->>G: Return artifacts and compiler reply
+        G->>G: Validate reply and recheck inputs
+        G->>K: Publish blobs, then action record
+    end
+    G-->>S: Return protocol reply
+    S-->>Z: Pass artifact back to the runner
+    Note over Z,S: An unverifiable request stays with the original compiler
+```
+
 1. [The launcher](../../internal/app/app.go) resolves Zig and runs `zig env`. Its [CPU query](../../internal/zig/native.go) uses the selected Zig standard library to serialize the host triple and CPU features. Direct compiler paths allow the query to run in parallel with discovery. Both must use the same executable. On Linux x86-64 the [compact helper](../../internal/zig/native_linux.zig) computes the report at compile time. Other platforms, launchers, relative overrides and retries use [the runtime helper](../../internal/zig/native.zig). After `zig env`, Gust verifies the toolchain fingerprint and (for build graphs) locates the runner. All checks must pass before building. On Linux, [startup.go](../../internal/zig/startup.go) memoizes `zig env`, host CPU, and runner path until the compiler, Zig settings, libc, kernel, boot ID, or CPU features change. The toolchain fingerprint is always checked.
 2. [tool.go](../../internal/zig/tool.go) locates Zig 0.17's Maker and launches it with a private compiler shim as `--zig=`. On a fresh Linux x86-64 installation, [maker.go](../../internal/zig/maker.go) can compile 0.17.1's installed Maker directly. [Eligibility and checks](../designs/hot-path.md#first-maker-compilation). Zig 0.16 uses a patched private copy of its stdlib build runner via `--build-runner` (one assignment changed, installed files untouched).
 3. [shim.go](../../internal/app/shim.go) forwards each compile command over a private Unix socket to the coordinator. Config, package fetching, install, tests, and user programs stay with Zig. Stdin stays untouched until a complete reply arrives so fallback to the original compiler works cleanly.
