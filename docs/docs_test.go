@@ -49,6 +49,8 @@ func hasAnchor(data, name string) bool {
 }
 
 func TestProjectGuides(t *testing.T) {
+	index := read(t, "guides/README.md")
+	overview := read(t, "../README.md")
 	guides, err := filepath.Glob("guides/*.md")
 	if err != nil || len(guides) == 0 {
 		t.Fatalf("finding project guides: %v", err)
@@ -56,6 +58,9 @@ func TestProjectGuides(t *testing.T) {
 	for _, path := range guides {
 		if filepath.Base(path) == "README.md" {
 			continue
+		}
+		if !strings.Contains(index, "]("+filepath.Base(path)+")") || !strings.Contains(overview, "](docs/"+path+")") {
+			t.Errorf("%s needs links from the project guides and the README", path)
 		}
 		page := withoutCode(read(t, path))
 		for _, section := range []string{"kind: guide", "## In your project", "## Try the example", "## Verify the build", "## Limits"} {

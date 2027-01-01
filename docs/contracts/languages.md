@@ -6,6 +6,8 @@ audience: users, operators
 
 # Supported programming languages
 
+To check whether one executable can use several machines or adapt an existing project, start with the [project guides](../guides/README.md).
+
 Prefix your usual build command with `gust`. Your build tool still controls the build graph. Gust can reuse successful compiler outputs and send eligible compilations to [trusted workers](../cookbook/sortie.md). The compiler and flags determine which actions qualify.
 
 | Language and toolchain | Start with | Reuse and distribution |

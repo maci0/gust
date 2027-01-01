@@ -124,6 +124,12 @@ flowchart TD
 
 [Build this calculator on two workers](docs/guides/zig.md) · [What crosses the network](docs/architecture/build.md#one-compilation-across-the-network)
 
+## Project guides
+
+See how to structure one program for parallel builds and verify which machines compiled it.
+
+[Zig](docs/guides/zig.md) · [C and C++](docs/guides/c-cpp.md) · [Fil-C](docs/guides/c-cpp.md#fil-c) · [Rust](docs/guides/rust.md) · [Go](docs/guides/go.md) · [Hare](docs/guides/hare.md) · [C3](docs/guides/c3.md) · [Compare all guides](docs/guides/README.md)
+
 ## Use your other machines
 
 Any Linux x86-64 host reachable via a command can serve as a worker. Enroll workers once:
