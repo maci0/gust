@@ -31,6 +31,10 @@ Wrap the bare `aarch64-linux-gnu-gcc` driver when native C workers are active. K
 
 Verify remote AArch64 object placement and byte parity on the same-path Linux `defconfig` comparison. Use an absolute host compiler path so host objects cannot satisfy the placement check. See [the cross-toolchain probe](../research/cpp-and-linkers.md#aarch64-gcc-for-kbuild).
 
+Apply the same target checks before planning and during worker validation. Only the cross route accepts the versioned ARM assembler option. Reject native CPU overrides hidden in feature lists and assembler flags. Check the host ELF machine independently of GCC's target. Preserve the original argv for local fallback.
+
+Save the kernel target with the reference and verify it against the ELF machine before comparing or replaying a run. A conflicting selection must fail. A cross audit needs a nonempty Kbuild C inventory and a matching count of remote C actions plus the known embedded configuration exception. Keep parity separate from placement.
+
 ### Eligible commands
 
 Accept single-source `-c` compiles whose expanded `@file` args all belong to known option families:
