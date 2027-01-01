@@ -151,6 +151,10 @@ input-check:
 links:
 	scripts/check-links.sh
 
+.PHONY: jvmcheck
+jvmcheck: build
+	GUST_TEST_JVM="$(CURDIR)/bin/gust" scripts/headless.sh $(GO) test -timeout 15m -count=1 -v ./scripts/jvmcheck
+
 reprocheck: build
 	scripts/headless.sh $(GO) run ./scripts/reprocheck
 

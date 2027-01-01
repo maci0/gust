@@ -163,7 +163,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Rebrew | [Design](../designs/rebrew.md). [Full Guild Wine verification](../reports/rebrew.md) matched 19,840 verdicts across all six targets on the earlier draft. [Upstream loopback checks](../reports/rebrew.md#upstream-action-loopback) matched both Verify bindings and all three CMake Release objects against native MSVC. Live Sortie and full Guild acceptance on the upstream transport remain open |
   | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
-  | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
+  | Gradle, Maven, sbt | [Delegated to their own drivers](../cookbook/traditional.md#jvm-builds). [Twelve clean restores](../reports/jvm-builds.md) skipped Java compilation |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
 
 #### C3 programs and objects
@@ -173,6 +173,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 #### Build tool acceptance for 0.15
 
 [Command delegation and wrapper selection](../../internal/traditional/frontend_test.go) cover [Autotools, Meson, SCons and BitBake](../designs/build-tools.md). The [offline comparison](../reports/cpp-workers.md#autotools-meson-and-scons) verifies the first three with GCC and G++, including worker placement, replay, edits, no-op builds, failures and byte parity. A [separate BitBake check](../../scripts/cppcheck/bitbake_test.go) verifies the declared native tool inside a task, filtered environment, worker placement, byte parity and replay.
+
+#### JVM build caches
+
+[Delegation](../designs/jvm-builds.md) in review. The [real-tool check](../cookbook/development.md#jvm-build-checks) verifies compiler execution, class and Maven JAR bytes, edits, diagnostics and exit status. [Measurements](../reports/jvm-builds.md) cover Java with the tools' [native caches](../research/jvm-builds.md). Larger JVM projects remain unmeasured.
 
 ### 6. Cargo and Rust
 

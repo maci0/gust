@@ -108,6 +108,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
 | [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
+| [Preserve JVM build tool decisions](designs/jvm-builds.md) | Implemented |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 | [Hare compiler stages](designs/hare.md) | Implemented |
 
@@ -128,6 +129,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [C3](research/c3.md) | Which outputs and host inputs does a C3 action have? |
+| [JVM builds](research/jvm-builds.md) | Which shared outputs do Gradle, Maven and sbt already restore? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
 | [Hare](research/hare.md) | How do tool timestamps, imports and source paths affect a module build? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
@@ -135,8 +137,8 @@ Primary-source notes with dates and takeaways for Gust.
 ## Reports
 
 - [C3 program cache and live object parity](reports/c3.md)
-
 - [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md) · [Stock unshare loopback](reports/rebrew.md#stock-unshare-loopback)
+- [Gradle, Maven and sbt cache restores](reports/jvm-builds.md)
 
 ## Templates
 

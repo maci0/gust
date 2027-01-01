@@ -20,6 +20,7 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 | Hare | `gust hare build` | [Hare 0.26.3](../cookbook/traditional.md#hare) on Linux x86-64 can cache and distribute module and QBE compilation. The assembler, linker and test runner stay local. |
 | C3 | `gust c3c build` | [Static Linux x86-64 C3 0.8.7](../cookbook/traditional.md#c3) can reuse freestanding executables and named objects. Portable objects can compile on trusted Bubblewrap workers. |
 | C and C++ with legacy MSVC | `gust rebrew verify` or `gust cmake --build build` | Installed Rebrew runs locally by default. The [experimental worker route](../cookbook/traditional.md#rebrew) accepts a pinned stock 6.195.0 client or cooperative producer and requires compatible workers with matching images. |
+| JVM projects | `gust gradle build`, `gust mvn package` or `gust sbt compile` | [Delegated](../cookbook/traditional.md#jvm-builds). The build tool manages compilation and its own caches. Gust performs no JVM caching or distribution. |
 
 GCC and Cargo can send overflow to workers when the build has more jobs than local slots. Gust adjusts eligible top-level Make and CMake builds automatically. For Cargo, set the job count explicitly if needed. Use [`--trace`](cli.md) before the tool name to see cache hits and placement.
 

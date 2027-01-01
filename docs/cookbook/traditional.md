@@ -319,6 +319,30 @@ The [verified route](../designs/hare.md) covers Linux x86-64, Hare and harec 0.2
 
 See the [plain comparison and offline check](../reports/hare.md) for measured costs and reproduction steps.
 
+## JVM builds
+
+Use the project's usual launcher. This Gradle command selects a checked-in wrapper.
+
+```sh
+gust ./gradlew build
+```
+
+This Maven command selects the installed driver.
+
+```sh
+gust mvn package
+```
+
+For sbt, check delegation with a trace.
+
+```sh
+gust --trace=json sbt compile
+```
+
+`gust gradle`, `gust mvn` and `gust sbt` resolve the installed command on PATH. Only `./gradlew`, `./mvnw` and `./sbt` explicitly select a launcher in the project. Gust forwards arguments and streams, preserves the exit status and reports one `pass`. The JVM build tool owns its graph and [shared caches](../research/jvm-builds.md). Even with `GUST_ROUTE=remote`, Gust opens no worker. Gust flags such as `--local` and `--no-cache` leave the tool's own cache and network settings unchanged.
+
+Use [the JVM check](development.md#jvm-build-checks) to verify shared cache behavior. Look for `compileJava FROM-CACHE` in Gradle and a cached build in Maven's Build Cache Extension. In sbt, check that `pullRemoteCache` extracted the compile artifact and the next `compile` ran no compiler. A test artifact can be restored independently.
+
 ## Keep builds local
 
 `--local` skips automatic `distcc`/`sccache` (allowing local-only `ccache`); `--no-cache` skips automatic wrapping. Both preserve explicit user/project wrappers:
