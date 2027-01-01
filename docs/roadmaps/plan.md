@@ -118,6 +118,10 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 - [x] **Parallel worker streams**. Implement the [worker slots design](../designs/worker-slots.md). The race checks cover lazy streams, upload recovery, capacity and placement. The [live checker](../cookbook/fleet.md#check-enrolled-sortie-workers) compares one stream with several and verifies the outputs.
 - [ ] **Operational path**. `gust workers list`, `check`, `disconnect` and `gust doctor` report the pool, with JSON for agents. **Remaining:** verify a new installation end to end with the same commands users run, and explain a worker's state after a failed build. Never provision or release infrastructure as a side effect of a build.
 
+#### Worker reservations and enrollment
+
+[Offline probes](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) found a busy slot after cancellation at dispatch and a full enrollment scan on each worker open. Return granted slots on cancellation and validate the pool's private enrollment once. Check invalid destinations on direct and relay routes. Measure first and repeated command preparation separately.
+
 #### Short Zig queues on a cold gateway
 
 [Automatic scheduling](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway) uses a bounded delay before opening a cold gateway. [Queue tests](../../internal/fleet/gateway_queue_test.go) cover cancellation, failover, sustained demand and kept sessions. [Buffered greeting tests](../reports/worker-setup.md#cancellation-during-a-greeting) cover the shutdown race when a speculative connection is cancelled. [Three paired rounds](../reports/routing.md#short-queues-after-0101) avoided all three SSH launches and reduced fresh four-program builds from 2.63 to 1.52 s. The live fleet verified placement and recovery. Compare throughput on longer jobs and other networks.
