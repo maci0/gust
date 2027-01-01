@@ -137,6 +137,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
+[Per-program placements](../reports/cache-discovery/sustained.jsonl) · [Runner and rejection checks](../../scripts/projectcheck/sustained_test.go). Add complete pilot pairs in order. A passing screen permits CPU confirmation only.
+
 - [ ] **Sustained compilation**. [Public criteria](https://ywy50.github.io/gust/?tab=sustained) verified before measurement. [Run the screen](../designs/sustained-compilation.md#settings) on both revisions with the same four live VMs. Require a busy client, simultaneous compilation across all four workers and at least 25% of useful compilation on workers for each revision. Block the 100 new matched pairs unless both qualify. Preserve rejected runs and check the evidence again at publication.
 - [x] **Experiment caveats**. [Separate overview](https://ywy50.github.io/gust/?tab=caveats) with evidence links, live and simulated results and [checked totals](../../scripts/cache-report.test.mjs).
 
