@@ -153,7 +153,7 @@ Exit 1 **without** an error object means the command succeeded and found a probl
 
 ## Worker status
 
-`gust workers list` inspects state offline:
+`gust workers list` inspects the local keeper without connecting. A session must match the worker name, configured provider command and gateway. Changing the provider or `GUST_SORTIE` can leave the old session open until expiry while the new route shows `closed`.
 
 | Status | Meaning |
 | --- | --- |

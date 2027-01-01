@@ -108,7 +108,7 @@ gust workers set gust-1 gust-2
 ```
 
 - `gust workers check` opens sessions kept idle for 10 minutes; run `gust workers disconnect` to close them.
-- For scripts, use `gust workers list --json` / `check --json` (both include the saved `rustc` path).
+- Use `gust workers list --json` for kept sessions on the selected provider and gateway. Use `gust workers check --json` to connect. Both include the saved `rustc` path.
 - Use `gust workers set --rustc=/abs/path/to/rustc NAME...` when the host compiler uses CPU instructions workers lack; `GUST_RUSTC` overrides for one build, and explicit Cargo settings take precedence.
 - Cargo opens up to four Sortie connections per worker (sharing cache and compile capacity), closing at build end.
 - Use only user-allocated `gust-*` sessions; never start, stop, or release machines during builds.

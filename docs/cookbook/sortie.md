@@ -51,7 +51,7 @@ Client hits need no network; failed workers retry on another connected worker be
 
 ## Keep sessions open
 
-Verified sessions remain open for 10 idle minutes (`gust workers check` pre-opens them). Configure via `GUST_KEEPALIVE` (`off`, `1h`, etc.; see [sessions.md](../designs/sessions.md)):
+Verified sessions remain open for 10 idle minutes (`gust workers check` pre-opens them). Set `GUST_KEEPALIVE` to `off` or a duration such as `1h`. [Worker status](../contracts/cli.md#worker-status) follows the selected provider and gateway. A keeper from an earlier release can report no matching sessions until it exits. Use `gust workers disconnect` to close all kept routes before checking again.
 
 ```sh
 gust workers list

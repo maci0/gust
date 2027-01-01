@@ -79,7 +79,7 @@ func (g *gateway) close(c Config) {
 	if c.Idle > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if names, err := g.client.Detach(ctx, c.Idle); err == nil && len(names) > 0 && g.t.hand(names, c.Via, c.Idle) {
+		if names, err := g.client.Detach(ctx, c.Idle); err == nil && len(names) > 0 && g.t.hand(names, c) {
 			return
 		}
 	}
@@ -326,7 +326,7 @@ func (m *machine) close(c Config, name string) {
 			if m.t.stream != nil && m.t.stream.Keep() == nil {
 				return
 			}
-			if m.t.stream == nil && m.t.hand([]string{name}, c.Via, c.Idle) {
+			if m.t.stream == nil && m.t.hand([]string{name}, c) {
 				return
 			}
 		}
@@ -387,7 +387,7 @@ func (c Config) dial(ctx context.Context, bin binary, command func(context.Conte
 	if err != nil {
 		return nil, nil, err
 	}
-	key := linkKey(cmd)
+	key := c.linkKey(cmd)
 	if c.Idle > 0 {
 		if t := lease(key); t != nil {
 			if client, err := t.greet(ctx, bin, true); err == nil {

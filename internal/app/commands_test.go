@@ -13,10 +13,24 @@ import (
 	"strings"
 	"testing"
 
+	"gust/internal/fleet"
 	"gust/internal/report"
 	"gust/internal/store"
 	"gust/internal/traditional"
 )
+
+func TestWorkerList(t *testing.T) {
+	c := fleet.Config{Workers: []string{"gust-1", "gust-2", "gust-3"}, Provider: "/bin/false {name} {script}"}
+	report := workerList(c, map[string]bool{"gust-2": true, "gust-3": false, "unlisted": true})
+	want := []workerStatus{{"gust-1", "closed", "false"}, {"gust-2", "in use", "false"}, {"gust-3", "open", "false"}}
+	if !slices.Equal(report.Workers, want) {
+		t.Fatalf("workers %+v, expected %+v", report.Workers, want)
+	}
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	if code, err := show(c, true); code != 0 || err != nil {
+		t.Fatal(code, err)
+	}
+}
 
 func TestCacheCommand(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "cache")
