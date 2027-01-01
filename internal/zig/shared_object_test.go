@@ -124,6 +124,9 @@ func TestSharedLinkFallback(t *testing.T) {
 	if _, err := foreignPlan(t, dir, "build-obj", "main.zig", "a.so.1"); err == nil {
 		t.Fatal("accepted a non-link action")
 	}
+	if _, err := foreignPlan(t, dir, "run", "main.zig", "a.so.1", "-rpath", "$ORIGIN/../../.."); err == nil {
+		t.Fatal("changed the loader origin of zig run")
+	}
 	for _, name := range []string{"a.so.bad", "a.so.", "a.so..2", "a.so.1beta", "a.so.1.bak", "a.so.1.dir/app", "-l.so.1", "@a.so.1"} {
 		if foreignFile(name) {
 			t.Fatalf("misclassified shared object %q", name)
