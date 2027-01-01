@@ -1,6 +1,8 @@
 package linker
 
 import (
+	"debug/elf"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -138,7 +140,19 @@ func linkInput(path string) bool {
 		return false
 	}
 	defer f.Close()
-	var magic [8]byte
-	_, err = f.ReadAt(magic[:], 0)
-	return err == nil && (string(magic[:4]) == "\x7fELF" || string(magic[:]) == "!<arch>\n")
+	// Read only e_ident, e_type and e_machine. A large C++ graph may name
+	// thousands of objects with thousands of sections each.
+	var header [20]byte
+	_, err = f.ReadAt(header[:], 0)
+	if filepath.Ext(path) == ".a" {
+		return string(header[:8]) == "!<arch>\n"
+	}
+	want := elf.ET_REL
+	if sharedName.MatchString(path) {
+		want = elf.ET_DYN
+	}
+	return err == nil && string(header[:4]) == elf.ELFMAG &&
+		header[elf.EI_CLASS] == byte(elf.ELFCLASS64) && header[elf.EI_DATA] == byte(elf.ELFDATA2LSB) &&
+		elf.Type(binary.LittleEndian.Uint16(header[16:18])) == want &&
+		elf.Machine(binary.LittleEndian.Uint16(header[18:20])) == host
 }
