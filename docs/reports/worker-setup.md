@@ -25,6 +25,8 @@ At 100,000 names the compact selection was about 10,830× faster and allocated 9
 
 Race tests for the app and fleet packages passed with Zig 0.17.1, including direct and relayed stand-ins. Against `d266d59` the first profile exercised 108 of 112 changed statements. Adding invalid enrollment and exact cache-member checks raised this to 110 of 112, including all range parser statements. The remaining two are the C3 pool loader call and error check. The pinned static C3 0.8.7 executable was unavailable offline.
 
+The offline `make fleetcheck` on Zig 0.17.1 initially opened a second session. The fixture's nested socket path exceeded the [keeper's 100-byte limit](../../internal/fleet/keep.go). Repeating with a shorter private `TMPDIR` passed native, cross-target, session reuse, C object, cache and recovery checks. The suite used four explicit stand-ins. The [range tests](../../internal/fleet/range_test.go) separately verified the same direct and gateway transports with numbered names.
+
 Repeat the measurements independently of the [CLI preservation tests](../../internal/app/worker_ranges_test.go).
 
 ```sh
