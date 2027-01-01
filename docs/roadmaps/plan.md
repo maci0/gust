@@ -159,7 +159,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### Portage package comparison for 0.15
 
-Check the [sandboxed compiler route](../designs/portage.md) inside a pinned Gentoo stage. Compare installed image contents, source compilation, cache hits, USE settings and failures with binary package reuse disabled.
+[Command and setting tests](../../internal/app/portage_test.go) cover the [sandboxed compiler route](../designs/portage.md). Compare installed image contents, source compilation, cache hits, USE settings and failures inside a pinned Gentoo stage with binary package reuse disabled.
 
 ### 6. Cargo and Rust
 

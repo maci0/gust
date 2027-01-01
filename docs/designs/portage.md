@@ -2,7 +2,7 @@
 kind: design
 topic: Portage compiler caching
 audience: contributors
-status: planned
+status: in progress
 ---
 
 # Let Portage cache sandboxed builds

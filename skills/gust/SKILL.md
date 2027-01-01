@@ -19,6 +19,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | --- | --- |
 | Zig | `gust zig build` |
 | Make | `gust make -j8` |
+| Gentoo Portage | `gust emerge` preserves Portage settings. `GUST_PORTAGE=ccache` requests native aliases. Check ccache statistics for hits, since `pass` only reports delegation |
 | AArch64 Linux Kbuild | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |

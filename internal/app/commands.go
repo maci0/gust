@@ -57,6 +57,7 @@ var commands = []command{
 	{name: "cargo", about: "Run Cargo with sccache", tool: true},
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},
 	{name: "reprotest", about: "Run reprotest with wrapped compilers", tool: true},
+	{name: "emerge", about: "Run Portage with sandboxed compiler caching", tool: true},
 	{name: "cc", about: "Run the C compiler", tool: true},
 	{name: "c++", about: "Run the C++ compiler", tool: true},
 	{name: "gcc", about: "Run GCC", tool: true},
