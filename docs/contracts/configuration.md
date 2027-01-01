@@ -30,7 +30,7 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 | `GUST_VIA` | saved value | SSH alias of a gateway that runs the provider's command |
 | `GUST_SORTIE` | `sortie` | Path of the Sortie executable, on the gateway if there is one |
 | `GUST_WORKER_BIN` | this executable | Linux x86-64 Gust binary to install on workers. Required when the client runs another platform |
-| `GUST_ROUTE` | `auto` | Where cache misses compile with workers enrolled. `auto` fills client slots first and sends overflow to workers. `remote` offers eligible misses to workers first. `local` uses the client |
+| `GUST_ROUTE` | `auto` | Where work compiles with workers enrolled. `auto` fills client slots first and sends overflow to workers. `remote` offers eligible misses to workers first. `local` uses the client and skips worker result discovery |
 | `GUST_LOCAL_JOBS` | calculated | How many Zig, C, C++, eligible Go package, Rust or Hare compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
 | `GUST_KEEPALIVE` | `10m` | How long an unused worker session stays open for the next build, from `1s` to `24h`. `off` closes sessions with each build |
 | `GUST_WORKER_SLOTS` | `0` | Jobs that one worker may hold at the same time. Zero uses twice the worker's effective CPU count once connected. A positive count also contributes to the automatic job budget for `gust zig build`, ordinary top-level `gust make`, and supported `gust cmake --build` commands that leave parallelism at its default |
@@ -56,6 +56,8 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 Gust respects wrapped-tool settings (`DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRAPPER`, `ZIG_GLOBAL_CACHE_DIR`; see [traditional.md](../cookbook/traditional.md)). Never set `GUST_INTERNAL_*` variables. See [development.md](../cookbook/development.md#test-settings) for build/test variables.
 
 For automatic Zig builds using `--via` or a configured SSH gateway, a [short initial queue](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway) allows up to one second for local slots to free up before connecting. This applies to at most two waiting jobs and never more than the local slot count. A longer queue, a possible kept session or `GUST_ROUTE=remote` starts connections immediately.
+
+For eligible Zig work, [reported worker results](../designs/result-index.md) can avoid a compile. Client hits never contact the directory. Direct providers consult private local records before compiling. Automatic builds can use a local slot while the gateway is cold. Forced remote builds look up copies before scheduling a worker compile. Unreported results remain available through ordinary worker submissions.
 
 Make, Ninja, and CMake use workers when `-j` exceeds local CPUs or `GUST_ROUTE=remote` (otherwise installed `ccache`/`sccache`). `gust makepkg` always enables the worker route since package config sets `-j`.
 
@@ -99,4 +101,6 @@ Native compiler pools resolve numbered workers on demand. For intervals through 
 | `~/.cache/gust/support` | Zig helper sources and memoized toolchain startup data |
 | `~/.cache/gust/tmp` | Temporary files |
 
-Linux honors `XDG_CONFIG_HOME`/`XDG_CACHE_HOME`; macOS uses `~/Library/Application Support` and `~/Library/Caches`. Kept-session sockets live in `$XDG_RUNTIME_DIR/gust` (or `$TMPDIR/gust-UID`). Per-project `gust` notes inside Zig's cache directory are safe to delete. Workers store their binary, toolchains, and cache under `~/.cache/gust/worker`; gateways store only the [relay](../decisions/0005-relay.md) binary there. Cache has no automatic size limit—use [`gust cache`](cli.md#cache-maintenance).
+Linux honors `XDG_CONFIG_HOME` and `XDG_CACHE_HOME`. macOS uses `~/Library/Application Support` and `~/Library/Caches`. Kept-session sockets live in `$XDG_RUNTIME_DIR/gust` (or `$TMPDIR/gust-UID`). Per-project `gust` notes inside Zig's cache directory are safe to delete. Workers store their binary, toolchains and cache under `~/.cache/gust/worker`. Gateways store the [relay](../decisions/0005-relay.md) binary there.
+
+The private `gust/result-locations-v1` directory under the OS user cache holds location metadata on the direct client or gateway. `GUST_CACHE_DIR` changes the artifact store independently. The [cache maintenance commands](cli.md#cache-maintenance) manage artifacts. Losing location metadata can cost a hit. There is no automatic size limit.

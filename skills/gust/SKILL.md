@@ -85,6 +85,8 @@ gust --trace=json zig build 2> gust-trace.jsonl
 | `cache` | Cache maintenance note in `reason` |
 | `summary` | Build totals |
 
+For portable Zig, `remote` with `cached=true` and `discovered=true` confirms a verified result found through the [directory](../../docs/designs/result-index.md). Check `worker` and zero `sent_bytes`. An ordinary worker submission can hit without `discovered`. In the [JSON summary](../../docs/contracts/cli.md), compare `result_lookups`, `result_fetches`, `result_misses` and `result_hits`. Count directory traffic separately with `directory_requests`, `directory_sent_bytes` and `directory_received_bytes`. A missing or damaged copy can trigger another fetch. Verify which worker returned the result.
+
 Check `remote` events to confirm distribution. Local CPUs run first. Cargo overflows only with more jobs than client slots, as in `gust cargo build -j 32`. Direct Rust events report `command: "rustc"`. Without sccache or workers, eligible Linux x86-64 Cargo libraries can still report `hit` after a `local Rust cache miss`. Use `GUST_ROUTE=remote` to force remote placement and `--trace` to inspect wrapper selection.
 
 In Zig summaries, `workers_requested: 0` confirms no worker reservation. A positive count includes cancelled or failed opens. Automatic Zig builds can wait up to one second before opening an SSH gateway for a short queue.
