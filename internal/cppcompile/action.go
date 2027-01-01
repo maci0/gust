@@ -50,6 +50,7 @@ type Invocation struct {
 	armAssembler bool
 	scan         []string
 	target       string
+	code16       bool
 	home         string
 	noColor      bool
 	raw          []string
@@ -128,16 +129,19 @@ func Parse(dir string, args []string) (Invocation, error) {
 		switch {
 		case arg == "-c":
 			compile = true
+		case arg == "-w":
+			// Private clock probes must see warnings. Leave argv untouched.
 		case arg == "-target", strings.HasPrefix(arg, "--target="):
-			if p.target != "" {
-				return p, errors.New("multiple Clang targets")
-			}
+			previous := p.target
 			if arg == "-target" {
 				p.target, err = value()
 				keep(arg, p.target)
 			} else {
 				p.target = strings.TrimPrefix(arg, "--target=")
 				keep(arg)
+			}
+			if previous != "" && previous != p.target {
+				return p, errors.New("conflicting Clang targets")
 			}
 			if !clangTarget.MatchString(p.target) {
 				return p, errors.New("unsupported Clang target")
@@ -218,6 +222,7 @@ func Parse(dir string, args []string) (Invocation, error) {
 			}
 			keep(arg)
 		case strings.HasPrefix(arg, "-m"):
+			p.code16 = p.code16 || arg == "-m16"
 			if arg == "-m32" || arg == "-mx32" {
 				p.narrow = true
 			}
@@ -338,7 +343,7 @@ type Action struct {
 func (a Action) Key() string {
 	b, _ := json.Marshal(a)
 	if a.ClangPlan != "" {
-		return store.Sum(append([]byte("gust-cpp-clang-v1\x00"), b...))
+		return store.Sum(append([]byte("gust-cpp-clang-v2\x00"), b...))
 	}
 	return store.Sum(append([]byte("gust-cpp-"+Version+"\x00"), b...))
 }

@@ -30,7 +30,7 @@ func TestClangAdmission(t *testing.T) {
 		"-fno-integrated-as", "-ftime-trace", "-fplugin=foo", "-fpass-plugin=foo", "-fmodule-mapper=mapper",
 		"-fmodules", "-fmodules-cache-path=cache", "-fprofile-instr-generate", "-fdiagnostics-log-file=log",
 		"--config=flags", "-Xclang -load", "-include-pch h.pch", "-gen-reproducer", "-mllvm", "-object-file-name=x",
-		"-o -", "-o-", "-MD -MF -", "-Wp,-MMD,-"} {
+		"-o -", "-o-", "-MD -MF -", "-Wp,-MMD,-", "-m16", "--target=x86_64-linux-gnu -m16"} {
 		a.Args = append([]string{"-c", "unit.cc"}, strings.Fields(flags)...)
 		if _, err := a.Validate(b); err == nil {
 			t.Errorf("worker accepted %s", flags)
@@ -51,6 +51,11 @@ func TestClangAdmission(t *testing.T) {
 	if err := p.ConfigureClang([]string{"CLANG_FLAGS=--target=x86_64-linux-gnu", "LLVM_IAS=1"}, nil); err != nil {
 		t.Fatal(err)
 	}
+	for _, value := range []string{"", "-1", "253402300800"} {
+		if p.ConfigureClang([]string{"SOURCE_DATE_EPOCH=" + value}, nil) == nil {
+			t.Error("accepted invalid epoch", value)
+		}
+	}
 	for _, name := range []string{"CCC_OVERRIDE_OPTIONS", "CLANG_CONFIG_FILE_SYSTEM_DIR", "LLVM_PROFILE_FILE", "SDKROOT"} {
 		if p.ConfigureClang([]string{name + "=override"}, nil) == nil {
 			t.Errorf("accepted %s", name)
@@ -67,10 +72,14 @@ case "$1" in
 -print-file-name=specs) echo /etc/extra-specs ;;
 *)
   case "$*" in
+    *realmode.S*-###*)
+      echo '"-cc1" "-triple" "i386-unknown-linux-code16" "-o" "/tmp/test-123abc.s" "-x" "assembler-with-cpp"' >&2
+      echo '"-cc1as" "-triple" "i386-unknown-linux-code16" "/tmp/test-123abc.s"' >&2 ;;
     *-###*) echo '"-cc1" "-triple" "x86_64-pc-linux-gnu" "-emit-obj"' >&2 ;;
     *)
       echo 'gust-inputs: unit.c'
       echo "Selected GCC installation: $PWD/missing" >&2
+      echo 'Selected multilib: 32;@m32' >&2
       echo '#include <...> search starts here:' >&2
       echo 'End of search list.' >&2
       ;;
@@ -91,6 +100,20 @@ esac
 	}
 	if _, _, err := new(Planner).Plan(t.Context(), tool, dir, args, nil, p); err == nil || !strings.Contains(err.Error(), "crtbegin.o") {
 		t.Fatal("unavailable GCC marker", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "missing"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "missing", "crtbegin.o"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	asm := []string{"--target=x86_64-linux-gnu", "-c", "realmode.S", "-m16"}
+	assembly, err := Parse(dir, asm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := new(Planner).Plan(t.Context(), tool, dir, asm, nil, assembly); err == nil || !strings.Contains(err.Error(), "32/crtbegin.o") {
+		t.Fatal("unavailable multilib marker", err)
 	}
 	if err := p.verifyClang(exec.Command(exe), nil, store.Sum(nil)); err == nil || !strings.Contains(err.Error(), "differs") {
 		t.Fatal("mismatched driver plan", err)
@@ -190,6 +213,21 @@ func TestClangSandbox(t *testing.T) {
 			}
 		}
 	}
+	if err := os.WriteFile(filepath.Join(dir, "sdk/usr/include/value.h"), []byte("#define VALUE 2\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bad, _, err := new(Planner).Plan(t.Context(), tool, dir, args, nil, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range bad.Files {
+		if err := s.Import(f, "/"+f.Path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := bad.Compile(t.Context(), tool.Bundle, staged, s, new(time.Duration)); err == nil || !strings.Contains(err.Error(), "worker Clang:") {
+		t.Fatal("expected the Clang diagnostic", err)
+	}
 }
 
 func TestClangDriverDigest(t *testing.T) {
@@ -207,7 +245,7 @@ func TestClangDriverDigest(t *testing.T) {
 	}
 	p.Language = "assembler-with-cpp"
 	const stages = command + `"-o" "/tmp/f-abc123.s" "-x" "assembler-with-cpp"
- "/usr/bin/clang-20" "-cc1as" "/tmp/f-abc123.s"`
+ "/usr/bin/clang-20" "-cc1as" "-triple" "x86_64-pc-linux-gnu" "/tmp/f-abc123.s"`
 	digest, err := p.driverDigest(stages)
 	if err != nil {
 		t.Fatal(err)
@@ -222,6 +260,18 @@ func TestClangDriverDigest(t *testing.T) {
 	}
 	if _, err := p.clangDryRun(exec.Command(filepath.Join(t.TempDir(), "missing"))); err == nil {
 		t.Fatal("missing driver")
+	}
+	p.code16 = true
+	if _, err := p.driverDigest(strings.Replace(stages, "x86_64-pc-linux-gnu", "i386-unknown-linux-code16", 1)); err == nil {
+		t.Fatal("assembler used another target")
+	}
+	args := []string{"-c", "entry.S", "--target=x86_64-linux-gnu", "-m16", "--target=x86_64-linux-gnu"}
+	p, err = Parse("/work", args)
+	if err != nil || !p.code16 || p.checkClang(args) != nil {
+		t.Fatal("Kbuild real-mode assembly rejected", err)
+	}
+	if _, err := p.driverDigest(strings.ReplaceAll(stages, "x86_64-pc-linux-gnu", "i386-unknown-linux-code16")); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -338,5 +388,33 @@ func TestInstalledClang(t *testing.T) {
 	}
 	if _, _, err := plan("-std=wrong"); err == nil {
 		t.Fatal("invalid driver option")
+	}
+	for _, tc := range []struct{ content, flag string }{
+		{"const char stamp[] = __TIME__;", "-fno-diagnostics-show-option"},
+		{"const char stamp[] = NOW;", "-Wp,-DOTHER=1,-DNOW=__TIME__"},
+		{"#if FOUND\nint seen;\n#endif", `-Wp,-DFOUND=__has_include("later.h")`},
+		{"#define JOIN(a,b) a##b\nconst char stamp[] = JOIN(__TI,ME__);", "-w"},
+	} {
+		change("unit.c", tc.content+"\n")
+		if _, _, err := plan(tc.flag); err == nil {
+			t.Error("accepted hidden input", tc.flag)
+		}
+	}
+	change("unit.c", "const char stamp[] = __TIME__;\n")
+	key := func(epoch string) string {
+		args := []string{"-c", "unit.c"}
+		env := []string{"SOURCE_DATE_EPOCH=" + epoch}
+		p, err := Parse(dir, args)
+		if err != nil || p.ConfigureClang(env, args) != nil {
+			t.Fatal("invalid epoch or invocation", err)
+		}
+		a, _, err := pl.Plan(t.Context(), tool, dir, args, env, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Key()
+	}
+	if key("1") == key("2") {
+		t.Fatal("changing the epoch reused an object")
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"gust/internal/repro"
 	"gust/internal/store"
 )
 
@@ -44,6 +45,10 @@ func (p *Invocation) ConfigureClang(env, raw []string) error {
 			p.home = kv
 		case name == "NO_COLOR" && value != "":
 			p.noColor = true
+		case name == "SOURCE_DATE_EPOCH":
+			if n, err := repro.ParseSourceDateEpoch(value); err != nil || n > repro.MaxCompilerEpoch {
+				return errors.New("unverified Clang SOURCE_DATE_EPOCH")
+			}
 		case name == "CLANG_FLAGS", name == "LLVM_IAS", name == "LLVM_PREFIX", name == "LLVM_SUFFIX":
 			// Kbuild expands these Make variables into the original argv.
 			continue
@@ -71,7 +76,8 @@ var clangFlag = regexp.MustCompile(`^-f(?:no-)?(?:` +
 	`(?:align-loops|align-functions|strict-flex-arrays|macro-backtrace-limit|error-limit|constexpr-steps|constexpr-depth|template-depth)=[0-9]+)$`)
 
 func (p Invocation) checkClang(args []string) error {
-	if p.Native || p.narrow || p.armAssembler {
+	if p.Native || p.narrow || p.armAssembler ||
+		p.code16 && (p.Language != "assembler-with-cpp" || p.target != "x86_64-linux-gnu") {
 		return errors.New("unverified Clang CPU or target")
 	}
 	for _, arg := range args {
@@ -118,13 +124,17 @@ func (p Invocation) driverDigest(log string) (string, error) {
 		target, _, _ = strings.Cut(p.target, "-")
 	}
 	triple := driverTriple.FindStringSubmatch(log)
-	if triple == nil || !clangTarget.MatchString(triple[1]) || !strings.HasPrefix(triple[1], target+"-") ||
+	valid := triple != nil && clangTarget.MatchString(triple[1]) && strings.HasPrefix(triple[1], target+"-")
+	if p.code16 {
+		valid = triple != nil && triple[1] == "i386-unknown-linux-code16"
+	}
+	if !valid ||
 		strings.Contains(log, "Configuration file:") || strings.Contains(log, " error:") || strings.Contains(log, `"-include-pch"`) {
 		return "", errors.New("unverified Clang configuration or frontend")
 	}
 	if p.Language == "assembler-with-cpp" {
 		match := asmTemporary.FindStringSubmatch(log)
-		if match == nil || strings.Count(log, match[1]) != 2 || !strings.Contains(log, `"-cc1as"`) {
+		if match == nil || strings.Count(log, match[1]) != 2 || !strings.Contains(log, `"-cc1as" "-triple" "`+triple[1]+`"`) {
 			return "", errors.New("unverified Clang assembler")
 		}
 		log = strings.ReplaceAll(log, match[1], `"<assembly>"`)

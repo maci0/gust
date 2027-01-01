@@ -22,3 +22,15 @@ Inspect a native plan and a cross plan without running any target code.
 scripts/headless.sh clang++ -### -c -x c++ /dev/null
 scripts/headless.sh clang -### -c --target=aarch64-linux-gnu -x c /dev/null
 ```
+
+## Kbuild real-mode assembly
+
+On 2027-01-01 Clang 23.1.7 accepted Linux 6.19's repeated, identical `--target=x86_64-linux-gnu` selection. Its `-m16` plan used `i386-unknown-linux-code16` in both the preprocessor and assembler. The output was a relocatable i386 ELF object. Verify the plan without executing foreign code.
+
+```sh
+scripts/headless.sh clang -### -c --target=x86_64-linux-gnu --target=x86_64-linux-gnu -m16 -march=i386 -x assembler-with-cpp /dev/null
+```
+
+## Clock diagnostics
+
+On 2027-01-01, Clang 23.1.7 omitted the warning option name with `-fno-diagnostics-show-option`. Looking for `[-Wdate-time]` in messages then missed `__TIME__`. The preprocessor also accepts a clock macro through `-Wp,-D` and can construct one with token pasting. A dependency-only `-M` scan suppresses warnings. A private `-E -MD` scan with `-Werror=date-time` rejected even the pasted case by exit status. An explicit `-w` silenced that error.

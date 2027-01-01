@@ -52,6 +52,13 @@ func (b Bundle) programs() []string {
 	return []string{b.Exe, b.Frontend, b.Assembler, b.Objcopy}
 }
 
+func (b Bundle) compilerName() string {
+	if b.Clang {
+		return "Clang"
+	}
+	return "GCC"
+}
+
 var libraryName = regexp.MustCompile(`^[A-Za-z0-9_+.-]+$`)
 
 func systemProgram(path string) bool {
