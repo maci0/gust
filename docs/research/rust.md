@@ -29,3 +29,12 @@ Sources read 2026-12-31: [sccache Rust docs](https://github.com/mozilla/sccache/
 ## Not verified
 
 Cross-host `.rmeta` byte identity (needs test in [rust-workers.md](../designs/rust-workers.md)); share of crates using proc macros.
+
+## Cargo jobs and sysroot selection
+
+Checked 2027-01-01.
+
+- [Cargo's environment](https://doc.rust-lang.org/cargo/reference/environment-variables.html) distinguishes an unset wrapper from an empty override. Workspace wrappers can change artifact names. Preserve both settings, including empty values.
+- [Cargo build](https://doc.rust-lang.org/cargo/commands/cargo-build.html#miscellaneous-options) accepts positive, negative and default job counts. Cargo owns parallelism even when the client's CPUs cover every job. A cache lookup requires no idle worker.
+- [The rustc book](https://doc.rust-lang.org/rustc/command-line-arguments.html#--sysroot-override-the-system-root) describes sysroot crate lookup and `--extern` candidates. A Linux x86-64 rustc 1.100.1 binary dependency scan of a library returning a constant selected 107 MiB of metadata from a 378 MiB target library directory. Uploading the whole directory would include unrelated compiler and sanitizer artifacts.
+- [The worker](../../internal/worker/slots.go) locks missing digests in order. [The stream](../../internal/worker/wire.go) allows one missing-input request per exchange. A cold runtime and the selected standard files can share one request, with per-file verification and no changes to the Cargo action key.
