@@ -6,6 +6,7 @@ if [[ $# != 3 || $(uname -sm) != "Linux x86_64" ]]; then
     exit 2
 fi
 gust=$(realpath -e "$1")
+example=$(realpath -e "$(dirname "$0")/../../examples/c")
 filc=$(realpath -e "$2")
 zlib=$(realpath -e "$3")
 for tool in sha256sum patchelf jq bwrap nm /usr/bin/time; do
@@ -151,3 +152,30 @@ done
 printf 'ROUTE\tTOOL_SENT\tACTION_SENT\tACTION_RECEIVED\n'
 cat wire
 echo 'PASS  zlib exported symbols, upstream tests, 19 remote objects, four local links and byte-exact replay'
+
+# Keep the project guide independent of the zlib and driver caches.
+cd "$root"
+mkdir -p compass/src first second
+cp "$example/Makefile" compass/
+cp "$example"/src/{north.c,compass.c,compass.h} compass/src/
+unset GUST_SORTIE
+export GUST_WORKERS=first,second GUST_CACHE_DIR="$root/guide-cache"
+export GUST_PROVIDER="env -i HOME=$root/{name} PATH=/usr/bin:/bin LC_ALL=C sh -c {script}"
+for driver in filcc fil++; do
+    args=(-C compass -B -j2 "CC=$driver" "BUILD=build/$driver" "build/$driver/north")
+    if [[ $driver == fil++ ]]; then
+        args+=('CFLAGS=-x c++ -std=c++17 -O2')
+    fi
+    make "${args[@]}" >/dev/null
+    test "$(compass/build/"$driver"/north)" = north
+    "$gust" --trace=json make "${args[@]}" >/dev/null 2>guide.trace ||
+        { cat guide.trace >&2; exit 1; }
+    test "$(compass/build/"$driver"/north)" = north
+    jq -Res '[split("\n")[] | fromjson? | select(.command=="filc")] |
+        length == 3 and any(.[]; .event=="local" and .name==null) and
+        ([.[] | select(.event=="remote" and .cached==false)] |
+            (map(.name) | sort) == ["compass.c", "north.c"] and
+            (map(.worker) | sort) == ["first", "second"])' guide.trace >/dev/null ||
+        { cat guide.trace >&2; exit 1; }
+done
+echo 'PASS  Both Fil-C guide builds used two workers, linked locally and printed north'

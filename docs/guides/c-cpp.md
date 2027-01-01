@@ -66,7 +66,7 @@ For [Clang](../cookbook/traditional.md#clang-workers), replace all occurrences o
 
 ### Fil-C
 
-With the [Fil-C 0.687 musl package](../cookbook/traditional.md#fil-c) on `PATH`, keep the separate object rules and let the Fil-C driver perform the local link too. Build the C example with `filcc`. For C++, replace `g++` with `fil++` throughout the C++ example.
+With the [Fil-C 0.687 musl package](../cookbook/traditional.md#fil-c) on `PATH`, keep the separate object rules and let the Fil-C driver perform the local link too. Build the C example with `filcc`.
 
 ```sh
 GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json make \
@@ -74,7 +74,16 @@ GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json make \
 ./examples/c/build/filcc/north
 ```
 
-Check the program output. Fil-C can produce different bytes across plain builds. The [Fil-C comparison](../reports/filc.md) covers symbols, behavior and replay.
+For C++, use `fil++` and compile the same two files as C++17. The separate [iostream example](../../examples/cpp/src/compass.cpp) includes `ctime` indirectly. Gust keeps those compilations local because Fil-C does not report all their inputs.
+
+```sh
+GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json make \
+    -C examples/c -B -j2 CC=fil++ 'CFLAGS=-x c++ -std=c++17 -O2' \
+    BUILD=build/fil++ build/fil++/north
+./examples/c/build/fil++/north
+```
+
+Both examples should print `north`. Fil-C can produce different bytes across plain builds. The [Fil-C comparison](../reports/filc.md#one-program-on-two-workers) covers placement, symbols, behavior and replay.
 
 ## Verify the build
 
