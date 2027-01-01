@@ -70,6 +70,12 @@ Accept single-source `-c` compiles whose expanded `@file` args all belong to kno
 
 Ineligible (stay on existing route): `-E`/`-S`, multiple sources, stdin, PCH, modules, plugins, profile/coverage, split DWARF, `-save-temps`, unresolved `-march=native`/`-mtune=native`, `.include`/`.incbin`, and unknown flags.
 
+### Precompiled header consumers
+
+Keep GCC and Clang precompiled header consumers on the original client command, before cache lookup, local recording or worker dispatch. [GCC can change the object and dependency list](../research/cpp-and-linkers.md#gcc-precompiled-header-consumers) even with a fresh PCH. Enable PCH discovery and include tracing in GCC's existing private C and C++ dependency scan. Both accepted and rejected candidates require local compilation to preserve diagnostics. Keep private flags and scan output away from the actual compile.
+
+Retire earlier GCC action keys because a PCH and its text could share an entry. Preserve Clang keys. Test plain object and depfile bytes, cached text followed by a new PCH, edits, removal, invalid PCH diagnostics and CMake placement. Distributed PCH production and consumption remain open.
+
 ### Turborepo native tasks
 
 Keep Turborepo's npm graph, task cache, arguments, environment policy and concurrency intact. For `gust turbo run` and `gust turbo build` on Linux x86-64, reuse Gust's C and C++ coordinator. Run locally with verified object caching when no workers are configured or `--local` is set. A task may run a parallel native build even with task concurrency one. Respect explicit compiler paths and existing wrapper settings. Delegate management commands, unsupported configurations and `--no-cache` to the installed CLI.
@@ -105,7 +111,7 @@ Unknown options fall back to existing wrappers; mid-build header edits discard r
 
 ## Implementation steps
 
-**Milestone 1 (shipped for GCC on Linux x86-64, see [traditional.md](../cookbook/traditional.md#workers-for-c-and-c)):** accepts options by family while rejecting undeclared-file flags (mount namespace catches gaps and falls back locally); runs `-M` per compile with per-build file/stat caching and `__has_include` resolution; worker writes depfiles directly; replaces `-march=native` via GCC specs; compiles PCH consumers from header text; captures PTY colors on terminals (silent compiles share cache); enabled by enrolled workers without `GUST_CC`.
+**Milestone 1 (shipped for GCC on Linux x86-64, see [traditional.md](../cookbook/traditional.md#workers-for-c-and-c)).** Enrolling workers enables GCC without `GUST_CC`. Gust accepts options by family, rejects undeclared-file flags and retries locally after sandbox failures. It runs `-M` per compile with per-build file and stat caching, resolves `__has_include` and replaces `-march=native` via GCC specs. Workers write depfiles directly and preserve terminal colors. Silent compilations share cache entries. The initial PCH route compiled header text on workers, requiring the [consumer correction](#precompiled-header-consumers).
 
 **Milestone 2 (`gust makepkg` shipped).** Remaining steps (local cache without workers, Clang):
 1. Option parser table and tests.

@@ -23,6 +23,12 @@ Read 2026-12-31. **Tested** = local experiment with GCC 16.2.1, Clang 23.1.7, or
 | `ccache` skips files modified at/after scan start | [ccache](https://ccache.dev/manual/latest.html) | Enforce same mtime/ctime guard |
 | `CPATH`, `C_INCLUDE_PATH`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `SOURCE_DATE_EPOCH` affect output | [GCC env](https://gcc.gnu.org/onlinedocs/gcc/Environment-Variables.html) | Key & forward, or exclude |
 
+## GCC precompiled header consumers
+
+Checked 2027-01-01 on Linux x86-64 with GCC 16.2.1. [GCC searches each directory for a precompiled header](https://gcc.gnu.org/onlinedocs/gcc/Precompiled-Headers.html) before trying the header text. A `.gch` can also be a directory of variants. [Preprocessor options](https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html) explain how `-fpch-preprocess` enables this search during preprocessing and `-H` identifies valid and invalid candidates. In a private `-M` scan the pair exposed a source-directory `.gch` shadowing a header under `-I`. Plain `-M` reported only the text. With a malformed candidate, `-M` suppressed the warning even though a real compile with `-Werror=invalid-pch` failed.
+
+Gust `0a1055b` reproduced the difference with a fresh `val.h.gch`. The header defined `const char value[] = __BASE_FILE__;` and `read.c` included it. [The macro](https://gcc.gnu.org/onlinedocs/cpp/Common-Predefined-Macros.html) records the main input at expansion time. After `gcc -x c-header val.h -o val.h.gch`, plain `gcc -c -MMD read.c -o read.o` embedded `val.h` and listed only `read.c` in the depfile. An isolated worker compiled header text, embedded `read.c` and added `val.h` to the depfile. A clean replay restored both incorrect outputs. Adding the PCH after caching the text-only build also returned that entry with the worker offline.
+
 ## Native Node tasks in Turborepo
 
 Checked 2027-01-01 on Linux x86-64 with Node 24.22.3, npm 12.2.3 and [Turborepo 2.11.19](https://registry.npmjs.org/@turbo%2flinux-64/2.11.19). Verified the archive against the registry's SHA-512 integrity field before extracting the CLI. Ran an offline npm workspace under Bubblewrap with network access disabled and [telemetry off](https://turborepo.dev/docs/telemetry).
