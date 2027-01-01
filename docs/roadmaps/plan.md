@@ -32,6 +32,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.7.0 (done except resource report → 0.10.0):** Linux startup memoization ([startup.md](../reports/startup.md)), skip unchanged outputs ([outputs.md](../reports/outputs.md)), Linux reflinks, Zig 0.17 `build.zig` cache, auto-routed Rust workers, [warm build report](../reports/warm-builds.md), worker silence timeout ([large-fleets.md](../designs/large-fleets.md)).
 - **0.8.0 (done):** Linux client Zig C-source & system-lib caching ([zig-c-code.md](../reports/zig-c-code.md)), local Rust library caching, kept Cargo sessions, Ubuntu/Debian GCC Rust links ([rust-rebuilds.md](../reports/rust-rebuilds.md)).
 - **0.9.0 (done):** GCC C/C++ workers ([cpp-workers.md](../reports/cpp-workers.md)), Cosmopolitan caching, delta wire transfers ([wire.md](../reports/wire.md)), CI reproducibility checks, stale-cache audit fixes + tests.
+- **0.9.1:** [Worker job budgets](../designs/worker-slots.md), verified [Linux kernel placement](../reports/wire.md#live-kernel-placement), faster transfers and [Rebrew delegation](../cookbook/traditional.md#rebrew). Stock Rebrew worker support remains open.
 - **0.10.0 (next, Zig first):**
   1. Build generated Zig project + coverage table.
   2. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).

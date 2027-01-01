@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.1 - 2027-01-01
+
+### Upgrade
+
+- GCC action keys move to v3. Previously cached GCC compilations will rebuild once. Zig cache keys are unchanged.
+
 ### Fixed
 
 - Restore Kconfig host objects before comparing complete Linux kernel builds. The [kernel check](docs/reports/wire.md#kernel-build) also supports a separate live Sortie comparison.
@@ -13,7 +19,7 @@
 - Let eligible CMake builds schedule work for the configured worker pool when the build leaves parallelism at its default.
 - Feed configured C and C++ worker slots from ordinary top-level Make builds that leave parallelism at its default.
 
-- Keep GCC worker builds eligible when a standalone documentation comment illustrates an assembler include. This changes the GCC action key to v3. Report input and output sizes for [kernel transfer checks](docs/reports/wire.md#kernel-build).
+- Keep GCC worker builds eligible when a standalone documentation comment illustrates an assembler include. Report input and output sizes for [kernel transfer checks](docs/reports/wire.md#kernel-build).
 
 - Reuse up to 32 MiB of spare memory across worker transfers for file reads and delta reconstruction. See [full sender and receiver measurements](docs/reports/wire.md#bounded-buffer-reuse).
 - Overlap independent verification work on large delta transfers while requiring both hashes to pass before publication. Use `wirebench --save-pairs` to reproduce [full transfer timings](docs/reports/wire.md#sender-and-receiver-together).
@@ -24,6 +30,8 @@
 
 ### Added
 
+- Check [language and compiler support](docs/contracts/languages.md), including which actions can run on workers.
+- Verify live kernel builds on Sortie. Four workers handled 2,974 actions on Linux 6.19 and all 3,043 objects matched plain GCC.
 - Offer an experimental private compiler socket to compatible Rebrew builds using `GUST_REBREW=sortie`. Use matching Wine and MSVC installations on enrolled workers. Rebrew retains local compilation when an action or its result cannot be verified.
 
 - Run installed Rebrew with [`gust rebrew`](docs/cookbook/traditional.md#rebrew), preserving its arguments, runner and sandbox.
