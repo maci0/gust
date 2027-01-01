@@ -129,6 +129,10 @@ The [handoff regression](../../internal/fleet/route_test.go) left one busy strea
 
 The [pool validates its private enrollment once](../designs/large-fleets.md#validate-the-selected-worker). [Provider tests](../../internal/fleet/provider_test.go) cover caller mutation, invalid names, duplicates and index mismatches on direct and relay routes. [Measurements](../reports/worker-setup.md#worker-command-preparation) separate first and repeated commands. The [offline fleet passed](../reports/worker-setup.md#offline-checks). At one million names the [scheduler comparison](../reports/worker-setup.md#scheduler-cost-with-the-private-list) found about 16 MB more allocation per pool. Symbolic ranges remain open to avoid copying and validating every name at startup.
 
+#### Numeric worker enrollment
+
+Implement [explicit range enrollment](../designs/large-fleets.md#enroll-by-range) with bounded memory, exact provider checks, literal compatibility, duplicate rejection and offline evidence at a billion names.
+
 #### Short Zig queues on a cold gateway
 
 [Automatic scheduling](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway) uses a bounded delay before opening a cold gateway. [Queue tests](../../internal/fleet/gateway_queue_test.go) cover cancellation, failover, sustained demand and kept sessions. [Buffered greeting tests](../reports/worker-setup.md#cancellation-during-a-greeting) cover the shutdown race when a speculative connection is cancelled. [Three paired rounds](../reports/routing.md#short-queues-after-0101) avoided all three SSH launches and reduced fresh four-program builds from 2.63 to 1.52 s. The live fleet verified placement and recovery. Compare throughput on longer jobs and other networks.
