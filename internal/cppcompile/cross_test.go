@@ -12,6 +12,31 @@ import (
 
 const crossDriver = "/usr/bin/aarch64-linux-gnu-gcc"
 
+func TestPrefixedGCC(t *testing.T) {
+	if got := strings.Join(CrossDrivers(), " "); got != "aarch64-linux-gnu-gcc aarch64-linux-gnu-g++ mipsel-linux-gnu-gcc mipsel-linux-gnu-g++" {
+		t.Fatal(got)
+	}
+	for _, target := range []string{"mipsel-linux-gnu", "aarch64-linux-gnu"} {
+		for _, driver := range []string{"gcc", "g++"} {
+			b := Bundle{Exe: "/usr/bin/" + target + "-" + driver}
+			if !b.cross() || !b.supportsTarget(target) || b.supportsTarget("x86_64-linux-gnu") {
+				t.Fatal("incorrect target for", b.Exe)
+			}
+			for _, name := range []string{"as", "objcopy"} {
+				if !b.binutil("/usr/"+target+"/bin/"+name) || !b.binutil("/usr/bin/"+target+"-"+name) ||
+					b.binutil("/usr/bin/"+name) || b.binutil("/usr/bin/"+target+"-"+name+".other") {
+					t.Fatal("invalid binutils admission for", b.Exe, name)
+				}
+			}
+			for _, other := range []string{"aarch64-linux-gnu", "mipsel-linux-gnu", "other-linux-gnu"} {
+				if other != target && (b.supportsTarget(other) || b.binutil("/usr/"+other+"/bin/as") || b.binutil("/usr/bin/"+other+"-as")) {
+					t.Fatal("mixed target toolchains", b.Exe, other)
+				}
+			}
+		}
+	}
+}
+
 func TestGCCProgramIdentity(t *testing.T) {
 	cross := Bundle{Exe: crossDriver}
 	host := Bundle{Exe: "/usr/bin/gcc"}
@@ -88,9 +113,12 @@ func TestGCCCrossAction(t *testing.T) {
 		}
 	}
 	reject(host)
+	mips := Bundle{Exe: "/usr/bin/mipsel-linux-gnu-g++"}
+	reject(mips)
 	for _, flag := range []string{"-march=native", "-mtune=native", "-mcpu=native", "-march=native+crypto", "-mcpu=native+crc", "-Wa,-march=native", "-Wa,--noexecstack,-mcpu=native+crc"} {
 		a.Args = []string{"-c", "a.c", flag}
 		reject(cross)
+		reject(mips)
 	}
 }
 

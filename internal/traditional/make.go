@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"gust/internal/cosmo"
+	"gust/internal/cppcompile"
 )
 
 // PATH shims intercept bare gcc/clang calls without editing Make variables,
@@ -17,7 +18,7 @@ import (
 func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	drivers := compilers
 	if opts.CPPLauncher != "" {
-		drivers = append(slices.Clone(drivers), "aarch64-linux-gnu-gcc")
+		drivers = slices.Concat(drivers, cppcompile.CrossDrivers())
 	}
 	var names []string
 	if c.program != "" {

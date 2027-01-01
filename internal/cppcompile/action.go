@@ -55,7 +55,7 @@ func (p Invocation) checkTarget(b Bundle) error {
 	if p.Native && b.cross() {
 		return errors.New("native CPU options are unsupported for cross GCC workers")
 	}
-	if p.armAssembler && !b.cross() {
+	if p.armAssembler && b.crossTarget() != "aarch64-linux-gnu" {
 		return errors.New("versioned ARM assembler option requires AArch64 GCC")
 	}
 	return nil

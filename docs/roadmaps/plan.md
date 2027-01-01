@@ -119,7 +119,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### 0.12.0 cross GCC and Kbuild checks
 
-Extend [the comparison](../designs/cpp-workers.md#more-cross-drivers-and-kbuild-comparisons) to MIPS little-endian C and C++, AArch64 C++ and separate Kbuild output. Require target-specific object identity, C and assembly placement, and an unchanged second build with GCC and LLVM. Keep unsupported compiler layouts local.
+The [MIPS GCC and G++ comparison](../reports/wire.md#mips-cross-objects) passed with both shims. [Admission tests](../../internal/cppcompile/cross_test.go) cover AArch64 G++ and reject mixed cross binutils. Verify that frontend on an installed toolchain. Extend [Kbuild verification](../designs/cpp-workers.md#more-cross-drivers-and-kbuild-comparisons) to separate output, target identity, C and assembly placement, and an unchanged second build with GCC and LLVM.
 
 ### 5. More compilers
 - [ ] **Stock Rebrew workers**. Preserve the existing Rebrew project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) covers both commands with a synthetic frontend and proves that Wine's shared prefix lock serializes CMake dispatch. Find an execution boundary that preserves native fallback and allows concurrent dispatch, then qualify real worker placement before a full Guild comparison.
