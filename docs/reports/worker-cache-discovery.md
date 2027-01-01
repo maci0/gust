@@ -42,6 +42,19 @@ The 1,024-program baseline returned newly compiled work in both step 1 builds, b
 
 Use the same JSON program generator with 80, 160, 320, 640 and then 960 programs. The distinct sizes keep the paired key ranges apart. Mark these observations with `Workload=json-direct`. Require all earlier rejected pilots and the same two-revision, multi-worker and step 3 checks. Keep automatic routing and client concurrency at their ordinary defaults. The only allowed provider is the live Sortie executable with four enrolled sessions. No simulated worker homes. Use a private client directory for the index. Leave the VM caches untouched. Run the same 100 matched pairs on the first qualifying workload. Include the host and connection type on the page.
 
+### Selected workload
+
+The 80-program direct pilot failed because neither version compiled on a VM during step 1. The **160-program JSON graph** was the first qualifying workload. The client ran on the X570 host and talked directly to the same four Sortie VMs. Both versions used default scheduling. We did not configure a job count, limit the number of local compilers, assign results or clear worker caches.
+
+| Step 1 of each direct pilot | VM 1 compiled | VM 2 compiled | VM 3 compiled | VM 4 compiled | Local compilations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Before](cache-discovery/pilot-160-baseline.jsonl), trial 1 | 0 | 0 | 0 | 0 | 166 |
+| Before, trial 2 | 1 | 2 | 0 | 0 | 163 |
+| [With discovery](cache-discovery/pilot-160-candidate.jsonl), trial 1 | 0 | 0 | 0 | 0 | 166 |
+| With discovery, trial 2 | 2 | 3 | 1 | 2 | 158 |
+
+Both step 3 builds on both versions received worker results. Both revisions also had a local-only first build. These pilots establish that the workload can exercise the required path. They contribute **zero pairs** to the 100-pair study. The full study must demonstrate distribution again.
+
 ## What each build starts with
 
 The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
