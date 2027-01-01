@@ -1,0 +1,55 @@
+---
+kind: report
+topic: Native C and C++ link times and ELF behavior
+audience: contributors
+date: 2027-01-01
+---
+
+# Linking native Linux programs
+
+On the largest GCC debug workload the quickest eligible link through Gust was **6.1× faster** than the default driver. The same choice changed program behavior on two different inputs. Keep the project linker by default and restrict any [opt-in selection](../designs/linking.md) to compatible links.
+
+## Reproduce the checks
+
+The [Linux test](../../scripts/linkcheck/link_test.go) uses installed GCC, G++, Clang, Clang++, ar, LLD, mold and Wild. Put the linkers on PATH under their driver names, including `ld.wild` and `wild`. To compare the drivers directly, run this from the repository root.
+
+```sh
+scripts/headless.sh go test -timeout 8m -v -count=1 ./scripts/linkcheck -link-drivers=gcc,clang -linkers=lld,mold,wild -link-sizes=1,64,512 -link-rounds=4
+```
+
+To include Gust's local driver selection, use a Gust build with native linking enabled. The default column still runs the unwrapped driver. Each alternative must identify itself and emit the expected trace. A silent retry fails the test.
+
+```sh
+scripts/headless.sh go test -timeout 8m -v -count=1 ./scripts/linkcheck -link-drivers=gcc,clang -linkers=lld,mold,wild -link-sizes=1,64,512 -link-rounds=4 -link-gust="$(command -v gust)"
+```
+
+Without flags, the ordinary Go suite checks the default GCC route when installed. The explicit matrix requires all named tools. Only native Linux x86-64 and AArch64 outputs are eligible to run.
+
+## Four rotated rounds
+
+Linux x86-64, Ryzen 9 5950X, Btrfs, GCC 16.2.1, Clang 23.1.7, GNU ld 2.47, LLD 23.1.7, mold 3.0.0 and Wild 0.11.0. Go 1.27.5, `GOMAXPROCS=8`, 9 GiB headless limit, selection revision `6223077`. Medians are milliseconds. Each cell for an alternative shows **direct / through Gust**. The two default values are the plain driver in the respective runs. Other jobs shared the host.
+
+| Driver | Extra objects | Extra debug info | GNU ld | LLD | mold | Wild |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| G++ | 1 | No | 29.97 / 30.75 | 14.89 / 18.42 | 22.97 / 25.42 | 7.55 / 11.67 |
+| G++ | 1 | Yes | 30.66 / 30.81 | 15.34 / 17.99 | 23.81 / 25.29 | 8.05 / 11.15 |
+| G++ | 64 | No | 45.25 / 45.61 | 19.19 / 23.93 | 33.61 / 36.58 | 9.65 / 14.35 |
+| G++ | 64 | Yes | 50.31 / 52.42 | 20.54 / 25.91 | 36.70 / 39.78 | 10.80 / 15.24 |
+| G++ | 512 | No | 162.60 / 164.04 | 52.13 / 62.29 | 48.37 / 54.68 | 23.04 / 30.54 |
+| G++ | 512 | Yes | 215.34 / 214.64 | 62.16 / 72.56 | 51.54 / 55.40 | 25.47 / 35.21 |
+| Clang++ | 1 | No | 38.41 / 37.66 | 24.06 / 37.51 | 33.48 / 45.52 | 17.77 / 30.91 |
+| Clang++ | 1 | Yes | 36.93 / 38.52 | 23.79 / 37.74 | 31.69 / 44.56 | 18.23 / 31.82 |
+| Clang++ | 64 | No | 53.44 / 53.13 | 28.34 / 42.72 | 38.57 / 55.08 | 18.92 / 33.26 |
+| Clang++ | 64 | Yes | 58.52 / 57.79 | 30.03 / 44.53 | 42.61 / 58.79 | 20.80 / 34.98 |
+| Clang++ | 512 | No | 165.14 / 165.66 | 60.60 / 78.86 | 51.39 / 71.63 | 31.71 / 47.61 |
+| Clang++ | 512 | Yes | 218.68 / 215.79 | 68.92 / 85.04 | 60.83 / 79.08 | 38.99 / 54.82 |
+
+The small Clang++ links regressed with mold through Gust. The measurements exclude object compilation and first-time driver probes. Extra inputs are distinct names for identical relocatables with 128 referenced local functions each. The test removes the executable between links and checks every constructor ran. Real source diversity, cold disk reads, project-specific libraries and initial setup can change the ranking.
+
+On the 512-object G++ debug case the default consumed 212.8 ms CPU and peaked at 79,322 KiB. LLD through Gust consumed 232.7 ms CPU and peaked at 135,542 KiB. Output sizes were 18,069,688 bytes for GNU ld and 18,614,968 to 18,627,472 bytes for the alternatives. Process accounting misses detached work, especially for mold and Wild. The reported CPU and peak RSS are therefore insufficient to establish whole-build resource savings. These runs do not establish a 10,000× speedup or 99% resource reduction.
+
+## Rejected substitutions
+
+Two shared libraries and a PIE exercise TLS, weak imports, constructor order, exception unwinding, versioned symbols, duplicate archive basenames and dynamic search paths. Check application symbols, interpreter, dependencies, SONAME, RUNPATH, RELRO, non-executable stack, build ID and observed output against the default. A separate executable repeats one object name and requires its constructor twice.
+
+Wild 0.11.0 weakened a strong undefined reference to a weak shared-library definition. It also coalesced repeated object paths and ran a constructor once. Direct mode uses the original linker for those cases. Add `-link-raw-wild` to expose the incompatibility directly. Instrumented mode requires the corresponding default-linker trace and unchanged behavior. No timing threshold can override a failed check.
