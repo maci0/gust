@@ -66,6 +66,9 @@ func TestUninstallInstalledBinary(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "private home")
 	bin := filepath.Join(home, ".local/bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
 	dst := filepath.Join(bin, "gust")
 	src := filepath.Join(root, "usr/bin/gust")
 	if err := os.MkdirAll(filepath.Dir(src), 0700); err != nil {
