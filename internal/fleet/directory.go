@@ -198,7 +198,7 @@ func (p *Pool) openDirectory(ctx context.Context, r directoryRequest) (*director
 	if err != nil {
 		return nil, err
 	}
-	client, err := p.relay(bin)
+	client, err := p.relay(ctx, bin)
 	if err != nil {
 		return nil, err
 	}
