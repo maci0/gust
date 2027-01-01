@@ -20,6 +20,12 @@ Use the same Linux x86-64 client, four enrolled Sortie VMs, gateway, Zig 0.17.1 
 3. Fail early if either version completes five trials without a single new worker compilation on a first build. Verify the complete sample again. On each version require new worker compilations in at least half the first builds, at least one first build compiling on two or more VMs and worker participation on fresh clients. Count all trials, including local-only results. Require the same sample, evidence and routing checks in CI before presenting the result as a distributed comparison.
 4. Compare the fraction of all eligible fresh-client actions restored, using the paired sign test below. Also report worker hits against completed worker actions separately. Time is descriptive. The synthetic graph, shared machines and cache history limit generalization. Any pilot or sampling failure stays visible.
 
+### Pilot outcome and second workload
+
+On 2027-01-02 the first [pilot driver](https://github.com/ywy50/gust/commit/067a27e) rejected all four sizes. Across 16 first builds, neither revision completed a new compilation on any VM. Some builds found existing shared results. Those hits could not meet the prerequisite. The driver stopped before collecting any of the 100 pairs. Keep [all pilot observations](cache-discovery) including the rejected sizes.
+
+**Second protocol, recorded before running it.** Keep the same compiler, machine settings, output checks, four phases, first qualifying workload rule, seeds, repetitions and thresholds. Vary the work in each compiler invocation. Each numbered Zig program now decodes a structured JSON document using Zig's standard library and computes its checked exit value from the parsed fields. This remains a generated build, with no delay loops, worker priming or artificial client limits. Try 48, 96, 192, then 384 programs in that order, identified by `automatic.Workload=json`. Only this second workload can qualify after all four earlier sizes have been rejected. A comparison against the original tiny programs would mix workloads.
+
 ## Matched results
 
 **Primary outcome, all 100 pairs.** With [four live VMs available](cache-discovery/fleet-candidate.jsonl), fresh-client reuse was 0 of 1,400 actions on both versions. All 100 pairs tied. The median, minimum and maximum change were zero. No non-tied pairs remain for the sign test. **There is no evidence of better reuse on this automatic workload.** The client completed every compilation. Discovery cannot find a worker copy that was never created.
@@ -68,7 +74,7 @@ Use [the two-worker view](https://ywy50.github.io/gust/#placement) to follow bot
 The [Pages API](https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site) and [custom workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) were checked on 2027-01-01. The repository uses the workflow publishing source. To preview the same file locally with Node.js 22 or newer, run the checks and build the page. Open `.scratch/site/index.html` offline.
 
 ```sh
-scripts/headless.sh node --test scripts/cache-report.test.mjs
+scripts/headless.sh node --test scripts/cache-*.test.mjs
 scripts/headless.sh node scripts/cache-report.mjs .scratch/site
 ```
 
