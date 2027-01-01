@@ -32,3 +32,16 @@ time GUST_KEEPALIVE=off gust workers check
 time gust workers check
 time gust workers check
 ```
+
+## Provider changes and unused caches
+
+On Linux amd64 with Go 1.27.5, the [two offline status failures](../research/cli-standards.md#offline-status-at-0a1055b) reproduced at `0a1055b`. The [command checks](../../internal/app/commands_test.go) and [keeper checks](../../internal/fleet/keep_test.go) passed three consecutive runs at `621e5e3`. The [changed-block check](../cookbook/verification.md#review-test-coverage) exercised 52 of 52 statements across the four modified production files.
+
+- Replacing the provider of an idle worker with `/bin/false {name} {script}` now reports `closed`. The original CLI reproducer passed twice. Two working providers each opened one session for the same name, both directly and behind one simulated gateway. Borrowing one left the other idle. Switching back reused its session without another login.
+- At `8a15f11`, `cache verify --json` reported zero damaged entries. Both cleanup commands reported zero removed bytes, including previews with `dry_run: true`. Every check left the missing local directory absent.
+
+Run the regressions without a worker allocation.
+
+```sh
+scripts/headless.sh go test -count=3 -run '^(TestCacheCommand|TestWorkerList|TestKeptWorkersMatchProvider)$' ./internal/app ./internal/fleet
+```
