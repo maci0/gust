@@ -115,6 +115,7 @@ scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/ru
 | `GUST_TEST_ZIG` | Zig binary for real compiler tests (skipped if unset) |
 | `GUST_TEST_SHIM` | Native shim binary under test |
 | `GUST_TEST_RUSTC` | Real `rustc` for Rust wrapper tests |
+| `GUST_TEST_SWIFT` | Absolute path to the Swift driver for [SwiftPM artifact comparisons](traditional.md#swift-package-manager-and-xcode) on Linux x86-64 |
 | `GUST_TEST_UPDATE_FROM`, `GUST_TEST_UPDATE_TAG` | Release dir and tag for packaged update test |
 
 ## Before you commit

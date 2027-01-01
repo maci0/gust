@@ -157,6 +157,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
 
+#### Swift Package Manager and Xcode
+
+- [x] **SwiftPM delegation**. [Linux comparison](../reports/swift.md) matched 18 Swift Build files and 13 native engine files with debug information disabled, including Clang artifacts, executable behavior and failed-header status. [Tests](../../internal/app/swift_test.go) verify tool overrides and local reasons. Xcode requires separate macOS evidence. SDK, serialized diagnostics and Swift workers remain open.
+
 ### 6. Cargo and Rust
 
 - [x] **Compiler wrapper**. Auto `sccache` for `gust cargo`/`rustc` preserving explicit wrappers and incremental builds ([traditional.md](../cookbook/traditional.md)).
