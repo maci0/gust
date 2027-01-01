@@ -153,7 +153,7 @@ Exit 1 **without** an error object means the command succeeded and found a probl
 
 ## Worker status
 
-`gust workers list` inspects state offline:
+`gust workers list` inspects the local keeper without connecting. A session must match the worker name, configured provider command and gateway. Changing the provider or `GUST_SORTIE` can leave the old session open until expiry while the new route shows `closed`.
 
 | Status | Meaning |
 | --- | --- |
@@ -179,7 +179,7 @@ gust cache prune --max-size 10G
 | `gust cache stats --worker NAME` | Inspect one enrolled worker's action records and blobs | 0 |
 | `gust cache prune --worker NAME --max-size SIZE` | Prune the selected worker to a one-time byte target | 0 |
 
-`SIZE` accepts bytes or `K`/`M`/`G`/`T`. `--json` outputs `path`, `actions`, `blobs`, `bytes` (plus `damaged` for `verify`, `removed_bytes` for `prune`/`clear`). `prune` and `clear` accept `--dry-run`. All four commands reject symlinks at the cache's `actions` or `blobs` directory. Verification, pruning and clearing check both directories before deleting anything.
+`SIZE` accepts bytes or `K`/`M`/`G`/`T`. `--json` outputs `path`, `actions`, `blobs`, `bytes` (plus `damaged` for `verify`, `removed_bytes` for `prune`/`clear`). Previews of `prune` and `clear` with `--dry-run` add `dry_run: true`. A missing local cache reports zero counts and bytes without creating the directory. All four commands reject symlinks at the cache's `actions` or `blobs` directory. Verification, pruning and clearing check both directories before deleting anything.
 
 Pruning keeps newer action records by modification time, counting shared outputs once. Local hits update usage timestamps at most daily. Worker records use write time. Evicted actions recompile. Recent blobs and interrupted writes have an hour of grace, so a worker can exceed the target until the next prune. Concurrent builds can change totals during a scan. Stats and prune reject linked action or blob directories.
 

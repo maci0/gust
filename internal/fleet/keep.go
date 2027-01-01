@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,8 +42,9 @@ type Link struct {
 }
 
 type keepRequest struct {
-	Op      string // lease, park, release, list or stop
+	Op      string // lease, park, release, list, list-route or stop
 	Key     string
+	Route   string
 	Workers []string // one, or all that a relay holds
 	Via     string
 	Idle    time.Duration
@@ -67,9 +69,18 @@ func parseIdle(text string) (time.Duration, error) {
 	return d, nil
 }
 
-// linkKey hashes the full remote command and worker binary (toolchain-agnostic).
-func linkKey(cmd *exec.Cmd) string {
-	return store.Sum([]byte(cmd.Path + "\x00" + strings.Join(cmd.Args, "\x00")))
+// A gateway's SSH command alone cannot identify the provider behind it.
+func (c Config) keepRoute() string {
+	provider := strings.Fields(c.provider())
+	if c.provider() == sortieProvider {
+		provider = append(provider, cmp.Or(c.Sortie, sortieProvider))
+	}
+	return store.Sum([]byte(c.Via + "\x00" + strings.Join(provider, "\x00")))
+}
+
+// linkKey includes the remote command and worker binary, independent of toolchain.
+func (c Config) linkKey(cmd *exec.Cmd) string {
+	return store.Sum([]byte(c.keepRoute() + "\x00" + cmd.Path + "\x00" + strings.Join(cmd.Args, "\x00")))
 }
 
 // keepDir returns a directory only this user can enter.
@@ -233,10 +244,10 @@ var startKeeper = func(dir string) error {
 }
 
 // hand gives the descriptors of a connection to the keeper.
-func (t *transport) hand(workers []string, via string, idle time.Duration) bool {
+func (t *transport) hand(workers []string, config Config) bool {
 	if t.lease != nil {
 		_ = t.lease.SetDeadline(time.Now().Add(2 * time.Second))
-		reply, _, err := ask(t.lease, keepRequest{Op: "release", Workers: workers, Idle: idle})
+		reply, _, err := ask(t.lease, keepRequest{Op: "release", Workers: workers, Idle: config.Idle})
 		t.once.Do(t.cancel) // The keeper has its own copies of the pipes.
 		return err == nil && reply.OK
 	}
@@ -262,7 +273,7 @@ func (t *transport) hand(workers []string, via string, idle time.Duration) bool 
 		}
 	}
 	defer c.Close()
-	reply, _, err := ask(c, keepRequest{Op: "park", Key: t.key, Workers: workers, Via: via, Idle: idle}, t.files...)
+	reply, _, err := ask(c, keepRequest{Op: "park", Key: t.key, Route: config.keepRoute(), Workers: workers, Via: config.Via, Idle: config.Idle}, t.files...)
 	if err != nil || !reply.OK {
 		return false
 	}
@@ -273,12 +284,26 @@ func (t *transport) hand(workers []string, via string, idle time.Duration) bool 
 
 // Links lists kept streams. A keeper that is not running holds none.
 func Links() []Link {
+	return keptLinks(keepRequest{Op: "list"})
+}
+
+// KeptWorkers maps names on this route to whether a lease is active.
+// Older keepers cannot filter by route and ignore the new operation.
+func (c Config) KeptWorkers() map[string]bool {
+	busy := make(map[string]bool)
+	for _, l := range keptLinks(keepRequest{Op: "list-route", Route: c.keepRoute()}) {
+		busy[l.Worker] = busy[l.Worker] || l.InUse
+	}
+	return busy
+}
+
+func keptLinks(request keepRequest) []Link {
 	c, err := dialKeeper()
 	if err != nil {
 		return nil
 	}
 	defer c.Close()
-	reply, _, _ := ask(c, keepRequest{Op: "list"})
+	reply, _, _ := ask(c, request)
 	return reply.Links
 }
 
@@ -295,6 +320,7 @@ func Disconnect() (int, error) {
 
 type kept struct {
 	Link
+	route   string
 	workers []string
 	files   []*os.File
 	timer   *time.Timer
@@ -344,7 +370,7 @@ func Keep(dir string) error {
 func (k *keeper) clear() []Link {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	links := k.list()
+	links := k.list("")
 	for key := range k.links {
 		k.drop(key)
 	}
@@ -360,9 +386,12 @@ func (k *keeper) stopIfEmpty() {
 }
 
 // The caller holds mu for list, drop and idle.
-func (k *keeper) list() []Link {
+func (k *keeper) list(route string) []Link {
 	links := make([]Link, 0, len(k.links))
 	for _, l := range k.links {
+		if route != "" && route != l.route {
+			continue
+		}
 		for _, name := range l.workers {
 			link := l.Link
 			link.Worker = name
@@ -403,9 +432,9 @@ func (k *keeper) serve(c *net.UnixConn) {
 		return
 	}
 	switch r.Op {
-	case "list":
+	case "list", "list-route":
 		k.mu.Lock()
-		links := k.list()
+		links := k.list(r.Route)
 		k.mu.Unlock()
 		_ = writeMessage(c, keepReply{OK: true, Links: links})
 	case "stop":
@@ -416,7 +445,7 @@ func (k *keeper) serve(c *net.UnixConn) {
 		k.mu.Lock()
 		ok := k.links[r.Key] == nil && len(files) == 3 && store.ValidHash(r.Key) && validNames(r.Workers)
 		if ok {
-			l := &kept{Link: Link{Via: r.Via, Opened: time.Now()}, workers: r.Workers, files: files}
+			l := &kept{Link: Link{Via: r.Via, Opened: time.Now()}, route: r.Route, workers: r.Workers, files: files}
 			k.links[r.Key] = l
 			k.idle(r.Key, l, r.Idle)
 			files = nil

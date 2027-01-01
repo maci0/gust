@@ -27,3 +27,18 @@ Peak RSS comes from child process usage. CPU and memory exclude the worker. Trac
 ## Reproduction
 
 Use the [offline and live commands](../cookbook/development.md#go-package-workers). The checker requires two remote assembler phases around a remote package compile, remote compilation of the importing package and local links. It compares outputs after both edits, checks explicit tool selection and diagnostic parity, and simulates worker loss locally. The simulated worker also passed. This small sequential graph measures setup and correctness. It cannot establish a throughput benefit for large parallel builds.
+
+## Building Gust itself
+
+Run the [offline Go check](../cookbook/development.md#go-package-workers). Its [Self subtest](../../scripts/gocheck/go_test.go) compares the final bytes, every project package and worker assignment, and the warm local link. It uses stand-ins even when a real fleet is configured. Live mode only runs the single-module comparison.
+
+On 2027-01-01, plain Go and three prefixed builds of Gust at `0a1055b` produced identical binaries. Two isolated Linux amd64 worker processes compiled all 22 non-standard packages listed by `go list -deps`, split 12 and 10. The standard library and link stayed on the client. With Go's cache intact only the link ran. With another empty Go cache, all 22 packages ran through the workers again. Five hit the worker cache. The other 17 compiled on a different worker than on the first pass.
+
+| Build | Wall s | User s | System s |
+| --- | ---: | ---: | ---: |
+| Plain, empty Go cache | 5.70 | 17.15 | 2.41 |
+| Gust, empty Go and worker caches | 10.76 | 20.99 | 3.69 |
+| Gust, warm Go cache | 0.45 | 0.32 | 0.19 |
+| Gust, empty Go cache and retained workers' stores | 9.15 | 18.52 | 4.09 |
+
+One run per row in order, Go 1.27.5 with `nodwarf5`, `GOMAXPROCS=3`, `CGO_ENABLED=0`, `go build -trimpath -p 3 -buildvcs=false ./cmd/gust`, one slot per worker, forced placement and no keepalive. GNU time includes both local stand-ins under a shared 4 GiB limit. The first prefixed build took 1.89× as long as plain. These measurements establish local parity and placement only. Scheduling can vary the split and cache hit count. A live multi-worker throughput comparison remains open.

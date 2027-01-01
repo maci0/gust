@@ -90,6 +90,63 @@ func TestSessionServesLaterCommands(t *testing.T) {
 	contacts(t, "gust-1")
 }
 
+func TestKeptWorkersMatchProvider(t *testing.T) {
+	for _, mode := range []string{"direct", "relay"} {
+		t.Run(mode, func(t *testing.T) {
+			p := keepPool(t, "gust-1")
+			if mode == "relay" {
+				behindGateway(t, p)
+			}
+			compiles(t, p)
+			p.Close()
+			check := func(c Config, open, busy bool) {
+				t.Helper()
+				active, found := c.KeptWorkers()["gust-1"]
+				if found != open || active != busy {
+					t.Fatalf("got open=%t busy=%t, want open=%t busy=%t", found, active, open, busy)
+				}
+			}
+			c := p.config
+			c.Sortie = ""
+			check(c, true, false)
+			c.Sortie = "/bin/false"
+			check(c, false, false)
+			c.Sortie, c.Provider = "", "/bin/false {name} {script}"
+			check(c, false, false)
+			other := p.config
+			other.Via = "different"
+			check(other, false, false)
+			contacts(t, "gust-1")
+
+			// Keep the same worker on another provider at the same gateway.
+			if err := os.Symlink("sortie", filepath.Join(os.Getenv("HOME"), "other")); err != nil {
+				t.Fatal(err)
+			}
+			q := next(t, p)
+			q.config.Sortie, q.config.Provider = "", "other exec {name} -- {script}"
+			compiles(t, q)
+			check(p.config, true, false)
+			q.Close()
+			c = q.config
+			c.Provider = "other   exec {name} -- {script}"
+			check(c, true, false)
+			c.Provider = "other run {name} -- {script}"
+			check(c, false, false)
+			r := next(t, q)
+			compiles(t, r)
+			check(q.config, true, true)
+			check(p.config, true, false)
+			r.Close()
+			check(q.config, true, false)
+			compiles(t, next(t, p))
+			contacts(t, "gust-1", "gust-1")
+			if mode == "relay" {
+				logins(t, "relay relay")
+			}
+		})
+	}
+}
+
 func TestIdlePoolLeavesKeeperAlone(t *testing.T) {
 	p := keepPool(t, "gust-1")
 	startKeeper = func(string) error { t.Error("started a keeper without a session"); return nil }

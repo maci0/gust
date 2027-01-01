@@ -53,6 +53,7 @@ Non-error exit 1 (damaged cache, unhealthy doctor, failed worker) prints normal 
 
 - Suggest closest command/option within edit distance ≤2 without executing it.
 - `gust cache prune` and `clear` accept `--dry-run` (reports removable bytes without mutating).
+- For a [missing local cache](../research/cli-standards.md#offline-status-at-0a1055b), report the same zero counts, verification result or cleanup amount and preview flag as for an empty cache. Do not create the directory. [Worker status](sessions.md#offline-worker-status) uses the current provider and gateway.
 - `gust version --json` reports version, revision, platform, Go version, release/dirty flags, embedded Zig shim, and SIMD.
 - Keep [SKILL.md](../../skills/gust/SKILL.md) under 400 words (test-enforced), linking details and `gust schema`.
 

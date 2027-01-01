@@ -26,3 +26,7 @@ CPU and peak RSS come from child process usage, including the simulated worker. 
 ## Reproduction
 
 Run the [offline comparison](../cookbook/development.md#msbuild). The test checks a failed compile as well as successful outputs. Comparisons omit elapsed time and [per-run GCC diagnostic identifiers](../research/msbuild.md). The SDK 8.0.134 comparison also passed with installed targeting packs and an isolated SDK home per route. Standalone driver argument forwarding used a test executable. No Windows worker or remote managed compiler was tested.
+
+## Checkout revision
+
+On 2027-01-01, a comparison with `TMPDIR` inside the checkout crossed a documentation commit. The absolute-compiler pair produced different managed DLLs with no GCC worker events. A separate plain SDK 11.0.100 build in that directory embedded the full Git revision in `Mixed.dll`. The [fixed-revision run](sessions.md#integration-checks) passed. Keep the revision fixed for both builds or use a temporary directory outside a Git checkout.

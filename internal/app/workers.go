@@ -211,21 +211,22 @@ func show(c fleet.Config, asJSON bool) (int, error) {
 		fmt.Println("No workers configured. Compiling locally.")
 		return 0, nil
 	}
-	links := fleet.Links()
+	return workerList(c, c.KeptWorkers()).print(asJSON, "PROVIDER")
+}
+
+func workerList(c fleet.Config, busy map[string]bool) workerReport {
 	r := workerReport{Via: c.Via, Rustc: c.Rustc, Workers: []workerStatus{}}
 	for _, name := range c.Workers {
 		w := workerStatus{Name: name, Status: "closed", Detail: c.Reach()}
-		for _, l := range links {
-			if l.Worker == name && l.Via == c.Via && w.Status != "in use" {
-				w.Status = "open"
-				if l.InUse {
-					w.Status = "in use"
-				}
+		if active, ok := busy[name]; ok {
+			w.Status = "open"
+			if active {
+				w.Status = "in use"
 			}
 		}
 		r.Workers = append(r.Workers, w)
 	}
-	return r.print(asJSON, "PROVIDER")
+	return r
 }
 
 func disconnect(asJSON bool) (int, error) {

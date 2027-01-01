@@ -8,6 +8,8 @@
 
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
 - Cancelling a queued job just after worker assignment now releases the unused slot and clears its active count.
+- `gust workers list` distinguishes same-named workers on different provider commands, including those behind a shared SSH gateway.
+- Before first use, local cache verification and cleanup now report zero damage or removable bytes. Previews retain `dry_run: true` and leave the directory absent.
 
 ### Changed
 

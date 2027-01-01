@@ -13,10 +13,24 @@ import (
 	"strings"
 	"testing"
 
+	"gust/internal/fleet"
 	"gust/internal/report"
 	"gust/internal/store"
 	"gust/internal/traditional"
 )
+
+func TestWorkerList(t *testing.T) {
+	c := fleet.Config{Workers: []string{"gust-1", "gust-2", "gust-3"}, Provider: "/bin/false {name} {script}"}
+	report := workerList(c, map[string]bool{"gust-2": true, "gust-3": false, "unlisted": true})
+	want := []workerStatus{{"gust-1", "closed", "false"}, {"gust-2", "in use", "false"}, {"gust-3", "open", "false"}}
+	if !slices.Equal(report.Workers, want) {
+		t.Fatalf("workers %+v, expected %+v", report.Workers, want)
+	}
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	if code, err := show(c, true); code != 0 || err != nil {
+		t.Fatal(code, err)
+	}
+}
 
 func TestCacheCommand(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "cache")
@@ -41,8 +55,22 @@ func TestCacheCommand(t *testing.T) {
 		}
 		return r
 	}
-	if r := run(0); r.Path != dir || r.Bytes != 0 {
+	if r := run(0); r.Path != dir || r.Bytes != 0 || r.Removed != nil || r.Damaged != nil || r.DryRun {
 		t.Fatalf("%+v", r)
+	}
+	if r := run(0, "verify"); r.Damaged == nil || *r.Damaged != 0 || r.Removed != nil || r.DryRun {
+		t.Errorf("verify on missing cache: %+v", r)
+	}
+	for _, action := range [][]string{{"clear"}, {"prune", "--max-size", "0"}} {
+		for _, dry := range []bool{false, true} {
+			args := action
+			if dry {
+				args = append(args, "--dry-run")
+			}
+			if r := run(0, args...); r.Removed == nil || *r.Removed != 0 || r.DryRun != dry || r.Damaged != nil {
+				t.Errorf("%v on missing cache: %+v", args, r)
+			}
+		}
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatal("inspection created a cache")
