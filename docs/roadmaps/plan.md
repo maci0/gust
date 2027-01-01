@@ -37,7 +37,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **After 0.10.0, Zig first.** Prepare the next independent changes as tested pull requests. Five subagents are authorized for this batch only. The four-worker allocation is unchanged.
   1. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
   2. Distribute explicit-target Zig C-code builds.
-  3. [Zig 0.17.1 translation](../designs/zig-c-code.md#translate-c-headers) on Linux clients now has [byte, invalidation and fallback checks](../../internal/app/translate_test.go).
+  3. Cache Zig 0.17 `translate-c` steps.
   4. Add worker cache limits.
 
 ### Risks
@@ -64,6 +64,7 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [ ] **Public Zig project survey**. Follow the [coverage design](../designs/project-coverage.md) to rank remaining fallback time on public projects, separately from the synthetic graph.
 - [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go), [translation checks](../cookbook/verification.md#zig-translation)). **Next:** explicit-target [workers](../designs/zig-workers.md#2-c-sources-and-cimport) and macOS clients.
 - [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md): client-only system-lib caching verified by [ccodecheck](../../scripts/ccodecheck/main.go) and [foreign_test.go](../../internal/zig/foreign_test.go) (search paths, linker scripts, negative paths).
+- [x] **Zig 0.17.1 translation**. The [Linux client cache](../designs/zig-c-code.md#translate-c-headers) has [byte, invalidation and fallback checks](../../internal/app/translate_test.go). [Measurements](../reports/zig-c-code.md#header-translation) show faster hits and more expensive edits.
 
 ### 2. Sortie distribution
 
