@@ -105,7 +105,7 @@ func (p *Pool) file(h *host) {
 
 // host adds the next machine that has not been used so far.
 func (p *Pool) host() *host {
-	h := &host{name: p.config.Workers[len(p.hosts)], order: len(p.hosts), limit: 1, blobs: make(map[string]struct{})}
+	h := &host{name: p.workerName(len(p.hosts)), order: len(p.hosts), limit: 1, blobs: make(map[string]struct{})}
 	p.hosts = append(p.hosts, h)
 	return h
 }
@@ -115,7 +115,7 @@ func (p *Pool) host() *host {
 func (p *Pool) reserve(inputs []store.File, skip *host, readyOnly bool) *slot {
 	h := p.ready.best(inputs, skip)
 	if !readyOnly && (h == nil || h.active > 0) {
-		if len(p.hosts) < len(p.config.Workers) {
+		if len(p.hosts) < p.workerCount() {
 			h = p.host()
 		} else if other := p.openable.best(inputs, skip); other != nil && (h == nil || other.active < h.active) {
 			h = other
