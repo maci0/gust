@@ -475,6 +475,9 @@ func (t *transport) greet(ctx context.Context, bin binary, running bool) (client
 // Relay serves one client on a gateway using commands from user config.
 func Relay(ctx context.Context, in io.Reader, out io.Writer) error {
 	return relay.Serve(ctx, in, out, func(r relay.Request) (*relay.Command, error) {
+		if r.Name == directoryStream && r.Fresh && len(r.Args) == 0 && r.Key == "" && r.Idle == 0 {
+			return relay.Conversation(ctx, serveDirectory), nil
+		}
 		cmd, err := command(ctx, r.Args)
 		if err != nil {
 			return nil, err
