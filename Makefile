@@ -89,6 +89,12 @@ ccodecheck: build
 cosmocheck: build
 	scripts/headless.sh $(GO) run ./scripts/cosmocheck
 
+.PHONY: filccheck
+FILC_ARCHIVE ?= .scratch/filc-0.687-linux-x86_64.tar.xz
+ZLIB_ARCHIVE ?= .scratch/zlib-1.4.tar.gz
+filccheck: build
+	scripts/headless.sh bash scripts/cppcheck/filc.sh bin/gust "$(FILC_ARCHIVE)" "$(ZLIB_ARCHIVE)"
+
 distcccheck: build
 	scripts/headless.sh $(GO) run ./scripts/distcccheck
 

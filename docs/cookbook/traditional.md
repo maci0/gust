@@ -170,6 +170,22 @@ Gust recognizes the [0.687 Linux x86-64 musl archive](../research/filc.md). Use 
 
 Custom targets, sysroots, LTO, split DWARF, assembly, unrecognized packages and links run locally with the original driver. `--local` disables distribution. `--no-cache` bypasses reuse. Fil-C 0.687 can produce different machine code on repeated plain compilations of the same source. A cache hit restores the earlier bytes. See [reproducibility limits](reproducible-builds.md#known-upstream-compiler-limitations).
 
+### Verify Fil-C
+
+On Linux x86-64, obtain the official [Fil-C](https://github.com/pizlonator/fil-c/releases/tag/v0.687) and [zlib](https://zlib.net/) archives from the Gust checkout.
+
+```sh
+mkdir -p .scratch
+curl -qfsSL --max-time 120 https://github.com/pizlonator/fil-c/releases/download/v0.687/filc-0.687-linux-x86_64.tar.xz -o .scratch/filc-0.687-linux-x86_64.tar.xz
+curl -qfsSL --max-time 60 https://zlib.net/zlib-1.4.tar.gz -o .scratch/zlib-1.4.tar.gz
+```
+
+The check requires patchelf, Bubblewrap, jq, GNU time and binutils. It verifies SHA-256 before extracting into a temporary directory. Use `FILC_ARCHIVE` and `ZLIB_ARCHIVE` for existing copies. It sets up a local stand-in worker, checks the C and C++ aliases, compares diagnostics and bytes across header and runtime edits, simulates worker failure, and runs the stock zlib static build and tests.
+
+```sh
+make filccheck
+```
+
 ## Cosmopolitan (`cosmocc`)
 
 [Cosmopolitan](https://github.com/jart/cosmopolitan) fat `cosmocc -c` outputs both `foo.o` (x86_64) and `.aarch64/foo.o` (aarch64), and `cosmocc -M` undefines arch macros, so `ccache` breaks linking on hits. Gust caches all eight drivers (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc/c++`, `x86_64-unknown-cosmo-cc/c++`, `aarch64-unknown-cosmo-cc/c++`) directly in its local cache (never routing through `ccache`), on CLI and inside Make/Ninja/CMake:
