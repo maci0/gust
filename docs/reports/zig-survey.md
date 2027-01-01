@@ -42,6 +42,22 @@ Cold builds took 6–27% longer than plain Zig. The Zig 0.16 build runner still 
 
 GNU time measured user and system CPU in hundredths of a second and peak single-process RSS inside the sandbox. Median block reads and writes were zero on the temporary memory filesystem, except for 16 KiB read on clean libffi builds. Observed speedups and CPU savings fall short of 10,000× and 99%. A new compilation still runs the compiler, and a hit verifies inputs and restores checked outputs. The survey adds instrumentation only.
 
+## Survey processing cost
+
+The [resource parser](../../scripts/zigsurvey/main.go) reads GNU time's final line directly. Against the first implementation splitting all lines, the [microbenchmark](../../scripts/zigsurvey/main_test.go) measured the following medians over three single-core runs on the same host. These synthetic compiler transcripts test reporting overhead alone.
+
+| Steps | Split / final line ns | Speedup | Allocated bytes per call, split / final line |
+| ---: | ---: | ---: | ---: |
+| 8 | 573.9 / 454.2 | 1.26× | 976 / 208 |
+| 256 | 4203 / 418.1 | 10.05× | 23473 / 208 |
+| 10000 | 139152 / 457.7 | 304.02× | 860381 / 208 |
+
+At 256 and 10000 steps the parser allocated over 99% fewer bytes. This optimization leaves compiler behavior unchanged. Repeat with the same single-core settings.
+
+```sh
+scripts/headless.sh go test ./scripts/zigsurvey -run '^$' -bench UsageRow -benchtime=250ms -count=3 -cpu 1
+```
+
 ## Controls and reproduction
 
 Linux x86-64, 32-thread Ryzen 9 7950X, 5 GiB headless memory limit, Go 1.27.5, Gust 0.10.0 code, two build jobs, no workers. Other checks ran on the host. The [pins and flags](../../scripts/zigsurvey/public.go) select dynamic linking and small builds, restrict Capstone to the native instruction set, and use Expat's examples step. Downloads and output validation are outside the measured build times.

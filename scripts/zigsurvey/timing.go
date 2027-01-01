@@ -29,6 +29,9 @@ type row struct {
 type ranking map[string]*row
 
 func (r ranking) add(project string, tr zigcheck.Trace, stderr []byte) error {
+	if len(tr.Passes) == 0 {
+		return nil
+	}
 	counts := map[string]int{}
 	timing := map[string]interval{}
 	for _, m := range compileTime.FindAllSubmatch(stderr, -1) {

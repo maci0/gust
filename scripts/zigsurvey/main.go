@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -127,8 +128,13 @@ func sandbox(p project, gust, root string) ([]string, error) {
 }
 
 func usageRow(data []byte) (string, error) {
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	fields := strings.Fields(lines[len(lines)-1])
+	// GNU time writes its result last. Do not copy the compiler transcript.
+	data = bytes.TrimSpace(data)
+	return formatUsage(string(data[bytes.LastIndexByte(data, '\n')+1:]))
+}
+
+func formatUsage(line string) (string, error) {
+	fields := strings.Fields(line)
 	if len(fields) != 6 || fields[0] != "ZIGSURVEY" {
 		return "", errors.New("missing GNU time result")
 	}

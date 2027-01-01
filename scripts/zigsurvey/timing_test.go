@@ -3,10 +3,11 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"gust/scripts/internal/zigcheck"
 	"strings"
 	"testing"
 	"time"
+
+	"gust/scripts/internal/zigcheck"
 )
 
 func TestRanking(t *testing.T) {
@@ -81,7 +82,7 @@ func TestCollisionsAndTimingFailures(t *testing.T) {
 	if err := (ranking{}).add("p", zigcheck.Trace{Passes: []zigcheck.Event{{}}}, nil); err == nil {
 		t.Fatal("accepted missing reason")
 	}
-	if err := (ranking{}).add("p", zigcheck.Trace{}, []byte("+- compile exe x small native success 999999999m")); err == nil {
+	if err := (ranking{}).add("p", zigcheck.Trace{Passes: []zigcheck.Event{pass}}, []byte("+- compile exe x small native success 999999999m")); err == nil {
 		t.Fatal("accepted impossible timing")
 	}
 }

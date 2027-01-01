@@ -47,6 +47,31 @@ func TestOptions(t *testing.T) {
 	}
 }
 
+func BenchmarkUsageRow(b *testing.B) {
+	for _, steps := range []int{8, 256, 10000} {
+		data := []byte(strings.Repeat("   +- compile exe part1 ReleaseSmall native success 122ms MaxRSS:79M\n", steps) + "\nZIGSURVEY 0.12 0.34 527000 2 4\n")
+		for _, v := range []struct {
+			name string
+			fn   func([]byte) (string, error)
+		}{
+			{"split", func(data []byte) (string, error) {
+				lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+				return formatUsage(lines[len(lines)-1])
+			}},
+			{"last", usageRow},
+		} {
+			b.Run(fmt.Sprintf("%d/%s", steps, v.name), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					if _, err := v.fn(data); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
+
 // The fake sandbox inspects host-side mounts, simulates the compiler's
 // complete output, and refuses stale installs or a borrowed client cache.
 const fakeSandbox = `#!/bin/sh
