@@ -31,6 +31,8 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 		return c.serveCache(s, h)
 	case "gcc":
 		return c.serveCPP(ctx, s, h)
+	case "hare":
+		return c.serveHare(ctx, s, h)
 	case "rustc":
 		return c.serveRust(ctx, s, h)
 	case "":

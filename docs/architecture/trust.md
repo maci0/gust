@@ -21,6 +21,7 @@ Gust protects against accidents, corruption, and stale results. **It does not pr
 | C/C++ via `distcc` | Preprocessed source, paths, args (per `distcc`) | Configured `distcc` hosts or selected sessions |
 | Rust on workers | `rustc` + runtime, declared sources/libraries, args, paths, Cargo-provided compile-time values | Enrolled worker |
 | Rust via `sccache` | Per `sccache` settings | `sccache` storage |
+| [Hare](../designs/hare.md) on workers | `harec`, QBE, their runtime, module sources and imported typedefs or generated SSA, relative names, namespace and validated epoch | Enrolled worker |
 | `gust update` | Anonymous release download (uses `gh` login only on failure) | GitHub |
 
 No telemetry; builds never check for updates. Fresh workers may download a pinned Zig archive from `ziglang.org` and verify its SHA-256.
