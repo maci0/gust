@@ -146,7 +146,10 @@ type goBuild struct {
 	store    *store.Store
 	slots    *fleet.LocalSlots
 	start    func() (*gocompile.Tools, error)
-	pool     *fleet.Pool
+	pool     interface {
+		DoGo(*gocompile.Tools, *gocompile.Plan, func(context.Context) (store.Result, error), func(string, error)) (fleet.Done, error)
+		Close()
+	}
 }
 
 func (b *goBuild) compile(req rustRequest, execute func(context.Context) (store.Result, error), _ func(context.Context) (*rustcompile.Reply, error)) *rustcompile.Reply {

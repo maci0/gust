@@ -205,6 +205,13 @@ func TestGo(t *testing.T) {
 			t.Fatal("Go cache program was bypassed")
 		}
 		cacheProgram = ""
+		original := bin
+		bin = filepath.Join(root, "unquotable'gust")
+		payload, err := os.ReadFile(original)
+		must(err)
+		must(os.WriteFile(bin, payload, 0700))
+		check(pair("quoted launcher", false, "-a", "./word"), "local go")
+		bin = original
 	}
 	if _, err := exec.LookPath("cc"); err == nil && !*live {
 		cgo = "1"

@@ -90,3 +90,50 @@ func TestGoLocalCallback(t *testing.T) {
 		t.Fatalf("fallback count %d", calls)
 	}
 }
+
+type goReply struct {
+	respond func() fleet.Done
+}
+
+func (p goReply) Close() {}
+func (p goReply) DoGo(_ *gocompile.Tools, _ *gocompile.Plan, _ func(context.Context) (store.Result, error), _ func(string, error)) (fleet.Done, error) {
+	return p.respond(), nil
+}
+
+func TestGoRechecksBeforePublication(t *testing.T) {
+	dir := t.TempDir()
+	work := t.TempDir()
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(dir+"/source.go", "package value")
+	write(work+"/importcfg", "")
+	conf := gocompile.Settings{GOOS: "linux", GOARCH: "amd64", GOAMD64: "v1", GOTOOLDIR: "/tools", GOVERSION: "go1.27.5"}
+	req := rustRequest{Compiler: "/tools/compile", Args: []string{"-trimpath", dir + "=>value;" + work + "=>", "-o", work + "/out.a", "-p", "value", "-goversion", conf.GOVERSION, "-complete", "-nolocalimports", "-pack", "-importcfg", work + "/importcfg", dir + "/source.go"}}
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := goBuild{ctx: t.Context(), client: &build{}, slots: fleet.NewLocalSlots(1), settings: conf, store: s, start: func() (*gocompile.Tools, error) { return &gocompile.Tools{}, nil }}
+	var calls int
+	local := func(context.Context) (store.Result, error) { calls++; return store.Result{}, nil }
+	for _, mutate := range []bool{true, false} {
+		b.pool = goReply{func() fleet.Done {
+			if mutate {
+				write(dir+"/source.go", "package changed")
+			}
+			reply := fleet.Done{Worker: "gust-test"}
+			reply.Result.Files = []store.File{{Path: "artifact", Hash: store.Sum([]byte("missing")), Size: 7}}
+			return reply
+		}}
+		if b.compile(req, local, nil) != nil {
+			t.Fatal("accepted changed input or missing result")
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("expected both local retries, got %d", calls)
+	}
+}
