@@ -72,6 +72,8 @@ Keep both acknowledgments. A fresh worker still proves binary identity or discar
 
 Prove ordering by withholding the open acknowledgment until the greeting arrives. Test refusal, cancellation, reuse, credit, binary miss, wrong identity and lost links. Compare startup allocations and wire frames, then run the four-object fixture on empty client stores, clean rebuilds and edits against plain Zig and 0.10.1. Keep offline fresh worker homes separate from already populated live caches.
 
+The [client's copy of the worker binary](../research/reaching-machines.md#saving-a-worker-binary-for-later-upgrades) is a possible base for future patches. Serialize only publication of that copy within a pool. Check for an existing file after acquiring the lock so a failed attempt can be retried. Share the upload compressor's bounded copy and SHA-256 check with the atomic writer. A missing, truncated, grown or replaced executable must leave no new file. Keep full verification when reading the base for a patch. Benchmark one and four simultaneous requests for the same missing file.
+
 ### File transfers
 
 Reuse at most two transfer buffers per process for reads and delta reconstruction, each capped at 16 MiB. Read the entire expected file and check EOF on every use. The pool owns only spare capacity and conveys no trust in previous bytes. Return buffers only after all readers, including background digest checks, finish.
