@@ -66,6 +66,19 @@ On the same Linux client, both Zig versions chose the literal backslash name in 
 
 On 2027-01-01 both versions also turned `CAT(__has_,include)("probe.h")` into a file query in `#if` when `CAT(a,b)` expanded to `a ## b`. Adding the absent file changed the preprocessed result without changing the original source. [Token pasting](https://gcc.gnu.org/onlinedocs/cpp/Concatenation.html) can construct an identifier from arguments, so looking for the completed identifier misses this query.
 
+## Header paths and file identity
+
+On 2027-01-01, Linux x86-64, Gust `0a1055b`, Go 1.27.5 and both Zig 0.16.0 and 0.17.1, I compared stripped ReleaseSmall C objects with fresh plain builds. I removed Zig's project cache before every replay. The global compiler cache stayed populated. Both versions produced the following differences when Gust retained its store. A fresh Gust store matched plain Zig in every case.
+
+| Change | Plain value before → after | Gust replay |
+| --- | --- | --- |
+| Create `sub/` beside an existing `optional.h` queried as `__has_include("sub/../optional.h")` | 1 → 2 | 1 |
+| Replace the second name for a `#pragma once` header with a separate identical copy, starting with either a hard link or symlink | 1 → 2 | 1 |
+| Replace one of two identical copies with a hard link to the other | 2 → 1 | 2 |
+| Create `flag.h` queried as `__has_include("flag.h")` | 1 → 2 | 2 |
+
+The header changed a macro on each expansion. Disassembly showed the returned constant in each object. [Go's Join](https://go.dev/src/path/filepath/path.go) cleans paths lexically. This erases the lookup of `sub` that both preprocessors performed. [Go's SameFile](https://go.dev/src/os/types.go) compares device and inode on Unix. The [portable C route](../../internal/zig/cobject.go) already rejects aliasing links. The [client notes](../../internal/zig/foreign.go) used hashes alone to compare inputs across metadata changes.
+
 ## A shadow with Zig's cache retained
 
 Checked on 2027-01-01 with Zig 0.16.0 and 0.17.1 on Linux x86-64. A stripped ReleaseSmall object included `HEADER` from the example above. After adding `src/option.h`, Gust recorded a local compile on both versions but each object still matched the previous bytes. Plain Zig reusing its own local cache made the same choice. A fresh local cache with the same global cache produced the changed object. The [Zig manifest](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/Build/Cache.zig) checks its recorded inputs. A new search candidate can change header selection without changing a recorded file. The installed `zig build-obj --help` lists separate local and global cache overrides.

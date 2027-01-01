@@ -95,6 +95,8 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md): client-only system-lib caching verified by [ccodecheck](../../scripts/ccodecheck/main.go) and [foreign_test.go](../../internal/zig/foreign_test.go) (search paths, linker scripts, negative paths).
 - [x] **Zig 0.17.1 translation**. The [Linux client cache](../designs/zig-c-code.md#translate-c-headers) has [byte, invalidation and fallback checks](../../internal/app/translate_test.go), including optional headers probed between comparisons and macros supplied on the command line. [Measurements](../reports/zig-c-code.md#header-translation) show faster hits and more expensive edits.
 
+  - [ ] **Header paths and aliases**. Fix [two stale client hits](../research/zig-c-inputs.md#header-paths-and-file-identity) with [versioned header notes](../designs/zig-c-code.md#header-paths-and-aliases). Match fresh Zig 0.16.0 and 0.17.1 after directory changes and transitions between linked and separate headers.
+
 #### Linux shared library consumers
 
 The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) verified all 47 installed paths and 27 clean hits over three rounds after integrating private C caches and generated header snapshots.
