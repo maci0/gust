@@ -44,6 +44,8 @@ Use the same Make, Ninja, CMake and package-build route for system `clang` and `
 3. Reuse the source, symlink, header, existence-query and output checks. Include the selected GCC installation's lookup marker when necessary. Hash the dry run, normalizing only the temporary file between the two integrated assembly stages. Recheck that digest in the worker sandbox before executing the original command. Retry locally on any discrepancy.
 4. Compare plain and remote objects, depfiles and diagnostics for C, C++ and assembly. Test replay, header changes, missing headers, target changes, unsupported flags and worker loss. Inspect foreign objects without executing them. Trace Clang actions under `clang`.
 
+[Kbuild real-mode assembly](../research/clang-workers.md#kbuild-real-mode-assembly) may repeat an identical target. Preserve both occurrences and reject conflicting ones. Admit Clang `-m16` only for preprocessed assembly with explicit `x86_64-linux-gnu` and matching `i386-unknown-linux-code16` stages. Compare the resulting i386 object without executing it.
+
 ### Eligible commands
 
 Accept single-source `-c` compiles whose expanded `@file` args all belong to known option families:
