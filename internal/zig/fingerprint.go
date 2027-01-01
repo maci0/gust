@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"gust/internal/store"
@@ -232,21 +233,20 @@ func (t Tool) hashSnapshot(s toolchainSnapshot, all bool, start time.Time) (stri
 		line = append(line[:0], name...)
 		line = strconv.AppendInt(append(line, 0), info.Size(), 10)
 		h.Write(append(line, 0))
-		in, err := os.Open(t.toolPath(name))
+		// Don't block on a substituted FIFO or follow a library symlink.
+		flags := os.O_RDONLY | syscall.O_NONBLOCK
+		if name != "zig" {
+			flags |= syscall.O_NOFOLLOW
+		}
+		in, err := os.OpenFile(t.toolPath(name), flags, 0)
 		if err != nil {
 			return err
 		}
 		defer in.Close()
-		var n int64
-		if readAhead && name == "zig" {
-			n, err = readCompiler(h, in, buf)
-		} else {
-			n, err = io.CopyBuffer(h, struct{ io.Reader }{in}, buf)
+		if opened, err := in.Stat(); err != nil || store.StampOf(opened) != store.StampOf(info) {
+			return errors.Join(errToolchainChanged, err)
 		}
-		if err == nil && n != info.Size() {
-			return errToolchainChanged
-		}
-		return err
+		return hashToolFile(h, in, info.Size(), buf, readAhead && name == "zig")
 	}
 	var prefix *compilerPrefix
 	if h == nil {
@@ -271,6 +271,21 @@ func (t Tool) hashSnapshot(s toolchainSnapshot, all bool, start time.Time) (stri
 		return "", nil, errToolchainChanged
 	}
 	return hex.EncodeToString(h.Sum(nil)), prefix, nil
+}
+
+func hashToolFile(h hash.Hash, in io.Reader, size int64, buf []byte, readAhead bool) error {
+	limit := io.LimitReader(in, size+1)
+	var n int64
+	var err error
+	if readAhead {
+		n, err = readCompiler(h, limit, buf)
+	} else {
+		n, err = io.CopyBuffer(h, limit, buf)
+	}
+	if err == nil && n != size {
+		return errToolchainChanged
+	}
+	return err
 }
 
 // Sending the next half on an unbuffered channel waits until the previous

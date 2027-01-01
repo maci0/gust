@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -222,6 +223,18 @@ func TestCompilerPrefix(t *testing.T) {
 	check(later)
 }
 
+func TestToolFileLength(t *testing.T) {
+	for _, ahead := range []bool{false, true} {
+		for _, data := range []string{"short", "exact!", "longer than six"} {
+			r := strings.NewReader(data)
+			err := hashToolFile(sha256.New(), r, 6, make([]byte, 4), ahead)
+			if (len(data) == 6) != (err == nil) || r.Len() != max(0, len(data)-7) {
+				t.Fatalf("readAhead=%t, input=%q, %d bytes left: %v", ahead, data, r.Len(), err)
+			}
+		}
+	}
+}
+
 func TestFingerprintRejectsChanges(t *testing.T) {
 	t.Run("rename", func(t *testing.T) {
 		tool := fingerprintTool(t)
@@ -237,7 +250,7 @@ func TestFingerprintRejectsChanges(t *testing.T) {
 			t.Fatal("missed renamed library input", err)
 		}
 	})
-	for _, change := range []string{"compiler removed", "short", "long", "missing", "replaced", "added", "link"} {
+	for _, change := range []string{"compiler removed", "short", "long", "missing", "replaced", "added", "link", "fifo", "symlink swap"} {
 		t.Run(change, func(t *testing.T) {
 			tool := fingerprintTool(t)
 			s, err := tool.snapshot(true)
@@ -261,6 +274,15 @@ func TestFingerprintRejectsChanges(t *testing.T) {
 				put(t, tool.Lib, "new", "x")
 			case "link":
 				err = os.Symlink(path, filepath.Join(tool.Lib, "link"))
+			case "fifo", "symlink swap":
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if change == "fifo" {
+					err = syscall.Mkfifo(path, 0600)
+				} else {
+					err = os.Symlink(tool.Exe, path)
+				}
 			}
 			if err != nil {
 				t.Fatal(err)
