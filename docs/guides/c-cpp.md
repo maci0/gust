@@ -12,9 +12,11 @@ The [C example](../../examples/c/Makefile) builds just `north` when you request 
 
 | Where | Input | Output |
 | --- | --- | --- |
-| Worker 1 | [north.c](../../examples/c/src/north.c) defines `main` | `north.o` |
-| Worker 2 | [compass.c](../../examples/c/src/compass.c) implements `compass_announce` | `compass.o` |
-| Your machine | `north.o` and `compass.o` | One executable named `north` |
+| Worker 1 | [north.c](../../examples/c/src/north.c) defines `main` | Returns `north.o`, the object file containing the program entry point. |
+| Worker 2 | [compass.c](../../examples/c/src/compass.c) implements `compass_announce` | Returns `compass.o`, the object file containing the function that prints the direction. |
+| Your machine | `north.o` and `compass.o` | The linker connects the call in `main` to its implementation and produces one executable, `north`. |
+
+Each `.o` contains machine code for part of the program. Gust verifies the returned files and places them where Make expects them. The C++ and Fil-C examples follow this same sequence.
 
 Either worker can take either source. The shared [header](../../examples/c/src/compass.h) declares the function, so neither compilation waits for the other.
 
