@@ -1,5 +1,4 @@
-// Package fleet manages explicitly enrolled Sortie sessions. It never
-// provisions a VM, scans other sessions or changes a provider setting.
+// Package fleet manages user-enrolled worker sessions (never provisions VMs or scans sessions).
 package fleet
 
 import (
@@ -28,8 +27,7 @@ type Config struct {
 	WorkerSlots int      `json:"slots,omitempty"`
 	// Idle is how long an unused session stays open for the next build.
 	Idle time.Duration `json:"-"`
-	// Route is auto, remote, local or empty for the default. LocalJobs limits compilers on the
-	// client while workers are enrolled. Zero means the calculated default.
+	// Route is auto|remote|local (empty = default); LocalJobs caps local compilers (0 = calculated).
 	Route     string `json:"-"`
 	LocalJobs int    `json:"-"`
 }
@@ -131,8 +129,7 @@ func enrollment() (Config, error) {
 	return c, nil
 }
 
-// Load trusts only user configuration and explicit environment/CLI values.
-// A project checkout cannot silently add a destination for its sources.
+// Load reads only user config, env, and CLI (projects can never inject worker destinations).
 func Load(names, via string) (Config, error) {
 	var c Config
 	if names == "" {
@@ -190,8 +187,7 @@ func Load(names, via string) (Config, error) {
 	return c, c.Validate()
 }
 
-// Ready checks everything needed to open a connection that can be verified
-// without the network: the gateway client or Sortie CLI and the worker binary.
+// Ready verifies offline prerequisites (gateway/Sortie CLI and worker binary).
 func (c Config) Ready() error {
 	if err := c.Validate(); err != nil {
 		return err

@@ -2,16 +2,16 @@
 
 ## Report a problem
 
-Use [private vulnerability reporting](https://github.com/ywy50/gust/security/advisories/new) on GitHub. Include the output of `gust version`, the steps and the impact. Remove private source code, host names and credentials. If GitHub does not offer a private report, open an issue that asks for a private contact and leaves out the details.
+Use GitHub [private vulnerability reporting](https://github.com/ywy50/gust/security/advisories/new) with `gust version` output, reproduction steps, and impact—excluding private source, hostnames, and credentials. If private reporting is unavailable, open an issue requesting private contact without details.
 
-Fixes go into the newest release. Older releases are not patched separately.
+Only the newest release receives fixes; older releases are not patched separately.
 
 ## What counts
 
-Gust trusts the workers you enroll, so a malicious worker is outside its protection. The [trust model](docs/architecture/trust.md) explains the boundaries. These are examples of real vulnerabilities:
+Enrolled workers are trusted, so malicious workers are out of scope (see [trust model](docs/architecture/trust.md)). In-scope vulnerabilities include:
 
-- a project makes Gust use a worker you did not enroll
-- a worker reads a file that the job did not declare
-- another local user reaches the session socket or the cache
-- a damaged or stale result is accepted as valid
-- an update installs a file that fails verification
+- a project causing Gust to use an unenrolled worker
+- a worker reading a file undeclared by the job
+- another local user accessing the session socket or cache
+- accepting a damaged or stale result as valid
+- an update installing an unverified file

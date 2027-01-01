@@ -1,7 +1,5 @@
-// Command wirebench deterministically verifies and measures Gust's Protocol v2
-// wire-byte reduction against the Protocol v1 baseline (uncompressed JSON
-// control frames, gzip.BestSpeed per-file transfers, and intermediate _zcu.o
-// artifacts) using real Zig builds and real worker processes headlessly.
+// Command wirebench headlessly verifies Protocol v2 wire reduction vs Protocol v1
+// (uncompressed JSON control, per-file gzip.BestSpeed, intermediate _zcu.o) on real Zig builds.
 package main
 
 import (
@@ -108,8 +106,7 @@ func gzipSpeedFile(path string) (raw, gz int64, err error) {
 	return int64(len(b)), gzipSpeedSize(b), nil
 }
 
-// v1ActionControlBytes estimates the Protocol v1 uncompressed JSON control
-// overhead for one action (Action + answer + 4-byte frame headers).
+// v1ActionControlBytes estimates Protocol v1 uncompressed JSON control bytes (Action + answer + headers).
 func v1ActionControlBytes(numInputs, numOutputs int) int64 {
 	// Protocol v1 Action JSON: ToolID(64) + Version + Args(~120) + ~120B per file,
 	// plus Protocol v1 answer JSON (~140B + ~120B per output file).
@@ -292,8 +289,7 @@ func measureControlPair(act1, act2 zig.Action) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	// Create a minimal fake zig that immediately rejects compiles so only the
-	// control frames cross the wire.
+	// Fake zig rejecting compiles immediately to isolate control-frame wire cost.
 	base := filepath.Join(sStore.Dir, "tools", "0.17.1")
 	if err := os.MkdirAll(filepath.Join(base, "lib"), 0700); err != nil {
 		return 0, err
@@ -664,8 +660,7 @@ func run(args []string, out io.Writer) error {
 	scCrossSib.finalize()
 	results = append(results, scCrossSib)
 
-	// 5. Exact client output blob dedup (remove client action record while keeping
-	// blobs so the worker cache hits, but client skips downloading the blob).
+	// 5. Exact output dedup (drop client action, keep blobs -> worker hit, zero blob transfer).
 	if err := os.RemoveAll(filepath.Join(e.clientCache, "actions")); err != nil {
 		return err
 	}

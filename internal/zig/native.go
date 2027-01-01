@@ -12,9 +12,7 @@ import (
 	"sync"
 )
 
-// Start independent probes together when the selected command is a native
-// compiler. A launcher script can select a different Zig, so wait for its
-// environment and use the compiler it reports instead.
+// Start CPU probe in parallel for native zig binaries; launcher scripts wait for zig env.
 func discover(ctx context.Context, exe, path, key, cache string, ready func(Tool)) (Tool, error) {
 	if tool, ok := recallTool(cache, key, path); ok {
 		if ready != nil {
@@ -49,9 +47,8 @@ func discover(ctx context.Context, exe, path, key, cache string, ready func(Tool
 	return tool.nativeTarget(ctx, cache)
 }
 
-// The private probe uses a different working directory. Relative overrides
-// need zig env first. Restrict the early path to ELF and Mach-O executables
-// named zig. Only use the result if zig env confirms the same executable.
+// Restrict early probe to ELF/Mach-O binaries named zig without relative overrides;
+// discard if zig env resolves a different binary.
 func directCompiler(exe string) string {
 	for _, name := range []string{"ZIG_LIB_DIR", "ZIG_GLOBAL_CACHE_DIR"} {
 		if v := os.Getenv(name); v != "" && !filepath.IsAbs(v) {

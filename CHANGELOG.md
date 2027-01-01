@@ -6,152 +6,148 @@
 
 ### Added
 
-- Compile C and C++ with GCC on enrolled workers for `gust make`, `gust ninja` and `gust cmake`, on Linux x86-64. Workers need no compiler of their own. [gRPC, OpenCV and LLVM](docs/reports/cpp-workers.md) compile there, and all 596 sampled objects matched local builds.
-- Send workers only what changed. After a small edit, transfers shrink by [96 to 99.9%](docs/reports/wire.md), and results you already have are not sent again. The first transfer of a new program gains little. Upgrading a worker's copy of Gust takes about a third of the data.
-- Cache [Cosmopolitan](https://github.com/jart/cosmopolitan) builds with `gust cosmocc`, `gust cosmoc++`, `gust make`, `gust ninja` and `gust cmake`. Both halves of each object, for x86-64 and Arm64, are stored and restored together. Try it with [examples/cosmopolitan](examples/cosmopolitan).
-- Start a shell with `gust bash`, `gust zsh` or `gust fish`, and every build tool in it goes through Gust. Other commands run as usual.
-- Build Arch Linux packages with [`gust makepkg`](docs/cookbook/traditional.md#arch-linux-packages).
-- Get [reproducible builds](docs/cookbook/reproducible-builds.md) with Gust. Zig results depend on `SOURCE_DATE_EPOCH`, on workers too, and `gust reprotest` checks a project with the installed `reprotest`. Gust's own release files build to the same bytes in any folder and time zone.
-- See how many bytes each Zig job sent and received in the JSON trace, as `wire_sent_bytes` and `wire_received_bytes`.
-- Limit how many C and C++ dependency scans run at once with `GUST_CPP_SCAN_JOBS`.
-- Check these features with `make input-check`, `make cosmocheck`, `make wirecheck` and `make reprocheck`.
+- GCC C/C++ worker compilation for `gust make`, `gust ninja`, and `gust cmake` on Linux x86-64 (no remote compiler required); [gRPC, OpenCV, and LLVM](docs/reports/cpp-workers.md) compiled remotely with 596/596 sampled objects matching local builds.
+- Incremental wire transfers: small edits shrink traffic by [96–99.9%](docs/reports/wire.md), locally cached outputs are skipped, and worker binary upgrades transfer ~1/3 the bytes (first transfers gain little).
+- [Cosmopolitan](https://github.com/jart/cosmopolitan) caching for `gust cosmocc`, `gust cosmoc++`, `make`, `ninja`, and `cmake`, storing/restoring x86-64 and Arm64 object halves together ([examples/cosmopolitan](examples/cosmopolitan)).
+- Interactive wrapped shells (`gust bash`, `gust zsh`, `gust fish`) routing build tools through Gust while running other commands normally.
+- Arch Linux package builds via [`gust makepkg`](docs/cookbook/traditional.md#arch-linux-packages).
+- [Reproducible builds](docs/cookbook/reproducible-builds.md): `SOURCE_DATE_EPOCH` included in Zig cache keys and worker requests, `gust reprotest` integration, and bit-for-bit reproducible Gust release binaries across paths and time zones.
+- `wire_sent_bytes` and `wire_received_bytes` fields in Zig JSON traces.
+- `GUST_CPP_SCAN_JOBS` to bound concurrent C/C++ dependency scans.
+- Make targets: `make input-check`, `make cosmocheck`, `make wirecheck`, and `make reprocheck`.
 
 ### Changed
 
-- Compile each Zig program once more after this update. The new `SOURCE_DATE_EPOCH` support changes how results are found, so those from 0.8.0 are not reused.
-- Store less for each Zig program built with LLVM. Its intermediate `*_zcu.o` files are left out.
-- Configure CMake projects that can use ccache optionally. Any mention of a compiler launcher used to switch Gust off.
+- Zig cache keys changed for `SOURCE_DATE_EPOCH`, so 0.8.0 Zig entries are not reused.
+- Omit intermediate LLVM `*_zcu.o` files beside linked Zig outputs.
+- Allow CMake projects with optional `ccache` support (previously any compiler-launcher mention disabled Gust).
 
 ### Fixed
 
-- Use the outer build's workers when Gust runs inside Gust, as in `gust make CC='gust cc'`. The inner compiles stayed on the client.
-- Stop an endless loop when a `cc` on `PATH` is a script that runs `gust cc`.
-- Store every local result in Ninja builds. Ninja could delete the dependency file first.
-- Keep `gust cargo build` on the workers when a program started by `gust cargo run` calls it.
-- Give files from the cache the permissions that your `umask` asks for, as a compiler does. They were always readable by everyone.
+- Preserve outer workers in nested invocations (e.g., `gust make CC='gust cc'`).
+- Prevent infinite recursion when `cc` on `PATH` wraps `gust cc`.
+- Store local Ninja results even when Ninja deletes the depfile first.
+- Keep `gust cargo build` on workers when invoked from `gust cargo run`.
+- Apply user `umask` to restored cache files instead of world-readable permissions.
 
 ## 0.8.0 - 2026-12-31
 
 ### Added
 
-- Cache Zig programs that compile C, C++ or assembler files, link the C library or link system libraries, on Linux clients. One C file used to send the whole program back to Zig. A new checkout of the C library zstd, packaged for Zig, now builds in [0.13 instead of 2.5 seconds](docs/reports/zig-c-code.md). Gust remembers every header and library that a result used, and every place where another one would have been found first.
-- Store Rust libraries that your machine compiled during a build with workers, not only those from workers. A clean build of 32 crates fell from about 32 seconds to [0.8 seconds](docs/reports/rust-rebuilds.md). Crates that run procedural macros are left out, because a macro can read files without reporting them.
-- Keep worker sessions open between Cargo builds, as Zig builds already do. Both use the same ones.
-- Link Rust programs on workers from Debian and Ubuntu clients that use GCC.
-- Check the cache for C code with `make ccodecheck`. It changes headers, libraries and options, and compares the files the compiler opens with Gust's notes.
+- Cache Zig programs using C/C++/asm sources, libc, or system libraries on Linux clients, recording read headers/libraries and negative search paths; clean zstd-for-Zig rebuild dropped from 2.5 s to [0.13 s](docs/reports/zig-c-code.md).
+- Cache locally compiled Rust libraries during worker builds (32-crate clean rebuild dropped from ~32 s to [0.8 s](docs/reports/rust-rebuilds.md)); proc-macro consumers excluded because macros can read undeclared files.
+- Reuse kept worker sessions across Cargo and Zig builds.
+- Link Rust binaries on workers from Debian/Ubuntu clients using GCC.
+- `make ccodecheck` verifying C-code cache invalidation against syscall traces.
 
 ## 0.7.0 - 2026-12-31
 
 ### Added
 
-- Run concurrent Zig jobs on each enrolled worker, all over one session per machine. Only the first job waits for the session to open. Limit compiles by worker CPU capacity, avoid duplicate shared uploads and set the number of jobs with `GUST_WORKER_SLOTS`.
-- Build on SSH hosts, containers, pods and anything else that can run a command. Set `GUST_PROVIDER` to `ssh` or to [your own command](docs/cookbook/providers.md). Sortie stays the default.
-- Choose a worker in the same time for any size of fleet. Machines a build does not need cost nothing, and a job whose machine cannot be opened tries the next one. SSH logins that a busy gateway refuses are tried again.
-- Reach every worker behind a gateway over one SSH connection. Gust starts a [relay](docs/decisions/0005-relay.md) on the gateway, which carries all streams and keeps idle workers for the next build. If it cannot run there, each stream gets its own connection as before.
-- Compile Cargo projects on workers with Linux x86-64 on both sides. This covers libraries, proc macros, build scripts and executables with [supported links](docs/cookbook/traditional.md#cargo-and-rustc). Workers use your own Rust compiler, which Gust sends once. Cargo stays in charge and runs build scripts on your machine.
-- Send Cargo's overflow to workers with a job count above your CPU count, such as `gust cargo build -j 32`. Your machine compiles first, and a worker gets its first job only after it has the compiler. Without a higher count, Cargo uses sccache as before. See the [measurements](docs/reports/rust-routing.md).
-- Choose the Rust compiler for workers and local builds with `gust workers set --rustc` or `GUST_RUSTC`. Cargo's own compiler settings take precedence. If a worker's CPU cannot run the compiler, Gust says so once and compiles locally.
-- See where the time of each Rust job went in the JSON trace: scan, connection, compiler setup, queue, transfer and compilation. Up to four Sortie connections per worker carry transfers at the same time.
+- Multiplex concurrent Zig jobs per worker over one session (`GUST_WORKER_SLOTS`), bounding compiles by worker CPU capacity and deduplicating shared uploads; only the first job waits for session open.
+- Pluggable providers via `GUST_PROVIDER` (`ssh` or [custom command](docs/cookbook/providers.md)); Sortie remains default.
+- O(1) worker selection for arbitrary fleet sizes: unused machines cost nothing, failed opens fail over to the next worker, and busy SSH gateway rejections retry.
+- Gateway [relay](docs/decisions/0005-relay.md) multiplexing all worker streams over one SSH connection and retaining idle workers (falls back to per-stream SSH if unable to run).
+- Cargo worker compilation on Linux x86-64 (libraries, proc macros, build scripts, and [supported executables](docs/cookbook/traditional.md#cargo-and-rustc)), shipping the client's `rustc` once while Cargo runs build scripts locally.
+- Cargo overflow routing when `-j` exceeds local CPUs (e.g., `gust cargo build -j 32`); workers receive jobs only after toolchain setup, and lower `-j` keeps `sccache` ([measurements](docs/reports/rust-routing.md)).
+- `gust workers set --rustc` and `GUST_RUSTC` to select a portable `rustc` (Cargo settings take precedence); unsupported worker CPUs report once and fall back locally.
+- Rust JSON trace breakdown (scan, connection, tool setup, queue, transfer, compile) and up to four concurrent Sortie transfer connections per worker.
 
 ### Changed
 
-- Remember Zig's environment, native CPU and build runner between builds on Linux, until something they depend on changes. Check the toolchain on several threads. A warm build graph fell from [15.5 to 8.9 ms](docs/reports/startup.md), and a warm object from 8.4 to 3.9 ms.
-- Cache the compiled `build.zig` with Zig 0.17 on Linux. A cached build of the example in a new checkout or after deleting `.zig-cache` fell from about 620 to 60 ms.
-- Leave correct Zig outputs in place instead of writing them again. A warm build of eight debug programs fell from [60.8 to 10.3 ms](docs/reports/outputs.md).
-- Share the data of large cached outputs on Linux file systems that support it, such as Btrfs and XFS. Other file systems copy as before.
+- Memoize `zig env`, native CPU, and build runner path on Linux until inputs change; parallelize toolchain checks (warm build graph [15.5→8.9 ms](docs/reports/startup.md), warm object 8.4→3.9 ms).
+- Cache compiled `build.zig` on Linux with Zig 0.17 (clean example rebuild ~620→60 ms).
+- Skip rewriting already-matching Zig outputs (warm 8-binary rebuild [60.8→10.3 ms](docs/reports/outputs.md)).
+- Use reflinks for large cached outputs on supporting Linux filesystems (Btrfs, XFS); copy elsewhere.
 
 ### Fixed
 
-- Free a worker about a minute after its client was killed. Before, the worker process could stay forever, and if it was receiving a file, later builds waited for that file on the same machine.
-- Stop workers with a normal termination signal, even while they wait for a client.
+- Reclaim worker processes and upload locks ~1 minute after an abrupt client kill.
+- Allow clean SIGTERM shutdown while workers wait for a client.
 
 ## 0.6.0 - 2026-12-31
 
 ### Added
 
-- Describe every command as JSON with `gust schema`. With `--json`, failures print one error object with a kind, a hint and whether trying again can help.
-- Suggest the right command after a typing mistake. Preview `gust cache prune` and `gust cache clear` with `--dry-run`. Read build details with `gust version --json`.
-- Install with one command, without a checkout or a GitHub login. `gust update` reads the same public releases.
-- Update an installed release with `gust update`. Check first with `--check`, select a version with `--version`, install verified local files with `--from`, and read the result with `--json`.
-- Reuse verified Sortie sessions between builds. A repeated check of four live workers fell from about 4.4 to 0.26 seconds. Choose the idle time with `GUST_KEEPALIVE`, see open sessions with `gust workers list` and close them with `gust workers disconnect`.
-- Read worker status as JSON with `gust workers list --json` and `gust workers check --json`.
-- Check an installation with `gust doctor`, including suggested fixes and JSON output. It never contacts a worker.
-- Show, verify, prune and clear the local cache with `gust cache`. Pruning removes the least recently used results and is safe during builds.
-- Complete commands and options in Bash, Zsh and Fish with `gust completion`. Read a page for one command with `gust help cache`.
-- Install the agent skill with `make install-skill`.
-- Document the project brief, configuration, trust model, vocabulary, troubleshooting and development workflow. Tests reject undocumented commands, settings, trace events, Make targets and packages.
-- Build the Rust compass example twice to see sccache reuse the shared library compilation.
+- `gust schema` JSON CLI description and structured `--json` errors with `kind`, `hint`, and retryability.
+- Command typo suggestions, `--dry-run` for `gust cache prune`/`clear`, and `gust version --json`.
+- One-command unauthenticated installer (`release-install.sh`) and `gust update` (`--check`, `--version`, `--from`, `--json`).
+- Session reuse via keeper (repeated 4-worker check ~4.4→0.26 s), `GUST_KEEPALIVE`, `gust workers list`/`check --json`, and `gust workers disconnect`.
+- Offline `gust doctor` with suggested fixes and JSON output.
+- `gust cache` inspect, verify, LRU prune (safe during builds), and clear.
+- `gust completion` (Bash, Zsh, Fish), `gust help <cmd>`, and `make install-skill`.
+- Project handbook (brief, configuration, trust model, glossary, troubleshooting, development guide) with automated coverage tests.
+- Rust compass example demonstrating `sccache` reuse.
 
 ### Changed
 
-- With workers enrolled, Zig now compiles on the client first and sends only the overflow to workers. Workers connect in the background, and an idle client finishes what a slow worker still holds. A test build of 24 debug programs fell from [32.6 to 2.3 seconds](docs/reports/routing.md). Set `GUST_ROUTE=remote` to send every compilation to a worker as before, and `GUST_LOCAL_JOBS` to change the client's share.
-- Read, hash and scan each Zig source once per build instead of once per compilation. With 300 shared sources, preparing each further compilation takes 1.4 instead of 7.3 ms.
-- Scan Zig sources with SIMD on x86-64 processors that have AVX2, and with a lookup table elsewhere. Zig's standard library scans in [3 instead of 131 ms](docs/reports/scanner.md).
-- Confine headless checks to a scope with memory and process limits, and stop anything they leave behind.
-- Plan the coming releases as milestones, with Zig first. Add complete designs, research notes with sources, templates, an incident report, and cookbooks for performance, new Zig versions and documentation.
-- Turn off agent memory for this project and run slow commands in the background.
-- Start the native CPU query alongside `zig env`. A warm single-object build dropped from about 11.4 to 8.6 ms in [paired runs](docs/reports/native.md).
-- Replace the installed executable atomically with `make install`, and refuse to overwrite a symlink or directory.
-- Skip compression of Gust's Linux worker executable when the enrolled machines already hold the matching binary. Verify the executable again during an upload.
-- Use Go 1.27.5 for development and release builds. Check the stable Go feed with `make go-latest`. Validate CPU baselines and the macOS 13 minimum in packaged binaries.
+- Local-first Zig scheduling: workers connect in the background and handle overflow, and an idle client overtakes slow workers (24 debug programs [32.6→2.3 s](docs/reports/routing.md)); configure via `GUST_ROUTE=remote` and `GUST_LOCAL_JOBS`.
+- Share Zig source reads, hashes, and scans across compilations in one build (300 shared files: 7.3→1.4 ms per action).
+- AVX2 SIMD Zig scanner on x86-64 with lookup-table fallback (Zig stdlib [131→3 ms](docs/reports/scanner.md)).
+- Memory/process limits and process-group cleanup in `scripts/headless.sh`.
+- Milestone-based plan, designs, dated research, templates, incident report, and performance/Zig-version/docs cookbooks.
+- Disabled project agent memory and enforced background execution for slow commands.
+- Parallelized native CPU query with `zig env` (warm single-object ~11.4→8.6 ms in [paired runs](docs/reports/native.md)).
+- Atomic `make install` refusing symlinks and directories.
+- Skip compressing worker binary when workers already hold the matching digest; reverify on upload.
+- Adopted Go 1.27.5, `make go-latest`, portable CPU baseline checks, and macOS 13 minimum checks.
 
 ## 0.5.0 - 2026-12-31
 
 ### Added
 
-- Opt in to C and C++ distribution with `GUST_DISTCC=sortie`. Use installed distcc over the enrolled Sortie sessions, with one stdio request per connection and ccache on the client.
-- Verify C and C++ output, cache replay and header invalidation with real distcc. The same checker works offline and on enrolled workers.
-- Reproduce Make and Cargo timings, paired worker startup checks and input validation experiments for future native C++ and Rust workers.
-- Recheck a staged release against multiple Zig installations, installed caches and an optional live fleet with one command.
+- Opt-in `GUST_DISTCC=sortie` running installed `distcc` over one-shot Sortie stdio streams with client `ccache`.
+- Offline and live `distcc` verifier checking outputs, cache replay, and header invalidation.
+- Reproducible Make/Cargo benchmarks, paired worker startup checks, and C++/Rust input experiments.
+- Single-command `release-check.sh` testing staged packages against multiple Zig versions, installed caches, and optional live fleets.
 
 ## 0.4.0 - 2026-12-31
 
 ### Added
 
-- Use one embedded Zig shim for Zig, C, C++ and Rust. The Go launcher selects installed ccache, sccache or distcc tools and preserves explicit wrappers.
-- Run `gust ninja`, `gust cmake` and `gust rustc`. Configure CMake through Gust once to include a persistent launcher for absolute compiler paths.
-- Install from a local release directory with the same checksum checks as a download. Supply the directory and the exact tag with `scripts/release-install.sh --from`.
+- Unified embedded Zig shim for Zig, C, C++, and Rust; Go selects installed `ccache`/`sccache`/`distcc` while preserving explicit wrappers.
+- `gust ninja`, `gust cmake` (persistent launcher for absolute paths), and `gust rustc`.
+- Offline `scripts/release-install.sh --from DIR TAG` with full checksum verification.
 
 ### Changed
 
-- Queue the compiler identity while Sortie starts the worker. A cached Gust executable can validate it immediately, saving one round trip before the first job.
+- Pipeline compiler identity behind Sortie startup so cached workers validate immediately, saving one round trip.
 
 ### Fixed
 
-- Respect nested build settings and skip automatic sccache for explicitly incremental Cargo builds.
-- Respect project-relative Zig library and cache paths, including cache paths with spaces.
-- Discard remote replies if a local input changed during compilation or cache retrieval. Let Zig rebuild the edited source before installing an output.
+- Respect nested build settings and skip automatic `sccache` for explicitly incremental Cargo builds.
+- Handle project-relative Zig library/cache paths and spaces in cache paths.
+- Discard remote replies when local inputs change mid-compile so Zig rebuilds current sources.
 
 ## 0.3.0 - 2026-12-30
 
 ### Added
 
-- Run Make, Cargo and C or C++ compilers through installed ccache, distcc or sccache tools. Preserve explicit project wrappers and pass through when no tool is available.
-- Check recursive Make, direct compilation and Cargo builds headlessly. Verify actual cache hits with the optional installed-tools check.
-- Compare all eight Go and Zig combinations for the shim, coordinator and worker. Verify cache behavior and compiled output independently of timing.
+- Automatic `ccache`/`distcc`/`sccache` wrapping for Make, Cargo, and C/C++ compilers (preserving explicit wrappers and passing through when unavailable).
+- Headless checks for recursive Make, direct compiles, Cargo, and optional installed cache tools.
+- Eight-way Go/Zig shim/coordinator/worker comparison verifying cache and output equivalence independently of timing.
 
 ### Changed
 
-- Prepare the build runner, check the host CPU and verify the toolchain in parallel. Each build still checks the current CPU and all applicable inputs.
+- Parallelize build runner prep, host CPU check, and toolchain verification.
 
 ## 0.2.0 - 2026-12-30
 
 ### Added
 
-- Dispatch independent Zig compilations to trusted Sortie sessions. Verify the worker toolchain, send missing inputs only and retry a failed worker locally.
-- Check only eligible Zig library trees during preflight. Reject partial input reports outside the fingerprint.
-- Respect repeated target options and module boundaries. Recheck local inputs before recording any new compilation.
-- Recover when a session disappears or a cached blob is damaged. Reuse healthy connections and compression buffers for later actions.
-- Exercise real and simulated workers with the same headless fleet checks.
-- Embed a native Zig compiler shim in the release executable. Length-prefixed messages and delivery acknowledgments make failed handoffs visible.
+- Trusted Sortie Zig worker dispatch with toolchain verification, missing-input uploads, and local retry on failure.
+- Filtered Zig library preflight excluding ineligible trees; reject undeclared compiler inputs.
+- Respect repeated target flags and module boundaries; recheck inputs before storing.
+- Recover from dead sessions or corrupted blobs; reuse connections and compression buffers.
+- Unified headless fleet checks for simulated and real workers.
+- Embedded native Zig shim with length-prefixed frames and delivery acknowledgments.
 
 ## 0.1.0 - 2026-12-30
 
 ### Added
 
-- Run verification headlessly by default, with an explicit Gamescope headless mode for checks that require a compositor.
-- Package four native binaries and checksums from tagged, tested commits.
-- Wrap Zig 0.17.1 and 0.16.0 build graphs without modifying projects or compiler installations.
-- Cache independent Zig compiler actions, including cross-compilation, generated modules and embedded files. Restore verified outputs after cleaning the Zig cache.
-- Keep program and test execution local. Use `gust --trace zig build` to see cache hits, compilations and fallbacks.
-- Preserve Windows debug symbols and import libraries on direct builds, including renamed executables and DLLs.
+- Headless verification by default with opt-in Gamescope headless mode.
+- Four native release binaries and checksums from tagged, tested commits.
+- Transparent Zig 0.17.1 and 0.16.0 build-graph caching (including cross-compilation, generated modules, and `@embedFile`) with verified restoration after clean.
+- Local-only test/program execution and `gust --trace zig build`.
+- Preserved Windows PDB/import libraries on direct builds, including renamed executables and DLLs.

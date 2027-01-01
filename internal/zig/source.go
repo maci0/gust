@@ -15,8 +15,7 @@ import (
 	"gust/internal/store"
 )
 
-// A job describes individual compiler inputs. A directory walk of the checkout
-// could disclose unrelated files and would invalidate every job on each edit.
+// Track explicit compiler inputs only (walking the checkout would leak files and over-invalidate).
 type sources struct {
 	dir    string
 	files  map[string]store.File
@@ -69,8 +68,7 @@ func (s *sources) local(path string) (string, error) {
 }
 
 func (s *sources) addModule(name string, aliases map[string]bool) error {
-	// A file can belong to multiple modules with different --dep bindings.
-	// Limit cycle detection to this module but share the file manifest.
+	// Files may appear in multiple modules with distinct --dep maps: scope cycles per module, share manifest.
 	clear(s.parsed)
 	return s.add(name, true, filepath.Dir(name), aliases)
 }
@@ -119,8 +117,7 @@ func (s *sources) add(name string, parse bool, root string, aliases map[string]b
 	s.parsed[name] = true
 	for _, d := range deps {
 		path := d.path
-		// @embedFile and @import first resolve module names, even names
-		// ending in .zig. Never upload a local file they shadow.
+		// Module names shadow same-named files (even *.zig) for @import/@embedFile.
 		if aliases[path] || path == "root" || path == "std" || path == "builtin" {
 			continue
 		}
@@ -172,9 +169,7 @@ func quotedLen(b []byte) int {
 	return 0
 }
 
-// Scan only literal @import and @embedFile calls. Skipping comments, quoted
-// identifiers, strings and multiline literals matters when code contains
-// snippets of Zig. Unknown or computed paths must go to the native compiler.
+// Scan literal @import/@embedFile calls, skipping comments/strings; computed paths pass through.
 func imports(b []byte, visit func(string, bool) error) error {
 	for {
 		b = b[skipPlain(b):]
@@ -235,9 +230,7 @@ func imports(b []byte, visit func(string, bool) error) error {
 	}
 }
 
-// VerifySources prevents a build that overlapped a source edit from publishing
-// the new bytes under the old action key. The normal hit path already hashes
-// the current inputs and does not need this second pass.
+// VerifySources catches mid-compile source edits before publishing (hits already hash current inputs).
 func (a Action) VerifySources(dir string) error {
 	for _, f := range a.Files {
 		full := filepath.Join(dir, f.Path)

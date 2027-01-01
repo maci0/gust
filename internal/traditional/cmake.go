@@ -12,16 +12,13 @@ import (
 const cmakeC = "CMAKE_C_COMPILER_LAUNCHER"
 const cmakeCXX = "CMAKE_CXX_COMPILER_LAUNCHER"
 
-// CMake 3.17+ reads compiler launcher defaults when configuring a project.
-// Its generators store the absolute launcher alongside the real compiler.
-// Leave --build alone: it must consume that existing graph, including a
-// build outside Gust where the stored launcher just executes its arguments.
+// CMake 3.17+ persists compiler-launcher defaults at configure time; leave --build
+// untouched so existing trees work both inside and outside Gust.
 func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options) {
 	if opts.NoCache {
 		return
 	}
-	// A semicolon would append another launcher argument and $< would start
-	// a generator expression. Spaces in the absolute path need no escaping.
+	// Reject ";" (splits launcher list) and "$<" (generator expression); spaces are safe.
 	if !filepath.IsAbs(launcher) || strings.ContainsAny(launcher, ";\r\n") || strings.Contains(launcher, "$<") {
 		opts.trace("cmake", "no stable compiler launcher")
 		return
@@ -99,8 +96,7 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 		}
 	}
 
-	// A -D would override cache entries and presets. Environment defaults
-	// let CMake itself resolve those choices and target-specific properties.
+	// Env defaults let CMake presets, cache entries, and target properties take precedence (unlike -D).
 	for _, key := range []string{cmakeC, cmakeCXX} {
 		if skip[key] {
 			continue
@@ -113,12 +109,9 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 
 var localInclude = regexp.MustCompile(`(?im)^[ \t]*include\s*\(\s*(?:"([^"\r\n]+\.cmake)"|([^\s()"]+\.cmake)(?:\s|\)))`)
 
-// project() initializes the cache before later set(... CACHE ...) defaults.
-// Follow only explicit local files, never search for modules or evaluate
-// CMake expressions. Bound the scan, and leave both launchers alone on
-// ambiguous declarations, unreadable local files or exceeded limits. An
-// ordinary set() needs no scan because it overrides the default anyway. The
-// result is false if the scan could not finish.
+// Scan bounded literal local files for set(... CACHE ...) launcher defaults that
+// project() would shadow; skip plain set() (overrides anyway) and return false on
+// ambiguity, unreadable files, or limit overflow.
 func cmakeProjectChoices(source string, skip map[string]bool) bool {
 	root, err := os.OpenRoot(filepath.Clean(source))
 	if os.IsNotExist(err) {

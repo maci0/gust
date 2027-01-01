@@ -1,7 +1,6 @@
-// Command reprocheck verifies Gust against reproducible-builds.org conventions:
-// SOURCE_DATE_EPOCH, BUILD_PATH_PREFIX_MAP, varied build paths, timezones,
-// locales, umask, client/worker cache hits, and optional self-reproducibility.
-// Correctness checks compare bytes (SHA-256) and never use timing thresholds.
+// Command reprocheck verifies reproducible-builds.org compliance (SOURCE_DATE_EPOCH,
+// BUILD_PATH_PREFIX_MAP, varied dirs/TZ/locale/umask, cache/worker parity, optional --self)
+// via SHA-256 comparison (never timing gates).
 package main
 
 import (
@@ -309,8 +308,7 @@ func (c *config) checkZig(ctx context.Context) error {
 			return err
 		}
 
-		// Compile on an offline worker in a distinct temporary directory and
-		// verify the produced object is byte-for-byte identical to plain zig.
+		// Compile on an offline worker in a distinct dir and require byte parity with plain zig.
 		workerObj, err := c.compileOnWorker(ctx, tool, toolID, workerStore, clientStore, varA.dir, append(append([]string(nil), baseArgs...), "--listen=-"), varA.epoch)
 		if err != nil {
 			return fmt.Errorf("zig worker %s: %w", mode.label, err)
@@ -401,8 +399,7 @@ func (c *config) checkZigGraph(ctx context.Context, version string, varA, varB v
 		if err := copyTree(src, dir); err != nil {
 			return nil, err
 		}
-		// Zig needs most of a minute to fill an empty global cache. It holds
-		// the build runner, not the project's results.
+		// Reuse global cache (holds Zig's build runner, not project results) to avoid ~1 min rebuild.
 		env := baseEnv(filepath.Join(c.root, "home-graph-"+tag), graphCache, filepath.Join(c.root, "zgc-graph"), v.tz, v.locale)
 		env = append(env, "GUST_ZIG="+c.zig, "SOURCE_DATE_EPOCH="+v.epoch)
 		var name string
@@ -472,8 +469,7 @@ func (c *config) compileOnWorker(ctx context.Context, tool zig.Tool, toolID stri
 	if err != nil {
 		return "", err
 	}
-	// Put a decoy SOURCE_DATE_EPOCH in the process env while the worker runs.
-	// The worker must compile using p.SourceDateEpoch instead.
+	// Decoy host SOURCE_DATE_EPOCH: worker must use p.SourceDateEpoch instead.
 	decoyOld, decoyHad := os.LookupEnv("SOURCE_DATE_EPOCH")
 	_ = os.Setenv("SOURCE_DATE_EPOCH", "123456")
 	defer func() {

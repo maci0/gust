@@ -1,5 +1,4 @@
-// Package store holds immutable file contents and the outputs of successful
-// compiler actions. Files are never hard-linked into a writable build tree.
+// Package store holds immutable blobs and action records (never hard-linked into build trees).
 package store
 
 import (
@@ -157,8 +156,7 @@ func verifiedCopy(out io.Writer, in io.Reader, f File) error {
 	return nil
 }
 
-// verifiedClone avoids writing the data where the file system can share it.
-// It hashes the clone, which is what the build receives.
+// verifiedClone reflinks where supported and hashes the clone before rename.
 func verifiedClone(out, in *os.File, f File) error {
 	if f.Size < 64<<10 || clone(out, in) != nil {
 		return verifiedCopy(out, in, f)
@@ -206,8 +204,7 @@ func (s *Store) Import(f File, path string) error {
 	return s.Put(f, in)
 }
 
-// Install verifies even an existing blob before exposing it to the build.
-// Forget a damaged blob so a subsequent fetch requests it again.
+// Install verifies blobs before exposing them, evicting corrupt blobs for refetch.
 func (s *Store) Install(f File, dest string) error {
 	if err := Validate([]File{f}); err != nil {
 		return err
@@ -227,8 +224,7 @@ func (s *Store) Install(f File, dest string) error {
 	})
 }
 
-// Stage materializes a validated manifest inside a newly created directory.
-// Published compiler outputs use their own digest directory, never a user path.
+// Stage materializes a validated manifest into a fresh digest directory (never a user path).
 func (s *Store) Stage(files []File, dest string) error {
 	if err := Validate(files); err != nil {
 		return err
@@ -250,8 +246,7 @@ func (s *Store) Stage(files []File, dest string) error {
 	if err := os.Rename(tmp, dest); err == nil {
 		return nil
 	}
-	// Another compiler may already own this digest. Keep unrelated files and
-	// refuse to follow a symlink in the path to an output.
+	// Preserve unrelated files in existing digest dirs; refuse symlinks on output paths.
 	root, err := os.OpenRoot(parent)
 	if err != nil {
 		return err
@@ -335,8 +330,7 @@ func (s *Store) Save(key string, result Result) error {
 	})
 }
 
-// Lookup returns a record whose outputs are all present. Installing an output
-// verifies its content.
+// Lookup returns a record whose outputs exist (contents verified on install).
 func (s *Store) Lookup(key string) (Result, bool) {
 	result, ok := s.read(key)
 	if !ok {
@@ -374,8 +368,7 @@ func (s *Store) read(key string) (Result, bool) {
 	return result, true
 }
 
-// Touch records that a build used an action, so pruning removes older ones
-// first. Failing to do so only affects that order.
+// Touch updates action mtime for LRU pruning (errors affect eviction order only).
 func (s *Store) Touch(key string) {
 	if !ValidHash(key) {
 		return

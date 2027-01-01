@@ -47,9 +47,7 @@ type inputDigest struct {
 	stamp store.Stamp
 }
 
-// Run executes or replays one Cosmopolitan compiler invocation using store s.
-// Unsupported invocations, failed scans, or non-zero exits pass through or
-// return the compiler's exact exit code and streams unchanged.
+// Run caches or replays one Cosmopolitan compile via s (unsupported/failed calls pass through verbatim).
 func Run(ctx context.Context, s *store.Store, dir, exe string, args, env []string, stdin io.Reader, stdout, stderr io.Writer) (int, Outcome) {
 	start := time.Now()
 	driver, ok := Identify(exe)
@@ -132,8 +130,7 @@ func Run(ctx context.Context, s *store.Store, dir, exe string, args, env []strin
 	return 0, Outcome{Event: "local", Key: key, Name: name, Duration: time.Since(start), CacheMsg: cacheMsg}
 }
 
-// colorFlag asks for the colors that a terminal gets. The compiler writes to a
-// pipe here, so that Gust can store its messages, and would leave them out.
+// colorFlag preserves TTY diagnostics colors when capturing compiler stderr via pipe.
 func colorFlag(args, env []string, stderr io.Writer) string {
 	f, ok := stderr.(*os.File)
 	if !ok {

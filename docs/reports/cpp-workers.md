@@ -7,48 +7,38 @@ date: 2026-12-31
 
 # gRPC, OpenCV and LLVM on eight workers
 
-**Gust compiled three large CMake projects on eight small virtual machines without a compiler of their own. Every object compared with a local build was the same, byte for byte.** Links, archives and precompiled headers stayed on the client.
+**Gust compiled gRPC, OpenCV, and LLVM on eight 4-CPU VMs with no installed compiler; 596/596 sampled objects matched local GCC byte-for-byte.** Links, archives, and PCH creation stayed local.
 
 ## CMake projects
 
-Each project was configured and built with `gust cmake` and Ninja's default job count, with `GUST_ROUTE=remote` and an empty client cache.
+Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:
 
-| Project | Time | Compiled by workers | Compiled locally | Client CPU time | Objects compared |
-| --- | ---: | ---: | --- | ---: | --- |
-| gRPC 1.86.1 with its dependencies | 293 s | 2,936 | None | 352 s | 200 of 200 the same |
-| OpenCV 5.1.0, four modules | 167 s | 942 | 6 precompiled headers | 109 s | 196 of 196 the same |
-| LLVM 23.1.8 with Clang and LLD | 852 s | 3,084 | 537, fixed since | 6,083 s | 200 of 200 the same |
+| Project | Wall | Remote | Local | Client CPU | Sampled parity |
+| --- | ---: | ---: | ---: | ---: | --- |
+| gRPC 1.86.1 + deps | 293 s | 2,936 | 0 | 352 s | 200/200 |
+| OpenCV 5.1.0 (4 modules) | 167 s | 942 | 6 PCH | 109 s | 196/196 |
+| LLVM 23.1.8 (Clang+LLD) | 852 s | 3,084 | 537 (fixed since) | 6,083 s | 200/200 |
 
-The 537 local LLVM files came from a rule that is [now fixed](#problems-these-projects-found). A second build with the fix and the first build's store took 3,084 results from the store and compiled those 537 on workers, with none left for the client. LLVM's time and CPU time are from the first build and include the local files. No complete LLVM build with the fix and an empty store was timed.
-
-The client CPU time covers everything: finding inputs, code generation, the few local compilations, archives and links. The objects were drawn at random from the compile commands, compiled again on the client with the same command and compared in full. gRPC also has 123 and OpenCV 8 assembler files. CMake has no launcher for those, so they are not in the table. OpenCV has 27 files for NASM, which also stay local.
-
-The projects cover per-file instruction sets up to AVX-512, sources that use a precompiled header, generated headers and files that include hundreds of headers.
+After fixing the `__DATE__`/`__TIME__` rule below, a warm-store LLVM rebuild hit 3,084 units and compiled all 537 remotely with 0 local (no clean LLVM timing rerun). Client CPU includes dependency scans, codegen, local compiles, archives, and links; excluded from table: 123 gRPC + 8 OpenCV CMake asm files (no CMake launcher) and 27 OpenCV NASM files. Covers per-file ISAs up to AVX-512, PCH consumers, generated headers, and deep include graphs.
 
 ## Arch Linux packages
 
-Two packages from the official recipes were built with `makepkg` and then with `gust makepkg`, in the same directory and with a fixed `SOURCE_DATE_EPOCH`. The configuration used `-march=native`, `-O3`, link-time optimization and `_FORTIFY_SOURCE`.
+Built with `makepkg` vs `gust makepkg` in the same dir with fixed `SOURCE_DATE_EPOCH` (`-march=native`, `-O3`, LTO, `_FORTIFY_SOURCE`):
 
-| Package | Compiled by workers | Package contents | Messages on stderr | Time | Client CPU time |
+| Package | Remote | Package parity | Stderr | Wall | Client CPU |
 | --- | ---: | --- | --- | ---: | ---: |
-| OpenEXR 3.5.5, CMake and Make | 334 | All 417 entries the same | The same | 95 instead of 100 s | 211 instead of 518 s |
-| libvpx 1.17.0, configure and Make | 359 | All 41 entries the same | The same | 127 instead of 54 s | 182 instead of 173 s |
+| OpenEXR 3.5.5 (CMake/Make) | 334 | 417/417 entries | Identical | 95 vs 100 s | 211 vs 518 s |
+| libvpx 1.17.0 (configure/Make) | 359 | 41/41 entries | Identical | 127 vs 54 s | 182 vs 173 s |
 
-libvpx got slower and saved nothing. Its files are small, and it runs the compiler a second time for each dependency file. Those 300 calls stay local.
-
-The libvpx times come from a first pair of builds that started in different directories. `.BUILDINFO` and `.MTREE` record the directory and differed. The comparison in the table is from a second pair in one directory, where 294 objects came from the store and 65 from workers.
+`libvpx` regressed because tiny TUs plus 300 extra local dep-gen compiler calls outweighed offload (timings from initial two-dir pair; parity from single-dir pair with 294 hits + 65 remote).
 
 ## Problems these projects found
 
-- **An optional ccache switched Gust off.** gRPC, OpenCV and LLVM all mention compiler launchers for ccache. Gust now steps aside only for a launcher stored in CMake's cache.
-- **A mention of `__DATE__` or `__TIME__` kept 537 LLVM files local**, although none of them used it. Gust now asks GCC whether the macro is expanded.
-- **A definition of `__has_include` for old compilers** looked like a query for an unknown header.
-- **CMake inside a package build lost the route to the workers.**
+- Optional `ccache` lines disabled Gust → now defers only to cached CMake launchers.
+- Unexpanded `__DATE__`/`__TIME__` mentions kept 537 LLVM files local → now checks actual GCC expansion.
+- Legacy `__has_include` fallback definitions looked like unknown header queries.
+- CMake inside `makepkg` lost the worker route.
 
-## Setup
+## Setup & limits
 
-The client was an AMD Ryzen 9 9950X with 30 available hardware threads. It also ran unrelated work, with a load average between 20 and 60. The workers were Sortie virtual machines with 4 CPUs each, reached over the internet. The compiler was GCC 16.2.1. Workers had received it before the gRPC build. Each build ran once.
-
-## Limits
-
-This report does not claim that a build gets faster. There was no undisturbed local build to compare with, and a client with this many CPUs may well be faster alone. The gain measured here is the client's CPU time. A smaller client gains more. The first use of a worker takes another 20 to 70 seconds per compiler, because it receives about 28 MB for each of C and C++.
+Client: Ryzen 9 9950X (30 threads, load 20–60 from unrelated work). Workers: eight 4-CPU Sortie VMs over internet, GCC 16.2.1 pre-uploaded (cold upload ~28 MB each for C and C++, +20–70 s/compiler). Single runs without an idle local baseline—evidence proves byte parity and client CPU savings, not wall-time speedup on a 30-thread client.

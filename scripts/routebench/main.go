@@ -1,16 +1,6 @@
-// Routebench times one generated Zig build on several routes. Every round
-// changes all sources, so no cache can answer, and rotates the route order.
-//
-// plain runs Zig without Gust. none, remote and auto run Gust without workers
-// or with that GUST_ROUTE. A number limits compilers on the client: none-8
-// passes -j8, and auto-8 sets GUST_LOCAL_JOBS=8. A trailing @old selects the
-// executable given with --baseline.
-//
-// With --repeat=N it also times N builds in each of these situations:
-//
-//	warm     nothing changed
-//	restore  the project's own outputs and Zig cache were deleted
-//	edit     one program changed
+// Routebench times a generated Zig build across rotated routes with fresh sources
+// per round: plain (no Gust), none/remote/auto (GUST_ROUTE), optional -N local cap,
+// and @old (--baseline). --repeat=N also times warm, restore (deleted cache), and edit.
 package main
 
 import (
@@ -72,8 +62,7 @@ pub fn main() !void {
 
 var routePattern = regexp.MustCompile("^(plain|none|remote|auto)(?:-([1-9][0-9]{0,3}))?(@old)?$")
 
-// Memory is the largest single process, as Linux reports it in KiB. Written
-// is what reached the page cache of a disk, so it is zero in memory.
+// Peak single-process RSS (KiB) and disk page-cache writes (0 on tmpfs).
 type result struct {
 	Route    string `json:"route"`
 	Parts    int    `json:"parts"`
@@ -240,8 +229,7 @@ func (b bench) measure(ctx context.Context, route string, parts, round int) ([]r
 	if err := step("cold", 0, true); err != nil || b.repeat == 0 {
 		return all, err
 	}
-	// Outputs older than two seconds can be recognized by their metadata.
-	// The first repetition reads them once more, so it is not timed.
+	// Outputs >2 s old match by metadata; skip timing the first note-writing repetition.
 	time.Sleep(2200 * time.Millisecond)
 	for i := range b.repeat + 1 {
 		if err := step("warm", parts, i > 0); err != nil {

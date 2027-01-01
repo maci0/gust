@@ -6,42 +6,40 @@ audience: users, operators, contributors
 
 # What Gust trusts and what leaves your machine
 
-Gust protects against accidents, damaged files and stale results. **It does not protect you from a malicious worker.** A worker returns object code and executables that your build then links and runs. Enroll only machines you would allow to run code on your computer.
+Gust protects against accidents, corruption, and stale results. **It does not protect against a malicious worker**, since worker-returned object code and executables run locally. Enroll only machines you trust to run code on your host.
 
 ## What leaves the machine
 
 | Route | Sent | Destination |
 | --- | --- | --- |
-| Local build, client cache hit | Nothing | |
-| Zig on enrolled workers | Compiler arguments, plus the source and embedded files the compilation needs | The worker you enrolled |
-| First use of a worker | The Gust executable, Zig version and toolchain fingerprint | The worker you enrolled |
-| First use of a gateway | The Gust executable. It runs there as a [relay](../decisions/0005-relay.md), opens no port, stores no project files and ends with the connection | The SSH host you set with `--via` |
-| C and C++ on workers | Sources, every header read or tested for, GCC and its libraries, arguments and a fixed list of compiler variables | Selected sessions |
-| C and C++ through distcc | Preprocessed source, paths and arguments, as defined by distcc | Configured distcc hosts or selected sessions |
-| Rust on enrolled workers | The compiler and its runtime, declared source and library files, arguments and paths, and Cargo-provided compile-time values | The worker you enrolled |
-| Rust through sccache | Whatever your sccache settings allow | sccache's configured storage |
-| `gust update` | An anonymous request for release files. Your GitHub CLI login is used only if that fails | GitHub |
+| Local build / client hit | Nothing | — |
+| Zig on workers | Compiler args + required source and `@embedFile` files | Enrolled worker |
+| First use of a worker | Gust binary, Zig version, toolchain fingerprint | Enrolled worker |
+| First use of a gateway | Gust binary (runs as [relay](../decisions/0005-relay.md); opens no port, stores no project files, exits with connection) | SSH host (`--via`) |
+| C/C++ on workers | Sources, every read/probed header, GCC + libraries, args, fixed compiler env vars | Selected sessions |
+| C/C++ via `distcc` | Preprocessed source, paths, args (per `distcc`) | Configured `distcc` hosts or selected sessions |
+| Rust on workers | `rustc` + runtime, declared sources/libraries, args, paths, Cargo-provided compile-time values | Enrolled worker |
+| Rust via `sccache` | Per `sccache` settings | `sccache` storage |
+| `gust update` | Anonymous release download (uses `gh` login only on failure) | GitHub |
 
-Gust has no telemetry. A build never checks for updates. A new worker may download a pinned Zig archive from ziglang.org and verify its SHA-256.
+No telemetry; builds never check for updates. Fresh workers may download a pinned Zig archive from `ziglang.org` and verify its SHA-256.
 
-Gust sends only declared files and supported compile-time values. A worker can request a file only by a hash that the job already declared.
+Gust sends only declared files and supported compile-time values; workers may request files only by job-declared hashes.
 
-For direct Rust builds, a compile-time value inherited unchanged from Gust's startup environment keeps that job local. Gust can send values added by Cargo or emitted by a build script. A procedural macro consumer also sends its package files, workspace manifest and compatible macro libraries. Only enroll workers you trust with your build inputs.
+In direct Rust builds, compile-time env vars inherited unchanged from Gust's startup keep the job local; Cargo-added or build-script-emitted values may be sent. Proc-macro consumers also send package files, workspace manifest, and compatible macro libraries.
 
-An embedded file is an input. If your program embeds a secret with `@embedFile`, a remote compilation needs that file and receives it. Use `--local` for that build.
+`@embedFile` targets are inputs and travel to workers—use `--local` if they contain secrets.
 
 ## Checks on every result
 
-- The worker must report the matching compiler version and toolchain fingerprint before it receives any source.
-- Inputs and outputs are checked against SHA-256 manifests with size limits.
-- The client checks its sources again before accepting a result. An edit made during the build discards the reply.
-- Cache entries are verified when they are read. A damaged entry becomes a miss.
-- Outputs are copied. Your build tree never receives a writable link into the cache.
+- Worker must match compiler version and toolchain fingerprint before receiving sources.
+- Inputs and outputs are checked against size-bounded SHA-256 manifests.
+- Client rechecks inputs before accepting replies; mid-build edits discard the result.
+- Cache reads verify integrity; corrupt entries become misses.
+- Outputs are copied (never writable links into the cache).
 
-These checks detect corruption and mismatched toolchains. They do not prove that a worker ran the compiler honestly.
+These verify integrity and toolchain identity, not honest worker execution.
 
 ## Local boundaries
 
-The shim talks to Gust over a Unix socket in a private directory. Gust opens no network port. Kept worker sessions use another private socket that only your user can reach. Worker traffic uses the standard streams of `sortie exec`, through SSH when a gateway is set.
-
-Worker selection comes from your user configuration, environment or command line, never from the project. Gust does not start, stop or release Sortie machines.
+Shim-to-coordinator and keeper sockets live in user-private directories; Gust opens no network ports. Worker traffic runs over `sortie exec` stdio (through SSH if `--via` is set). Worker selection comes solely from user config, env, or CLI—never from projects—and Gust never starts, stops, or releases Sortie machines.

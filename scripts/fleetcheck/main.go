@@ -1,5 +1,4 @@
-// Command fleetcheck proves that independent Zig work is distributed and
-// cached. Real Sortie sessions are strictly opt-in.
+// Command fleetcheck verifies distributed Zig caching and placement (live Sortie is opt-in).
 package main
 
 import (
@@ -138,8 +137,7 @@ func (s *suite) checkNative(ctx context.Context, path, expected string) error {
 }
 
 func (s *suite) clean() error {
-	// The suite owns this entire temporary fixture. Preserve all client and
-	// worker stores and wipe only the project's generated outputs.
+	// Wipe only generated fixture outputs, preserving client and worker Gust stores.
 	for _, path := range []string{".zig-cache", "zig-out"} {
 		if err := os.RemoveAll(filepath.Join(s.project, path)); err != nil {
 			return err
@@ -227,9 +225,7 @@ func (s *suite) graph(ctx context.Context) error {
 	return nil
 }
 
-// automatic checks the route that shares work between client and workers.
-// Speed decides the split, so check only that each action completes once and
-// that the next build finds every result, wherever it came from.
+// automatic verifies auto-route completion (1 compile/action, then full hits) without asserting split.
 func (s *suite) automatic(ctx context.Context) error {
 	for _, label := range []string{"auto", "auto-warm"} {
 		if err := s.clean(); err != nil {
@@ -265,8 +261,7 @@ func (s *suite) compareSlots(ctx context.Context, parallel int) error {
 	if err != nil {
 		return err
 	}
-	// Distinct input keys keep both arms cold without clearing any worker
-	// caches. The comments leave the program behavior unchanged.
+	// Distinct comments keep both arms cold without clearing worker caches or changing behavior.
 	var nonce [16]byte
 	rand.Read(nonce[:])
 	fmt.Fprintf(s.out, "Comparison fixture seed: %x\n", nonce)
@@ -339,8 +334,7 @@ func (s *suite) objects(ctx context.Context) error {
 	return nil
 }
 
-// Two separate commands with empty client caches must share one session.
-// Disconnecting has to end it, and later builds have to work without it.
+// Two clean-client commands must share one session; disconnect ends it cleanly.
 func (s *suite) connections(ctx context.Context) error {
 	s.runtime = filepath.Join(s.root, "run")
 	if err := os.Mkdir(s.runtime, 0700); err != nil {
@@ -398,9 +392,7 @@ func (s *suite) connections(ctx context.Context) error {
 	return nil
 }
 
-// The object check put all of north's source blobs on the first worker.
-// A new executable key forces a compile there, then the same request hits
-// its cache. Both can finish without reading the client's changed input.
+// Worker 1 already holds north's blobs: test mid-flight edit rejection on both miss and worker hit.
 func (s *suite) overlappingEdit(ctx context.Context, version string) error {
 	run := func(label string) (trace, error) {
 		return s.invoke(ctx, label, label, "build-exe", "src/north.zig", "-O"+s.opt,
@@ -408,8 +400,7 @@ func (s *suite) overlappingEdit(ctx context.Context, version string) error {
 	}
 	phases := []string{"race-new", "race-hit"}
 	for _, label := range phases {
-		// The fake Sortie connects only after planning. Its atomic edit
-		// changes the content without changing the size or using a timer.
+		// Fake Sortie atomically edits after planning (same size, no timers).
 		if err := os.WriteFile(filepath.Join(s.root, "next-north.txt"), []byte("south\n"), 0600); err != nil {
 			return err
 		}
@@ -427,8 +418,7 @@ func (s *suite) overlappingEdit(ctx context.Context, version string) error {
 			return err
 		}
 	}
-	// Recover the old key and digest from a clean client. The worker's
-	// result is valid for the original source, never for the edited one.
+	// Restore original source on clean client to prove stale reply left no corrupt state.
 	tr, err := run("original")
 	if err != nil {
 		return err

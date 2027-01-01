@@ -18,9 +18,8 @@ const (
 	reproZigEnv = "GUST_INTERNAL_REPRO_ZIG"
 )
 
-// reprotestEligible reports whether Gust should wrap compilers invoked by
-// reprotest. Remote/virtualized backends (chroot, qemu, lxc, ssh, ...) cannot
-// see host-side temporary shim paths and always run unmodified.
+// reprotestEligible reports whether reprotest runs locally (virtual servers like
+// chroot/qemu/lxc/ssh cannot see host temp shims and pass through).
 func reprotestEligible(args []string) (bool, string) {
 	afterSep := false
 	for _, arg := range args {

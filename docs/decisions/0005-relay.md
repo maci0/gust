@@ -8,10 +8,10 @@ date: 2026-12-31
 
 # 0005 · Run a relay on the gateway
 
-When a gateway is set, open one SSH connection to it and start Gust there as a relay. The relay runs `sortie exec` for each machine and carries every worker stream over that one connection.
+With a gateway (`--via`), open one SSH connection and run Gust as a relay that executes `sortie exec` per worker and multiplexes all worker streams over that connection.
 
-One SSH process and login per stream cannot serve thousands of machines. Servers also refuse simultaneous logins: a gateway refused 19 of 64 in a test. OpenSSH's own connection sharing does not solve this, because it still needs one client process per stream and allows ten sessions per connection by default.
+Per-stream SSH logins cannot scale to large fleets (a gateway refused 19/64 concurrent logins in testing), and OpenSSH `ControlMaster` still spawns one client process per stream with a default cap of 10 sessions.
 
-The owner approved running Gust on the gateway. That host already runs `sortie` and sees all worker traffic, so the relay learns nothing new. It is the same executable as the client, uploaded and verified like a worker, and stored below `~/.cache/gust`. It opens no port, runs as the login user and ends with the connection. If it cannot start, Gust connects to each machine directly, as before.
+Approved by the owner: the gateway already runs `sortie` and sees all worker traffic. Gust uploads and verifies the same binary under `~/.cache/gust`, opens no port, runs as the login user, and exits with the connection. If the relay fails to start, Gust falls back to per-worker SSH.
 
-The [design](../designs/large-fleets.md) covers the protocol, failure handling and later steps. Revisit this if Sortie offers a shared connection of its own.
+See [large-fleets.md](../designs/large-fleets.md) for protocol and failure handling. Revisit if Sortie adds its own multiplexed connection.

@@ -50,10 +50,8 @@ type Invocation struct {
 	scan   []string
 }
 
-// Options that read a file GCC treats as optional, or write one that is not
-// declared. The sandbox stops everything else: an undeclared required input
-// or a write outside the declared outputs fails the job, and the original
-// command then runs on the client.
+// Flags reading optional files or writing undeclared outputs; the sandbox
+// rejects all other undeclared reads/writes and falls back locally.
 var undeclared = []string{
 	"-fprofile", "-fbranch-probabilities", "-fauto-profile", "-ftest-coverage", "-fcondition-coverage",
 	"-fpath-coverage", "-fplugin", "-fdump", "-fopt-info", "-fsave-optimization-record", "-fcallgraph-info",
@@ -83,8 +81,7 @@ var languages = map[string]string{
 	".S": "assembler-with-cpp", ".sx": "assembler-with-cpp",
 }
 
-// Parse accepts one GCC command that compiles one source to one object. It
-// runs on the client and again on the worker, on the same expanded arguments.
+// Parse validates a single-source GCC compile command (run on both client and worker).
 func Parse(dir string, args []string) (Invocation, error) {
 	var p Invocation
 	if !absolute(dir) {
@@ -292,8 +289,7 @@ type Action struct {
 	Native *Native `json:",omitempty"`
 	// Columns is the width of the terminal for messages, or 0 for a pipe.
 	Columns int `json:",omitempty"`
-	// Precompiled is set if GCC on the client reads a precompiled header. Its
-	// result can then differ from a worker's and is not stored.
+	// Precompiled marks client PCH reads (output may differ from worker, so uncached).
 	Precompiled bool `json:"-"`
 }
 

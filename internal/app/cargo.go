@@ -60,8 +60,7 @@ func compilerShim(args []string, socket string) int {
 		return 127
 	}
 	if traditional.CompilerRunsGust(exe) {
-		// It asks the coordinator itself, for the compiler it really runs.
-		// Asking for it here would hold the slot that request needs.
+		// Inner call asks coordinator itself; holding a slot here would deadlock.
 		if err := syscall.Exec(exe, args, os.Environ()); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
@@ -98,8 +97,7 @@ func compilerShim(args []string, socket string) int {
 	return 126
 }
 
-// recordRust runs the compiler and tells the coordinator what it printed. The
-// lease ends once the result is stored, or with this process.
+// recordRust runs rustc and reports output to coordinator (lease ends on store or exit).
 func recordRust(lease *os.File, exe string, args, env []string) int {
 	runtime.LockOSThread() // The compiler ends with this thread.
 	var reply rustcompile.Reply
@@ -122,8 +120,7 @@ func recordRust(lease *os.File, exe string, args, env []string) int {
 		return 126
 	}
 	reply.Stdout, reply.Stderr = stdout.Bytes(), stderr.Bytes()
-	// Without a complete exchange, the result is only not stored. Ninja removes
-	// the dependency file once this process ends, so wait until it is stored.
+	// Wait for store before exiting (Ninja deletes depfiles immediately after exit).
 	if json.NewEncoder(lease).Encode(reply) == nil && syscall.Shutdown(int(lease.Fd()), syscall.SHUT_WR) == nil {
 		_, _ = io.Copy(io.Discard, lease)
 	}
@@ -150,8 +147,7 @@ func requestRust(addr string, req rustRequest) (*rustcompile.Reply, bool, *os.Fi
 		}
 		return reply.Reply, false, nil, nil
 	}
-	// Keep the local slot occupied across exec without changing Cargo's
-	// inherited jobserver descriptors or replacing compiler exit handling.
+	// Keep local slot held across exec without disturbing Cargo jobserver FDs or exit status.
 	lease, err := conn.(*net.UnixConn).File()
 	if err != nil {
 		return nil, false, nil, err
@@ -185,8 +181,7 @@ type rustPool struct {
 }
 
 func runCargo(ctx context.Context, opts options, args []string) int {
-	// A program started by "gust cargo run" may call Gust again. The outer
-	// wrapper is not the user's choice and serves another workspace.
+	// Subprocess of "gust cargo run" may invoke gust; outer wrapper belongs to another workspace.
 	if name := filepath.Base(os.Getenv("RUSTC_WRAPPER")); name == rustLauncher || name == "gust-rustc" {
 		os.Unsetenv("RUSTC_WRAPPER")
 		os.Unsetenv(rustSocket)
@@ -217,8 +212,7 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 		}
 	}
 	if (cfg.Route == "" || cfg.Route == "auto") && traditional.CargoJobs(args, runtime.GOMAXPROCS(0)) <= localJobs {
-		// The client can run everything Cargo starts. Workers would get
-		// nothing, so keep the usual route with its sccache.
+		// Local CPUs cover Cargo's -j; keep sccache route since workers would get nothing.
 		return native()
 	}
 	// A narrower default would hold back a build with many small crates.

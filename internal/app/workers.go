@@ -67,9 +67,7 @@ func serve(ctx context.Context) int {
 	return 0
 }
 
-// patchBinary reconstructs a new worker executable from a local predecessor
-// and a binary delta streamed on stdin. The bootstrap shell still verifies the
-// final output SHA-256 before moving it into place.
+// patchBinary applies a stdin binary delta to a local predecessor (bootstrap shell verifies final SHA-256).
 func patchBinary(args []string) int {
 	if len(args) == 1 && args[0] == "--probe" {
 		return 0

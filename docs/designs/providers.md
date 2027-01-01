@@ -9,31 +9,29 @@ status: in progress
 
 ## Goal
 
-Gust distributes work to any Linux machine it can reach: Sortie sessions, SSH hosts, Kubernetes pods, containers or cloud machines. Sortie is one provider among others, and the default.
+Distribute builds to any reachable Linux host (Sortie, SSH, Kubernetes, containers, cloud VMs), with Sortie as default provider.
 
 ## Current behavior
 
-Gust reaches workers with Sortie, with SSH or with [any command from the user's configuration](../cookbook/providers.md). One file, [provider.go](../../internal/fleet/provider.go), builds the command. The [streams](../../internal/relay/stream.go), the [scheduler](../../internal/fleet/schedule.go), the worker and the cache need only its input and output. One build uses one provider so far.
+[provider.go](../../internal/fleet/provider.go) builds commands for Sortie, SSH, or [custom commands](../cookbook/providers.md); [streams](../../internal/relay/stream.go), [scheduler](../../internal/fleet/schedule.go), worker, and cache consume only stdio. Currently one provider per build.
 
 ## Design
 
 ### What a provider is
 
-A provider answers one question: **how do I run this script on that machine, with its input and output connected?** The answer is a command line with two placeholders.
+A command template with `{name}` and `{script}` placeholders replaced directly inside single argv slots (no client shell; forwarded to gateway relays):
 
 | Provider | Command |
 | --- | --- |
-| `sortie`, the default | `sortie exec {name} -- {script}` |
-| `ssh` | `ssh -T -o BatchMode=yes {name} sh -c {script}`, quoted for the remote shell |
-| Your own | For example `kubectl exec -i {name} -- sh -c {script}` or `docker exec -i {name} sh -c {script}` |
+| `sortie` (default) | `sortie exec {name} -- {script}` |
+| `ssh` | `ssh -T -o BatchMode=yes {name} sh -c {script}` (remote-shell quoted) |
+| Custom | e.g., `kubectl exec -i {name} -- sh -c {script}` or `docker exec -i {name} sh -c {script}` |
 
-There is no plugin interface, library or process to install. Anything that can be started in a terminal already works as a provider. distcc has [done the same for years](../research/reaching-machines.md) with a replaceable SSH command.
-
-`{name}` and `{script}` are each replaced inside one argument and never pass through a shell on the client. The relay receives the finished argument list, so providers also work behind a gateway.
+No plugins or extra daemons (same pattern as [distcc](../research/reaching-machines.md)).
 
 ### Groups
 
-The [large fleet design](large-fleets.md#several-gateways) already divides machines into groups with their own gateway. A group also names its provider. One build can then use Sortie sessions, two office computers and a Kubernetes namespace together.
+Extend [large-fleet gateway groups](large-fleets.md#several-gateways) with a per-group `provider` so one build mixes Sortie, SSH, and Kubernetes (legacy single-list `workers.json` stays valid as one Sortie group):
 
 ```json
 {
@@ -45,63 +43,44 @@ The [large fleet design](large-fleets.md#several-gateways) already divides machi
 }
 ```
 
-The current file with one list of workers stays valid and means one Sortie group.
-
 ### Trust
 
-- **Providers come only from the user's own configuration.** A project can never add one, because the command decides where source code goes and runs programs on the client.
-- **Sortie names keep their `gust-` prefix**, which protects unrelated sessions. Other providers accept any name that is safe as a single argument and does not begin with a dash.
-- Every machine still has to prove its compiler before it receives source, whatever the provider.
+Providers come strictly from user config (never projects). Sortie keeps the `gust-` prefix; other providers accept safe single-arg names not starting with `-`. Every worker still verifies its compiler before receiving source.
 
-### Later: existing build clusters
+### Later
 
-Companies often run a build cluster that speaks the [Remote Execution API](../research/reaching-machines.md#the-remote-execution-api), such as Buildbarn or BuildBuddy. It chooses machines itself and keeps results, so it cannot be a command. It would be a second kind of provider, one address with very many slots, next to the same local cache and checks. Decide on it after measuring how large a client without the usual gRPC library becomes.
-
-### Later: finding and starting machines
-
-Some fleets change size. A provider could then have a second command that lists machines, and further ones that start and stop them. Builds still never start, stop or release a machine as a side effect. That would be a separate command the user runs.
+- **Remote Execution API** ([reaching-machines.md](../research/reaching-machines.md#the-remote-execution-api)): separate provider type (single endpoint with many slots) if a lightweight non-gRPC client proves practical.
+- **Discovery/lifecycle commands:** optional explicit user commands to list/start/stop machines (never triggered by builds).
 
 ## Settings
 
-| Setting | Meaning |
-| --- | --- |
-| `GUST_PROVIDER`, `provider` in the worker file | `sortie`, `ssh` or a command. `gust workers set` saves it |
-| `groups` in the worker file | Planned. Machines with their provider and gateway |
+`GUST_PROVIDER` / `provider` (`sortie`, `ssh`, or custom command, persisted by `gust workers set`); planned `groups` in `workers.json`.
 
 ## Failure handling
 
-| Event | Result |
-| --- | --- |
-| The provider's program is missing | `gust doctor` names it. The build continues without that group |
-| A command ends with an error | Its last words appear as the reason, as for Sortie today |
-| A machine is not Linux on x86-64 | The bootstrap fails with that reason, and no source is sent |
-| A placeholder is missing | The configuration is refused |
+Missing provider binary → named in `gust doctor`, group skipped; command error → last output lines reported; non-Linux-x86-64 worker → bootstrap fails before sending source; missing placeholder → config rejected.
 
 ## Implementation steps
 
-1. ~~Move the Sortie command behind a provider. Send the finished argument list to the relay.~~ Done.
-2. ~~Add the `ssh` provider with quoting for the remote shell, and custom commands.~~ Done.
-3. ~~Show the provider in `gust workers` and `gust doctor`, and write the cookbook.~~ Done.
-4. Read groups from the worker file, so that one build can mix providers.
+1. ~~Extract Sortie behind provider; pass resolved argv to relay.~~ Done.
+2. ~~Add `ssh` (remote-quoted) and custom command providers.~~ Done.
+3. ~~Surface provider in `gust workers`/`doctor` + cookbook.~~ Done.
+4. Support `groups` in `workers.json` for mixed-provider builds.
 5. Test Kubernetes.
-6. Try a small Remote Execution client against one open-source server, and decide with a written record.
+6. Prototype small REAPI client and record decision.
 
 ## Checks
 
-- The fleet checker runs its full offline suite with a custom command as the provider.
-- One build uses three groups with different providers, and the trace proves where each action ran.
-- Names and scripts with spaces, quotes, dollar signs and leading dashes reach the machine unchanged or are refused.
-- A worker file inside a project is never read.
-- Files from version 0.6.0 keep their meaning.
+Full offline fleetcheck via custom command; multi-group 3-provider build verified by trace; names/scripts with spaces, quotes, `$`, and leading `-` handled or rejected; project worker files ignored; 0.6.0 configs remain valid.
 
 ## Measurement
 
-Compare the time to open a session with SSH, a local container and Sortie. No speed difference is expected afterwards, because all use the same streams.
+Compare session-open latency across SSH, local container, and Sortie (steady-state streams are identical).
 
 ## Out of scope
 
-Plugins as shared libraries, and providers without standard input and output.
+Shared-library plugins; providers lacking stdio.
 
 ## Open questions
 
-- Which container and Kubernetes setups can be tested automatically in CI? A local container is the first candidate.
+- Which container/Kubernetes setups can run automatically in CI (local container first)?

@@ -1,5 +1,4 @@
-// Package repro implements parsing and validation helpers for the
-// reproducible-builds.org specifications:
+// Package repro parses and validates reproducible-builds.org specs:
 //   - SOURCE_DATE_EPOCH: https://reproducible-builds.org/specs/source-date-epoch/
 //   - BUILD_PATH_PREFIX_MAP: https://reproducible-builds.org/specs/build-path-prefix-map/
 package repro
@@ -13,9 +12,8 @@ import (
 	"strings"
 )
 
-// MaxCompilerEpoch is the maximum timestamp accepted by GCC, Clang and Zig's
-// Aro preprocessor (9999-12-31T23:59:59Z). The SOURCE_DATE_EPOCH spec requires
-// [1 .. 3000000000], recommends [0 .. 9999999999], and allows [0 .. 2^63-1].
+// MaxCompilerEpoch is the max timestamp accepted by GCC/Clang/Zig Aro
+// (9999-12-31T23:59:59Z); spec requires [1..3e9], recommends [0..1e10-1], allows [0..2^63-1].
 const MaxCompilerEpoch = 253402300799
 
 // ErrInvalidEpoch reports a malformed SOURCE_DATE_EPOCH value.
@@ -24,9 +22,7 @@ var ErrInvalidEpoch = errors.New("invalid SOURCE_DATE_EPOCH")
 // ErrInvalidPrefixMap reports a malformed BUILD_PATH_PREFIX_MAP value.
 var ErrInvalidPrefixMap = errors.New("invalid BUILD_PATH_PREFIX_MAP")
 
-// ParseSourceDateEpoch validates an ASCII decimal integer in [0, math.MaxInt64]
-// with no sign, whitespace, or fractional component, matching the
-// SOURCE_DATE_EPOCH specification.
+// ParseSourceDateEpoch validates an unsigned ASCII decimal integer in [0, math.MaxInt64].
 func ParseSourceDateEpoch(raw string) (int64, error) {
 	if raw == "" {
 		return 0, fmt.Errorf("%w: empty value", ErrInvalidEpoch)
@@ -43,8 +39,7 @@ func ParseSourceDateEpoch(raw string) (int64, error) {
 	return val, nil
 }
 
-// ValidateSourceDateEpoch validates a SOURCE_DATE_EPOCH string when non-empty.
-// Callers that distinguish unset from set-to-empty should use LookupSourceDateEpoch.
+// ValidateSourceDateEpoch validates non-empty raw; use LookupSourceDateEpoch to distinguish unset vs empty.
 func ValidateSourceDateEpoch(raw string) error {
 	if raw == "" {
 		return nil
@@ -53,11 +48,8 @@ func ValidateSourceDateEpoch(raw string) error {
 	return err
 }
 
-// CanonicalSourceDateEpoch validates raw and returns its canonical base-10
-// representation (preserving "0" for zero and rejecting malformed values).
-// Because compilers may treat leading zeroes as decimal strings, callers that
-// key caches on the value should store the canonical form when they want
-// equivalent timestamps to share cache entries.
+// CanonicalSourceDateEpoch validates raw and returns canonical base-10 ("0" for zero)
+// so equivalent timestamps with leading zeroes share cache keys.
 func CanonicalSourceDateEpoch(raw string) (string, error) {
 	val, err := ParseSourceDateEpoch(raw)
 	if err != nil {
@@ -66,9 +58,8 @@ func CanonicalSourceDateEpoch(raw string) (string, error) {
 	return strconv.FormatInt(val, 10), nil
 }
 
-// LookupSourceDateEpoch reads SOURCE_DATE_EPOCH from the current environment.
-// If unset, it returns ("", false, nil). If set (including to ""), it validates
-// the value per specification and returns its exact raw string alongside ok=true.
+// LookupSourceDateEpoch reads SOURCE_DATE_EPOCH: ("", false, nil) if unset,
+// or (raw, true, err) validated per spec if set (including "").
 func LookupSourceDateEpoch() (string, bool, error) {
 	raw, ok := os.LookupEnv("SOURCE_DATE_EPOCH")
 	if !ok {
@@ -80,15 +71,13 @@ func LookupSourceDateEpoch() (string, bool, error) {
 	return raw, true, nil
 }
 
-// PrefixMapping is a single entry in BUILD_PATH_PREFIX_MAP mapping a
-// build-time Source prefix to a reproducible Target prefix.
+// PrefixMapping maps a build-time Source prefix to a reproducible Target prefix.
 type PrefixMapping struct {
 	Target string
 	Source string
 }
 
-// DecodePrefixElement decodes a single BUILD_PATH_PREFIX_MAP key or value.
-// Only %# (%), %+ (=), and %. (:) are valid escape sequences.
+// DecodePrefixElement decodes a BUILD_PATH_PREFIX_MAP element (%# -> %, %+ -> =, %. -> :).
 func DecodePrefixElement(s string) (string, error) {
 	if !strings.ContainsRune(s, '%') {
 		return s, nil
@@ -140,8 +129,7 @@ func EncodePrefixElement(s string) string {
 	return b.String()
 }
 
-// ParsePrefixMap parses a BUILD_PATH_PREFIX_MAP string into an ordered slice of
-// mappings (left to right). Empty colon-delimited segments are ignored.
+// ParsePrefixMap parses BUILD_PATH_PREFIX_MAP left-to-right, skipping empty colon segments.
 func ParsePrefixMap(raw string) ([]PrefixMapping, error) {
 	if raw == "" {
 		return nil, nil
@@ -180,8 +168,7 @@ func EncodePrefixMap(mappings []PrefixMapping) string {
 	return strings.Join(parts, ":")
 }
 
-// ApplyPrefixMap rewrites path using the right-most matching mapping in
-// mappings, per the BUILD_PATH_PREFIX_MAP specification.
+// ApplyPrefixMap rewrites path using the right-most matching entry per spec.
 func ApplyPrefixMap(mappings []PrefixMapping, path string) string {
 	for i := len(mappings) - 1; i >= 0; i-- {
 		m := mappings[i]

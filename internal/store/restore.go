@@ -15,10 +15,8 @@ type verified struct {
 	Stamp Stamp
 }
 
-// Restore puts files into dest like Stage, but leaves them alone if they are
-// already there. The first time it compares their content and writes a note.
-// While the files keep their metadata, that note replaces reading them. A
-// missing or damaged note only costs the comparison.
+// Restore stages files like Stage but skips rewriting already-matching files via
+// metadata notes written after initial content verification (bad/missing notes simply reverify).
 func (s *Store) Restore(files []File, dest, notePath string) error {
 	if err := Validate(files); err != nil {
 		return err

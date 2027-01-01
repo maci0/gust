@@ -9,9 +9,7 @@ import (
 	"gust/internal/store"
 )
 
-// Sources remembers the source files one build has read, so that actions
-// sharing a file read, hash and scan it once. The zero value is ready to use.
-// It never outlives its build, and the final input check does not consult it.
+// Sources memoizes per-build source reads/hashes/scans (zero value ready; skipped by post-compile checks).
 type Sources struct {
 	mu   sync.Mutex
 	seen map[string]*scanned

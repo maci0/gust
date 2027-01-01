@@ -19,9 +19,8 @@ import (
 	"gust/internal/store"
 )
 
-// A foreign compilation uses C code, the C library or other native libraries.
-// Zig finds most of those files itself, so Gust cannot list them beforehand.
-// It asks afterwards, and keeps notes about what the result depended on.
+// Foreign compiles use C/libc/system libraries discovered from Zig after
+// compilation; Gust stores notes recording all read and absent paths.
 
 const (
 	maxNotes = 8       // different results remembered for one request
@@ -30,15 +29,14 @@ const (
 	clockStep = 100 * time.Millisecond
 )
 
-// Fact is the state of one path. An empty hash means that no file was there.
+// Fact records one path's state (empty Hash = absent).
 type Fact struct {
 	Path  string
 	Hash  string      `json:",omitzero"`
 	Stamp store.Stamp `json:",omitzero"` // zero if it proves nothing
 }
 
-// Notes describe one result: every file it read, and every place where
-// another file would have changed it.
+// Notes record every file read and every negative search path for one result.
 type Notes struct {
 	Result string
 	Facts  []Fact
@@ -84,8 +82,7 @@ func foreignFile(arg string) bool {
 	return false
 }
 
-// foreignArg accepts one argument that pure Zig code does not have. It
-// returns how many arguments it used, or zero if it is an ordinary one.
+// foreignArg consumes one C/foreign arg, returning consumed count (0 if ordinary).
 func (p *Plan) foreignArg(args []string) (int, error) {
 	f, arg := p.Foreign, args[0]
 	if foreignFile(arg) {
@@ -138,8 +135,7 @@ func (p *Plan) foreignArg(args []string) (int, error) {
 	return 0, nil
 }
 
-// cFlag admits C options by name, so that nothing can load another file or
-// write one without being noticed.
+// cFlag allowlists C flags so no option silently reads or writes undeclared files.
 func (p *Plan) cFlag(flags []string) (int, error) {
 	flag := flags[0]
 	switch flag {
@@ -182,8 +178,7 @@ func (p *Plan) cFlag(flags []string) (int, error) {
 	return 1, nil
 }
 
-// host identifies the native system for a foreign compilation. Zig asks the
-// C compiler where the C library is, so a different one can change the result.
+// host keys native libc identity (Zig queries CC to locate libc).
 func (t Tool) host() (string, error) {
 	cc := os.Getenv("CC")
 	words := strings.Fields(cc)
@@ -210,15 +205,13 @@ func (t Tool) host() (string, error) {
 	return host, nil
 }
 
-// finishForeign completes the directories that Zig searches by itself. See
-// std/zig/system/NativePaths.zig.
+// finishForeign adds Zig's implicit search dirs (std/zig/system/NativePaths.zig).
 func (p *Plan) finishForeign(t Tool, shared *Sources) error {
 	f := p.Foreign
 	f.Dir = p.Dir
 	f.links = p.Args[0] == "build-exe" || p.Args[0] == "test" || p.Args[0] == "build-lib" && slices.Contains(p.Args, "-dynamic")
 	var err error
-	// Zig builds its own C library, C++ library or sanitizer from sources that
-	// it does not report. Otherwise the smaller identity is enough.
+	// Zig compiles its bundled libc/libcxx/sanitizers from unreported sources.
 	f.whole = !f.native || slices.ContainsFunc(f.Libs, func(name string) bool { return name != "c" && bundled[name] }) ||
 		slices.Contains(p.Args, "-fsanitize-thread") || slices.ContainsFunc(f.Inputs, func(path string) bool {
 		return slices.Contains([]string{".cc", ".cpp", ".cxx", ".C"}, filepath.Ext(path))
@@ -249,8 +242,7 @@ func (p *Plan) finishForeign(t Tool, shared *Sources) error {
 	return nil
 }
 
-// Key identifies the request. For a foreign compilation it leads to the notes
-// of earlier results, not to a result.
+// Key hashes the request (maps to prior notes, not directly to a result).
 func (p Plan) Key() string {
 	if p.Foreign == nil {
 		return p.Action.Key()
@@ -346,12 +338,10 @@ func resultKey(request string, facts []Fact) string {
 	return store.Sum(b.Bytes())
 }
 
-// contents remembers hashes for this build. Many paths lead to the same
-// library, because /lib is often a link to /usr/lib.
+// contents memoizes hashes per build (aliases like /lib -> /usr/lib share files).
 var contents sync.Map // store.Stamp -> string
 
-// look returns the state of a path. It reads the content only if the metadata
-// differs from what is known.
+// look returns path state, rehashing only when metadata changed.
 func look(path string, known *Fact) (Fact, error) {
 	now := Fact{Path: path}
 	info, err := os.Stat(path)
@@ -413,8 +403,7 @@ type observer struct {
 	libs    map[string]bool
 }
 
-// Before returns the content of the files that earlier results depended on.
-// It lets a file that was edited just before the build count as known.
+// Before returns prior-note hashes so recently edited inputs count as known.
 func (p Plan) Before(s *store.Store) map[string]string {
 	known := map[string]string{}
 	if all := p.notes(s); len(all) > 0 {
@@ -432,8 +421,7 @@ func (p Plan) Before(s *store.Store) map[string]string {
 	return known
 }
 
-// Observe lists everything the result depended on, or explains why that is
-// not possible. The log is what Zig printed with its verbose options.
+// Observe builds result notes from Zig's verbose log, or returns a skip reason.
 func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[string]string) ([]Fact, error) {
 	if r.Hit && p.Foreign.links {
 		return nil, errors.New("Zig took this result from its own cache")
@@ -487,8 +475,7 @@ func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[
 		if err := o.headers(path); err != nil {
 			return nil, err
 		}
-		// A name that reached #include through a macro is somewhere below a
-		// search directory. Look for it in the others too.
+		// Macro-expanded #include under one search dir may be shadowed by earlier dirs.
 		for _, dir := range o.search {
 			if name, ok := strings.CutPrefix(path, dir+"/"); ok {
 				o.name(name, dir)
@@ -719,8 +706,7 @@ func object(data []byte) bool {
 	return false
 }
 
-// script returns the files that a linker script names. Most libraries are
-// binary files and name none.
+// script extracts file paths referenced by text linker scripts (empty for binaries).
 func (o *observer) script(path string) ([]string, error) {
 	if h := o.facts[path].Hash; h == "" || h == notFile || filepath.Ext(path) != ".so" && filepath.Ext(path) != ".a" {
 		return nil, nil

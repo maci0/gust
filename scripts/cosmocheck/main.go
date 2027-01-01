@@ -1,7 +1,5 @@
-// Command cosmocheck verifies Gust's Cosmopolitan support end to end against a
-// real cosmocc toolchain: fat x86_64+aarch64 object caching, depfiles, C++,
-// single-architecture cross compilers, header/mode invalidation, Make, Ninja,
-// CMake, compiler errors and --no-cache.
+// Command cosmocheck verifies Cosmopolitan caching end-to-end (fat/cross objects, depfiles,
+// C++, invalidation, Make/Ninja/CMake, errors, and --no-cache) against real cosmocc.
 package main
 
 import (

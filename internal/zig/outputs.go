@@ -11,10 +11,8 @@ import (
 	"gust/internal/store"
 )
 
-// Windows records the PDB basename inside the executable and the DLL name
-// inside the import library. Keep the requested stem in the action key, even
-// though the destination directory remains private to the caller. Preserve
-// p.Name because Zig names the import library after the compilation unit.
+// Windows embeds PDB/DLL basenames inside binaries/import libs: key the requested
+// stem (keeping caller dir private) and preserve p.Name for import-lib naming.
 func (p *Plan) prepareOutput() {
 	if p.Listen || p.Output == "" {
 		return
@@ -39,9 +37,7 @@ func (p *Plan) prepareOutput() {
 	}
 }
 
-// Publish returns the filename inside Zig's digest directory. Only direct
-// invocations copy artifacts into the user's tree. A build graph lets Zig
-// handle installation from the complete digest directory itself.
+// Publish returns the digest-dir filename (direct compiles copy outputs; build graphs let Zig install).
 func (p Plan) Publish(s *store.Store, files []store.File) (string, error) {
 	if err := store.Validate(files); err != nil {
 		return "", err

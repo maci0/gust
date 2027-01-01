@@ -44,8 +44,7 @@ func configuration(live bool, names string) (fleet.Config, error) {
 	return c, c.Validate()
 }
 
-// Run the same bootstrap and binary protocol as a real Sortie SSH session.
-// The fake CLI cannot list, start, stop or attach to any session.
+// Mirrors Sortie SSH bootstrap/protocol offline without managing sessions.
 const fakeSortie = `#!/bin/sh
 set -eu
 test "$#" = 4 && test "$1" = exec && test "$3" = -- || exit 64
@@ -86,8 +85,7 @@ func (s *suite) setup() error {
 			return err
 		}
 	}
-	// Copy only the fixture's authored inputs. Never copy the checkout,
-	// pre-existing Zig outputs or a caller's build cache into the test.
+	// Copy authored fixture inputs only (never checkout, outputs, or caller cache).
 	data, err := os.ReadFile("examples/zig/build.zig")
 	if err != nil {
 		return err
@@ -113,9 +111,7 @@ func (s *suite) setup() error {
 	return nil
 }
 
-// Compose child environments from scratch. A developer's saved sessions,
-// GUST_VIA and GUST_WORKERS never influence an offline run, even on a machine
-// configured to distribute every normal build.
+// Build child env from scratch so developer worker settings never affect offline runs.
 func (s *suite) environment(cache string, fail bool) ([]string, error) {
 	c := s.cfg
 	if fail {
@@ -136,8 +132,7 @@ func (s *suite) environment(cache string, fail bool) ([]string, error) {
 	if err := os.WriteFile(path, cfg, 0600); err != nil {
 		return nil, err
 	}
-	// Keep the launcher's ordinary Zig cache for the Maker executable and
-	// compiler runtime. The fixture's local Zig and Gust stores start empty.
+	// Reuse launcher's global Zig cache for Maker/runtime; fixture caches start empty.
 	global := filepath.Join(s.root, "zig-global")
 	if base, err := os.UserCacheDir(); err == nil {
 		global = filepath.Join(base, "zig")
@@ -158,8 +153,7 @@ func (s *suite) environment(cache string, fail bool) ([]string, error) {
 		env = append(env, "GUST_ZIG_SHIM="+shim)
 	}
 	if s.live && !fail {
-		// Keep the operator's SSH and Sortie login on the launcher. Preserve
-		// the selected worker binary, but do not let it reach the fake outage.
+		// Keep operator SSH/Sortie env and worker binary, isolating fake outage runs.
 		for _, v := range os.Environ() {
 			key, _, _ := strings.Cut(v, "=")
 			if strings.HasPrefix(key, "GUST_") || strings.HasPrefix(key, "ZIG_") || strings.HasPrefix(key, "NIX_") || key == "XDG_RUNTIME_DIR" ||

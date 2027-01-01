@@ -35,8 +35,8 @@ func Discover(ctx context.Context, exe, cache string) (Tool, error) {
 	return discover(ctx, exe, path, startupKey(path), cache, nil)
 }
 
-// Preflight starts the toolchain check and optional runner lookup as soon
-// as zig env resolves. Wait for those and the live CPU query before building.
+// Preflight overlaps toolchain fingerprint and runner lookup after zig env,
+// joining them and the parallel CPU query before building.
 func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Tool, string, *exec.Cmd, error) {
 	var (
 		work                      sync.WaitGroup
@@ -98,8 +98,7 @@ func environment(ctx context.Context, exe string) (Tool, error) {
 	if !versionPattern.MatchString(tool.Version) || !filepath.IsAbs(tool.Exe) || fields["lib_dir"] == "" || fields["global_cache_dir"] == "" {
 		return tool, errors.New("unsupported zig env or compiler version")
 	}
-	// Zig 0.16 and 0.17 shorten paths inside the project, even for
-	// absolute environment overrides. Resolve before any helper changes cwd.
+	// Zig shortens in-project paths (even absolute env overrides); resolve before chdir.
 	tool.Lib, err = filepath.Abs(fields["lib_dir"])
 	if err != nil {
 		return Tool{}, err
@@ -113,8 +112,7 @@ func environment(ctx context.Context, exe string) (Tool, error) {
 }
 
 func writeSource(cache, name string, data []byte) (string, error) {
-	// Keep the probe and build runner inside the caller's cache. Never
-	// compile through a link or try to read a special file as Zig source.
+	// Keep probe/runner inside caller cache; refuse symlinks or special files.
 	dir, err := filepath.Abs(cache)
 	if err != nil {
 		return "", err
@@ -158,12 +156,10 @@ func BuildSupported(args []string) bool {
 	return os.Getenv("ZIG_BUILD_RUNNER") == ""
 }
 
-// Runner replaces only the compiler path used for child processes. The build
-// graph, package manager, install steps and executed programs stay on the host.
+// Runner swaps only the compiler path, keeping graph, packages, install, and execution local.
 func (t Tool) Runner(ctx context.Context, shim, cache string, args []string) (*exec.Cmd, error) {
 	if strings.HasPrefix(t.Version, "0.16.") {
-		// Zig 0.16 has a build-runner override. Patch a private copy of the
-		// installed source, only if the exact expected assignment is present.
+		// Zig 0.16: patch a private copy of the stdlib runner only if exact assignment matches.
 		data, err := os.ReadFile(filepath.Join(t.Lib, "compiler", "build_runner.zig"))
 		if err != nil {
 			return nil, err
@@ -180,8 +176,7 @@ func (t Tool) Runner(ctx context.Context, shim, cache string, args []string) (*e
 		return exec.CommandContext(ctx, t.Exe, append([]string{"build", "--build-runner", path}, args...)...), nil
 	}
 
-	// Ask Zig itself to locate or build the matching Maker. The deliberately
-	// unknown option stops it before looking for a project or running build.zig.
+	// Deliberately unknown flag makes Zig locate/build Maker without running build.zig.
 	const probe = "--gust-find-maker"
 	cmd := exec.CommandContext(ctx, t.Exe, "build", probe)
 	cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=1")
@@ -204,8 +199,7 @@ func (t Tool) makerLine(out string) (string, string, error) {
 		if !ok {
 			continue
 		}
-		// The probe uses the same cwd-relative spelling as zig env. Validate
-		// all three resolved paths against the selected toolchain before use.
+		// Validate all three cwd-resolved paths against the selected toolchain.
 		maker, rest := makerArg(line)
 		build, rest := makerArg(rest)
 		libArg, rest := makerArg(rest)
@@ -233,8 +227,7 @@ func (t Tool) makerLine(out string) (string, string, error) {
 	return "", "", errors.New("cannot locate the matching Zig Maker")
 }
 
-// Zig quotes a whole argument when its value contains spaces. Only consume
-// ordinary and double-quoted arguments, never evaluate shell syntax.
+// Parse plain and double-quoted Zig args without evaluating shell syntax.
 func makerArg(line string) (string, string) {
 	if tail, quoted := strings.CutPrefix(line, `"`); quoted {
 		arg, rest, ok := strings.Cut(tail, `" `)

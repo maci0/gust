@@ -60,8 +60,7 @@ func loadBinary() (binary, error) {
 		return binary{}, err
 	}
 	cacheDir, _ := store.UserDir()
-	// Most sessions already have this binary. Hash once to identify it,
-	// then compress at most once, only if a remote cache actually misses.
+	// Hash once to identify binary; gzip lazily only on remote cache miss.
 	return binary{
 		id:       file.Hash,
 		path:     path,
@@ -95,8 +94,7 @@ func compressBinary(path string, file store.File) ([]byte, error) {
 	return compressed.Bytes(), nil
 }
 
-// patches holds one result per old version. After an upgrade, every machine of
-// a large fleet asks for the same patch.
+// patches memoizes one binary delta per predecessor version across the fleet.
 var patches sync.Map // string -> func() []byte
 
 func deltaBinary(cacheDir, oldID string, bin binary) ([]byte, bool) {
@@ -180,12 +178,9 @@ func cacheBootstrapBinary(cacheDir string, bin binary) {
 	}
 }
 
-// This script is constant except for a lowercase SHA-256 and decimal sizes.
-// It shares the same binary-safe stdin/stdout as the worker that replaces it.
-// The client queues the ordinary Hello while the command starts. A cached
-// executable reads it directly. On a miss discard exactly that frame, advertise
-// a patch-capable predecessor if present, and accept either a delta patch or a
-// full gzipped upload before passing a fresh Hello to the verified executable.
+// Bootstrap script (constant except SHA-256 and sizes) shares binary-safe stdio:
+// cached workers read the pipelined Hello directly; misses discard it, advertise
+// any patchable predecessor, verify the patched/gzipped upload, and read a fresh Hello.
 func bootstrap(bin binary, helloSize int, mode string) string {
 	return fmt.Sprintf(`set -eu
 umask 077
@@ -280,10 +275,7 @@ func (t *transport) close() {
 	})
 }
 
-// login repeats an attempt that an SSH server refused. Under many simultaneous
-// logins, servers refuse some at random, by default from the tenth on. The
-// pauses grow and are random, so any number of workers can connect at once.
-// Every other error is final.
+// login retries SSH MaxStartups refusals with jittered backoff; other errors are final.
 func (c Config) login(ctx context.Context, attempt func() (*transport, error)) (*transport, error) {
 	for pause := 100 * time.Millisecond; ; pause *= 2 {
 		t, err := attempt()
@@ -298,8 +290,7 @@ func (c Config) login(ctx context.Context, attempt func() (*transport, error)) (
 	}
 }
 
-// The client reports a refusal only in words, and exits with the same status
-// for every error.
+// SSH reports MaxStartups refusals only in stderr text with the same exit code.
 func loginRefused(err error) bool {
 	text := err.Error()
 	return strings.Contains(text, "kex_exchange_identification") || strings.Contains(text, "Exceeded MaxStartups")
@@ -307,8 +298,7 @@ func loginRefused(err error) bool {
 
 const openTimeout = 4 * time.Minute
 
-// within runs one exchange and ends the stream if it takes too long or the
-// build is cancelled.
+// within bounds one exchange by timeout/cancel, closing the stream on expiry.
 func (t *transport) within(ctx context.Context, limit time.Duration, exchange func() error) error {
 	timer := time.AfterFunc(limit, t.cancel)
 	stop := context.AfterFunc(ctx, t.cancel)
@@ -329,9 +319,7 @@ func launch(cmd *exec.Cmd, cancel func(), keep bool) (*transport, error) {
 		// Keep Ctrl-C in the terminal from reaching a session we may keep.
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	}
-	// Own the read end so Wait can run immediately without closing a
-	// buffered worker reply. A helper that inherited the gateway's stdout
-	// must not hold the handshake or a compiler read open after it exits.
+	// Own read end so Wait runs immediately without leaking open stdout from helpers.
 	var files []*os.File
 	fail := func(err error) (*transport, error) {
 		closeAll(files)

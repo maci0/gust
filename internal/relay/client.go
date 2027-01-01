@@ -11,8 +11,7 @@ import (
 	"time"
 )
 
-// Hello is the first frame on a connection. The caller may have to send it
-// before it knows whether the relay is already running.
+// Hello is the initial frame (may be pipelined before knowing if relay is running).
 func Hello() []byte {
 	var frame bytes.Buffer
 	_ = newWire(nil, &frame).sendJSON(hello, 0, greeting{Version}, nil)
@@ -151,8 +150,7 @@ func (c *Client) Err() error {
 	return c.err
 }
 
-// Open starts a stream. It reports whether the command was already running
-// for an earlier stream.
+// Open starts a stream, reporting whether it reused an idle command.
 func (c *Client) Open(ctx context.Context, r Request) (*Stream, bool, error) {
 	c.mu.Lock()
 	if c.err != nil {
@@ -200,8 +198,7 @@ func (s *Stream) Close() error {
 	return nil
 }
 
-// Keep leaves the command running for a later stream with the same key. Both
-// sides must have finished their conversation.
+// Keep parks a finished conversation's command for reuse under the same key.
 func (s *Stream) Keep() error {
 	s.mu.Lock()
 	unread := s.held
@@ -213,9 +210,7 @@ func (s *Stream) Keep() error {
 	return s.leave(keep, io.ErrClosedPipe)
 }
 
-// Detach ends the use of this connection without closing it, so that another
-// process can send a Hello on it within the given time. It returns the names of
-// all idle commands.
+// Detach parks the connection for handoff within idle timeout, returning idle command names.
 func (c *Client) Detach(ctx context.Context, wait time.Duration) ([]string, error) {
 	c.mu.Lock()
 	busy, err := len(c.streams), c.err

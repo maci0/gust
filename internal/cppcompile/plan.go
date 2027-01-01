@@ -18,8 +18,7 @@ import (
 	"gust/internal/store"
 )
 
-// forwarded lists the settings that reach the worker's compiler. They belong
-// to the action key because they can change the object or its messages.
+// forwarded env vars reach the worker compiler and enter the action key.
 var forwarded = map[string]bool{
 	"CPATH": true, "C_INCLUDE_PATH": true, "CPLUS_INCLUDE_PATH": true, "SOURCE_DATE_EPOCH": true,
 	"LC_ALL": true, "PWD": true, "COLUMNS": true, "GCC_COLORS": true, "GCC_URLS": true, "TERM_URLS": true,
@@ -104,8 +103,7 @@ func normalized(charset string) string {
 	return strings.ReplaceAll(strings.ToLower(charset), "-", "")
 }
 
-// SystemAssembler checks which assembler GCC would find for a command. The
-// build can have another search path than Gust.
+// SystemAssembler resolves GCC's assembler using the build's PATH.
 func SystemAssembler(env []string) error {
 	path := ""
 	for _, kv := range env {
@@ -163,8 +161,7 @@ func lineStart(data []byte, at int) int {
 	}
 }
 
-// commented reports whether the text after this part of a line is a comment.
-// A line that starts with an asterisk usually continues one.
+// commented reports whether the rest of the line is a comment (* usually continues one).
 func commented(before []byte) bool {
 	if bytes.HasPrefix(bytes.TrimSpace(before), []byte("*")) {
 		_, rest, closed := bytes.Cut(before, []byte("*/"))
@@ -196,8 +193,7 @@ func commented(before []byte) bool {
 // mentioned matches the places where a query's name is no query.
 var mentioned = regexp.MustCompile(`(?:\bdefined[ \t]*\(?[ \t]*|#[ \t]*(?:ifdef|ifndef|undef|define)[ \t]+)$`)
 
-// directive reports whether a line can be a preprocessor directive. Nothing
-// else evaluates a query.
+// directive reports whether a line is a preprocessor directive.
 func directive(before []byte) bool { return bytes.ContainsAny(before, "#%") }
 
 // opaque matches inputs that only the assembler or the compiler knows about.
@@ -249,8 +245,7 @@ func traceable(args []string) error {
 	return nil
 }
 
-// Planner remembers file contents for one build. Headers are read once and
-// checked by their metadata afterwards.
+// Planner caches per-build file contents, revalidating by metadata.
 type Planner struct {
 	mu    sync.Mutex
 	facts map[string]fact
@@ -294,8 +289,7 @@ func (pl *Planner) fact(path string) (fact, error) {
 	return f, nil
 }
 
-// tree records the directories and symbolic links that paths cross, so that
-// the same lookups succeed and fail in the sandbox.
+// tree records traversed dirs and symlinks so sandbox lookups match the host.
 type tree struct {
 	dirs  map[string]bool
 	links map[string]string
@@ -415,9 +409,7 @@ func parseSearch(log string) (search, error) {
 	return s, errors.New("unrecognized GCC include search")
 }
 
-// Plan lists everything the command reads. The local preprocessor names the
-// included files. Existence queries are resolved separately because GCC does
-// not report a file that a source only tests for.
+// Plan lists all command inputs via local -M plus separate __has_include resolution.
 func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []string, p Invocation) (Action, func() error, error) {
 	a := Action{Dir: dir, ToolID: t.Key(), Args: args, Env: append(slices.Clone(env), "PWD="+dir)}
 	if p.Native {
@@ -500,8 +492,7 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	var read []origin
 	for _, path := range append(inputs, p.Extra...) {
 		if strings.HasSuffix(path, ".gch") {
-			// A worker compiles the header itself. GCC on the client uses this
-			// file, even if it is older than the header.
+			// Worker compiles header text; client GCC uses the PCH even if older.
 			a.Precompiled = true
 			continue
 		}
@@ -523,8 +514,7 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	if err := pl.queries(args, dirs, read, add); err != nil {
 		return a, nil, err
 	}
-	// GCC treats equal files with "#pragma once" as one file only when their
-	// times agree. The sandbox gives equal contents equal times.
+	// GCC #pragma once deduplicates equal files only with matching mtimes; sandbox equalizes them.
 	byHash := make(map[string]fact)
 	for _, f := range facts {
 		if prev, ok := byHash[f.file.Hash]; ok && f.once && prev.stamp.Modified != f.stamp.Modified {
@@ -574,9 +564,7 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	return a, check, nil
 }
 
-// precompiled looks for a compiled form of any header where GCC looks for it:
-// beside the header, and under the same name in the other search directories.
-// GCC does not mention it while it only lists dependencies.
+// precompiled finds sibling or search-dir .gch files (omitted by GCC -M).
 func precompiled(at func(string) string, dirs, headers []string) bool {
 	exists := func(path string) bool { _, err := os.Stat(path + ".gch"); return err == nil }
 	var own []string // Nobody puts one into the system's directories.
@@ -605,8 +593,7 @@ func precompiled(at func(string) string, dirs, headers []string) bool {
 	return false
 }
 
-// readsClock asks GCC whether a macro for the date or time is really
-// expanded. Many headers only mention one.
+// readsClock checks whether GCC actually expands a clock macro (not just mentions it).
 func readsClock(preprocess func(...string) *exec.Cmd, scan []string, dated bool) bool {
 	if slices.Contains(scan, "-w") {
 		return true // It hides the answer.
@@ -631,9 +618,7 @@ var definitionOf = func(name string) *regexp.Regexp {
 	return regexp.MustCompile(`(?m)^[ \t]*#[ \t]*define[ \t]+` + name + `[ \t]+(<[^>\n]+>|"[^"\n]+")`)
 }
 
-// queries declares every existing file that an existence query can name. A
-// query is resolved in all search directories, because the plan does not know
-// which branch of a conditional is active.
+// queries resolves existence queries across all search dirs (active branch unknown).
 func (pl *Planner) queries(args, dirs []string, read []origin, add func(string) (fact, error)) error {
 	var wrappers []string
 	known := make(map[string]bool)

@@ -6,60 +6,60 @@ audience: contributors, agents
 
 # Write and maintain documentation
 
-Documentation is part of a change, not a step after it. A new session has to be able to continue from these pages alone.
+Docs ship with the change so any fresh session can resume from them alone.
 
 ## Choose the page
 
-| You want to record | Where it goes |
+| Fact | Home |
 | --- | --- |
-| Something the owner asked for | [The brief](../brief.md) |
-| A rule for working in this repository | [AGENTS.md](../../AGENTS.md) |
-| What the product must do, and whether it does | The [PRD](../prds/0001-gust.md). A new one starts from [this template](../templates/prd.md) |
-| A task, its order or its state | [The plan](../roadmaps/plan.md) |
-| How a feature works or will work | A design, from [this template](../templates/design.md) |
-| A choice between real alternatives | A decision, from [this template](../templates/decision.md) |
-| Steps someone will repeat | A cookbook, from [this template](../templates/cookbook.md) |
-| Behavior users rely on | The [command line](../contracts/cli.md) or [configuration](../contracts/configuration.md) contract |
-| How the current code fits together | [Architecture](../architecture/build.md) |
-| A measurement | A report, from [this template](../templates/report.md) |
-| What an outside source says | Research, from [this template](../templates/research.md) |
-| Something that went wrong | An incident, from [this template](../templates/incident.md) |
-| A term that needs explaining | [The glossary](../glossary.md) |
-| What changed for users | [The changelog](../../CHANGELOG.md) |
+| Owner requirement or standing instruction | [brief.md](../brief.md) |
+| Repo working rule | [AGENTS.md](../../AGENTS.md) |
+| Product requirements and status | [PRD 0001](../prds/0001-gust.md) ([template](../templates/prd.md)) |
+| Task order and status | [plan.md](../roadmaps/plan.md) |
+| Feature design | `docs/designs/` ([template](../templates/design.md)) |
+| Architectural choice | `docs/decisions/` ([template](../templates/decision.md)) |
+| Repeatable procedure | `docs/cookbook/` ([template](../templates/cookbook.md)) |
+| User-facing behavior | [cli.md](../contracts/cli.md) or [configuration.md](../contracts/configuration.md) |
+| Running code map | [architecture/build.md](../architecture/build.md) |
+| Measurement | `docs/reports/` ([template](../templates/report.md)) |
+| External primary sources | `docs/research/` ([template](../templates/research.md)) |
+| Postmortem | `docs/incidents/` ([template](../templates/incident.md)) |
+| Term definition | [glossary.md](../glossary.md) |
+| User-visible change | [CHANGELOG.md](../../CHANGELOG.md) |
 
-Each fact has one home. Link to it from other pages.
+Keep one home per fact and link from other pages.
 
 ## Write the page
 
-1. Copy the template and fill in the header. `kind`, `topic` and `audience` are required.
-2. Start with the answer or the goal. Explain the background afterwards.
-3. Put explanations before a code block. A block contains only commands that can be copied and run.
-4. Separate what works today from what is planned. Never describe a plan as if it existed.
-5. Give sources and dates for outside claims. Mark anything unverified.
-6. Leave out names, accounts, host names and local paths. This repository is public.
+1. Start from the template with required `kind`, `topic`, and `audience` front matter.
+2. Lead with the answer or goal; add background after.
+3. Place explanations before fenced blocks; keep code blocks copy-pasteable commands only.
+4. Separate shipped behavior from plans.
+5. Cite primary sources with dates; mark unverified claims.
+6. Omit personal names, accounts, hostnames, and local paths (public repo).
 
 ## Keep the plan true
 
-- An open task needs a milestone. A finished one needs a link to its evidence.
-- When a design's `status` changes, change it in the [index](../INDEX.md#designs) too.
-- When you learn that a page is wrong, correct it at once, even in the middle of other work.
+- Open tasks require a milestone; completed tasks require an evidence link.
+- Keep design `status` synchronized with [docs/INDEX.md](../INDEX.md#designs).
+- Fix wrong docs immediately, even mid-task.
 
 ## Check it
+
+Offline handbook and code-coverage checks (index entries, local links, front matter, README command blocks, milestones, and undocumented commands/settings/trace events/Make targets/packages):
 
 ```sh
 scripts/headless.sh go test ./docs
 ```
 
-The test finds missing index entries, broken links, missing headers, comments in README commands and tasks without a milestone. It also compares the documentation with the program, so a new command, setting, trace event, Make target or package cannot be forgotten.
-
-Check the links to other websites separately, because that needs the network.
+Online external link check:
 
 ```sh
 make links
 ```
 
-Neither check can judge whether a page is useful. Read it once as someone who knows nothing about the change.
+Also read modified pages for clarity and condensation.
 
 ## Publish it
 
-Commit documentation as soon as it is ready and push it on its own. In an agent session, use an edit tool so the owner can follow each change. Say that it is done only after the push succeeded.
+Commit and push docs as soon as ready. In agent sessions, edit with a visible edit tool (never a script) and report "done" only after pushing.

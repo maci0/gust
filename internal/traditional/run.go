@@ -1,5 +1,4 @@
-// Package traditional uses installed compiler wrappers for conventional builds.
-// It never provisions machines or starts a distccd listener.
+// Package traditional wraps conventional build tools via installed caches (no VM provisioning or distccd).
 package traditional
 
 import (
@@ -36,8 +35,7 @@ func (o Options) trace(tool, decision string) {
 	}
 }
 
-// Run forwards every tool argument as received, including make's -j flags and
-// Cargo's -- separator. Only the child sees the adjusted environment.
+// Run forwards all tool args unchanged (incl. make -j and Cargo --) with child-only env overrides.
 func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	if tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
@@ -153,15 +151,13 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 }
 
 func terminalInput() bool {
-	// A character-device check would also accept /dev/null. A terminal
-	// window-size ioctl works for real terminals and pseudo-terminals.
+	// Use winsize ioctl (not char-device check, which matches /dev/null) to detect real TTYs/PTYs.
 	var size [4]uint16
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&size)))
 	return errno == 0
 }
 
-// Only use tools found by absolute PATH entries. A project-local ./ccache
-// must never silently acquire all of the project's compiler inputs.
+// Restrict tool lookup to absolute PATH entries so repo-local ./ccache cannot intercept inputs.
 func optional(name string) string {
 	path, err := Lookup(name)
 	if err != nil || !filepath.IsAbs(path) {
@@ -208,8 +204,7 @@ func serverFallback() []string {
 	return []string{"SCCACHE_IGNORE_SERVER_IO_ERROR=1"}
 }
 
-// Avoid wrapping compiler aliases installed by an existing cache or a parent
-// gust make. A toolchain may use symlinks or hard links for masquerading.
+// Skip masquerading symlinks/hardlinks from existing caches or parent gust make.
 func (c compiler) wrapped(path string) bool {
 	if isShim(path) {
 		return true

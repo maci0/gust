@@ -5,13 +5,13 @@ description: Use Gust to speed up Zig, C, C++ and Rust builds with a verified ca
 
 # Build with Gust
 
-Put `gust` in front of the project's normal build command. Keep every argument as it is.
+Prefix the project's normal build command with `gust`, preserving all arguments:
 
 ```sh
 gust zig build test
 ```
 
-The exit status, compiler errors and test results are those of the original tool. Judge the build by its exit status.
+Exit status, compiler diagnostics, and test output match the original tool; judge builds by exit status.
 
 ## Pick a command
 
@@ -21,68 +21,59 @@ The exit status, compiler errors and test results are those of the original tool
 | Make | `gust make -j8` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
-| Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat and cross objects) |
+| Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 
-For Gust's own commands, `gust schema` lists every option, result field and error as JSON. With `--json`, a failure prints an error object with a `hint` as the last line of stderr.
+`gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 
 ## See what happened
 
-For Zig, request JSON events on stderr.
+Emit JSON trace events on stderr (compiler diagnostics share stderr, so parse only lines starting with `{`):
 
 ```sh
 gust --trace=json zig build 2> gust-trace.jsonl
 ```
 
-Compiler messages also use stderr, so parse only lines that begin with `{`.
-
 | `event` | Meaning |
 | --- | --- |
-| `hit` | Restored from the local cache |
-| `local` | Compiled on this machine |
-| `remote` | Handled by `worker`. `cached` is true if the worker already had the result |
-| `retry` | A worker failed and the action is compiling locally |
-| `script` | `build.zig` was compiled, or restored if `cached` is true. Not in the totals |
-| `unavailable` | `worker` could not be opened. The build continues without it |
-| `pass` | Returned to the original compiler. `reason` says why |
-| `cache` | A cache maintenance message in `reason` |
-| `summary` | Totals for the build |
+| `hit` | Restored from local cache |
+| `local` | Compiled locally |
+| `remote` | Handled by `worker` (`cached: true` = worker cache hit) |
+| `retry` | Worker failed; compiling locally |
+| `script` | `build.zig` compiled (or restored if `cached: true`); excluded from totals |
+| `unavailable` | `worker` failed to open; build continues without it |
+| `pass` | Delegated to original compiler (`reason` explains why) |
+| `cache` | Cache maintenance note in `reason` |
+| `summary` | Build totals |
 
-Check for `remote` events to verify distribution. Your machine compiles first, so a small build has none. Cargo uses workers only with more jobs than CPUs, for example `gust cargo build -j 32`. Direct Rust events use `command: "rustc"`; read each `local` reason for Cargo fallback. Use `GUST_ROUTE=remote` to test fixed remote placement and `--trace` to see wrapper selection.
+Check `remote` events to confirm distribution. Local CPUs run first, so small builds emit none; Cargo overflows only with `-j` above local CPU count (e.g., `gust cargo build -j 32`). Direct Rust events report `command: "rustc"`; inspect `local` reasons for Cargo fallback. Use `GUST_ROUTE=remote` to force remote placement and `--trace` to inspect wrapper selection.
 
-For Rust link measurements, use `--trace=json`. Compare `compile_ms` with `send_ms`, `receive_ms`, `queue_ms` and `tool_setup_ms`. Use `wire_sent_bytes` and `wire_received_bytes` for compressed stream traffic and `tool_sent_bytes` to check whether a worker already had the compiler runtime.
+For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms`, and `tool_setup_ms`; inspect `wire_sent_bytes` / `wire_received_bytes` for compressed traffic and `tool_sent_bytes` to check whether the worker already held the compiler runtime.
 
 ## Use Sortie workers
 
-Check the existing selection first.
+Inspect enrolled workers first, or enroll explicitly allocated `gust-*` sessions:
 
 ```sh
 gust workers list
 gust workers check
-```
-
-If the user has given you sessions, enroll exactly those names.
-
-```sh
 gust workers set gust-1 gust-2
 ```
 
-- `gust workers check` also opens the sessions. Later commands reuse them for ten idle minutes. Run `gust workers disconnect` to close them.
-- Use `gust workers list --json` or `check --json` from a script. Both include the saved Rust compiler.
-- Save a generic Rust compiler for Cargo with `gust workers set --rustc=/absolute/path/to/rustc NAME...` when the system compiler requires CPU instructions the workers lack. `GUST_RUSTC` overrides the saved path for one build. Explicit Cargo compiler choices take precedence.
-- Cargo opens up to four Sortie connections per worker as needed. They share the worker cache and compile capacity, and close at build end.
-- Use only sessions the user allocated, with names beginning with `gust-`.
-- Never start, stop or release a machine as part of a build.
-- Source files are sent to workers, and their output runs locally. Enroll trusted machines only.
-- Use `gust --local` when source must stay on this machine.
+- `gust workers check` opens sessions kept idle for 10 minutes; run `gust workers disconnect` to close them.
+- For scripts, use `gust workers list --json` / `check --json` (both include the saved `rustc` path).
+- Use `gust workers set --rustc=/abs/path/to/rustc NAME...` when the host compiler uses CPU instructions workers lack; `GUST_RUSTC` overrides for one build, and explicit Cargo settings take precedence.
+- Cargo opens up to four Sortie connections per worker (sharing cache and compile capacity), closing at build end.
+- Use only user-allocated `gust-*` sessions; never start, stop, or release machines during builds.
+- Workers receive source inputs and return executable outputs run locally—enroll trusted machines only; use `gust --local` to keep source local.
 
 ## When something goes wrong
 
-1. Run `gust doctor --json`. Follow the `fix` of any check whose `status` is `problem`.
-2. Run the build again with `--trace` and read the reason.
-3. Run with `--no-cache`. If that also fails, fix the project or toolchain.
+1. Run `gust doctor --json` and follow `fix` for any `status: "problem"` check.
+2. Rerun with `--trace` and inspect the reason.
+3. Rerun with `--no-cache`; if that fails, fix the project or toolchain.
 4. Run `gust workers check` if remote work is missing.
 
-A `pass` or `retry` line is not a build failure. Do not edit `build.zig`, a Makefile or compiler settings to make Gust work.
+`pass` and `retry` events are not build failures. Never modify `build.zig`, Makefiles, or compiler flags to accommodate Gust.
 
-Full documentation starts at the [index](../../docs/INDEX.md). See [troubleshooting](../../docs/cookbook/troubleshooting.md) and the [command reference](../../docs/contracts/cli.md).
+See [docs/INDEX.md](../../docs/INDEX.md), [troubleshooting.md](../../docs/cookbook/troubleshooting.md), and [contracts/cli.md](../../docs/contracts/cli.md).

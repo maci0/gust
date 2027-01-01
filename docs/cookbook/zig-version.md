@@ -6,79 +6,63 @@ audience: contributors, agents
 
 # Support a new Zig version
 
-Gust reads Zig's compiler protocol, so every new version has to be checked before its results may be cached. Until then Gust runs that version uncached, which is safe.
+New Zig versions pass through uncached until verified against Gust's protocol assumptions:
 
-| Kind of version | Work |
+| Release kind | Required work |
 | --- | --- |
-| Patch release, such as 0.17.2 | Checksum, tests, documentation. The version check already accepts it |
-| New minor release, such as 0.18.0 | Everything on this page |
-| Development version | None. It stays uncached |
+| Patch (e.g., 0.17.2) | Checksum, tests, docs (version regex already accepts it) |
+| Minor (e.g., 0.18.0) | Full checklist below |
+| Dev build | None (stays uncached) |
 
 ## 1. Read what changed
 
-Read the [release notes](https://ziglang.org/download/) in full. Look for changes to the build runner, the compiler's `--listen` protocol, command-line options, package directories, `zig env` and output file names. Record the findings in a [research note](../templates/research.md).
+Review [Zig release notes](https://ziglang.org/download/) for build runner, `--listen` protocol, CLI flags, package dirs, `zig env`, and output naming changes; record in a [research note](../templates/research.md).
 
 ## 2. Get the compiler
 
-Download the official Linux x86-64 archive and compare its SHA-256 with the one in Zig's [download index](https://ziglang.org/download/index.json). Install it beside the existing versions under its own name, such as `zig18`.
+Download the official Linux x86-64 archive, verify SHA-256 against [Zig's download index](https://ziglang.org/download/index.json), and install side-by-side (e.g., `zig18`).
 
 ## 3. Update the code
 
-| What | Where |
+| Area | Location |
 | --- | --- |
-| Accepted versions | `versionPattern` in [tool.go](../../internal/zig/tool.go) |
-| Finding the build runner | `Runner` in [tool.go](../../internal/zig/tool.go) |
+| Accepted versions & build runner | `versionPattern`, `Runner` in [tool.go](../../internal/zig/tool.go) |
 | Compiler messages | [protocol.go](../../internal/zig/protocol.go) |
-| Known options and their effect | [plan.go](../../internal/zig/plan.go) |
-| CPU query | [native.zig](../../internal/zig/native.zig) |
-| Archive checksum for workers | `pinned` in [toolchain.go](../../internal/worker/toolchain.go) |
-| Paths in worker replies | `checkReply` in [wire.go](../../internal/worker/wire.go) |
-| Test options per version | [fleetcheck](../../scripts/fleetcheck/main.go) |
+| Options & action planning | [plan.go](../../internal/zig/plan.go) |
+| Host CPU query | [native.zig](../../internal/zig/native.zig) |
+| Worker archive checksum | `pinned` in [toolchain.go](../../internal/worker/toolchain.go) |
+| Worker reply paths | `checkReply` in [wire.go](../../internal/worker/wire.go) |
+| Version test flags | [fleetcheck](../../scripts/fleetcheck/main.go) |
 
-An unknown message or option must lead to a pass-through, never to a guess.
-
-The compiler that builds Gust's own shim is a separate choice. Change it in [build.sh](../../scripts/build.sh), CI and the release checks together, in its own commit.
+Unknown messages or flags must pass through, never guess. Upgrading the compiler that builds Gust's shim is a separate commit updating [build.sh](../../scripts/build.sh), CI, and release checks together.
 
 ## 4. Test it
 
-Replace `zig18` with the name of the new compiler. These checks can be slow, so run them [in the background](../../AGENTS.md#background-work).
+Run [in the background](../../AGENTS.md#background-work) for the new version (`zig18`) and every already-supported version:
 
 ```sh
 scripts/headless.sh env GUST_TEST_ZIG=zig18 go test -race -count=1 ./internal/zig
-```
-
-```sh
 GUST_ZIG=zig18 make smoke
-```
-
-```sh
 scripts/headless.sh env GUST_ZIG=zig18 go run ./scripts/fleetcheck
 ```
 
-Then repeat the same three with every version that is already supported.
-
 ## 5. Test it on real workers
 
-This installs the new version on the enrolled machines and compares it with yours.
+`different compiler or standard library` indicates the local Zig is not the official build:
 
 ```sh
 GUST_ZIG=zig18 gust workers check
-```
-
-```sh
 scripts/headless.sh env GUST_ZIG=zig18 go run ./scripts/fleetcheck --live
 ```
 
-A `different compiler or standard library` message means that the local copy is not the official build.
-
 ## 6. Measure it
 
-Compare the new version with and without Gust, as described in [measuring performance](performance.md). A faster Zig can make some of Gust's work unnecessary.
+Benchmark against plain Zig per [performance.md](performance.md).
 
 ## 7. Update the documentation
 
-Change the supported versions in the [README](../../README.md#compatibility), the [command line contract](../contracts/cli.md#eligibility), the [Zig worker design](../designs/zig-workers.md) and the [changelog](../../CHANGELOG.md).
+Update [README](../../README.md#compatibility), [cli.md](../contracts/cli.md#eligibility), [zig-workers.md](../designs/zig-workers.md), and [CHANGELOG.md](../../CHANGELOG.md).
 
 ## Dropping a version
 
-Remove support only in a release that says so. Keep the two newest minor versions of Zig.
+Drop support only in an announcing release; keep the two newest minor Zig versions.
