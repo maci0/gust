@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -96,6 +97,19 @@ func (p Invocation) clangDryRun(cmd *exec.Cmd) (string, error) {
 		return "", errors.New("Clang driver discovery failed")
 	}
 	return p.driverDigest(string(data))
+}
+
+func (p Invocation) verifyClang(cmd *exec.Cmd, env *os.File, want string) error {
+	digest, err := p.clangDryRun(cmd)
+	if err != nil {
+		return err
+	}
+	if digest != want {
+		return errors.New("worker Clang driver plan differs from client")
+	}
+	// Bubblewrap consumed the environment descriptor during the dry run.
+	_, err = env.Seek(0, 0)
+	return err
 }
 
 func (p Invocation) driverDigest(log string) (string, error) {

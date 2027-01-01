@@ -230,14 +230,7 @@ func (a Action) Compile(ctx context.Context, t Bundle, staged string, s *store.S
 		return cmd
 	}
 	if t.Clang {
-		digest, err := p.clangDryRun(sandbox())
-		if err != nil {
-			return result, err
-		}
-		if digest != a.ClangPlan {
-			return result, errors.New("worker Clang driver plan differs from client")
-		}
-		if _, err := env.Seek(0, 0); err != nil {
+		if err := p.verifyClang(sandbox(), env, a.ClangPlan); err != nil {
 			return result, err
 		}
 	}

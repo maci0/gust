@@ -1,13 +1,16 @@
 package cppcompile
 
 import (
+	"bytes"
 	"context"
+	"debug/elf"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gust/internal/store"
 )
@@ -51,6 +54,140 @@ func TestClangAdmission(t *testing.T) {
 	for _, name := range []string{"CCC_OVERRIDE_OPTIONS", "CLANG_CONFIG_FILE_SYSTEM_DIR", "LLVM_PROFILE_FILE", "SDKROOT"} {
 		if p.ConfigureClang([]string{name + "=override"}, nil) == nil {
 			t.Errorf("accepted %s", name)
+		}
+	}
+}
+
+func TestClangProbeFailures(t *testing.T) {
+	dir := fixture(t, map[string]string{
+		"unit.c": "int value;\n",
+		"driver": `#!/bin/sh
+case "$1" in
+-E) echo 'Using built-in specs.' >&2 ;;
+-print-file-name=specs) echo /etc/extra-specs ;;
+*)
+  case "$*" in
+    *-###*) echo '"-cc1" "-triple" "x86_64-pc-linux-gnu" "-emit-obj"' >&2 ;;
+    *)
+      echo 'gust-inputs: unit.c'
+      echo "Selected GCC installation: $PWD/missing" >&2
+      echo '#include <...> search starts here:' >&2
+      echo 'End of search list.' >&2
+      ;;
+  esac ;;
+esac
+`})
+	exe := filepath.Join(dir, "driver")
+	makeExecutable(t, exe)
+	tool := &Tool{Bundle: Bundle{Exe: exe}}
+	if _, err := tool.inspectGCC(t.Context(), "c"); err == nil || !strings.Contains(err.Error(), "external GCC specs") {
+		t.Fatal("external specs", err)
+	}
+	tool.Clang = true
+	args := []string{"-c", "unit.c"}
+	p, err := Parse(dir, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := new(Planner).Plan(t.Context(), tool, dir, args, nil, p); err == nil || !strings.Contains(err.Error(), "crtbegin.o") {
+		t.Fatal("unavailable GCC marker", err)
+	}
+	if err := p.verifyClang(exec.Command(exe), nil, store.Sum(nil)); err == nil || !strings.Contains(err.Error(), "differs") {
+		t.Fatal("mismatched driver plan", err)
+	}
+	tool.Exe = filepath.Join(dir, "absent")
+	if _, err := tool.inspectGCC(t.Context(), "c"); err == nil || !strings.Contains(err.Error(), "unverified GCC specs") {
+		t.Fatal("missing specs", err)
+	}
+	if _, _, err := new(Planner).Plan(t.Context(), tool, dir, args, nil, p); err == nil || !strings.Contains(err.Error(), "discovery") {
+		t.Fatal("missing Clang", err)
+	}
+}
+
+func TestClangSandboxFailure(t *testing.T) {
+	dir := fixture(t, map[string]string{"unit.c": "int value;\n"})
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(dir, "unit.c")
+	f, err := store.Describe(source, source[1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Import(f, source); err != nil {
+		t.Fatal(err)
+	}
+	b := Bundle{Clang: true, Exe: "/bin/clang", Frontend: "/usr/bin/clang"}
+	a := Action{Dir: dir, ToolID: b.Key(), ClangPlan: store.Sum(nil), Args: []string{"-c", "unit.c"},
+		Files: []store.File{f}, Links: []Link{{"/bin", "/bin"}}}
+	compile := func(reason string) {
+		t.Helper()
+		if _, err := a.Compile(t.Context(), b, t.TempDir(), s, new(time.Duration)); err == nil || !strings.Contains(err.Error(), reason) {
+			t.Fatal("expected", reason, "got", err)
+		}
+	}
+	compile("too many symbolic links")
+	a.Links = nil
+	compile("discovery failed")
+}
+
+func TestClangSandbox(t *testing.T) {
+	if os.Getenv("GUST_TEST_CLANG") == "" {
+		t.Skip("set GUST_TEST_CLANG=1 to stage Clang and run Bubblewrap")
+	}
+	dir := fixture(t, map[string]string{
+		"unit.cc":                 "#include <value.h>\nstatic_assert(VALUE==1); int f(){return VALUE;}\n",
+		"sdk/usr/include/value.h": "#define VALUE 1\n",
+	})
+	tool, err := Inspect(t.Context(), "/usr/bin/clang++", "c++")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--target=aarch64-linux-gnu", "--sysroot=sdk", "-c", "-g", "-MD", "unit.cc"}
+	p, err := Parse(dir, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, check, err := new(Planner).Plan(t.Context(), tool, dir, args, nil, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range slices.Concat(tool.Files, a.Files) {
+		if err := s.Import(f, "/"+f.Path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	staged := filepath.Join(t.TempDir(), "compiler")
+	if err := s.Stage(tool.Files, staged); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.Compile(t.Context(), tool.Bundle, staged, s, new(time.Duration))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := compilerCommand(t.Context(), tool.Exe, args...)
+	cmd.Dir = dir
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("plain compile: %v %s", err, data)
+	}
+	for _, f := range result.Files {
+		data, err := os.ReadFile("/" + f.Path)
+		if err != nil || store.Sum(data) != f.Hash {
+			t.Fatal("plain output mismatch", f.Path, err)
+		}
+		if strings.HasSuffix(f.Path, ".o") {
+			obj, err := elf.NewFile(bytes.NewReader(data))
+			if err != nil || obj.Machine != elf.EM_AARCH64 || obj.Type != elf.ET_REL {
+				t.Fatal("wrong cross object", err)
+			}
 		}
 	}
 }

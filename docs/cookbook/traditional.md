@@ -143,6 +143,12 @@ The live variant requires one to four trusted, enrolled Sortie workers. It sends
 scripts/headless.sh bash scripts/cppcheck/clang.sh --live bin/gust
 ```
 
+To exercise the sandbox in a Go coverage run, include the installed Clang++ fixture. It stages the compiler and its runtime in a temporary store.
+
+```sh
+GUST_TEST_CLANG=1 make coverage
+```
+
 ## Arch Linux packages
 
 ```sh

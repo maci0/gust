@@ -113,6 +113,7 @@ scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/ru
 | `GUST_HEADLESS_MEMORY`, `GUST_HEADLESS_TASKS` | [Headless resource limits](headless.md#resource-limits) |
 | `GUST_TEST_CLONE_DIR` | Reflink-capable directory for clone tests |
 | `GUST_TEST_ZIG` | Zig binary for real compiler tests (skipped if unset) |
+| `GUST_TEST_CLANG` | Set to `1` on Linux x86-64 with system Clang++ and Bubblewrap to stage the toolchain and byte-compare a sandboxed AArch64 compile |
 | `GUST_TEST_SHIM` | Native shim binary under test |
 | `GUST_TEST_RUSTC` | Real `rustc` for Rust wrapper tests |
 | `GUST_TEST_UPDATE_FROM`, `GUST_TEST_UPDATE_TAG` | Release dir and tag for packaged update test |
