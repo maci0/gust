@@ -19,6 +19,7 @@ Targeted microbenchmarks:
 | Question | Command |
 | --- | --- |
 | Startup cost | `scripts/headless.sh env GUST_TEST_ZIG=zig go test -run '^$' -bench Preflight -benchmem ./internal/zig` |
+| Pure Zig and full-library fingerprints | `scripts/headless.sh env GUST_TEST_ZIG=zig go test -run '^$' -bench BuildFingerprints -benchmem ./internal/zig` |
 | Source scanning | `scripts/headless.sh env GUST_TEST_ZIG=zig go test -run '^$' -bench Scanner -benchmem ./internal/zig` |
 | Verified cache hits and restores | `scripts/headless.sh go test -run '^$' -bench 'Output|Verify' -benchmem ./internal/store` |
 | Transfer cost | `scripts/headless.sh go test -run '^$' -bench WorkerTransfer -benchmem ./internal/worker` |
@@ -49,6 +50,13 @@ scripts/headless.sh uv run --offline --no-project scripts/compare-builds.py path
 ```
 
 For workers, test enrolled hosts too (pre-open sessions or document cold-open).
+
+For both Zig fingerprints on Linux x86-64, place the verified 0.10.1 executable at `.scratch/gust-v0101`. The [C object benchmark](../../scripts/ccodecheck/fingerprint_test.go) rotates plain Zig and both Gust executables. It retains Zig's global cache, starts each route with an empty project and Gust store, then checks a warm hit, a clean restore and a source edit. It compares object bytes and both Gust action keys, requires two fingerprint memos and rejects retries or pass-throughs. Use the per-phase medians and wall p95 printed by `-v`. The aggregate time includes setup and assertions.
+
+```sh
+make build
+scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test -v -run '^$' ./scripts/ccodecheck -bench '^BenchmarkCObjectFingerprints$' -benchtime=12x -fingerprint-baseline="$PWD/.scratch/gust-v0101" -fingerprint-candidate="$PWD/bin/gust"
+```
 
 [scripts/routebench/main.go](../../scripts/routebench/main.go) times generated Zig builds across routes (`plain`, `none`, `remote`, `auto`; suffix `-N` sets `-jN` or `GUST_LOCAL_JOBS=N`; `--baseline` + `@old` compares revisions), rotating order, mutating inputs per round, and verifying exact compile counts:
 
