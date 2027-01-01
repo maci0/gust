@@ -122,6 +122,46 @@ func TestWaitingJobTriesAnotherMachine(t *testing.T) {
 	p.release(s, nil, nil, nil)
 }
 
+// BenchmarkWorkerCommand compares repeated full checks with the first and
+// subsequent commands of a pool. No executable or connection is needed.
+func BenchmarkWorkerCommand(b *testing.B) {
+	for _, n := range []int{4, 100_000, 1_000_000} {
+		c := Config{Workers: fleetOf(n), LocalJobs: 1}
+		h := &host{name: c.Workers[0]}
+		for _, mode := range []string{"standalone", "first", "repeat"} {
+			b.Run(fmt.Sprintf("machines=%d/%s", n, mode), func(b *testing.B) {
+				ctx := b.Context()
+				var p *Pool
+				if mode == "repeat" {
+					p = newPool(ctx, c, nil, worker.Hello{})
+					defer p.cancel()
+					if _, err := p.destination(h); err != nil {
+						b.Fatal(err)
+					}
+				}
+				b.ReportAllocs()
+				for b.Loop() {
+					var d destination
+					var err error
+					switch mode {
+					case "standalone":
+						d, err = c.destination(h.name)
+					case "first":
+						p = newPool(ctx, c, nil, worker.Hello{})
+						d, err = p.destination(h)
+						p.cancel()
+					case "repeat":
+						d, err = p.destination(h)
+					}
+					if err != nil || d.arguments("true")[2] != h.name {
+						b.Fatal("wrong worker", err)
+					}
+				}
+			})
+		}
+	}
+}
+
 // BenchmarkScheduler places jobs that finish at once, so it measures only the
 // scheduler. No connection is opened.
 func BenchmarkScheduler(b *testing.B) {

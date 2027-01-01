@@ -61,6 +61,14 @@ Zig's [environment check](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/st
 | 0.17 builds its runner once per Zig install (independent of `build.zig`) | [0.17 notes](https://ziglang.org/download/0.17.0/release-notes.html) | Safe to memoize runner per install |
 | `zig build --listen=-` (editor protocol) and `--watch` (incremental) | 0.17 notes | Pass through to Zig |
 
+## Worker reservations and enrollment
+
+Checked 2027-01-01 on Linux x86-64 at `0a1055b` with Go 1.27.5. The [scheduler](../../internal/fleet/schedule.go) grants a stream before waking the waiter. [Pool.do](../../internal/fleet/route.go) can then observe cancellation and return without passing that stream to a compiler or releasing it. In five offline runs with one Go processor, [synctest.Wait](https://pkg.go.dev/testing/synctest#Wait) established that a second job was queued before releasing the first slot and cancelling the pool context. All five left one busy stream and one active reservation after shutdown. This checks accounting only. No worker process started.
+
+The [scheduler benchmark](../../internal/fleet/scale_test.go) skips provider setup. Both [direct and relay opens](../../internal/fleet/gateway.go) call the [provider](../../internal/fleet/provider.go), which validates every name and searches the list for the selection. With three Go processors, three preparations of the first worker command averaged 25.2 ms and 6.99 MB allocated per call at 100,000 names and 491 ms and 111.6 MB at one million. No sessions opened.
+
+The scheduler already records each worker's enrollment index. A private [slice copy](https://pkg.go.dev/slices#Clone) preserves that order independently of the caller. [sync.OnceValue](https://pkg.go.dev/sync#OnceValue) shares a single validation result, including failure, across concurrent opens. Checking both index and exact name avoids keeping a second membership table.
+
 ## Short queues on a cold gateway
 
 Checked 2027-01-01 on Linux x86-64 with Zig 0.17.1, Go 1.27.5 and Gust `891f1cb`. The [scheduler](../../internal/fleet/schedule.go) opens a stream per waiting automatic job. Even if the client wins every slot, [pool shutdown](../../internal/fleet/pool.go) waits for those opens and closes the [gateway](../../internal/fleet/gateway.go). The [live setup comparison](../reports/worker-setup.md) measured 4.446 s for four fresh connections.

@@ -25,15 +25,22 @@ func TestProviderCommands(t *testing.T) {
 		{Config{Provider: "env -i HOME=/srv/{name} sh -c {script}"}, "a", []string{"env", "-i", "HOME=/srv/a", "sh", "-c", script}},
 	} {
 		c.config.Workers = []string{c.name}
-		got, err := c.config.arguments(c.name, script)
-		if err != nil || !slices.Equal(got, c.want) {
-			t.Errorf("%q: %q, %v", c.config.Provider, got, err)
+		d, err := c.config.destination(c.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := d.arguments(script); !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q", c.config.Provider, got)
 		}
 	}
 	// A script that contains a placeholder is data, not a template.
 	c := Config{Provider: "run {name} {script}", Workers: []string{"a"}}
-	if got, err := c.arguments("a", "echo {name} {script}"); err != nil || got[2] != "echo {name} {script}" {
-		t.Errorf("%q %v", got, err)
+	d, err := c.destination("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.arguments("echo {name} {script}"); got[2] != "echo {name} {script}" {
+		t.Errorf("%q", got)
 	}
 }
 
@@ -130,6 +137,48 @@ exit 255
 			if _, name, err := p.Compile(fixturePlan()); !errors.Is(err, worker.ErrAction) || !strings.HasPrefix(name, "office-") {
 				t.Fatal(name, err)
 			}
+		}
+	}
+}
+
+func TestPoolOwnsEnrollment(t *testing.T) {
+	for _, via := range []bool{false, true} {
+		names := []string{"gust-first", "gust-second"}
+		p := fakePool(t, names...)
+		if via {
+			behindGateway(t, p)
+		}
+		names[0] = "gust-replacement"
+		compiles(t, p)
+		contacts(t, "gust-first")
+		for _, h := range []*host{
+			{name: "gust-first", order: -1}, {name: "gust-first", order: 2},
+			{name: "gust-second", order: 0}, {name: "gust-replacement", order: 0},
+		} {
+			if _, err := p.destination(h); err == nil {
+				t.Errorf("accepted %s at position %d", h.name, h.order)
+			}
+		}
+	}
+}
+
+func TestInvalidEnrollmentPreventsAllOpens(t *testing.T) {
+	for _, via := range []bool{false, true} {
+		for _, bad := range []string{"invalid", "gust-first"} {
+			p := fakePool(t, "gust-first", bad)
+			if via {
+				behindGateway(t, p)
+			}
+			for _, err := range p.Check() {
+				if err == nil || !strings.Contains(err.Error(), bad) {
+					t.Fatalf("worker %q did not block the pool: %v", bad, err)
+				}
+			}
+			if _, err := p.config.Exec(t.Context(), "gust-first", "true"); err == nil {
+				t.Fatal("standalone command skipped validation")
+			}
+			contacts(t)
+			logins(t, "")
 		}
 	}
 }

@@ -78,6 +78,7 @@ Written by `gust workers set` (without `--rustc`, clears saved compiler) and emp
 ```
 
 An optional `provider` field uses the same values as `GUST_PROVIDER`. Without it, the workers are Sortie sessions, and their names must begin with `gust-`. Other providers accept host and pod names. Duplicate names, unsafe names and shell syntax are rejected.
+Each worker pool takes a private copy of the ordered names. Before opening any connection it validates the entire selection, including unused entries. A changed enrollment applies to subsequent pools.
 The optional `slots` field uses the same values as `GUST_WORKER_SLOTS`, which overrides it.
 Set `"rebrew": true` in the trusted worker configuration to enable the experimental compiler route for ordinary `gust rebrew` calls. This setting defaults to false and project files cannot add worker destinations.
 
