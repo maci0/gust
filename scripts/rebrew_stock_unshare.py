@@ -47,6 +47,8 @@ def local(image_id, args, *, entrypoint, workdir, project_cwd, **options):
         require(source.parent == workdir / "src" and target.is_relative_to(workdir / "build"),
                 "unexpected CMake paths")
         event("local-" + source.stem)
+        if os.environ["GUST_STOCK_FAULT"] == "busy":
+            (Path(os.environ["GUST_STOCK_BARRIER"]) / "native").touch(exist_ok=False)
         compile_object(source, target)
     else:
         require(entrypoint == "/usr/local/bin/cl" and "/c" in args, "unexpected batch")
@@ -81,7 +83,8 @@ def worker(args):
         barrier = Path(os.environ["GUST_STOCK_BARRIER"])
         (barrier / args[1]).touch(exist_ok=False)
         deadline = time.monotonic() + 15
-        while not all((barrier / worker).exists() for worker in WORKERS):
+        peers = {"native"} if os.environ["GUST_STOCK_FAULT"] == "busy" else WORKERS
+        while not all((barrier / worker).exists() for worker in peers):
             require(time.monotonic() < deadline, "serialized worker dispatch")
             time.sleep(0.02)
     else:
@@ -106,6 +109,16 @@ def worker(args):
             objects[output] = dict(data=base64.b64encode(data).decode(), sha256=hashlib.sha256(data).hexdigest())
     if os.environ["GUST_STOCK_FAULT"] == "damage":
         objects[action["outputs"][-1]]["sha256"] = "0" * 64
+    if os.environ["GUST_STOCK_FAULT"] == "edit":
+        # Both workers already have the original header. Change it on the
+        # fixture client before either valid reply reaches the adapter.
+        if args[1] == "gust-first":
+            require(project == barrier.parent, "unexpected fixture directory")
+            (project / "src/value.h").write_text("#define VALUE 43\n")
+            (barrier / "changed").touch()
+        while not (barrier / "changed").exists():
+            require(time.monotonic() < deadline, "header never changed")
+            time.sleep(0.02)
     print(json.dumps(dict(version=1, decision="executed", image=action["image"],
                           exit_code=0, stdout="", stderr="", outputs=objects)))
 
@@ -192,8 +205,10 @@ if os.path.basename(sys.argv[0]) == "rebrew":
         barrier.mkdir()
         before = resource.getrusage(resource.RUSAGE_CHILDREN)
         start = time.monotonic()
-        result = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=60,
-                                env=dict(env, GUST_STOCK_FAULT=fault, GUST_STOCK_BARRIER=str(barrier)))
+        settings = dict(env, GUST_STOCK_FAULT=fault, GUST_STOCK_BARRIER=str(barrier))
+        if fault == "busy":
+            settings["GUST_WORKERS"] = "gust-first"
+        result = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=60, env=settings)
         after = resource.getrusage(resource.RUSAGE_CHILDREN)
         measured[label] = dict(wall=round(time.monotonic() - start, 3),
                                cpu=round(after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime, 3))
@@ -202,7 +217,11 @@ if os.path.basename(sys.argv[0]) == "rebrew":
         routing = [json.loads(s) for s in result.stderr.splitlines() if s.startswith('{"event":')]
         starts = [r for r in routing if r["event"] == "rebrew_start"]
         results = [r for r in routing if r["event"] in ("rebrew_remote", "rebrew_fallback")]
-        if argv[0] == gust:
+        if fault == "busy":
+            require(len(starts) == 1 and sorted((r["event"], r["worker"]) for r in results) ==
+                    [("rebrew_fallback", ""), ("rebrew_remote", "gust-first")],
+                    f"declined offer missing from trace: {routing}")
+        elif argv[0] == gust:
             expected = 2 if "cmake" in argv else 1
             decision = "rebrew_fallback" if fault else "rebrew_remote"
             require(len(results) == len(starts) == expected and
@@ -247,7 +266,8 @@ add_library(probe OBJECT src/alpha.c src/beta.c)
         _, events = run(args, label, fault)
         local_calls = sorted(name for name in events if name.startswith("local-"))
         expected = [] if args[0] == gust and not fault else ["local-alpha", "local-beta"]
-        require(events.count("launcher") == 2 and local_calls == expected,
+        local_ok = len(local_calls) == 1 if fault == "busy" else local_calls == expected
+        require(events.count("launcher") == 2 and local_ok,
                 f"{label} failed launcher or local fallback check: {events}")
         files = sorted((root / "build/CMakeFiles/probe.dir").rglob("*.obj"))
         require([p.name for p in files] == ["alpha.c.obj", "beta.c.obj"], "incomplete objects")
@@ -259,11 +279,13 @@ add_library(probe OBJECT src/alpha.c src/beta.c)
     original = rebuild("plain-cmake", build)
     require(original == rebuild("worker-cmake", prefix + build), "CMake worker output changed")
     require(original == rebuild("retry-cmake", prefix + build, "disconnect"), "local retry changed output")
-    header.write_text("#define VALUE 43\n")
+    require(original == rebuild("busy", prefix + build, "busy"), "busy worker changed output")
+    retried = rebuild("concurrent-edit", prefix + build, "edit")
     edited = rebuild("plain-edit", build)
+    require(retried == edited, "concurrent edit returned stale worker objects")
     require(all(a != b for a, b in zip(original, edited)), "header edit had no effect")
     require(edited == rebuild("worker-edit", prefix + build), "stale worker output")
-    print("Stock unshare: exact Verify batch, parallel CMake, header edit, damage and disconnect retries passed")
+    print("Stock unshare: exact Verify batch, parallel CMake, concurrent edit, busy, damage and disconnect retries passed")
     print(json.dumps(measured, sort_keys=True))
 
 

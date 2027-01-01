@@ -186,24 +186,41 @@ func (w *rebrewWorkers) serveOffer(ctx context.Context, conn net.Conn, raw json.
 	local := rebrewcompile.OfferResult{Version: 1, Decision: "local"}
 	result := local
 	var offer rebrewcompile.Offer
+	var worker string
+	var stock bool
+	published := make(chan bool, 1)
 	if len(raw) < rebrewcompile.MaxOffer &&
 		rebrewcompile.ReadFrame(bytes.NewReader(append(raw, '\n')), &offer, rebrewcompile.MaxOffer) == nil &&
 		offer.TimeoutMS > 0 && offer.TimeoutMS <= 3_600_000 {
+		stock = offer.Protocol == "gust-stock-rebrew"
+		if stock {
+			offer.Protocol = rebrewcompile.OfferProtocol
+		}
 		_ = conn.SetReadDeadline(time.Time{})
 		ctx, cancel := context.WithTimeout(ctx, time.Duration(offer.TimeoutMS)*time.Millisecond)
 		defer cancel()
 		go func() {
 			var done [1]byte
-			_, _ = conn.Read(done[:])
+			n, _ := conn.Read(done[:])
+			published <- n == 1 && done[0] == '+'
 			cancel()
 		}()
-		result = w.compileOffer(ctx, offer, local)
+		result = w.compileOffer(ctx, offer, local, &worker)
 	}
 	_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	_ = json.NewEncoder(conn).Encode(result)
+	writeErr := json.NewEncoder(conn).Encode(result)
+	if stock {
+		// A validated result can still be rejected during local publication.
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	}
+	if result.Decision == "executed" && writeErr == nil && (!stock || <-published) {
+		w.trace("rebrew_remote", worker)
+	} else if stock || worker != "" {
+		w.trace("rebrew_fallback", worker)
+	}
 }
 
-func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Offer, local rebrewcompile.OfferResult) rebrewcompile.OfferResult {
+func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Offer, local rebrewcompile.OfferResult, worker *string) rebrewcompile.OfferResult {
 	var name string
 	select {
 	case name = <-w.ready:
@@ -218,9 +235,9 @@ func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Of
 	if err != nil {
 		return local
 	}
+	*worker = name
 	cmd, err := w.config.Exec(ctx, name, rebrewActionWorkerCommand)
 	if err != nil {
-		w.trace("rebrew_fallback", name)
 		return local
 	}
 	var request bytes.Buffer
@@ -231,7 +248,6 @@ func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Of
 	cmd.WaitDelay = 2 * time.Second
 	stdout, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {
-		w.trace("rebrew_fallback", name)
 		return local
 	}
 	defer w.start(name)()
@@ -242,10 +258,8 @@ func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Of
 		_ = cmd.Process.Kill()
 	}
 	if err := cmd.Wait(); err != nil || readErr != nil || result.Validate(action) != nil {
-		w.trace("rebrew_fallback", name)
 		return local
 	}
-	w.trace("rebrew_remote", name)
 	return result
 }
 

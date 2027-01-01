@@ -155,7 +155,7 @@ def _offer(run, toolchain):
     _require(env.get("SOURCE_DATE_EPOCH") and env.get("REBREW_RUNNER", "wine") == "wine")
     argv = process["args"]
     root, includes, sources, outputs, dirs = _layout(run, argv)
-    request = dict(protocol="rebrew-compile-action", version=1, toolchain=spec.name,
+    request = dict(protocol="gust-stock-rebrew", version=1, toolchain=spec.name,
                    image=run.image_id, runner="wine", argv=argv, env=env, cwd=process["cwd"],
                    timeout_ms=int(run.timeout * 1000), inputs=_inputs(run, includes, sources),
                    directories=dirs, outputs=sorted(outputs))
@@ -209,15 +209,23 @@ def _execute(run, toolchain, address):
         conn.settimeout(run.timeout)
         with conn.makefile("rb") as stream:
             line = stream.readline((64 << 20) + 1)
-    _require(len(line) <= 64 << 20 and line.endswith(b"\n"))
-    result = json.loads(line)
-    _require(result["version"] == 1 and result["decision"] == "executed" and
-             result["image"] == run.image_id and result["exit_code"] == 0)
-    _require(_offer(run, toolchain) == (request, outputs))
-    completed = toolchain.RunResult(0, result["stdout"], result["stderr"],
-                                    backend="unshare", image_id=run.image_id)
-    _publish(outputs, result["outputs"])
-    return completed
+        _require(len(line) <= 64 << 20 and line.endswith(b"\n"))
+        result = json.loads(line)
+        _require(result["version"] == 1 and result["decision"] == "executed" and
+                 result["image"] == run.image_id and result["exit_code"] == 0)
+        _require(_offer(run, toolchain) == (request, outputs))
+        completed = toolchain.RunResult(0, result["stdout"], result["stderr"],
+                                        backend="unshare", image_id=run.image_id)
+        _publish(outputs, result["outputs"])
+        # Wait for the coordinator to record placement before the build exits.
+        # A lost acknowledgement must never run a published compile twice.
+        try:
+            conn.settimeout(5)
+            conn.sendall(b"+")
+            conn.recv(1)
+        except OSError:
+            pass
+        return completed
 
 
 def _install(package):

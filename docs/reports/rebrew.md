@@ -180,6 +180,7 @@ On 2027-01-01, the [same check](../../scripts/rebrew_stock_unshare.py) exercised
 
 - Plain Verify and Gust both returned two exact verdicts in one batch. A damaged digest on one returned object forced one complete local retry. The checker clears the private project cache between runs because `--no-cache` alone still allowed a run with verdicts and no compiler invocation.
 - CMake ran its own compiler launcher twice. Both workers reached a barrier before either could return. Their i386 COFF objects matched plain builds byte for byte. Changing a shared header changed both objects and matched a fresh plain comparison. Both disconnected workers triggered local retries that also matched.
+- With one busy slot, Gust reported one confirmed remote result and one unassigned fallback. A header change after both workers read the old bytes forced two native retries. Gust reported two fallbacks and zero remote successes, and both objects matched the updated plain build.
 - [Offline tests](../../internal/rebrewcompile/stock_test.py) cover unsafe or unknown flags, changed, ambiguous and symlinked headers, existing objects, damaged results and rollback after a second output races with publication.
 - With jq and GNU time installed, the [paired Verify runner](../../scripts/rebrew-verify-pair.sh) also passed a one-worker all-target comparison on the generated fixture. It rejected reuse after a one-second change to the build clock and detected an injected fallback alongside a successful remote result.
 

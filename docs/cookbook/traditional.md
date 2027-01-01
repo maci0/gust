@@ -36,7 +36,7 @@ For a Verify comparison, preserve local metadata and disable verdict promotion.
 GUST_REBREW=sortie gust --trace=json rebrew verify --all-targets --no-promote --dry-run --no-cache --json
 ```
 
-Check for `rebrew_start` and `rebrew_remote` per dispatched action. `rebrew_fallback` identifies a failed worker. Rebrew can satisfy a compile from its own cache. [The stock check](../reports/rebrew.md#stock-unshare-loopback) proves concurrent dispatch and local retry with synthetic executors.
+Check for `rebrew_start` and `rebrew_remote` per dispatched action. The stock client confirms publication. A decline, worker failure or unconfirmed result emits `rebrew_fallback`. Rebrew can satisfy a compile from its own cache. [The stock check](../reports/rebrew.md#stock-unshare-loopback) proves concurrent dispatch and local retry with synthetic executors.
 
 **Earlier cooperative prototype**. The [worker setup and benchmark tools](../reports/rebrew.md#sortie-comparison-procedure) used a separate executor. That Verify experiment used the [Rebrew guest-root opt-in](https://github.com/maci0/rebrew/pull/151) in the project's existing `[compiler]` table to match sandbox path spellings without moving the checkout. Skip this setting with stock Rebrew.
 
