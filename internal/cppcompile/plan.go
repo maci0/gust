@@ -571,8 +571,10 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	// GCC #pragma once deduplicates equal files only with matching mtimes; sandbox equalizes them.
 	byHash := make(map[string]fact)
 	for _, f := range facts {
-		if prev, ok := byHash[f.file.Hash]; ok && f.once && prev.stamp.Modified != f.stamp.Modified {
-			return a, nil, errors.New("identical headers with #pragma once and different times")
+		if prev, ok := byHash[f.file.Hash]; ok && f.once && (t.Clang || prev.stamp.Modified != f.stamp.Modified) {
+			// Identical worker inputs may share an inode. Clang uses that
+			// identity even when both client headers have the same timestamp.
+			return a, nil, errors.New("ambiguous identical headers with #pragma once")
 		}
 		byHash[f.file.Hash] = f
 	}

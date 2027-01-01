@@ -246,6 +246,9 @@ func (t *Tool) inspectPrograms(ctx context.Context) (*Tool, error) {
 		}
 		t.Files = append(t.Files, f)
 	}
+	if t.Clang {
+		t.state[t.Exe] = t.state[t.Frontend]
+	}
 	if _, err := os.Stat("/etc/ld.so.preload"); !os.IsNotExist(err) {
 		return nil, errors.New("system dynamic loader preload")
 	}

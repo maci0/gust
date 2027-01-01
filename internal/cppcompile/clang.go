@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -14,7 +13,7 @@ import (
 	"gust/internal/store"
 )
 
-var clangPath = regexp.MustCompile(`^/(?:usr/)?(?:lib/llvm-?[0-9]+/)?bin/clang(?:\+\+)?(?:-[0-9]+)?$`)
+var clangPath = regexp.MustCompile(`^/(?:usr/|usr/lib/llvm-?[0-9]+/)?bin/clang(?:\+\+)?(?:-[0-9]+)?$`)
 var clangTarget = regexp.MustCompile(`^(x86_64|aarch64)-(?:unknown-|pc-|none-)?linux-gnu$`)
 
 // IsClang identifies system driver names, including CMake's absolute paths.
@@ -30,9 +29,6 @@ func (t *Tool) inspectClang(ctx context.Context) (*Tool, error) {
 		return nil, errors.New("unverified Clang driver")
 	}
 	t.Clang, t.Frontend = true, real
-	if t.state[t.Exe], err = os.Stat(real); err != nil {
-		return nil, err
-	}
 	return t.inspectPrograms(ctx)
 }
 
@@ -74,15 +70,16 @@ var clangFlag = regexp.MustCompile(`^-f(?:no-)?(?:` +
 	`(?:align-loops|align-functions|strict-flex-arrays|macro-backtrace-limit|error-limit|constexpr-steps|constexpr-depth|template-depth)=[0-9]+)$`)
 
 func (p Invocation) checkClang(args []string) error {
-	if p.Native || p.narrow || p.armAssembler || p.target != "" && !clangTarget.MatchString(p.target) {
+	if p.Native || p.narrow || p.armAssembler {
 		return errors.New("unverified Clang CPU or target")
 	}
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "-f") && !prefixMap.MatchString(arg) && !clangFlag.MatchString(arg) ||
-			arg == "-fno-integrated-as" || arg == "-mllvm" || strings.HasPrefix(arg, "-gen-") ||
+			arg == "-fno-integrated-as" || strings.HasPrefix(arg, "-mllvm") || strings.HasPrefix(arg, "-gen-") ||
 			strings.HasPrefix(arg, "-gcc-") || strings.HasPrefix(arg, "-gsplit-dwarf=") ||
 			strings.HasPrefix(arg, "-object-") || strings.HasPrefix(arg, "-offload") ||
-			strings.HasPrefix(arg, "@") || strings.ContainsAny(arg, "\r\n") {
+			strings.HasPrefix(arg, "@") || strings.ContainsAny(arg, "\r\n") ||
+			arg == "-" || arg == "-o-" || arg == "-MF-" || strings.HasSuffix(arg, ",-") {
 			return fmt.Errorf("unverified Clang option %.80s", strings.SplitN(arg, "=", 2)[0])
 		}
 	}
@@ -90,6 +87,7 @@ func (p Invocation) checkClang(args []string) error {
 }
 
 var asmTemporary = regexp.MustCompile(`"-o" ("[^"\n]+-[0-9a-f]{6}\.s") "-x" "assembler-with-cpp"`)
+var driverTriple = regexp.MustCompile(`"-cc1" "-triple" "([^"]+)"`)
 
 func (p Invocation) clangDryRun(cmd *exec.Cmd) (string, error) {
 	cmd.Args = append(slices.Clone(cmd.Args), "-###")
@@ -97,13 +95,17 @@ func (p Invocation) clangDryRun(cmd *exec.Cmd) (string, error) {
 	if err != nil {
 		return "", errors.New("Clang driver discovery failed")
 	}
-	log := string(data)
+	return p.driverDigest(string(data))
+}
+
+func (p Invocation) driverDigest(log string) (string, error) {
 	target := "x86_64"
 	if p.target != "" {
 		target, _, _ = strings.Cut(p.target, "-")
 	}
-	if strings.Contains(log, "Configuration file:") || strings.Contains(log, " error:") ||
-		!strings.Contains(log, `"-cc1" "-triple" "`+target+"-") || strings.Contains(log, `"-include-pch"`) {
+	triple := driverTriple.FindStringSubmatch(log)
+	if triple == nil || !clangTarget.MatchString(triple[1]) || !strings.HasPrefix(triple[1], target+"-") ||
+		strings.Contains(log, "Configuration file:") || strings.Contains(log, " error:") || strings.Contains(log, `"-include-pch"`) {
 		return "", errors.New("unverified Clang configuration or frontend")
 	}
 	if p.Language == "assembler-with-cpp" {
