@@ -5,13 +5,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"gust/internal/store"
 )
@@ -33,7 +36,11 @@ func inToolchain(name string) bool {
 // WalkToolchain describes the compiler and the library tree that is eligible
 // for pure Zig actions. Empty directories do not affect the identity.
 func (t Tool) WalkToolchain(visit func(name, path string, info fs.FileInfo) error) error {
-	return t.walk(false, func(name string, info fs.FileInfo) error {
+	snapshot, err := t.snapshot(false)
+	if err != nil {
+		return err
+	}
+	return snapshot.visit(func(name string, info fs.FileInfo) error {
 		return visit(name, t.toolPath(name), info)
 	})
 }
@@ -45,22 +52,28 @@ func (t Tool) toolPath(name string) string {
 	return filepath.Join(t.Lib, filepath.FromSlash(name[len("lib/"):]))
 }
 
-func (t Tool) walk(all bool, visit func(name string, info fs.FileInfo) error) error {
+type toolchainSnapshot struct {
+	compiler fs.FileInfo
+	files    libraryTree
+}
+
+func (t Tool) snapshot(all bool) (toolchainSnapshot, error) {
 	info, err := os.Stat(t.Exe)
 	if err != nil {
-		return err
+		return toolchainSnapshot{}, err
 	}
 	if !info.Mode().IsRegular() {
-		return errors.New("unexpected compiler executable")
-	}
-	if err := visit("zig", info); err != nil {
-		return err
+		return toolchainSnapshot{}, errors.New("unexpected compiler executable")
 	}
 	files, err := libraryFiles(t.Lib, all)
-	if err != nil {
+	return toolchainSnapshot{info, files}, err
+}
+
+func (s toolchainSnapshot) visit(fn func(string, fs.FileInfo) error) error {
+	if err := fn("zig", s.compiler); err != nil {
 		return err
 	}
-	return files.visit(visit)
+	return s.files.visit(fn)
 }
 
 type libraryTree []libraryFile
@@ -69,6 +82,18 @@ type libraryFile struct {
 	name     string // lib/ followed by the slash-separated path
 	info     fs.FileInfo
 	children libraryTree
+}
+
+func (files libraryTree) same(other libraryTree) bool {
+	return slices.EqualFunc(files, other, func(a, b libraryFile) bool {
+		if a.name != b.name {
+			return false
+		}
+		if a.info == nil {
+			return a.children.same(b.children)
+		}
+		return store.StampOf(a.info) == store.StampOf(b.info)
+	})
 }
 
 func (files libraryTree) visit(fn func(string, fs.FileInfo) error) error {
@@ -133,9 +158,33 @@ func libraryFiles(lib string, all bool) (libraryTree, error) {
 
 // Fingerprint hashes the compiler and eligible stdlib files (content-based across hosts;
 // memoized while path/size/mode/ctime match).
-func (t Tool) Fingerprint(cache string) (string, error) { return t.fingerprint(cache, false) }
+func (t Tool) Fingerprint(cache string) (string, error) {
+	id, _, err := t.fingerprint(cache, false)
+	return id, err
+}
 
-func (t Tool) fingerprint(cache string, all bool) (string, error) {
+// Both identities start with the same framed compiler bytes. Keep the
+// intermediate state immutable and local to this preflight's Tool.
+type compilerPrefix struct {
+	path  string
+	stamp store.Stamp
+	state hash.Hash
+}
+
+func cloneHash(h hash.Hash) hash.Hash {
+	if c, ok := h.(hash.Cloner); ok {
+		if clone, err := c.Clone(); err == nil {
+			return clone
+		}
+	}
+	return nil
+}
+
+func (t Tool) fingerprint(cache string, all bool) (string, *compilerPrefix, error) {
+	snapshot, err := t.snapshot(all)
+	if err != nil {
+		return "", nil, err
+	}
 	h := sha256.New()
 	version := "zig-only-v2"
 	if all {
@@ -143,7 +192,7 @@ func (t Tool) fingerprint(cache string, all bool) (string, error) {
 	}
 	fmt.Fprintf(h, "%s\x00%s\x00%s\x00", version, t.Exe, t.Lib)
 	var line []byte
-	err := t.walk(all, func(name string, info fs.FileInfo) error {
+	snapshot.visit(func(name string, info fs.FileInfo) error {
 		st := store.StampOf(info)
 		line = append(line[:0], name...)
 		line = strconv.AppendInt(append(line, 0), st.Size, 10)
@@ -153,16 +202,24 @@ func (t Tool) fingerprint(cache string, all bool) (string, error) {
 		h.Write(append(line, '\n'))
 		return nil
 	})
-	if err != nil {
-		return "", err
-	}
 	memo := filepath.Join(cache, "support", "fingerprints", hex.EncodeToString(h.Sum(nil)))
 	if b, err := os.ReadFile(memo); err == nil && store.ValidHash(string(b)) {
-		return string(b), nil
+		return string(b), nil, nil
 	}
-	h.Reset()
+	id, prefix, err := t.hashSnapshot(snapshot, all, time.Now())
+	if err != nil {
+		return "", nil, err
+	}
+	return id, prefix, store.Atomic(memo, 0600, func(w io.Writer) error { _, err := io.WriteString(w, id); return err })
+}
+
+var errToolchainChanged = errors.New("toolchain changed while hashing")
+
+func (t Tool) hashSnapshot(s toolchainSnapshot, all bool, start time.Time) (string, *compilerPrefix, error) {
+	h := sha256.New()
 	buf := make([]byte, 128<<10)
-	err = t.walk(all, func(name string, info fs.FileInfo) error {
+	var line []byte
+	write := func(name string, info fs.FileInfo) error {
 		line = append(line[:0], name...)
 		line = strconv.AppendInt(append(line, 0), info.Size(), 10)
 		h.Write(append(line, 0))
@@ -173,13 +230,37 @@ func (t Tool) fingerprint(cache string, all bool) (string, error) {
 		defer in.Close()
 		n, err := io.CopyBuffer(h, struct{ io.Reader }{in}, buf)
 		if err == nil && n != info.Size() {
-			return errors.New("toolchain changed while hashing")
+			return errToolchainChanged
 		}
 		return err
-	})
-	if err != nil {
-		return "", err
 	}
-	id := hex.EncodeToString(h.Sum(nil))
-	return id, store.Atomic(memo, 0600, func(w io.Writer) error { _, err := io.WriteString(w, id); return err })
+	stamp := store.StampOf(s.compiler)
+	var prefix *compilerPrefix
+	var resumed hash.Hash
+	if p := t.prefix; all && p != nil && p.path == t.Exe && p.stamp == stamp && stamp.SettledAt(start) {
+		resumed = cloneHash(p.state)
+	}
+	if resumed != nil {
+		h = resumed
+	} else {
+		if err := write("zig", s.compiler); err != nil {
+			return "", nil, err
+		}
+		if !all && stamp.SettledAt(start) {
+			if state := cloneHash(h); state != nil {
+				prefix = &compilerPrefix{t.Exe, stamp, state}
+			}
+		}
+	}
+	if err := s.files.visit(write); err != nil {
+		return "", nil, err
+	}
+	after, err := t.snapshot(all)
+	if err != nil {
+		return "", nil, err
+	}
+	if store.StampOf(after.compiler) != stamp || !s.files.same(after.files) {
+		return "", nil, errToolchainChanged
+	}
+	return hex.EncodeToString(h.Sum(nil)), prefix, nil
 }
