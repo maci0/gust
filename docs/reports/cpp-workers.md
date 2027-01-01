@@ -89,6 +89,12 @@ Run the compiler comparison, CMake Ninja fixture and planner checks on Linux x86
 scripts/headless.sh go test -count=1 -v ./internal/app ./internal/cppcompile ./scripts/cppcheck -run 'Test(GCCIgnoresOldPCHEntry|PrecompiledHeadersStayLocal|GCCPrecompiled)'
 ```
 
+The [correction in 7bb4603](https://github.com/ywy50/gust/commit/7bb4603df1777cf4df4fac340e736fb1e4814805) passed `make check`, `make traditional-smoke` and `make smoke` with Go 1.27.5 and Zig 0.17.1. [Strict coverage](../cookbook/verification.md#review-test-coverage) against `0a1055b` exercised 14 of 14 changed statements. The embedded shim passed both [CMake generators](../cookbook/development.md#which-checks-to-run), [19 Clang actions](#clang-objects-and-dependency-files) and [24 MIPS actions](wire.md#mips-cross-objects) on isolated workers. Three nested wrapper checks skipped because ccache was absent. Initial setup errors required a `-trimpath` worker binary and removing a `ZIG_LOCAL_CACHE_DIR` override that redirected a Zig test fixture.
+
+### C++ modules remain local
+
+G++ 16.2.1 compiled a two-file C++20 module with `-std=c++20 -fmodules-ts -c`. The interface exported `int val() {return 42;}` from module `basic`. A second file imported `basic` and returned `val()`. Both actions ran locally under `gust make` with forced remote routing, including after deleting the outputs. Both objects matched plain Make. The `.gnu.c++.README` section of `gcm.cache/basic.gcm` recorded different build times across a one-second boundary. With `SOURCE_DATE_EPOCH=1600000000` and the same build path, the module file also matched.
+
 ## CMake projects
 
 Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:
