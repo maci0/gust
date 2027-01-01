@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,8 +85,8 @@ func (o observation) checkAutomatic(arm string, size, trial int, phase string, p
 	}
 	var hits, compiled, workers int
 	for i, c := range e.Compiles {
-		if c < 0 || e.Hits[i] < 0 {
-			return fmt.Errorf("negative actions")
+		if c < 0 || e.Hits[i] < 0 || c > size+6 || e.Hits[i] > size+6 {
+			return fmt.Errorf("worker action count out of range")
 		}
 		if c+e.Hits[i] > 0 {
 			workers++
@@ -93,18 +94,30 @@ func (o observation) checkAutomatic(arm string, size, trial int, phase string, p
 		hits += e.Hits[i]
 		compiled += c
 	}
-	if hits != o.WorkerHits || compiled != o.RemoteCompiles || workers != o.Workers || o.WallUS <= 0 || o.ClientHits < 0 || o.LocalCompiles < 0 || o.Passes < 0 || o.Passes >= size+6 || o.Passes+o.ClientHits+o.LocalCompiles+hits+compiled != size+6 {
-		return fmt.Errorf("action accounting mismatch at %s trial %d %s", arm, trial, phase)
+	var reason string
+	switch {
+	case hits != o.WorkerHits || compiled != o.RemoteCompiles || workers != o.Workers || o.Requested < int64(workers) || o.Requested > 4:
+		reason = "worker totals do not match"
+	case min(o.ClientHits, o.LocalCompiles, o.Passes, o.Retries) < 0 || max(o.ClientHits, o.LocalCompiles) > size+6 || o.Passes >= size+6 ||
+		o.Passes+o.ClientHits+o.LocalCompiles+hits+compiled != size+6:
+		reason = "invalid action counts"
+	case (phase == "first" || phase == "fresh") && o.ClientHits != 0:
+		reason = "client hit in an empty store"
+	case o.WallUS <= 0 || min(o.CPUUS, o.PeakKiB, o.InBlocks, o.OutBlocks) < 0:
+		reason = "invalid resource measurements"
+	case min(o.Sent, o.Received, o.WireSent, o.WireReceived) < 0 ||
+		workers > 0 && (o.WireSent == 0 || o.WireReceived == 0) ||
+		workers == 0 && max(o.Sent, o.Received, o.WireSent, o.WireReceived) > 0:
+		reason = "worker transfers disagree with placement"
+	case min(o.DirectoryRequests, o.DirectorySent, o.DirectoryReceived, o.Lookups, o.Fetches, o.Stale, o.Found) < 0 ||
+		arm == "baseline" && o.DirectoryRequests != 0 ||
+		o.DirectoryRequests == 0 && max(o.DirectorySent, o.DirectoryReceived, o.Lookups) > 0 ||
+		o.Lookups == 0 && o.Fetches != 0 || o.Fetches == 0 && o.Found != 0 || o.Found > int64(hits) || o.Stale > o.Fetches:
+		reason = "inconsistent directory activity"
+	default:
+		return nil
 	}
-	if o.Requested < int64(workers) || o.Requested > 4 || o.Retries < 0 || o.CPUUS < 0 || o.PeakKiB < 0 || o.InBlocks < 0 || o.OutBlocks < 0 ||
-		o.Sent < 0 || o.Received < 0 || o.WireSent < 0 || o.WireReceived < 0 || o.DirectoryRequests < 0 || o.DirectorySent < 0 || o.DirectoryReceived < 0 ||
-		o.Lookups < 0 || o.Fetches < 0 || o.Stale < 0 || o.Found < 0 || o.Found > int64(hits) || o.Stale > o.Fetches ||
-		workers > 0 && (o.WireSent == 0 || o.WireReceived == 0) || workers == 0 && (o.Sent != 0 || o.Received != 0 || o.WireSent != 0 || o.WireReceived != 0) ||
-		(phase == "first" || phase == "fresh") && o.ClientHits != 0 || arm == "baseline" && o.DirectoryRequests != 0 ||
-		o.DirectoryRequests == 0 && (o.DirectorySent != 0 || o.DirectoryReceived != 0 || o.Lookups != 0) || o.Lookups == 0 && o.Fetches != 0 || o.Fetches == 0 && o.Found != 0 {
-		return fmt.Errorf("invalid counters at %s trial %d %s", arm, trial, phase)
-	}
-	return nil
+	return fmt.Errorf("%s trial %d %s: %s", arm, trial, phase, reason)
 }
 
 type distribution struct {
@@ -128,14 +141,14 @@ func readStudy(path, arm string, size int, pilot bool) (distribution, error) {
 		return d, err
 	}
 	defer f.Close()
-	if _, err := f.Seek(-1, 2); err != nil {
+	if _, err := f.Seek(-1, io.SeekEnd); err != nil {
 		return d, fmt.Errorf("empty study log: %w", err)
 	}
 	var end [1]byte
 	if _, err := f.Read(end[:]); err != nil || end[0] != '\n' {
 		return d, fmt.Errorf("truncated study log")
 	}
-	if _, err := f.Seek(0, 0); err != nil {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return d, err
 	}
 	phases := [...]string{"first", "warm", "fresh", "edit"}
@@ -203,6 +216,94 @@ func checkFirstFive(path, arm string, size int) error {
 	return nil
 }
 
+type studyBlock struct {
+	path, arm         string
+	size, first, last int
+	pilot             bool
+}
+
+// A resume must be a prefix of the same experiment. Never skip missing
+// pilots, reuse an incomplete trial or switch the workload between arms.
+func nextStudyBlock(root string, pilotOnly bool) (studyBlock, error) {
+	var done studyBlock
+	files, err := os.ReadDir(root)
+	if err != nil {
+		return done, err
+	}
+	pending := map[string]bool{}
+	for _, file := range files {
+		name := file.Name()
+		if strings.HasSuffix(name, ".jsonl") && (strings.HasPrefix(name, "pilot-") || strings.HasPrefix(name, "natural-")) {
+			pending[name] = true
+		}
+	}
+	size := 0
+	for _, n := range studySizes {
+		qualified := true
+		for _, arm := range arms {
+			name := fmt.Sprintf("pilot-%d-%s.jsonl", n, arm)
+			path := filepath.Join(root, name)
+			delete(pending, name)
+			d, err := readStudy(path, arm, n, true)
+			if err != nil {
+				return done, fmt.Errorf("%s: %w", name, err)
+			}
+			if d.trials < 2 {
+				if len(pending) > 0 {
+					return done, fmt.Errorf("later evidence exists before %s completed", name)
+				}
+				return studyBlock{path, arm, n, d.trials + 1, 2, true}, nil
+			}
+			qualified = qualified && d.qualifies()
+		}
+		if qualified {
+			size = n
+			break
+		}
+	}
+	if size == 0 {
+		return done, fmt.Errorf("no automatic workload qualified, full study blocked")
+	}
+	var samples [2]distribution
+	for i, arm := range arms {
+		name := "natural-" + arm + ".jsonl"
+		delete(pending, name)
+		samples[i], err = readStudy(filepath.Join(root, name), arm, size, false)
+		if err != nil {
+			return done, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	if len(pending) > 0 {
+		return done, fmt.Errorf("unexpected evidence beyond the first qualifying size %d", size)
+	}
+
+	var expected [2]int
+	for block := range 10 {
+		for pos := range arms {
+			i := (block + pos) % 2
+			last := (block + 1) * 10
+			if samples[i].trials >= last {
+				expected[i] = last
+				continue
+			}
+			if samples[1-i].trials != expected[1-i] {
+				return done, fmt.Errorf("out-of-order samples before %s trial %d", arms[i], samples[i].trials+1)
+			}
+			if pilotOnly {
+				return done, nil
+			}
+			path := filepath.Join(root, "natural-"+arms[i]+".jsonl")
+			return studyBlock{path, arms[i], size, samples[i].trials + 1, last, false}, nil
+		}
+	}
+	for i, d := range samples {
+		if !d.qualifies() {
+			return done, fmt.Errorf("inconclusive automatic distribution for %s: %+v", arms[i], d)
+		}
+	}
+	return done, nil
+}
+
 func TestAutomaticDistribution(t *testing.T) {
 	if *studyRoot == "" {
 		if *pilotsOnly {
@@ -239,68 +340,22 @@ func TestAutomaticDistribution(t *testing.T) {
 			t.Fatalf("expected %s, got %q (%v)", pair[2], out, err)
 		}
 	}
-	check := func(path, arm string, size int, pilot bool) distribution {
-		d, err := readStudy(path, arm, size, pilot)
+	for {
+		b, err := nextStudyBlock(root, *pilotsOnly)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return d
-	}
-	size := 0
-	for _, n := range studySizes {
-		ok := true
-		for _, arm := range arms {
-			path := filepath.Join(root, fmt.Sprintf("pilot-%d-%s.jsonl", n, arm))
-			d := check(path, arm, n, true)
-			if d.trials == 0 {
-				measureTrials(t, bin(arm), path, arm, 1, 2, n, true, false, true, true)
-				d = check(path, arm, n, true)
-			}
-			if d.trials != 2 {
-				t.Fatal("two complete pilots required per revision")
-			}
-			t.Logf("pilot %d %s %+v", n, arm, d)
-			ok = ok && d.qualifies()
+		if b.path == "" {
+			return
 		}
-		if ok {
-			size = n
-			break
+		measureTrials(t, bin(b.arm), b.path, b.arm, b.first, b.last, b.size, true, false, true, b.pilot)
+		d, err := readStudy(b.path, b.arm, b.size, b.pilot)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if size == 0 {
-		t.Fatal("no automatic workload qualified, full study blocked")
-	}
-	if *pilotsOnly {
-		return
-	}
-	for block := range 10 {
-		for i := range arms {
-			arm := arms[(block+i)%2]
-			path := filepath.Join(root, "natural-"+arm+".jsonl")
-			d := check(path, arm, size, false)
-			if d.trials >= 5 {
-				if d.withCompile == 0 {
-					t.Fatal("study failed first-five check")
-				}
-			}
-			if d.trials > 100 {
-				t.Fatal("too many trials")
-			}
-			last := (block + 1) * 10
-			if d.trials >= last {
-				continue
-			}
-			if d.trials < block*10 {
-				t.Fatal("missing earlier block")
-			}
-			measureTrials(t, bin(arm), path, arm, d.trials+1, last, size, true, false, true, false)
+		if d.trials != b.last {
+			t.Fatalf("%s verified %d trials, expected %d", b.arm, d.trials, b.last)
 		}
-	}
-	for _, arm := range arms {
-		d := check(filepath.Join(root, "natural-"+arm+".jsonl"), arm, size, false)
-		t.Logf("sample %s %+v", arm, d)
-		if d.trials != 100 || !d.qualifies() {
-			t.Fatalf("inconclusive automatic distribution for %s", arm)
-		}
+		t.Logf("size=%d arm=%s pilot=%v %+v", b.size, b.arm, b.pilot, d)
 	}
 }
