@@ -60,6 +60,8 @@ jobs:
             echo '::warning::Bubblewrap unavailable, verifying local C3 outputs only'
             make c3check C3_MODE=--local
           fi
+      - name: Verify local Cargo replay without sccache or workers
+        run: GUST_TEST_RUSTC="$(rustup which rustc)" scripts/headless.sh go test ./internal/app -run '^TestCargoLocalReplay$' -count=1
       - name: Check the generated graph on Zig 0.16.0
         shell: bash
         run: |

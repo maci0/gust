@@ -21,6 +21,7 @@ make check
 | `internal/app` | Command line, build coordination, traces and the shim's Go counterpart |
 | `internal/zig` | Zig discovery, fingerprints, input scanning, action keys and compiler protocol |
 | `internal/compiler` | ELF, library and sandbox helpers shared by the native compilers |
+| `internal/linker` | Native compiler checks, linker smoke probes and local fallback |
 | `internal/cppcompile` | GCC options, input discovery, action keys and isolated worker execution |
 | `internal/rustcompile` | Rust compiler identity, dependency scans, action keys and isolated worker execution |
 | `internal/gocompile` | Go package action admission, portable manifests and isolated execution |
@@ -73,6 +74,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
 | `make buildtoolcheck` | Compare [Autotools, Meson and SCons builds](traditional.md#verify-the-integration) against plain GCC on an offline worker |
 | `make bitbakecheck` | Stage Gust as a [BitBake native dependency](traditional.md#bitbake) and check worker placement, object parity and replay |
+| `make rustcheck` | Compare a [Cargo workspace](verification.md#cargo-workspace) with plain builds, including worker placement, edit invalidation, errors and worker loss |
 | `make shimcheck` | Test the embedded Zig shim |
 | `make reprocheck` | Compare outputs across directories, time zones, workers and tools for [reproducible builds](reproducible-builds.md) |
 | `make enginecheck` | Verify the comparison engines |

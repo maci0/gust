@@ -234,6 +234,12 @@ func (p Invocation) isNativeLink() bool {
 	return (p.kind == "bin" || p.kind == "proc-macro") && slices.Contains(p.emissions, "link")
 }
 
+// LocalCacheable excludes obvious private inputs before running a dependency
+// scan. Action.Local checks the complete dependency set after the scan.
+func (p Invocation) LocalCacheable() bool {
+	return !p.isNativeLink() && !slices.ContainsFunc(p.externs, func(path string) bool { return strings.HasSuffix(path, ".so") })
+}
+
 func (p Invocation) WorkerSlots() int {
 	if p.isNativeLink() && p.lto {
 		return 2

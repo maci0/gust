@@ -142,6 +142,12 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [x] **Native linker comparison**. [ELF checks](../../scripts/linkcheck/link_test.go) and [rotated GCC and Clang measurements](../reports/linkers.md) cover LLD, mold and Wild, including two Wild incompatibilities.
 - [ ] **Faster C and C++ linking**. [Design](../designs/linking.md). Measure installed linker options end to end. Preserve the project default and explicit selections. Offer verified opt-in acceleration where compatible, trace the choice, check native outputs, symbols, libraries and failure handling, and leave unsupported cross links untouched.
 
+#### Native C and C++ linker selection
+
+[Doctor](../contracts/cli.md#installation-check) verifies opt-in linkers with [fresh probes](../../internal/linker/probe_test.go) and [per-driver diagnostics](../../internal/app/doctor_linker_test.go).
+
+[`GUST_LINKER`](../cookbook/traditional.md#native-links) opts into local GCC and Clang links. [Driver tests](../../internal/traditional/linker_test.go) cover project choices, Make, Ninja and CMake forwarding. [Failure tests](../../internal/linker/run_test.go) cover retry, cancellation and library exclusions. [Real GCC and Clang objects and archives](../../internal/linker/archive_test.go) keep implicit LTO on the project linker. Compare [compile-only dispatch costs](../reports/delegation.md#compile-only-dispatch-with-native-linker-selection) separately from [ELF qualification and link measurements](../reports/linkers.md). Remaining work includes limiting concurrent links on low-memory clients and checking debug info with GDB and perf.
+
 ### 5. More compilers
 - [ ] **Stock Rebrew workers**. The [stock unshare adapter](../designs/rebrew.md#stock-61950-client-adapter) preserves the project and runner settings through `gust cmake` and `gust rebrew verify`. [Loopback evidence](../reports/rebrew.md#stock-unshare-loopback) covers two concurrent synthetic workers, edited headers and native retries. Verify real MSVC output and Sortie placement with compatible action executors before the six-target Guild comparison. The separate [OCI boundary](../reports/rebrew.md#stock-runtime-boundary) remains serialized for Wine.
 
@@ -177,10 +183,14 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 ### 6. Cargo and Rust
 
 - [x] **Compiler wrapper**. Auto `sccache` for `gust cargo`/`rustc` preserving explicit wrappers and incremental builds ([traditional.md](../cookbook/traditional.md)).
-- [ ] **Direct Rust workers**. [Design](../designs/rust-workers.md). **Done:** local-first overflow ([rust-routing.md](../reports/rust-routing.md)), local library caching, kept Cargo sessions ([rust-rebuilds.md](../reports/rust-rebuilds.md)), saved portable `--rustc`, Debian/Ubuntu GCC links. **Next:** local cache without workers/high `-j` and bundled sysroot upload.
-- [ ] **Procedural macros and Rust links**. Verified GNU driver/linker/startup/lib links checked by [offline fixture](../cookbook/development.md) (including client/worker macro loading). **Remaining:** full workspace comparisons.
-- [ ] **Large Cargo workspaces**. Verify 8-worker concurrency, LTO memory/concurrency caps, independent scan/compile limits, coordinated uploads, and cold vs runtime-warm full telemetry.
-- [ ] **Parallel Rust transfers**. Up to 4 on-demand Sortie connections/worker sharing locks/cache; verify offline fault handling and 1- vs 8-worker scaling.
+- [x] **Direct Rust workers**. [Design](../designs/rust-workers.md). Local-first overflow ([rust-routing.md](../reports/rust-routing.md)), [local cache across worker and job counts](../../internal/app/cargo_cache_test.go), kept Cargo sessions ([rust-rebuilds.md](../reports/rust-rebuilds.md)), saved portable `--rustc`, Debian/Ubuntu GCC links, [bundled sysroot upload](../../internal/worker/rust_test.go) and [verified mount reuse](../../internal/rustcompile/sysroot_test.go).
+- [x] **Procedural macros and Rust links**. Verified GNU driver, linker, startup files, libraries and macro loading in the [offline fixture](../cookbook/development.md). [Four-worker workspace](../reports/rust-rebuilds.md#cargo-workspace-on-four-sortie-workers) matched plain Cargo through library edits, a macro change, failure and simulated worker loss.
+- [ ] **Large Cargo workspaces**. [Eight simultaneous streams](../../internal/fleet/rust_connections_test.go), [independent scan and compile limits](../../internal/app/cargo_cache_test.go), [weighted LTO slots](../../internal/worker/rust_test.go), [shared uploads](../../internal/worker/slots_test.go) and [cold and warm telemetry](../reports/rust-rebuilds.md#one-and-eight-offline-workers) verified. Measure memory during concurrent large LTO links. Slot limits alone do not bound peak bytes per link.
+- [x] **Parallel Rust transfers**. [Connection and fault tests](../../internal/fleet/rust_connections_test.go) cover up to four on-demand Sortie connections per worker with shared locks and cache. [One and eight offline workers](../reports/rust-rebuilds.md#one-and-eight-offline-workers) compared against plain Cargo and the previous worker protocol.
+
+#### Native Rust linking in 0.11
+
+[Native Rust linker selection](../designs/rust-linking.md) works for eligible Cargo and direct rustc programs on x86-64 GNU/Linux. [Checks and measurements](../reports/rust-links.md) verify LLD selection, mold retry, Wild bypass, custom drivers and cross-target diagnostics. Larger workspaces, bundled LLD and speed gains remain open.
 
 ## Release readiness
 

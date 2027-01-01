@@ -106,6 +106,7 @@ ENVIRONMENT
   GUST_ZIG_SHIM     Select auto, go, zig or a trusted executable path
   GUST_TRACE        Set to 1 for traces or json for compiler events
   GUST_CPP_SCAN_JOBS    Maximum simultaneous C and C++ dependency scans
+  GUST_LINKER       Native linker: default, auto, mold, lld or wild
   GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
   GUST_RUSTC        Absolute Rust compiler path for Cargo
   GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
@@ -209,7 +210,7 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		"aarch64-unknown-cosmo-cc", "aarch64-unknown-cosmo-c++":
 		return runCosmo(ctx, opts, name, args), true
 	case "rustc":
-		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}), true
+		return traditional.Run(ctx, name, args, traditional.Options{Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass}), true
 	case "zig":
 		exe, err := traditional.Lookup(zigName())
 		if err != nil {
@@ -227,6 +228,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	}
 	if len(args) >= 2 && args[0] == "__hare" {
 		return hareShim(args[1:])
+	}
+	if traditional.IsLinkShim() {
+		return traditional.LinkShim(ctx, args)
 	}
 	if len(args) == 2 && args[0] == "__keep" {
 		if fleet.Keep(args[1]) != nil {
@@ -252,6 +256,9 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 	}
 	if len(args) > 0 && args[0] == "__shell-exec" {
 		return shellExec(ctx, args[1:])
+	}
+	if code, ok := traditional.RustLink(ctx, filepath.Base(os.Args[0]), args); ok {
+		return code
 	}
 	trace, _ := strconv.ParseBool(os.Getenv("GUST_TRACE"))
 	opts := options{trace: trace, json: os.Getenv("GUST_TRACE") == "json"}

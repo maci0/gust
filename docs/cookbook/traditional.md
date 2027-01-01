@@ -157,6 +157,40 @@ With BitBake 2.16.0 on PATH, the `en_US.UTF-8` locale, GNU Make, GCC and Bubblew
 make bitbakecheck
 ```
 
+## Native links
+
+Gust preserves the project linker by default. On Linux x86-64 or AArch64, opt into a local linker for eligible GCC and Clang executable or shared-library links. The linker must be installed on an absolute `PATH` entry. No worker needs it.
+
+Try the first verified candidate in the order mold, LLD, Wild. Check the [linker trace](../contracts/cli.md) for the choice and any retry.
+
+```sh
+GUST_LINKER=auto gust --trace make -j4
+```
+
+For CMake 3.21+ with Ninja or Makefiles, opt in at initial configuration and at build time. CMake caches separate C and C++ linker launchers. Existing project or user settings take precedence.
+
+```sh
+GUST_LINKER=lld gust cmake -S . -B build-fast
+GUST_LINKER=lld gust --trace cmake --build build-fast
+```
+
+CMake 3.27+ can request [linker-generated dependency files](https://cmake.org/cmake/help/latest/variable/CMAKE_LINK_DEPENDS_USE_LINKER.html). Gust keeps the original linker for `--dependency-file` because LLD and mold rewrote system paths and Wild converted relative input names to absolute paths in a GCC test. The trace reports `preserve linker dependency file`. Projects that use CMake's own dependency tracking can take the accelerated path.
+
+Direct compiler commands and bare Make or Ninja driver calls use the same policy. `GUST_LINKER=default` or `--no-cache` preserves the original route. Setting `mold`, `lld` or `wild` requests that linker only. On eligible links, a missing candidate or failed C or C++ smoke probe gives a diagnostic and status 2. `auto` tries the next candidate and eventually keeps the project linker. Changing this setting does not force a build system to relink up-to-date outputs.
+
+Explicit linker selections, driver wrappers, cross targets, LTO, linker scripts, stdin, unsupported options and non-link steps keep the project route. Gust checks direct ELF inputs and ordinary archives, including named libraries under `-L` or `LIBRARY_PATH`, for foreign objects and GCC or LLVM LTO sections. Thin archives stay with the project driver. Wild skips explicit libraries and repeated object paths. Mold skips `--gc-sections`. See [compatibility findings](../research/cpp-and-linkers.md#native-link-selection).
+
+If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
+
+After the LTO checks in `ddc5648`, four rotating rounds on Linux x86-64 gave these median times for a native C++ link with 512 extra debug objects. The baseline ran the driver directly with GNU ld 2.47. Accelerated runs included Gust. The fixture verified ELF metadata, symbols, execution and the constructor count.
+
+| Driver | Plain | LLD 23.1.7 | mold 3.0.0 | Wild 0.11.0 |
+| --- | ---: | ---: | ---: | ---: |
+| G++ 16.2.1 | 204.0 ms | 68.4 ms | 58.8 ms | 37.3 ms |
+| Clang++ 23.1.7 | 206.6 ms | 86.8 ms | 81.8 ms | 56.8 ms |
+
+The largest speedup was 5.47×. The measured G++ peak RSS fell from 79,688 to 15,778 KiB with Wild, but [process accounting can miss detached linker work](../reports/linkers.md). These measurements cover links of precompiled objects. They do not establish a 10,000× speedup or a 99% resource saving for whole builds.
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):
@@ -268,15 +302,31 @@ gust --trace cargo build
 gust --trace cargo build -j 32
 ```
 
-Uses installed `sccache` locally (and for direct `gust rustc`), or overflows to Linux x86-64 Bubblewrap workers when `-j` exceeds local CPUs (`GUST_ROUTE=remote` forces remote; see [rust-routing.md](../reports/rust-routing.md)). Gust sets `RUSTC_WRAPPER` to the shim's Rust entry point.
+Cargo uses installed `sccache` locally, as does direct `gust rustc`. Without sccache, Linux x86-64 Cargo builds use Gust's verified cache for nonincremental libraries even without workers. Local links and macro consumers stay with rustc. To check reuse, run `gust --trace=json cargo build --release` twice with a clean target directory and look for `rustc` hits.
+
+Gust sets `RUSTC_WRAPPER` to the shim's Rust entry point. Jobs overflow to Linux x86-64 Bubblewrap workers when `-j` exceeds client slots. `GUST_ROUTE=remote` forces remote attempts. See [routing measurements](../reports/rust-routing.md).
 
 Gust fingerprints `rustc`, its runtime, and sysroot, uploading the runtime by hash once per worker. Dependency scans gather declared package/workspace/`OUT_DIR` files, externs, and sysroot files. Incremental dirs from profiles are stripped on distributed jobs (`CARGO_INCREMENTAL=1` keeps jobs local/incremental). Tune `GUST_RUST_SCAN_JOBS`, `GUST_RUST_LOCAL_JOBS`, and `GUST_RUST_LOCAL_PACKAGES` (for macros needing extra files or inherited env); build scripts run locally under Cargo.
 
 Workers link supported executables, build scripts, and proc macros using the client's GNU driver, startup files, libraries, and linker (including hashed `rust-lld`/`gcc-ld` when bundled LLD is selected); Clang and unsupported links stay local while libraries still distribute. Local library compiles also cache ([rust-workers.md](../designs/rust-workers.md#results-from-the-client)), cutting 32-crate clean rebuilds to [0.8 s vs 32 s](../reports/rust-rebuilds.md).
 
-Up to four on-demand Sortie connections per worker transfer files concurrently (sharing cache and compile slots; see [configuration.md](../contracts/configuration.md#environment-variables)). JSON `rustc` events log scan, queue, staging, compile, transfer, uncompressed (`sent_bytes`/`received_bytes`) and stream (`wire_sent_bytes`/`wire_received_bytes`) bytes, plus `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` (`0` on worker runtime hit), and `tool_wire_sent_bytes`. Illegal-instruction failures warn once and fall back locally ([troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction)).
+Up to four on-demand Sortie connections per worker transfer files concurrently, sharing cache and [compile slots](../contracts/configuration.md#environment-variables). JSON `rustc` events log scan, queue, staging, compile, transfer, uncompressed (`sent_bytes`/`received_bytes`) and stream (`wire_sent_bytes`/`wire_received_bytes`) bytes, plus `connect_ms`, `tool_setup_ms`, `tool_sent_bytes` and `tool_wire_sent_bytes`. Setup includes the runtime and selected sysroot files. A warm runtime can still need new standard libraries. Illegal-instruction failures warn once and fall back locally ([troubleshooting](troubleshooting.md#a-rust-worker-cpu-lacks-an-instruction)).
 
-Gust sets `CARGO_INCREMENTAL=0` only when unset (`CARGO_INCREMENTAL=1` disables `sccache` since `sccache` 0.19.0 fails version probes). Existing `RUSTC_WRAPPER` (even empty), `--config`, `-C`, config includes, unreadable configs, and config-level `CARGO_INCREMENTAL` overrides leave Cargo in control. Select `sccache` explicitly with `RUSTC_WRAPPER=sccache gust cargo build`.
+Only the automatic sccache route sets `CARGO_INCREMENTAL=0`, and only when unset. `CARGO_INCREMENTAL=1` disables automatic sccache since 0.19.0 fails version probes. Existing `RUSTC_WRAPPER` (even empty), `--config`, `-C`, config includes, unreadable configs, and config-level `CARGO_INCREMENTAL` overrides leave Cargo in control. Select `sccache` explicitly with `RUSTC_WRAPPER=sccache gust cargo build`.
+
+### Local Rust linker selection
+
+On Linux x86-64 with native GNU Rust, request a verified local linker for an ordinary Cargo program or direct rustc binary build.
+
+```sh
+GUST_LINKER=auto gust --trace=json cargo build
+```
+
+`auto` tries LLD, mold and Wild in order. Rust 1.90 and later normally use LLD already. The [measured sample](../reports/rust-links.md) was fastest with Gust's default settings. Unset `GUST_LINKER` or use `default` to preserve the existing route.
+
+Changing the preference takes effect on the next actual link. Cargo resolves its configuration first. Explicit wrappers, `-Clinker`, link arguments, foreign targets, LTO, libraries and unsupported driver options bypass selection. Eligible binaries stay local even with workers enrolled. Only rustc sees the temporary driver directory in `PATH`. Keep the default if a program embeds that variable.
+
+Look for a `linker` event with reason `selected` and check for a later retry. Gust reports these traces after the command, outside rustc diagnostics. Wild with external libraries stays on the project linker. A staged output with unverifiable runtime requirements retries the original driver, as does an unsuccessful candidate unless interrupted. A missing explicitly requested linker fails an eligible link through rustc.
 
 ### Try the Rust example
 

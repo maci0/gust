@@ -19,11 +19,13 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh env A=b go test -run X -bench Y ./internal/zig' '( scripts/traditional-smoke.sh )' \
     'make coverage BASE=v0.10.0' 'scripts/headless.sh go run ./scripts/changecheck .scratch/coverage.out' \
     'make projectcheck' 'scripts/headless.sh go run ./scripts/projectcheck --size 256' \
+    'make rustcheck' 'scripts/headless.sh go test ./scripts/rustcheck -args -rust-gust=bin/gust' \
     'make zigsurvey' 'make zigsurvey-public-coverage' 'scripts/headless.sh go run ./scripts/zigsurvey --public' \
     'make buildtoolcheck' 'make bitbakecheck' \
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
     'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar' \
     'scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' \
+    'scripts/headless.sh bash scripts/rustlink/check.sh bin/gust 7' \
     'make kernelwire' 'scripts/headless.sh bash scripts/kernelwire/check.sh linux.tar' \
     'make harecheck' 'scripts/headless.sh bash scripts/harecheck/check.sh bin/gust' \
     'scripts/headless.sh bash scripts/harecheck/coverage.sh bin/gust .scratch/coverage.out' \

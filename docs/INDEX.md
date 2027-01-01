@@ -45,6 +45,7 @@ audience: users, operators, contributors
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | Go archive and binary parity on Sortie | [Go package measurements](reports/go-builds.md) |
 | Hare cache, worker and edit checks | [Hare measurements](reports/hare.md) |
+| Rust linker selection, symbol versions and edited builds | [Native Rust links](reports/rust-links.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
 | Cold compiler output capture | [Capture measurements](reports/capture.md) |
 | Cold builds with empty and populated compiler caches | [Combined measurements](reports/cold-builds.md) · [First Maker compilation](reports/cold-builds.md#first-maker-compilation) |
@@ -101,13 +102,14 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |
 | [Inspect or prune one enrolled worker](designs/worker-cache.md) | Implemented |
 | [Install and update without a checkout](designs/install.md) | In progress |
-| [Link C, C++ and Rust faster](designs/linking.md) | Planned |
+| [Link C, C++ and Rust faster](designs/linking.md) | In progress |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Prefix more build commands with Gust](designs/build-tools.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
 | [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
+| [Opt into faster native Rust links](designs/rust-linking.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 | [Hare compiler stages](designs/hare.md) | Implemented |
 

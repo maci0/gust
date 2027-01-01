@@ -26,8 +26,8 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
-| `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust go` | [Distribute supported Go builds](../cookbook/traditional.md#go-packages) with an existing `-trimpath`. Pass other commands to Go |
+| `gust cargo`, `gust rustc` | [Use installed sccache, Gust's local Cargo library cache or enrolled workers](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings. [Optional native linker selection](../cookbook/traditional.md#local-rust-linker-selection) keeps eligible binaries local |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
 | `gust c3c` | [Cache supported C3 programs and objects](../cookbook/traditional.md#c3) and offer portable objects to enrolled workers with `GUST_ROUTE=remote` |
@@ -63,6 +63,7 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
 | `GUST_DISTCC=sortie` | Use the [opt-in Sortie transport](../cookbook/distcc.md) when distcc is available and no distcc host or SSH setting is explicit |
 | `GUST_DISTCCD` | Absolute path to a compatible distccd on each selected worker |
+| `GUST_LINKER` | Preserve the project default or request `auto`, `mold`, `lld` or `wild` for eligible native links |
 | `--local` | Disable automatic remote compilation. Explicit external wrappers keep their settings |
 | `--no-cache` | Invoke the underlying tool directly. Its own cache still applies |
 | `GUST_CACHE_DIR` | Override the `gust` directory under the OS user cache directory |
@@ -72,7 +73,9 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 
 Direct Zig, Cargo, Hare, GCC build and experimental Rebrew routes accept `--workers` and `--via`. Wrapped shells (`gust bash`, `gust zsh` and shells in `/etc/shells`) prepend a temporary shim directory for installed tools. Shell shims forward worker selection flags only to Zig and Cargo. For Make, Ninja and CMake inside a shell, use saved enrollment or environment overrides. `--trace`, `--local` and `--no-cache` apply normally. Optional distcc uses saved enrollment or environment overrides. Lines ending in `[Zig shim]` come from the embedded binary.
 
-Each JSON trace line has an `event` field (filter stderr for lines starting with `{`):
+Each JSON trace line has an `event` field (filter stderr for lines starting with `{`).
+
+With `GUST_LINKER` enabled, `linker` events identify the compiler driver in `command`, the linker in `name` and the decision in `reason`. A `selected` event marks an attempted link. A later `default` with a retry reason means the project linker ran instead.
 
 | Event | Meaning |
 | --- | --- |
@@ -185,6 +188,14 @@ gust doctor
 ```
 
 Reports `ok`, `info` (missing optional tools), or `problem` (with fix; exits 1). `--json` outputs `version`, `revision`, `platform`, `healthy`, and `checks` (`name`, `status`, `detail`, `fix`). Runs `zig version` locally without contacting workers; use `gust workers check` for workers.
+
+With `GUST_LINKER` unset or set to `default`, doctor skips linkers. To test all three candidates with local GCC and Clang on PATH, run
+
+```sh
+GUST_LINKER=auto gust doctor --json
+```
+
+Each `linker.mold`, `linker.lld` or `linker.wild` result names the drivers tested. If neither named driver exists, doctor tries `cc`. The drivers link and run temporary native C and C++ programs under a shared 15-second budget. They ignore previous probe results and leave them unchanged. A pass with any driver is `ok`. No pass is informational for `auto` and a problem for an explicitly named linker. Invalid settings produce a `linker` problem. Project flags and compiler overrides still affect actual selection.
 
 ## Shell completion
 

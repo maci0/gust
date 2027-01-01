@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -17,6 +18,13 @@ func selectRust(o Options) compiler {
 	return compiler{program: optional("sccache"), label: "sccache", settings: serverFallback()}
 }
 
+// CargoLocalCache keeps Cargo's usual sccache path when available.
+func CargoLocalCache(o Options) bool {
+	return runtime.GOOS == "linux" && runtime.GOARCH == "amd64" &&
+		os.Getenv("CARGO_INCREMENTAL") != "1" && selectRust(o).program == "" &&
+		(o.CargoRustc != "" || os.Getenv("RUSTC") != "" || os.Getenv("CARGO_BUILD_RUSTC") != "" || optional("rustc") != "")
+}
+
 func configureCargo(cmd *exec.Cmd, args []string, o Options) {
 	if o.CargoWrapper != "" && !cargoSettings(args).wrapper {
 		path := o.CargoWrapper
@@ -25,7 +33,7 @@ func configureCargo(cmd *exec.Cmd, args []string, o Options) {
 			path = shim
 		}
 		cmd.Env = append(cmd.Env, "RUSTC_WRAPPER="+path, "GUST_INTERNAL_RUST_SOCKET="+o.CargoSocket)
-		o.trace("cargo", "direct Rust workers")
+		o.trace("cargo", "direct Rust coordinator")
 		return
 	}
 	c := selectRust(o)

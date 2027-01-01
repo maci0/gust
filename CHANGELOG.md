@@ -19,12 +19,16 @@
 - `gust c3c` caches eligible [C3 freestanding programs and objects](docs/cookbook/traditional.md#c3). Portable compile-only actions can run on Bubblewrap workers.
 - On Linux, Gust caches Zig executable links to project shared objects, including `-rpath` and versioned filenames. [Verification](docs/cookbook/verification.md#shared-library-consumers) covers loader paths, library edits and clean rebuilds.
 - `gust upgrade` is an alias for [`gust update`](docs/cookbook/update.md).
-- `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
-- A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
-- Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
 - [`gust hare build`](docs/cookbook/traditional.md#hare) caches eligible Hare 0.26.3 module and QBE outputs on Linux x86-64 and can send misses to workers. Assembly and linking stay local.
 - Prefix [Autotools, Meson and SCons](docs/cookbook/traditional.md#autotools) with Gust. Configuration stays local. Named compiler actions can use existing wrappers and workers. `gust bitbake` delegates to BitBake. A [standalone native recipe](docs/cookbook/traditional.md#bitbake) makes Gust available inside a task.
 - The experimental [Rebrew worker route](docs/cookbook/traditional.md#rebrew) can dispatch fixed-clock stock 6.195.0 unshare compiles from Verify and CMake to compatible action workers. [Synthetic checks](docs/reports/rebrew.md#stock-unshare-loopback) cover parallel compilation and native fallback.
+- Opt into verified native GCC and Clang linker choices with [`GUST_LINKER`](docs/cookbook/traditional.md#native-links). Explicit project choices win and a failed accelerated link retries with the project driver.
+- [`gust doctor`](docs/contracts/cli.md#installation-check) checks requested linkers with fresh native C and C++ probes and identifies the drivers that passed.
+- Linux x86-64 Cargo builds can [reuse verified nonincremental libraries](docs/cookbook/traditional.md#cargo-and-rustc) without sccache or enrolled workers, at any job count. Workers receive selected sysroot files with the compiler runtime and reuse them across matching crates.
+- `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
+- A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
+- Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
+- Opt into [local Rust linker selection](docs/cookbook/traditional.md#local-rust-linker-selection) for native GNU/Linux x86-64 Cargo and rustc programs. Gust preserves custom linkers and checks runtime version requirements before publishing.
 
 ## 0.10.1 - 2027-01-01
 

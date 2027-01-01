@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"gust/internal/linker"
 )
 
 type Options struct {
@@ -41,6 +43,10 @@ func (o Options) trace(tool, decision string) {
 
 // Run forwards all tool args unchanged (incl. make -j and Cargo --) with child-only env overrides.
 func Run(ctx context.Context, tool string, args []string, opts Options) int {
+	if err := linker.Validate(os.Getenv("GUST_LINKER")); !opts.NoCache && err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 2
+	}
 	if !BuildFrontend(tool) && tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
@@ -93,6 +99,9 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		opts.trace(tool, "pass through")
 	case tool == "cargo":
 		configureCargo(cmd, args, opts)
+		if done := prepareRustLink(cmd, tool, args, opts); done != nil {
+			defer done()
+		}
 		if opts.CargoWrapper != "" && !terminalInput() {
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			cmd.WaitDelay = 2 * time.Second
@@ -110,6 +119,10 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			}()
 		}
 	case tool == "rustc":
+		if done := prepareRustLink(cmd, tool, args, opts); done != nil {
+			defer done()
+			break
+		}
 		c := selectRust(opts)
 		if c.program == "" || c.wrapped(exe) {
 			opts.trace(tool, "no automatic wrapper")
@@ -120,6 +133,14 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		c := compiler{program: opts.CPPLauncher, label: "native C and C++ workers"}
 		if c.program == "" {
 			c = selectCompiler(opts, opts.sortieDistcc(cmd))
+		}
+		if linker.Enabled() && !slices.Contains(compilers, tool) {
+			dir, err := c.installLinkShim(cmd, opts, os.Executable)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "gust: cannot prepare linker:", err)
+				return 126
+			}
+			defer os.RemoveAll(dir)
 		}
 		switch {
 		case tool == "cmake":
@@ -147,12 +168,17 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			} else {
 				opts.trace(tool, "compilers absent or already wrapped")
 			}
-		case c.program == "":
-			opts.trace(tool, "no eligible compiler wrapper")
 		case c.wrapped(exe):
 			opts.trace(tool, "existing compiler wrapper")
 		default:
-			c.direct(cmd, exe, tool, args, opts)
+			if code, ok := linker.Run(ctx, exe, args, linker.Options{Trace: opts.Trace, TraceJSON: opts.TraceJSON}); ok {
+				return code
+			}
+			if c.program == "" {
+				opts.trace(tool, "no eligible compiler wrapper")
+			} else {
+				c.direct(cmd, exe, tool, args, opts)
+			}
 		}
 	}
 	if tool == "makepkg" {

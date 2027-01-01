@@ -39,6 +39,8 @@ For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can
 
 Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
 
+Only opt into a different native linker when requested. `GUST_LINKER=auto` probes mold, LLD and Wild. In `--trace=json`, check `linker` events for `reason` equal to `selected` and verify no retry to `default` followed.
+
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 
 ## See what happened
@@ -61,11 +63,13 @@ gust --trace=json zig build 2> gust-trace.jsonl
 | `cache` | Cache maintenance note in `reason` |
 | `summary` | Build totals |
 
-Check `remote` events to confirm distribution. Local CPUs run first, so small builds emit none; Cargo overflows only with `-j` above local CPU count (e.g., `gust cargo build -j 32`). Direct Rust events report `command: "rustc"`; inspect `local` reasons for Cargo fallback. Use `GUST_ROUTE=remote` to force remote placement and `--trace` to inspect wrapper selection.
+Check `remote` events to confirm distribution. Local CPUs run first. Cargo overflows only with more jobs than client slots, as in `gust cargo build -j 32`. Direct Rust events report `command: "rustc"`. Without sccache or workers, eligible Linux x86-64 Cargo libraries can still report `hit` after a `local Rust cache miss`. Use `GUST_ROUTE=remote` to force remote placement and `--trace` to inspect wrapper selection.
 
 In Zig summaries, `workers_requested: 0` confirms no worker reservation. A positive count includes cancelled or failed opens. Automatic Zig builds can wait up to one second before opening an SSH gateway for a short queue.
 
-For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms`, and `tool_setup_ms`; inspect `wire_sent_bytes` / `wire_received_bytes` for compressed traffic and `tool_sent_bytes` to check whether the worker already held the compiler runtime.
+For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms` and `tool_setup_ms`. Inspect `wire_sent_bytes` / `wire_received_bytes` for action traffic. Setup counts the compiler runtime and selected sysroot files in `tool_sent_bytes` and `tool_wire_sent_bytes` (before and after framing and compression).
+
+For opt-in local Rust links, `GUST_LINKER=auto` tries LLD first. Cargo freshness still applies. Check the final `linker` decision after Cargo exits. A retry or an unsupported selection uses the original linker.
 
 Zig workers can compile stripped release-mode C objects for explicit x86-64 and AArch64 Linux musl targets. Host C dependencies, custom search paths and complex preprocessing remain local. With a built source checkout, use `scripts/headless.sh go run ./scripts/fleetcheck --c-objects` to verify the route offline.
 
@@ -101,6 +105,7 @@ Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview 
 ## When something goes wrong
 
 1. Run `gust doctor --json` and follow `fix` for any `status: "problem"` check.
+   With `GUST_LINKER` enabled, read each `linker.*` detail for driver-specific results. A pass with GCC does not guarantee that Clang passed.
 2. Rerun with `--trace` and inspect the reason.
 3. Rerun with `--no-cache`; if that fails, fix the project or toolchain.
 4. Run `gust workers check` if remote work is missing.

@@ -35,6 +35,30 @@ func holdRustStream(t *testing.T, p *Pool) *slot {
 	return s
 }
 
+func TestRustEightConcurrentWorkers(t *testing.T) {
+	names := []string{"gust-1", "gust-2", "gust-3", "gust-4", "gust-5", "gust-6", "gust-7", "gust-8"}
+	fixture := fakePool(t, names...)
+	fixture.config.WorkerSlots = 1
+	var links RustLinks
+	t.Cleanup(links.Close)
+	p := fixtureRustPool(t, fixture, &links, store.Sum(nil))
+	var held []*slot
+	for range names {
+		held = append(held, holdRustStream(t, p))
+	}
+	contacts(t, names...)
+	p.mu.Lock()
+	active := p.active
+	extra := p.reserve(nil, nil, false)
+	p.mu.Unlock()
+	if active != len(names) || extra != nil {
+		t.Fatalf("expected eight busy single-slot workers, got %d active, extra=%v", active, extra)
+	}
+	for _, s := range held {
+		p.release(s, nil, nil, nil)
+	}
+}
+
 func TestRustSortieConnectionsGrowAndReuse(t *testing.T) {
 	for _, via := range []bool{false, true} {
 		name := "direct"

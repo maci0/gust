@@ -160,6 +160,40 @@ Reproduce [C/C++](../reports/cpp-preprocessing.md) and [Rust](../reports/rust-in
 make input-check
 ```
 
+## Cargo workspace
+
+On Linux x86-64 use a native Rust toolchain, GNU C driver and Bubblewrap with user namespaces. The default uses `/usr/bin/rustc` and Cargo beside it. Set `GUST_TEST_RUSTC` to another real compiler with the same layout. The local cache check hides sccache and uses no workers.
+
+```sh
+GUST_TEST_RUSTC=/usr/bin/rustc scripts/headless.sh go test ./internal/app -run '^TestCargoLocalReplay$' -count=1
+```
+
+Compare clean release builds of 16 libraries, a procedural macro and a program with plain Cargo. One isolated offline worker is the default. Each phase checks SHA-256, executable bits, program output and placement. The error case checks Cargo exit 101 and the rendered diagnostic. The last phase repairs the source and simulates a lost worker.
+
+```sh
+make rustcheck
+```
+
+Compare eight offline workers with independent stores. Allow several GiB of scratch disk. To compare another Gust executable add `-rust-baseline` and its absolute path to `RUSTCHECK_FLAGS`.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-workers=8 -rust-size=32"
+```
+
+On a system where rustc already uses the installed LLD, include [an edited library on a worker and the final link on the client](../reports/rust-links.md). The comparison requires one LLD selection, no linker retry and byte parity with plain Cargo. This option only uses the offline workers.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-size=2 -rust-local-link"
+```
+
+Use up to four trusted, already enrolled Sortie workers. Unset `GUST_WORKERS` first. This run never provisions or clears machines. The failure simulation remains offline.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-live"
+```
+
+The [workspace fixture](../../scripts/rustcheck/workspace_test.go) reports wall and CPU milliseconds, peak single-process RSS in KiB, block reads and writes, action wire bytes sent/received, setup payload/wire bytes sent and summed phase milliseconds. Simulated workers share the client's resource accounting. Timings have no pass threshold.
+
 ## Review test coverage
 
 Run the Go suite and [handbook checks](../docs_test.go) with instrumentation. The [change report](../../scripts/changecheck/main.go) compares tracked files to the merge base with `origin/main`. Fetch the base first and stage new files so Git includes them. PR checks use the base commit from GitHub.

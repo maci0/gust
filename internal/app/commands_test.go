@@ -94,6 +94,7 @@ func TestSizes(t *testing.T) {
 }
 
 func TestDoctor(t *testing.T) {
+	t.Setenv("GUST_LINKER", "")
 	bin := t.TempDir()
 	put := func(name, body string) {
 		t.Helper()
@@ -132,6 +133,11 @@ func TestDoctor(t *testing.T) {
 		t.Fatalf("missing optional tools: %+v", got)
 	}
 	put("zig", "echo 0.17.1")
+	t.Setenv("GUST_LINKER", "invalid")
+	if got := run(1); got["linker"].Status != "problem" {
+		t.Fatalf("invalid linker: %+v", got)
+	}
+	t.Setenv("GUST_LINKER", "")
 	put("ccache", "exit 9")
 	if got := run(0); got["zig"].Status != "ok" || got["ccache"].Status != "ok" {
 		t.Fatalf("%+v", got)
