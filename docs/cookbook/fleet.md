@@ -52,7 +52,7 @@ make build
 scripts/headless.sh env GOMAXPROCS=3 GUST_TEST_ZIG=zig go test -count=3 -v ./scripts/fleetcheck -run '^TestDiscoverZigResults$' -args -discovery-gust="$PWD/bin/gust"
 ```
 
-For independent compiler-start counts, repeat each command with `-count=1` and append `-discovery-exec` to its arguments. This requires `strace` and permission to trace child processes. Keep its times separate. Remove the temporary baseline directory after saving the sanitized evidence.
+For independent compiler-start counts, repeat each command with `-count=1` and append `-discovery-exec` to its arguments. This requires `strace` and permission to trace child processes. Keep its times separate. To capture [the CSV columns](../reports/zig-discovery-offline.csv), append `-discovery-csv="$PWD/.scratch/controlled.csv"` to every invocation, starting with an absent file. Run the three timed baseline trials and the traced baseline first, then the three candidate trials and the traced candidate. Remove the temporary baseline directory after saving the sanitized evidence.
 
 Measure assignment to two known holders in symbolic ranges, excluding directory I/O and worker connections.
 
