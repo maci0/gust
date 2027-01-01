@@ -64,6 +64,10 @@ func (d Directory) folder(key string) (string, error) {
 	return filepath.Join(d.path, key[:2], key), nil
 }
 
+func openFolder(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+}
+
 func (d Directory) Record(ctx context.Context, key, name string) error {
 	if !validName(name) {
 		return errInvalid
@@ -92,7 +96,7 @@ func (d Directory) update(ctx context.Context, key string, loc Location, publish
 	}
 	// Keep the directory inode when empty. Locks on replaced files would
 	// not serialize simultaneous publishers and conditional invalidations.
-	dir, err := os.Open(path)
+	dir, err := openFolder(path)
 	if errors.Is(err, fs.ErrNotExist) && !publish {
 		return nil
 	}
@@ -174,7 +178,7 @@ func (d Directory) Begin(ctx context.Context, keys []string) (*Scan, map[string]
 			s.Close()
 			return nil, nil, errors.Join(err, ctx.Err())
 		}
-		f, err := os.Open(path)
+		f, err := openFolder(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			first[key] = nil
 			continue
