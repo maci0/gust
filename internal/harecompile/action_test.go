@@ -45,7 +45,15 @@ func fixture(t *testing.T) ([]string, []string) {
 
 func plan(t *testing.T, s *store.Store, id, stage string, args, env []string) *Plan {
 	t.Helper()
-	p, err := Prepare(s, id, stage, args, env)
+	var hash string
+	if stage == "qbe" {
+		data, err := os.ReadFile(args[4])
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash = store.Sum(data)
+	}
+	p, err := Prepare(s, id, stage, args, env, hash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +107,7 @@ func TestReject(t *testing.T) {
 	args, env := fixture(t)
 	reject := func(a, e []string) {
 		t.Helper()
-		if _, err := Prepare(s, testID, "harec", a, e); err == nil {
+		if _, err := Prepare(s, testID, "harec", a, e, ""); err == nil {
 			t.Fatal("accepted", a)
 		}
 	}
@@ -143,6 +151,21 @@ func TestPortableOutputs(t *testing.T) {
 	got, err := os.ReadFile(newArgs[7])
 	if err != nil || string(got) != strings.Replace(ssa, args[10], newArgs[10], 1) {
 		t.Fatalf("%q, %v", got, err)
+	}
+	if p.SSA.Hash != store.Sum([]byte(ssa)) || q.SSA.Hash != store.Sum(got) || q.SSA.Hash == p.SSA.Hash {
+		t.Fatal("SSA identity must include the exact restored debug paths")
+	}
+	if err := os.Rename(newArgs[7], q.SSA.Path); err != nil {
+		t.Fatal(err)
+	}
+	backend := []string{"-t", "amd64_sysv", "-o", newArgs[5] + "x.s.tmp", q.SSA.Path}
+	if _, err := Prepare(s, testID, "qbe", backend, nil, q.SSA.Hash); err != nil {
+		t.Fatal(err)
+	}
+	replacement := string(got) + "# unrelated bytes\n"
+	write(t, q.SSA.Path, replacement)
+	if _, err := Prepare(s, testID, "qbe", backend, nil, q.SSA.Hash); err == nil || !strings.Contains(err.Error(), "changed after compilation") {
+		t.Fatal("accepted replaced SSA", err)
 	}
 	if b, err := os.ReadFile(newArgs[9]); err != nil || len(b) != 0 {
 		t.Fatal("empty typedef lost")
@@ -201,15 +224,15 @@ func TestBackend(t *testing.T) {
 		t.Fatal("stale SSA hit")
 	}
 	for _, bad := range [][]string{args[:3], append(slices.Clone(args[:4]), "relative.ssa")} {
-		if _, err := Prepare(s, testID, "qbe", bad, nil); err == nil {
+		if _, err := Prepare(s, testID, "qbe", bad, nil, ""); err == nil {
 			t.Fatal("unsafe backend invocation")
 		}
 	}
-	if _, err := Prepare(&store.Store{Dir: input}, testID, "qbe", args, nil); err == nil {
+	if _, err := Prepare(&store.Store{Dir: input}, testID, "qbe", args, nil, store.Sum([]byte("dbgfile \"/new/path\"\n"))); err == nil {
 		t.Fatal("unwritable snapshot")
 	}
 	write(t, input, "dbgfile \"unterminated\n")
-	if _, err := Prepare(s, testID, "qbe", args, nil); err == nil {
+	if _, err := Prepare(s, testID, "qbe", args, nil, store.Sum([]byte("dbgfile \"unterminated\n"))); err == nil {
 		t.Fatal("broken debug record")
 	}
 }

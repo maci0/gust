@@ -148,10 +148,20 @@ func TestHareRecovery(t *testing.T) {
 	if st, err := os.Stat(out); err != nil || st.Size() == 0 {
 		t.Fatal("unpublished compiler output")
 	}
+	ssa := strings.TrimSuffix(out, ".tmp")
+	if err := os.Rename(out, ssa); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ssa, []byte("# replaced after compilation\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if run("qbe", "-t", "amd64_sysv", "-o", root+"/x.s.tmp", ssa) != nil || local != 4 || recorded != 1 {
+		t.Fatal("replaced SSA reached the worker")
+	}
 	if err := os.Remove(b.paths["qbe"]); err != nil {
 		t.Fatal(err)
 	}
-	if run("harec", args...) != nil || local != 4 {
+	if run("harec", args...) != nil || local != 5 {
 		t.Fatal("stale tool identity accepted")
 	}
 }

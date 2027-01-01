@@ -110,6 +110,7 @@ func imports(data []byte) ([]string, error) {
 type Plan struct {
 	Action
 	Upload   []store.File
+	SSA      store.File // exact frontend output, including client debug paths
 	original []store.File
 	outputs  []string
 	debug    map[string]string
@@ -198,7 +199,7 @@ func (p *Plan) frontend(args, env []string) error {
 	return nil
 }
 
-func (p *Plan) backend(s *store.Store, args []string) error {
+func (p *Plan) backend(s *store.Store, args []string, expectedSSA string) error {
 	if len(args) != 3 || args[0] != "-o" || !strings.HasSuffix(args[1], ".s.tmp") || !strings.HasSuffix(args[2], ".ssa") {
 		return errUnsupported
 	}
@@ -206,6 +207,9 @@ func (p *Plan) backend(s *store.Store, args []string) error {
 	data, err := p.add(args[2], "input.ssa")
 	if err != nil {
 		return err
+	}
+	if p.original[0].Hash != expectedSSA {
+		return errors.New("Hare SSA changed after compilation")
 	}
 	// QBE emits a numbered .file for each unique dbgfile. Preserve identity
 	// and order without copying absolute debug paths into the worker store.
@@ -230,7 +234,7 @@ func (p *Plan) backend(s *store.Store, args []string) error {
 	return nil
 }
 
-func Prepare(s *store.Store, id, stage string, args, env []string) (*Plan, error) {
+func Prepare(s *store.Store, id, stage string, args, env []string, expectedSSA string) (*Plan, error) {
 	p := &Plan{Action: Action{ToolID: id, Stage: stage}, debug: map[string]string{}}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -246,7 +250,7 @@ func Prepare(s *store.Store, id, stage string, args, env []string) (*Plan, error
 	case stage == "harec" && len(args) >= 2 && args[0] == "-a" && args[1] == "x86_64":
 		err = p.frontend(args[2:], env)
 	case stage == "qbe" && len(args) >= 2 && args[0] == "-t" && args[1] == "amd64_sysv":
-		err = p.backend(s, args[2:])
+		err = p.backend(s, args[2:], expectedSSA)
 	default:
 		err = errUnsupported
 	}
@@ -317,6 +321,9 @@ func (p *Plan) Record(s *store.Store) (store.Result, error) {
 	for i, role := range p.roles() {
 		data, err := read(p.outputs[i])
 		if err == nil && i == 0 {
+			if p.Stage == "harec" {
+				p.SSA = file(strings.TrimSuffix(p.outputs[0], ".tmp"), data)
+			}
 			data, err = p.convert(data, false)
 		}
 		if err != nil {
@@ -359,6 +366,9 @@ func (p *Plan) Install(s *store.Store, r store.Result) error {
 		}); err != nil {
 			return err
 		}
+	}
+	if p.Stage == "harec" {
+		p.SSA = file(strings.TrimSuffix(p.outputs[0], ".tmp"), output[0])
 	}
 	return nil
 }

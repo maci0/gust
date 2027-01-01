@@ -113,8 +113,9 @@ func TestHareWorker(t *testing.T) {
 	if err := os.WriteFile(args[8], []byte("export fn main() void = void;"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	var expectedSSA string
 	for _, stage := range []string{"harec", "qbe"} {
-		p, err := harecompile.Prepare(s, tool.Key(), stage, args, nil)
+		p, err := harecompile.Prepare(s, tool.Key(), stage, args, nil, expectedSSA)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,6 +129,7 @@ func TestHareWorker(t *testing.T) {
 			}
 		}
 		if stage == "harec" {
+			expectedSSA = p.SSA.Hash
 			if err := os.Rename(args[5], dir+"x.ssa"); err != nil {
 				t.Fatal(err)
 			}

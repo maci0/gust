@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -187,20 +186,22 @@ func (b *hareBuild) compile(req rustRequest, execute func(context.Context) (stor
 	}
 	// Only forward SSA from a known module invocation. In particular,
 	// harec without -M can embed checkout paths in runtime strings.
+	var expectedSSA string
 	if stage == "qbe" && len(req.Args) > 0 {
-		if _, ok := b.ssa.Load(req.Args[len(req.Args)-1]); !ok {
+		hash, ok := b.ssa.Load(req.Args[len(req.Args)-1])
+		if !ok {
 			return local("unverified Hare SSA producer")
 		}
+		expectedSSA = hash.(string)
 	}
-	p, err := harecompile.Prepare(b.cache, b.tools.Key(), stage, req.Args, req.Env)
+	p, err := harecompile.Prepare(b.cache, b.tools.Key(), stage, req.Args, req.Env, expectedSSA)
 	if err != nil {
 		return local(err.Error())
 	}
 	e.Key, e.Name = p.Key(), p.Namespace
 	rememberSSA := func() {
 		if stage == "harec" {
-			out := req.Args[slices.Index(req.Args, "-o")+1]
-			b.ssa.Store(strings.TrimSuffix(out, ".tmp"), true)
+			b.ssa.Store(p.SSA.Path, p.SSA.Hash)
 		}
 	}
 	if err := b.tools.Verify(); err != nil {
