@@ -9,7 +9,7 @@ const phases={
   edit:['4 · Rebuild after changing one input','The client changes one embedded value in checkout B without changing its length. Both the client and workers keep their step 3 results. Only actions affected by the edit need a different result.']
 };
 const routes={
-  natural:['Automatic scheduling · Larger build','The same four VMs are available. Gust chooses the job count and where to compile.'],
+  natural:['Automatic scheduling · Larger build','Gust chooses the job count and where to compile.'],
   fleet:['Automatic scheduling · Small build','Gust chose where to compile. Four Sortie VMs were available, but the client finished every compilation itself. No worker returned a result.'],
   remote:['Forced remote compilation','Gust sent eligible work to four Sortie VMs. Steps that require the client still ran locally.'],
   control:['X570 local simulation','The client and four worker processes ran on the same X570 machine. No remote VMs took part.']
@@ -168,9 +168,9 @@ function render(){
   byId('tag').textContent=routes[route][0]+' · '+status;
   byId('heading').textContent=phases[phase][0];
   const graph=rows[0][0]?.automatic;
-  const host=graph?.Workload==='json-direct'?' The X570 client talks directly to four Sortie VMs. These are real VMs, separate from the local simulation.':'';
-  byId('experiment').textContent=routes[route][1]+host+(graph?' This workload builds '+graph.Programs+
-    (graph.Workload?' Zig programs that parse JSON':' generated Zig programs')+' and six related actions.':'');
+  const host=graph?.Workload==='json-direct'?' The X570 client talks directly to four Sortie VMs.':'';
+  byId('experiment').textContent=routes[route][1]+host+(graph?' Each build has '+(graph.Programs+6)+
+    ' compiler actions, including '+graph.Programs+(graph.Workload?' generated Zig programs that parse JSON.':' generated Zig programs.'):'');
   byId('setup').textContent=phases[phase][1]+(rows[0].length<published?
     ' Showing the first '+rows[0].length+' matched trials. The CSV includes all '+published+' baseline trials.':'');
   byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');

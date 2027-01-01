@@ -70,6 +70,7 @@ audience: users, operators, contributors
 | Session reuse savings | [Session measurements](reports/sessions.md) |
 | Cold worker connections and patch base copies | [Worker setup measurements](reports/worker-setup.md) |
 | Before and after worker cache discovery | [Automatic under load](https://ywy50.github.io/gust/?route=natural) · [Small automatic build](https://ywy50.github.io/gust/?route=fleet) · [Forced remote](https://ywy50.github.io/gust/?route=remote) · [X570 simulation](https://ywy50.github.io/gust/?route=control) · [Report and protocol](reports/worker-cache-discovery.md) |
+| How to verify automatic distribution | [Selection checks](https://ywy50.github.io/gust/?route=natural#pilots) · [Participation during measurement](reports/worker-cache-discovery.md#participation-during-measurement) |
 | What the location index costs | [Compare routes](https://ywy50.github.io/gust/#routes) · [Object placement](https://ywy50.github.io/gust/#placement) · [Scale](https://ywy50.github.io/gust/#scale) · [Directory measurements](reports/routing.md#reading-actual-directory-records) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |

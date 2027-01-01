@@ -55,6 +55,14 @@ The 80-program direct pilot failed because neither version compiled on a VM duri
 
 Both step 3 builds on both versions received worker results. Both revisions also had a local-only first build. These pilots establish that the workload can exercise the required path. They contribute **zero pairs** to the 100-pair study. The full study must demonstrate distribution again.
 
+### Participation during measurement
+
+The publication check rejected the first ten pairs as a standalone comparison. The baseline had a new worker compilation on four out of ten step 1 builds. The candidate had one on nine out of ten. Each version needed at least five. The runner retained all ten pairs, including the six baseline builds that compiled only on the client. Continuing to 100 pairs was planned in advance. Every subsequent check includes the entire prefix. No pilot or measurement was repeated to replace a local-only outcome.
+
+**First 20 pairs, including all ten original pairs.** New worker compilations occurred in 11 of 20 initial builds before discovery and 16 of 20 with discovery. Seven and fourteen builds respectively used multiple VMs for new compilations. The [baseline](cache-discovery/natural-baseline.jsonl) and [candidate](cache-discovery/natural-candidate.jsonl) both passed the independent publication check at this point. These numbers are provisional.
+
+In step 3 the original route restored 2 of 3,320 actions (0.06%). With discovery it restored 80 (2.41%). The client still compiled 3,199 of those 3,320 actions on the new version. The median duration rose from 7.91 to 8.46 seconds. Keep this experiment separate from the forced remote and simulated results.
+
 ## What each build starts with
 
 The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
