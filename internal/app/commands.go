@@ -67,6 +67,8 @@ var commands = []command{
 	{name: "meson", about: "Wrap C and C++ drivers during meson compile", tool: true},
 	{name: "scons", about: "Wrap SCons C and C++ object actions", tool: true},
 	{name: "bitbake", about: "Run BitBake with its own task environment", tool: true},
+	{name: "dotnet", about: "Run dotnet with native compiler workers for builds", tool: true},
+	{name: "msbuild", about: "Run installed MSBuild with native compiler workers", tool: true},
 	{name: "cargo", about: "Run Cargo with sccache", tool: true},
 	{name: "go", about: "Run Go with package workers", tool: true},
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},

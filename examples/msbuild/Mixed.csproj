@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net$(NETCoreAppMaximumVersion)</TargetFramework>
+    <NativeCompiler Condition="'$(NativeCompiler)' == ''">gcc</NativeCompiler>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableTargetingPackDownload>false</EnableTargetingPackDownload>
+  </PropertyGroup>
+
+  <Target Name="CompileNative" BeforeTargets="CoreCompile"
+          Inputs="answer.c;answer.h" Outputs="$(IntermediateOutputPath)answer.o">
+    <Exec Command="&quot;$(NativeCompiler)&quot; -O2 -fPIC -c answer.c -o &quot;$(IntermediateOutputPath)answer.o&quot;" />
+  </Target>
+  <Target Name="LinkNative" AfterTargets="Build"
+          Inputs="$(IntermediateOutputPath)answer.o" Outputs="$(TargetDir)libanswer.so">
+    <Exec Command="&quot;$(NativeCompiler)&quot; -shared &quot;$(IntermediateOutputPath)answer.o&quot; -o &quot;$(TargetDir)libanswer.so&quot;" />
+  </Target>
+</Project>

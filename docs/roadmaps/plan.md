@@ -162,7 +162,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | [Gentoo Portage (`emerge`)](https://devmanual.gentoo.org/eclass-reference/make.conf/index.html) | Wrap eligible source compilation within the ebuild environment. Preserve Portage's sandbox, USE flags, compiler flags and merge phases. Compare packages from the same pinned repository and profile with binary package reuse disabled for the tested build |
   | Rebrew | [Design](../designs/rebrew.md). [Full Guild Wine verification](../reports/rebrew.md) matched 19,840 verdicts across all six targets on the earlier draft. [Upstream loopback checks](../reports/rebrew.md#upstream-action-loopback) matched both Verify bindings and all three CMake Release objects against native MSVC. Live Sortie and full Guild acceptance on the upstream transport remain open |
   | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
-  | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
+  | MSBuild | [Native compiler design](../designs/msbuild.md). The [mixed project](../../examples/msbuild), [offline checker](../../scripts/msbuildcheck/msbuild_test.go) and [SDK comparison](../reports/msbuild.md) cover GCC tasks. Managed compilers and MSVC on Windows workers remain open. |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
 

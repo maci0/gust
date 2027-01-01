@@ -39,6 +39,8 @@ USAGE
   gust [options] meson [arguments...]
   gust [options] scons [arguments...]
   gust [options] bitbake [arguments...]
+  gust [options] dotnet [arguments...]
+  gust [options] msbuild [arguments...]
   gust [options] cargo [arguments...]
   gust [options] go [arguments...]
   gust [options] rebrew [arguments...]
@@ -69,6 +71,8 @@ TOOLS
   meson          Wrap named C and C++ drivers during meson compile
   scons          Wrap eligible C and C++ object actions
   bitbake        Let BitBake manage its isolated task environment
+  dotnet         Route native compiles from dotnet build or dotnet msbuild
+  msbuild        Run installed MSBuild with native compiler workers
   cargo          Use enrolled Rust workers or select installed sccache
   go             Distribute eligible Go package builds with -trimpath
   rebrew         Run installed Rebrew with its own compiler and isolation
@@ -131,6 +135,9 @@ EXAMPLES
   gust ./configure CC=gcc            Select GCC for a later gust make
   gust meson compile -C build        Build a configured Meson project
   gust scons -j4                     Build four SCons jobs in parallel
+  gust dotnet build                  Build a .NET project or solution
+  gust dotnet msbuild build.proj     Run MSBuild through the SDK
+  gust msbuild build.proj            Use the standalone MSBuild driver
   gust cargo build --release         Build a release with Cargo
   gust go build -trimpath ./...      Compile Go packages on workers
   gust hare build                    Build with the installed Hare driver
@@ -173,7 +180,7 @@ func getenv(key, def string) string {
 // runTool runs a build tool or compiler. It reports false for any other name.
 func runTool(ctx context.Context, opts options, name string, args []string) (int, bool) {
 	extra := traditional.BuildFrontend(name)
-	if extra || slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
+	if extra || slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "dotnet", "msbuild", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
 		if err := traditional.Enter(name); err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 126, true
@@ -202,6 +209,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runRebrew(ctx, opts, args), true
 	case "cargo":
 		return runCargo(ctx, opts, args), true
+	case "dotnet", "msbuild":
+		return runMSBuild(ctx, opts, name, args), true
 	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++":
 		return runCPP(ctx, opts, name, args), true
 	case "cosmocc", "cosmoc++", "unknown-unknown-cosmo-cc", "unknown-unknown-cosmo-c++",

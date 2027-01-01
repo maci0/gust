@@ -26,6 +26,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Meson | `gust meson setup build` locally, then `gust meson compile -C build` |
 | SCons | `gust scons -j4` for eligible object actions without a configured site |
 | BitBake | `gust bitbake` delegates. Use a declared native Gust dependency inside the recipe and verify the task trace separately |
+| MSBuild | `gust dotnet build`, `gust dotnet msbuild` or installed `gust msbuild` |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Go 1.27 on Linux amd64 | `gust go build -trimpath ./...` when the build already uses `-trimpath` |
@@ -38,6 +39,8 @@ For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the exp
 For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can suppress both. Go owns cgo, links and any `GOCACHEPROG`. Explicit `-toolexec` and builds without `-trimpath` stay local.
 
 Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
+
+For MSBuild, the driver reports `local` for managed tools. Look for `remote` or `hit` on `gcc` actions from Unix tasks. MSVC and managed compilers have no worker route.
 
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 

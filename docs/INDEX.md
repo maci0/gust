@@ -41,6 +41,7 @@ audience: users, operators, contributors
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
+| Native and managed MSBuild output parity | [MSBuild measurements](reports/msbuild.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | Go archive and binary parity on Sortie | [Go package measurements](reports/go-builds.md) |
@@ -110,6 +111,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 | [Hare compiler stages](designs/hare.md) | Implemented |
+| [Native C and C++ from MSBuild](designs/msbuild.md) | Implemented |
 
 ## Research
 
@@ -130,6 +132,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [C3](research/c3.md) | Which outputs and host inputs does a C3 action have? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
 | [Hare](research/hare.md) | How do tool timestamps, imports and source paths affect a module build? |
+| [MSBuild](research/msbuild.md) | Which MSBuild tasks expose a native compiler? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports
