@@ -3,9 +3,65 @@ package zig
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
+	"syscall"
 	"unicode/utf8"
+
+	"gust/internal/store"
 )
+
+var configDigest = regexp.MustCompile("^[a-f0-9]{32}$")
+
+// Zig's addConfigHeader writes one header just before invoking the compiler.
+// Snapshot only declared, single-header directories in the project cache.
+// The ordinary post-compile check still needs the same bytes.
+func (f *Foreign) configHeaders(known map[string]string) {
+	root, err := os.OpenRoot(f.projectCache)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	prefix := filepath.Join(f.projectCache, "o") + "/"
+	budget := int64(64 << 20)
+	for _, dir := range f.Search {
+		digest, ok := strings.CutPrefix(dir, prefix)
+		if !ok || !configDigest.MatchString(digest) {
+			continue
+		}
+		if name, data := configHeader(root, digest, budget); name != "" {
+			budget -= int64(len(data))
+			known[filepath.Join(dir, name)] = store.Sum(data)
+		}
+	}
+}
+
+func configHeader(root *os.Root, digest string, budget int64) (string, []byte) {
+	sub := filepath.Join("o", digest)
+	d, err := root.OpenFile(sub, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return "", nil
+	}
+	defer d.Close()
+	files, err := d.Readdir(2)
+	if err != nil || len(files) != 1 || !files[0].Mode().IsRegular() ||
+		filepath.Ext(files[0].Name()) != ".h" || files[0].Size() > budget {
+		return "", nil
+	}
+	name := files[0].Name()
+	dir := filepath.Join(root.Name(), sub)
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil || real != dir {
+		return "", nil
+	}
+	data, ok := readC(root, filepath.Join(sub, name), files[0])
+	if !ok {
+		return "", nil
+	}
+	return name, data
+}
 
 type headerUse struct{ macro, dir string }
 

@@ -8,9 +8,92 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gust/internal/store"
 )
+
+func TestGeneratedConfigHeader(t *testing.T) {
+	dir := scratch(t)
+	include := "project-cache/o/" + strings.Repeat("a", 32)
+	path := filepath.Join(dir, include, "config.h")
+	put(t, dir, "a.c", "#include <config.h>\nint answer = VALUE;\n")
+	p, err := foreignPlan(t, dir, "build-obj", "--cache-dir", "project-cache", "-I"+include, "a.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Cache = t.TempDir() // isolated compiler, original generated inputs
+	p.Foreign.Search = p.Foreign.Search[:1]
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Make every timestamp too fresh for the ordinary clock check.
+	start := time.Now().Add(-time.Hour)
+	if _, found := p.Before(s)[path]; found {
+		t.Fatal("observed a nonexistent cache directory")
+	}
+	put(t, dir, include+"/config.h", "#define VALUE 1\n")
+	known := p.Before(s)
+	report := Report{Inputs: []string{"\x01a.c", "\x01" + path}}
+	observe := func() ([]Fact, error) {
+		return p.Observe(Tool{Lib: "/zig/lib"}, report, nil, start, known)
+	}
+	facts, err := observe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Remember(s, facts, store.Result{Files: []store.File{{Path: "a.o", Hash: store.Sum(nil)}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, hit := p.Recall(s); !hit {
+		t.Fatal("missed unchanged config")
+	}
+	put(t, dir, include+"/config.h", "#define VALUE 2\n")
+	if _, err := observe(); err == nil {
+		t.Fatal("accepted a concurrent edit")
+	}
+	if _, hit := p.Recall(s); hit {
+		t.Fatal("missed a later edit")
+	}
+}
+
+func TestAmbiguousConfigDirectories(t *testing.T) {
+	cache := scratch(t)
+	generated := filepath.Join(cache, "o", strings.Repeat("b", 32))
+	f := Foreign{projectCache: cache, Search: []string{cache, generated}}
+	reject := func() {
+		t.Helper()
+		known := map[string]string{}
+		f.configHeaders(known)
+		if len(known) != 0 {
+			t.Fatal("unexpected input", known)
+		}
+	}
+	reject()
+	put(t, generated, "config.h", "data")
+	put(t, generated, "extra.h", "extra")
+	reject()
+	if err := os.Remove(filepath.Join(generated, "extra.h")); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(cache, alias); err != nil {
+		t.Fatal(err)
+	}
+	link := Foreign{projectCache: alias, Search: []string{strings.Replace(generated, cache, alias, 1)}}
+	known := map[string]string{}
+	link.configHeaders(known)
+	if len(known) != 0 {
+		t.Fatal("followed a symlinked generated path")
+	}
+	if err := os.Chmod(filepath.Join(generated, "config.h"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() != 0 {
+		reject()
+	}
+}
 
 func TestForeignNotesKeyMigration(t *testing.T) {
 	p := Plan{Action: Action{Args: []string{"build-obj", "test.c"}}, Foreign: &Foreign{}}
