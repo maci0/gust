@@ -236,7 +236,7 @@ The [real-tool check](../cookbook/development.md#jvm-build-checks) verifies [del
 
 #### Native Rust linking in 0.11
 
-[Native Rust linker selection](../designs/rust-linking.md) works for eligible Cargo and direct rustc programs on x86-64 GNU/Linux. [Checks and measurements](../reports/rust-links.md) verify LLD selection, mold retry, Wild bypass, custom drivers and cross-target diagnostics. Larger workspaces, bundled LLD and speed gains remain open.
+[Native Rust linker selection](../designs/rust-linking.md) works for eligible Cargo and direct rustc programs on x86-64 GNU/Linux. [Checks and measurements](../reports/rust-links.md) verify LLD selection, mold retry, Wild bypass, custom drivers and cross-target diagnostics. [Bundled LLD through GCC](../reports/rust-links.md#bundled-lld-through-gcc) passed with Arch's self-contained paths and a separate native forwarding fixture. Upstream distribution qualification, larger workspaces and speed gains remain open.
 
 ## Release readiness
 
