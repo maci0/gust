@@ -19,7 +19,7 @@ One-command install, update, rollback, and uninstall without an account, compile
 | `gust update` | `curl` | Implemented |
 | `make install` | Checkout, Go | Implemented |
 | `--from` local install | Release files | Implemented |
-| `gust uninstall` | — | Planned |
+| `gust uninstall` | Linux, ordinary user, default binary location | [Preview and confirmed removal](../contracts/cli.md#uninstall) |
 
 Versions ≤0.5.0 lack `gust update` and upgrade once via the installer.
 
@@ -51,7 +51,7 @@ Offline/unknown tag, corrupt download, full disk/permissions, lock contention, c
 2. Unauthenticated updater with `gh` fallback. **Done**
 3. Automate clean-`$HOME` README walkthrough in every release.
 4. Verify the public updater against [published release assets](../cookbook/update.md#verification-and-recovery). **Done**
-5. Implement `gust uninstall`.
+5. Implement `gust uninstall`. **Done for the default Linux user path.** [Identity and recovery tests](../../internal/upgrade/uninstall_test.go).
 6. Consider Homebrew/AUR/Nix packages after CLI stabilizes.
 
 ## Checks

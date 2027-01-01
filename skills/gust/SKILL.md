@@ -53,6 +53,8 @@ For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can
 
 Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
 
+For a Linux user install, `gust uninstall --dry-run --json` verifies the running `~/.local/bin/gust` and reports `path`, `dry_run` and `removed`. Only use `gust uninstall --yes` for explicitly authorized removal. It preserves caches, configuration, skills, sessions and worker files. Use the package manager for packaged installations.
+
 Only opt into a different native linker when requested. `GUST_LINKER=auto` probes mold, LLD and Wild. In `--trace=json`, check `linker` events for `reason` equal to `selected` and verify no retry to `default` followed. A `preserve archive order` decision keeps the project linker. Reordering archives can change program behavior.
 
 Bazel and Buck2 emit one `pass` event under `--trace=json`. Verify placement with the native tool. Its own remote configuration still applies under Gust's `--local` and `--no-cache`.

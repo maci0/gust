@@ -27,6 +27,7 @@
 
 ### Added
 
+- [`gust uninstall`](docs/contracts/cli.md#uninstall) previews the running Linux user installation. With `--yes` it removes only a verified `~/.local/bin/gust`, preserving settings, caches and worker state.
 - The README now follows [one distributed Zig compilation](README.md#how-distributed-compilation-works) through worker selection, cache checks, file transfer, verification and local recovery.
 - `gust go build` can send eligible Go 1.27 packages with an existing `-trimpath` to Linux amd64 workers. Go keeps its cache, cgo and link. [Go packages](docs/cookbook/traditional.md#go-packages).
 - `gust c3c` caches eligible [C3 freestanding programs and objects](docs/cookbook/traditional.md#c3). Portable compile-only actions can run on Bubblewrap workers.
