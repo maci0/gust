@@ -44,6 +44,8 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 
 ## Performance
 
+The automatic worker-cache comparison must include a workload that actually distributes compilation on the live fleet under default scheduling. Require deterministic pilot, cohort and publication checks. Preserve the earlier local-only and forced-route results as separate evidence. See the [automatic distribution protocol](reports/worker-cache-discovery.md#automatic-distribution-under-load).
+
 Every cache comparison must show the build sequence, what changed, what each machine retained, and which caches started empty. Distinguish a clean checkout from a first-ever compilation. Label automatic scheduling, forced worker use and local simulations explicitly.
 
 For [worker cache discovery](reports/worker-cache-discovery.md), compare **100 baseline trials with 100 corresponding new-version trials**. Use ordinary automatic routing on four authorized workers and an independent build host. Include the full run history, hit and miss definitions, methods, statistical limits, regressions and reproduction instructions. Publish a self-contained HTML5 report on GitHub Pages, update it from reviewed evidence as work lands and give the owner the verified link. Keep purposely arranged cache states and simulated fleet sizes separate from the primary comparison.

@@ -9,6 +9,29 @@ date: 2027-01-02
 
 The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. Choose **Save offline** to download the complete study as a single HTML file. **Download CSV** exports the selected experiment. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
 
+## Automatic distribution under load
+
+**Plan recorded before the new runs, 2027-01-02.** Does discovery improve fresh-client reuse when an ordinary Zig build already distributes compilation? The original eight-program sample never completed a worker action. The forced route and X570 control answer different questions. Keep all three unchanged.
+
+Use the same Linux x86-64 client, four enrolled Sortie VMs, gateway, Zig 0.17.1 and Go 1.27.5. Use the embedded-shim builds of `e84b960` and `4b3a397` under test. The latter has the same production code as `523e39c`. Leave routing, local concurrency, worker slots, job count and session lifetime at their normal defaults. Remove inherited overrides, including the fleet fixture's remote setting. Keep real worker stores and the shared Zig global cache intact. Do not delay local jobs, preplace objects, throttle the client or choose holders. Use isolated client stores and runtime directories. Limit the headless scope to 12 GiB and 3,500 tasks.
+
+1. Use the generated project and small optimization mode. Try 64, 128, 256, then 512 numbered programs in order. For each size run two separate pilot trials on each revision. In each arm require at least one first build with new compilations on two distinct enrolled VMs and at least one fresh-client build returning worker results. Only count completed `remote` events with `cached=false` as new worker compilations. Keep the first qualifying size. Stop and document a new protocol if no size qualifies. Retain all pilots separately. Do not select on hit rate or duration.
+2. Freeze that size and measure 100 new pairs in blocks of ten, alternating which revision runs first in each block. Keep the first checkout, warm rebuild, separate fresh client and edit phases. Use distinct paired seeds as in the [primary comparison](#primary-comparison), with a new range per size and separate pilot keys. Check installed bytes and program exits against plain Zig in every phase. Record local actions, worker hits and compilations per anonymized worker, retries, passes, directory activity, bytes, CPU, memory, block I/O and elapsed time.
+3. Fail early if either version completes five trials without a single new worker compilation on a first build. Verify the complete sample again. On each version require new worker compilations in at least half the first builds, at least one first build compiling on two or more VMs and worker participation on fresh clients. Count all trials, including local-only results. Require the same sample, evidence and routing checks in CI before presenting the result as a distributed comparison.
+4. Compare the fraction of all eligible fresh-client actions restored, using the paired sign test below. Also report worker hits against completed worker actions separately. Time is descriptive. The synthetic graph, shared machines and cache history limit generalization. Any pilot or sampling failure stays visible.
+
+### Pilot outcome and second workload
+
+On 2027-01-02 the first [pilot driver](https://github.com/ywy50/gust/commit/067a27e) rejected all four sizes. Across 16 first builds, neither revision completed a new compilation on any VM. Some builds found existing shared results. Those hits could not meet the prerequisite. The driver stopped before collecting any of the 100 pairs. Keep [all pilot observations](cache-discovery) including the rejected sizes.
+
+**Second protocol, recorded before running it.** Keep the same compiler, machine settings, output checks, four phases, first qualifying workload rule, seeds, repetitions and thresholds. Vary the work in each compiler invocation. Each numbered Zig program now decodes a structured JSON document using Zig's standard library and computes its checked exit value from the parsed fields. This remains a generated build, with no delay loops, worker priming or artificial client limits. Try 48, 96, 192, then 384 programs in that order, identified by `automatic.Workload=json`. Only this second workload can qualify after all four earlier sizes have been rejected. A comparison against the original tiny programs would mix workloads.
+
+### Larger JSON graphs
+
+At 384 programs, the second baseline build distributed four new compilations over two workers. Both step 3 rebuilds still completed entirely on the client. That fails the predeclared requirement for worker participation on a clean checkout. The smaller JSON graphs had no new worker compilations on the baseline.
+
+**Extension recorded before further pilots.** Keep the JSON workload and every acceptance condition unchanged. Try 768 programs next, then the [project generator's](../../scripts/projectcheck/main.go) maximum of 1,024 if needed. No per-worker job settings, dispatch overrides or client delays. Preserve both attempts at each smaller size. Stop at the first qualifying size. Allow a longer total run timeout for the larger graphs without changing the timeout of any individual build.
+
 ## What each build starts with
 
 The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
@@ -65,14 +88,14 @@ The [primary client](cache-discovery/fleet-baseline.jsonl) used an AMD Ryzen 9 7
 
 ## Publish each batch
 
-Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). Keep previous observations. The [Pages workflow](../../.github/workflows/pages.yml) checks the data and builds one self-contained page when report inputs land on main. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
+Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). The [Pages workflow](../../.github/workflows/pages.yml) rejects removal or replacement of prior observations and revision IDs. It [checks the pilot sequence, trial order, per-worker totals and actual distribution](../../scripts/cache-report.mjs) before building one self-contained page when report inputs land on main. Upload both arms in matching blocks of ten. The site keeps pilot data separate and labels fewer than 100 pairs as incomplete. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
 
 Use [the two-worker view](https://ywy50.github.io/gust/#placement) to follow both object files back to the client. The [scale view](https://ywy50.github.io/gust/#scale) reads the numeric range measurements from the [scheduler report](routing.md#matching-with-simulated-enrollment). Neither view contributes a trial to the ordinary hit rate.
 
 The [Pages API](https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site) and [custom workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) were checked on 2027-01-01. The repository uses the workflow publishing source. To preview the same file locally with Node.js 22 or newer, run the checks and build the page. Open `.scratch/site/index.html` offline.
 
 ```sh
-scripts/headless.sh node --test scripts/cache-report.test.mjs
+scripts/headless.sh node --test scripts/cache-*.test.mjs
 scripts/headless.sh node scripts/cache-report.mjs .scratch/site
 ```
 
@@ -93,16 +116,32 @@ do
 done
 ```
 
-For a live comparison, use a private Gust configuration with exactly four trusted Sortie workers. The runner uses all four on the same route. It sets a one-minute session lifetime, checks the names of machines returning a result and disconnects its own sessions at exit. Each trial checks output hashes and program exit values against plain Zig outside the timed interval. Use Bash in a background task with a log and timeout per run. The log appends to allow a restart with `-measure-first` and `-measure-last`. Preserve failures, resume only at complete trial boundaries and never include duplicate numbers.
+### Verify default scheduling first
+
+Use a private `GUST_CONFIG` selecting exactly four trusted Sortie workers through one gateway. Use a new directory for a new experiment. With both binaries built above, run the [automatic distribution check](../../scripts/projectcheck/automatic_test.go) as a background task. The driver starts the [pilots](#automatic-distribution-under-load) before starting either measured arm. It validates prior observations when resuming. Remove inherited scheduler settings. Supply no worker overrides or worker-specific binaries. The actual build is `gust --trace=json zig build -Doptimize=small`.
+
+```sh
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 8h -count=1 -v -run '^TestAutomaticDistribution$' ./scripts/projectcheck -args -automatic-study="$PWD/.scratch/cache-study"
+```
+
+Append `-automatic-pilots` to stop after the pilot checks. The driver writes separate JSONL files for each attempted size, then `natural-baseline.jsonl` and `natural-candidate.jsonl` under the study directory. Each `automatic` field records the build mode, revision label, graph size, pilot status and two arrays of four counts. Each position identifies one VM in enrollment order. `Compiles` counts accepted uncached remote actions. `Hits` counts accepted cached remote actions. They must agree with the trace totals and number of distinct workers. Never infer that a VM ran the compiler from a reservation, a cache lookup or an upload.
+
+Each size uses a separate seed range. Start with 130,000,000 plus 100,000 times the program count plus 211 times the trial number. Add 50,000 for pilot builds only. Add 97 to the candidate on odd trials or the baseline on even trials. Both programs in each pair have the same expected values. A new key for the numbered programs does not clear the shared caches.
+
+If a process stops, wait for it and its child builds to exit before resuming. The runner accepts a complete prefix of the declared sequence. It refuses to skip, reorder or silently reuse part of a trial. If an interrupted trial left a partial file, preserve the entire attempt privately outside the study directory. Restore only the verified prefix through the last complete four-phase trial under the original filename, or leave it absent if no trial finished. Record the failure, partial observations and any worker cache history that could affect the rerun. Never discard a complete local-only trial. A failed distribution check is a result and cannot be retried as an interruption.
+
+### Reproduce the original eight-program control
+
+This command explicitly opts into a workload that can run entirely locally. It cannot establish that automatic distribution occurred. Use the same private configuration. The small control sets a one-minute session lifetime, checks the names of machines returning a result and disconnects its own sessions at exit. Each trial checks output hashes and program exit values against plain Zig outside the timed interval. Use Bash in a background task with a log and timeout per run. The log appends to allow a restart with `-measure-first` and `-measure-last`. Preserve failures, resume only at complete trial boundaries and never include duplicate numbers.
 
 ```sh
 for side in baseline candidate
 do
-  GOMAXPROCS=4 scripts/headless.sh go test -timeout=75m -count=1 -run '^TestCacheComparison$' ./scripts/projectcheck -args -measure-live -measure-gust="$PWD/.scratch/cache-study/$side/bin/gust" -measure-side="$side" -measure-log="$PWD/.scratch/cache-study/fleet-$side.jsonl" || exit 1
+  GOMAXPROCS=4 scripts/headless.sh go test -timeout=75m -count=1 -run '^TestCacheComparison$' ./scripts/projectcheck -args -measure-live -measure-small-control -measure-gust="$PWD/.scratch/cache-study/$side/bin/gust" -measure-side="$side" -measure-log="$PWD/.scratch/cache-study/fleet-$side.jsonl" || exit 1
 done
 ```
 
-For the independent host control, run the same command on the second machine without `-measure-live`, using `control-` for the file prefix. This selects four separate worker processes with private stores on that host. For the distributed comparison, keep `-measure-live`, add `-measure-remote` and use `remote-` as the prefix.
+For the independent host control, remove both `-measure-live` and `-measure-small-control` on the second machine, using `control-` for the file prefix. This selects four separate worker processes with private stores on that host. For the forced comparison, keep `-measure-live`, replace `-measure-small-control` with `-measure-remote` and use `remote-` as the prefix.
 
 ### Primary comparison
 

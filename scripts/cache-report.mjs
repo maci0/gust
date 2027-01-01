@@ -1,4 +1,4 @@
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -9,24 +9,116 @@ const fields = ('Trial Seed Phase ClientHits WorkerHits RemoteCompiles LocalComp
   'directory_requests directory_sent_bytes directory_received_bytes result_lookups result_fetches result_misses result_hits workers_requested ' +
   'WallUS CPUUS PeakKiB InBlocks OutBlocks').split(' ');
 
-// Reject extra fields, including any incidental paths, names or trace strings.
-export function trialRows(source, side, route) {
+const arms = ['baseline', 'candidate'];
+const jsonSizes = [48, 96, 192, 384, 768, 1024];
+const sizes = [64, 128, 256, 512, ...jsonSizes];
+const automaticFields = ['Arm','Mode','Programs','Pilot','Compiles','Hits'];
+const count = n => Number.isSafeInteger(n) && n >= 0;
+const exactKeys = (obj, keys) => obj && typeof obj === 'object' &&
+  Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj,k));
+
+function validPlacement(r,side,size,pilot) {
+  const e=r.automatic;
+  const json=jsonSizes.includes(size);
+  if (!exactKeys(e,json?[...automaticFields,'Workload']:automaticFields) ||
+      (json && e.Workload!=='json') || e.Arm!==side || e.Mode!=='default' ||
+      e.Programs!==size || e.Pilot!==pilot) return false;
+  for (const list of [e.Compiles,e.Hits]) {
+    if (!Array.isArray(list) || list.length!==4 || !list.every(count)) return false;
+  }
+  const total=list=>list.reduce((n,v)=>n+v,0);
+  return total(e.Compiles)===r.RemoteCompiles && total(e.Hits)===r.WorkerHits &&
+    e.Compiles.filter((c,i)=>c>0 || e.Hits[i]>0).length===r.Workers;
+}
+
+// Read only the public numeric counters and the explicitly enumerated fields.
+// The four VM positions are anonymous and apply only within this experiment.
+export function trialRows(source, side, route, size=8, pilot=false) {
+  const natural=route==='natural';
+  if (!arms.includes(side) || (natural ? !sizes.includes(size) :
+      !['control','remote','fleet'].includes(route) || size!==8 || pilot)) {
+    throw Error('Unknown study or workload');
+  }
+  const keys=natural ? [...fields,'automatic'] : fields;
   const rows = source.trim().split('\n').map(line => JSON.parse(line));
-  if (rows.length % 4 || rows.length > 400) throw Error('Expected 1 to 100 complete trials');
+  if (rows.length % 4 || rows.length > 400 || (pilot && rows.length!==8)) {
+    throw Error('Expected four phases per trial, two pilot trials or up to 100 measured trials');
+  }
   rows.forEach((r,i) => {
     const trial = Math.floor(i/4)+1;
-    const seed = (route === 'remote' ? 79700000 : 70000000) + trial*194 +
-      ((trial%2===1) === (side==='candidate') ? 97 : 0);
-    if (Object.keys(r).length !== fields.length ||
-        fields.some(k => k !== 'Phase' && (!Number.isSafeInteger(r[k]) || r[k]<0)) ||
+    const base = natural ? 130000000+size*100000+trial*211+(pilot?50000:0) :
+      (route==='remote'?79700000:70000000)+trial*194;
+    const seed = base+((trial%2===1) === (side==='candidate') ? 97 : 0);
+    if (!exactKeys(r,keys) || fields.some(k => k!=='Phase' && !count(r[k])) ||
         r.Trial !== trial || r.Seed !== seed || r.Phase !== phases[i%4] ||
-        r.ClientHits+r.WorkerHits+r.RemoteCompiles+r.LocalCompiles+r.Passes !== 14 ||
-        r.Passes === 14 || r.Workers > 4 || r.Workers > r.WorkerHits+r.RemoteCompiles ||
-        r.result_hits > r.WorkerHits || !r.WallUS) {
+        r.ClientHits+r.WorkerHits+r.RemoteCompiles+r.LocalCompiles+r.Passes !== size+6 ||
+        r.Passes===size+6 || !r.WallUS || r.workers_requested>4 || r.Workers>r.workers_requested ||
+        r.Workers>r.WorkerHits+r.RemoteCompiles || (!r.Workers && (r.WorkerHits || r.RemoteCompiles)) ||
+        (r.Workers ? !r.WireSent || !r.WireReceived : r.Sent || r.Received || r.WireSent || r.WireReceived) ||
+        (['first','fresh'].includes(r.Phase) && r.ClientHits) ||
+        (side==='baseline' && r.directory_requests) ||
+        (!r.directory_requests && (r.directory_sent_bytes || r.directory_received_bytes || r.result_lookups)) ||
+        (!r.result_lookups && r.result_fetches) || r.result_misses>r.result_fetches ||
+        r.result_hits>r.WorkerHits || (r.result_hits && !r.result_fetches) ||
+        (natural && !validPlacement(r,side,size,pilot))) {
       throw Error(route+' '+side+' invalid observation at line '+(i+1));
     }
   });
   return rows;
+}
+
+// Reservations and cache hits alone are insufficient. Both workers must
+// compile in the same first build, even if the other trial stayed local.
+function distributed(rows) {
+  const first=rows.filter(r=>r.Phase==='first');
+  return first.some(r=>r.automatic.Compiles.filter(n=>n>0).length>=2) &&
+    first.filter(r=>r.RemoteCompiles>0).length*2>=first.length &&
+    rows.some(r=>r.Phase==='fresh' && r.Workers>0);
+}
+
+// Retain every failed pilot and choose the first qualifying size. Reject a
+// mismatched pair, a skipped attempt or a subsequent change of workload.
+export function naturalStudy(files) {
+  const pilots=[];
+  const natural={baseline:[],candidate:[]};
+  const pending=new Set(files.keys());
+  function pair(prefix,size,pilot) {
+    const result={};
+    for(const arm of arms) {
+      const name=prefix+'-'+arm+'.jsonl';
+      if (!pending.delete(name)) throw Error('Missing '+name);
+      result[arm]=trialRows(files.get(name),arm,'natural',size,pilot);
+    }
+    return result;
+  }
+  let selected;
+  for(const size of sizes) {
+    const prefix='pilot-'+size;
+    if(!arms.some(arm=>pending.has(prefix+'-'+arm+'.jsonl'))) break;
+    const sample=pair(prefix,size,true);
+    pilots.push({size,...sample});
+    if(arms.every(arm=>distributed(sample[arm]))) {
+      selected=size;
+      break;
+    }
+  }
+  let naturalStatus='pilots';
+  if(arms.some(arm=>pending.has('natural-'+arm+'.jsonl'))) {
+    if(!selected) throw Error('Both pilot arms must demonstrate automatic distribution');
+    Object.assign(natural,pair('natural',selected,false));
+    const n=natural.baseline.length;
+    if(n!==natural.candidate.length || n%40) throw Error('Publish complete matching blocks of ten trials');
+    for(const arm of arms) {
+      const rows=natural[arm];
+      if(!rows.some(r=>r.Trial<=5 && r.Phase==='first' && r.RemoteCompiles>0)) {
+        throw Error(arm+' failed the first five trials');
+      }
+      if(!distributed(rows)) throw Error(arm+' did not demonstrate automatic distribution');
+    }
+    naturalStatus=n===400?'complete':'incomplete';
+  }
+  if(pending.size) throw Error('Unexpected or out-of-order pilot or cohort file');
+  return {pilots,natural,naturalStatus};
 }
 
 // Only materialize the two fresh-client diagnostics and their numeric metrics.
@@ -86,12 +178,14 @@ export function directoryTable(csv) {
 export function build() {
   const revisions=JSON.parse(read(root+'/revisions.json'));
   if (Object.entries(revisions).some(([k,v])=>!['baseline','candidate'].includes(k)||typeof v!=='string'||!/^\w{40}$/.test(v)||/[^a-f0-9]/.test(v))) throw Error('Invalid revisions');
-  const data={revisions,placement:['before','after'].map(arm=>placement(JSON.parse(read(root+'/'+arm+'.json')))),
+  const files=new Map(readdirSync(root).filter(name=>/^(pilot|natural)-/.test(name))
+    .map(name=>[name,read(root+'/'+name)]));
+  const data={revisions,...naturalStudy(files),placement:['before','after'].map(arm=>placement(JSON.parse(read(root+'/'+arm+'.json')))),
     scale:scaleTable(read('docs/reports/routing.md')),lookup:directoryTable(read('docs/reports/result-directory.csv'))};
   if(data.scale.some(r=>!data.lookup.range[r.count])) throw Error('Missing directory range');
   for(const route of ['fleet','control','remote']) {
     data[route]={};
-    for(const arm of ['baseline','candidate']) {
+    for(const arm of arms) {
       const path=root+'/'+route+'-'+arm+'.jsonl';
       if (!existsSync(path)) continue;
       if (!revisions[arm]) throw Error('Missing revision for '+path);

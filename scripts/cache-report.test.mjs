@@ -32,6 +32,7 @@ test('sign test drops ties and uses both tails',()=>{
   assert.equal(compare(39).p,compare(61).p);
   assert.equal(study.quantile([3,2,8,1],.5),2.5);
   assert.equal(study.rate({...hit,Passes:4}),.1);
+  assert.equal(study.rate({...hit,automatic:{Programs:192}}),1/198);
 });
 test('only complete measured placements and consistent scale rows reach the page',()=>{
   const cases=JSON.parse(readFileSync('docs/reports/cache-discovery/after.json','utf8'));
@@ -51,7 +52,7 @@ test('offline report runs on all phases and routes without an external script',a
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);
   const elements=Object.fromEntries([...html.matchAll(/id="([\w-]+)"/g)].map(m=>[m[1],{}]));
-  const buttons=['fleet','control','remote'].map(route=>({dataset:{route},setAttribute(){}}));
+  const buttons=['natural','fleet','control','remote'].map(route=>({dataset:{route},setAttribute(){}}));
   const scenarios=['scarce','only-B'].map(name=>({dataset:{case:name},setAttribute(){}}));
   const steps=[...html.matchAll(/<button data-step="(\w+)">/g)].map(m=>({
     dataset:{step:m[1]},setAttribute(key,value){this[key]=value}
@@ -83,7 +84,18 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(elements.experiment.textContent,/No worker returned a result/);
   assert.match(elements.resources.innerHTML,/No worker results/);
   assert.match(elements.finding.innerHTML,/number of compilations was unchanged/);
-  execute('');
+  const {natural,pilots,revisions}=JSON.parse(html.match(/const data=(.*);/)[1]);
+  execute('?route=natural');
+  assert.match(elements.tag.textContent,/Larger build/);
+  assert.equal(elements.proof.hidden,natural.baseline.length===0);
+  assert.equal(elements.download.disabled,natural.baseline.length===0);
+  for(const {size} of pilots) assert.match(elements.attempts.innerHTML,new RegExp(' · '+size+'<'));
+  if(natural.baseline.length){
+    assert.match(elements.attempts.innerHTML,/Qualified/);
+    assert.match(elements.machines.innerHTML,/VM 4/);
+    assert.match(elements.participation.textContent,/workers compiled new code/);
+  }
+  execute('?route=fleet');
   assert.match(elements.cards.innerHTML,/actions reused/);
   assert.match(elements.routesTable.innerHTML,/Rebuild with an empty client cache/);
   assert.match(elements.setup.textContent,/worker compiled an object in step 1/);
@@ -107,15 +119,25 @@ test('offline report runs on all phases and routes without an external script',a
   for(const button of buttons){
     button.onclick();
     const key=button.dataset.route;
+    if(elements.download.disabled){
+      assert.equal(key,'natural');
+      assert.match(elements.finding.innerHTML,/Only pilot runs/);
+      continue;
+    }
     elements.download.onclick();
     assert.equal(name,'gust-'+key+'.csv');
     const [header,...csv]=(await download.text()).trim().split('\r\n');
     const fields=header.split(',').slice(3);
-    const {revisions}=JSON.parse(html.match(/const data=(.*);/)[1]);
     const expected=['baseline','candidate'].flatMap(arm=>{
       const path='docs/reports/cache-discovery/'+key+'-'+arm+'.jsonl';
       return readFileSync(path,'utf8').trim().split('\n').map(line=>{
         const row=JSON.parse(line);
+        if(key==='natural'){
+          const e=row.automatic;
+          delete row.automatic;
+          Object.assign(row,{Programs:e.Programs,Workload:e.Workload||'small',Mode:e.Mode});
+          for(const k of ['Compiles','Hits']) e[k].forEach((n,i)=>row['VM'+(i+1)+k]=n);
+        }
         assert.deepEqual(fields.toSorted(),Object.keys(row).sort());
         return [key,arm,revisions[arm],...fields.map(k=>row[k])].join(',');
       });

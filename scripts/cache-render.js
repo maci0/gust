@@ -9,12 +9,13 @@ const phases={
   edit:['4 · Rebuild after changing one input','The client changes one embedded value in checkout B without changing its length. Both the client and workers keep their step 3 results. Only actions affected by the edit need a different result.']
 };
 const routes={
+  natural:['Automatic scheduling · Larger build','The same four VMs are available. Gust chooses the job count and where to compile.'],
   fleet:['Automatic scheduling · Small build','Gust chose where to compile. Four Sortie VMs were available, but the client finished every compilation itself. No worker returned a result.'],
   remote:['Forced remote compilation','Gust sent eligible work to four Sortie VMs. Steps that require the client still ran locally.'],
   control:['X570 local simulation','The client and four worker processes ran on the same X570 machine. No remote VMs took part.']
 };
 const requested=new URLSearchParams(location.search).get('route');
-let route=Object.hasOwn(routes,requested)?requested:'fleet';
+let route=Object.hasOwn(routes,requested)?requested:(requested===null&&data.naturalStatus!=='pilots'?'natural':'fleet');
 const buttons=[...document.querySelectorAll('[data-route]')];
 for(const b of buttons) b.onclick=()=>{route=b.dataset.route;render()};
 let phase='fresh';
@@ -71,12 +72,12 @@ function compareRoutes(){
     ['Route','Version','Builds','Reuse','Client hits','Worker hits','Misses','Worker results','Bytes','CPU ms','Elapsed ms'],rows);
 }
 function finding(phase,a,b){
-  if(!a.length) return 'This experiment has no published trials yet. Choose the automatic route to see the first observations.';
+  if(!a.length) return 'Only pilot runs have been published. <a href="#pilots">See which workloads reached the workers.</a>';
   if(!b.length) return '<b>Baseline only.</b> '+(summary(a).contacts===0?'Every result came from the client. No worker returned a result. ':'')+
     'The change in hit rate needs matched before and after trials.';
   const {wins,losses,ties,deltas,p}=paired(a,b);
   const n=deltas.length;
-  const metric=route==='fleet'&&phase==='fresh'?'Primary comparison':'Additional comparison';
+  const metric=route==='natural'&&phase==='fresh'?'Larger automatic build':route==='fleet'&&phase==='fresh'?'Original primary comparison':'Additional comparison';
   const before=summary(a), after=summary(b);
   const saved=before.local+before.remote-after.local-after.remote;
   const elapsed=after.median('WallUS')/before.median('WallUS')-1;
@@ -120,6 +121,38 @@ const measures=[
   ['Median client CPU · ms',s=>s.median('CPUUS')/1000],['Median peak RSS · MiB',s=>s.median('PeakKiB')/1024],
   ['Input blocks',s=>s.total('InBlocks')],['Output blocks',s=>s.total('OutBlocks')]
 ];
+function compilingVMs(r){
+  return r.automatic.Compiles.filter(n=>n>0).length;
+}
+function renderPilots(){
+  const rows=data.pilots.map(p=>{
+    const sample=armNames.map(arm=>{
+      const first=p[arm].filter(r=>r.Phase==='first');
+      return {max:Math.max(...first.map(compilingVMs)),repeat:p[arm].some(r=>r.Phase==='fresh'&&r.Workers>0)};
+    });
+    const name=p.baseline[0].automatic.Workload==='json'?'JSON':'Small';
+    return [name+' · '+p.size,...sample.map(s=>s.max),...sample.map(s=>s.repeat?'Yes':'No'),
+      sample.every(s=>s.max>=2&&s.repeat)?'Qualified':'Rejected'];
+  });
+  byId('attempts').innerHTML=table('Each row is a separate workload. The two VM columns measure new compilations. Step 3 checks whether any VM returned a result.',
+    ['Programs','VMs before','VMs after','Step 3 before','Step 3 after','Decision'],rows);
+}
+function renderMachines(rows){
+  const panel=byId('proof');
+  panel.hidden=route!=='natural'||!rows[0].length;
+  if(panel.hidden) return;
+  byId('participation').textContent=armNames.map(arm=>{
+    const builds=data.natural[arm].filter(r=>r.Phase==='first');
+    const any=builds.filter(r=>r.RemoteCompiles>0).length;
+    const several=builds.filter(r=>compilingVMs(r)>1).length;
+    return labels[arm]+', workers compiled new code in '+any+' of '+builds.length+
+      ' step 1 builds. At least two VMs compiled in '+several+'.';
+  }).join(' ');
+  const counts=Array.from({length:4},(_,i)=>['VM '+(i+1),...rows.flatMap(list=>
+    ['Compiles','Hits'].map(k=>fmt(list.reduce((total,r)=>total+r.automatic[k][i],0))))]);
+  byId('machines').innerHTML=table(phases[phase][0]+' · Actions completed by each worker in the selected step.',
+    ['Worker','Compiled before','Hits before','Compiled after','Hits after'],counts);
+}
 function render(){
   compareRoutes();
   for(const b of steps) b.setAttribute('aria-pressed',b.dataset.step===phase);
@@ -128,13 +161,18 @@ function render(){
   const published=rows[0].length;
   if(rows[1].length) rows[0]=rows[0].slice(0,rows[1].length);
   const stats=rows.map(r=>r.length?summary(r):null);
-  byId('tag').textContent=routes[route][0]+' · '+(route==='fleet'&&phase==='fresh'?'Primary outcome':'Additional view');
+  const status=route==='natural'?({pilots:'Pilots only',incomplete:'Incomplete',complete:'100 matched trials'})[data.naturalStatus]:
+    (route==='fleet'&&phase==='fresh'?'Original primary outcome':'Additional view');
+  byId('tag').textContent=routes[route][0]+' · '+status;
   byId('heading').textContent=phases[phase][0];
-  byId('experiment').textContent=routes[route][1];
+  const graph=rows[0][0]?.automatic;
+  byId('experiment').textContent=routes[route][1]+(graph?' This workload builds '+graph.Programs+
+    (graph.Workload==='json'?' Zig programs that parse JSON':' generated Zig programs')+' and six related actions.':'');
   byId('setup').textContent=phases[phase][1]+(rows[0].length<published?
     ' Showing the first '+rows[0].length+' matched trials. The CSV includes all '+published+' baseline trials.':'');
   byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');
   byId('finding').innerHTML=finding(phase,...rows);
+  renderMachines(rows);
   showRestart(...rows);
   const distribution=new Map();
   for(const delta of paired(...rows).deltas){
@@ -154,14 +192,18 @@ function render(){
       return typeof value==='number'?fmt(value):value;
     })]));
   byId('runs').innerHTML=table('All verified builds for this phase. Scroll across for timing and CPU.',
-    ['Version','Trial','Client hits','Worker hits','Compiled locally','On workers','Wall ms','CPU ms'],
+    ['Version','Trial','Client hits','Worker hits','Compiled locally','Compiled on VMs','Wall ms','CPU ms'],
     rows.flatMap((rs,i)=>rs.map(r=>[labels[armNames[i]],r.Trial,r.ClientHits,r.WorkerHits,r.LocalCompiles,r.RemoteCompiles,fmt(r.WallUS/1000),fmt(r.CPUUS/1000)])));
 }
 byId('download').onclick=()=>{
-  const fields=Object.keys(data[route].baseline[0]);
-  const csv=[['Route','Arm','Revision',...fields].join(',')];
+  const fields=Object.keys(data[route].baseline[0]).filter(k=>k!=='automatic');
+  const detail=route==='natural'?['Programs','Workload','Mode',...['Compiles','Hits'].flatMap(k=>
+    [1,2,3,4].map(i=>'VM'+i+k))]:[];
+  const csv=[['Route','Arm','Revision',...fields,...detail].join(',')];
   for(const arm of armNames) for(const r of data[route][arm]||[]){
-    csv.push([route,arm,data.revisions[arm],...fields.map(k=>r[k])].join(','));
+    const e=r.automatic;
+    csv.push([route,arm,data.revisions[arm],...fields.map(k=>r[k]),
+      ...(e?[e.Programs,e.Workload||'small',e.Mode,...e.Compiles,...e.Hits]:[])].join(','));
   }
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([csv.join('\r\n')+'\r\n'],{type:'text/csv'}));
@@ -169,6 +211,7 @@ byId('download').onclick=()=>{
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
+renderPilots();
 render();
 
 const cases=[...document.querySelectorAll('[data-case]')];

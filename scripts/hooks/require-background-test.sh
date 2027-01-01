@@ -21,6 +21,7 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh env GUST_TEST_SWIFT=/usr/bin/swift go test ./internal/app -run TestInstalledSwiftPM' \
     'make projectcheck' 'scripts/headless.sh go run ./scripts/projectcheck --size 256' \
     'go test -run TestCacheComparison ./scripts/projectcheck' 'scripts/headless.sh bash scripts/fleetcheck/discovery-live.sh --live' \
+    'go test -run TestAutomaticDistribution ./scripts/projectcheck -args -automatic-study=work' \
     'make rustcheck' 'scripts/headless.sh go test ./scripts/rustcheck -args -rust-gust=bin/gust' \
     'make jvmcheck' 'scripts/headless.sh go test -v ./scripts/jvmcheck' 'scripts/headless.sh go test -count=1 -v ./scripts/gocheck' \
     'make portagecheck' 'scripts/headless.sh bash scripts/portage/check.sh bin/gust' \

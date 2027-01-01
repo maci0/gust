@@ -40,7 +40,10 @@ h1{font-size:clamp(2.35rem,5.45vw,4.5rem);letter-spacing:-.055em;line-height:1.0
 .steps button[aria-pressed=true] i{background:#76e6cf;color:var(--ink)}
 .sequence+.results .space{margin-top:20px}
 #setup{max-width:90ch}
-@media(max-width:980px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:980px){
+  .steps,.controls .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .controls .choices button{white-space:normal;text-wrap:balance}
+}
 @media(max-width:540px){.steps{gap:7px}.steps button{padding:10px}.steps b{font-size:.9rem;gap:5px}.steps span{font-size:.81rem}.steps i{width:19px;height:19px;font-size:.8rem}}
 @media(max-width:370px){.steps button{padding:7px}.steps b{align-items:flex-start}.steps span{font-size:.77rem}}
 .choices{justify-content:flex-start;gap:6px}
@@ -140,6 +143,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
 <div class="controls">
  <div class="wrap">
   <div role="group" class="choices" aria-label="Experiment">
+   <button data-route="natural">Automatic · Larger build</button>
    <button data-route="fleet">Automatic · Small build</button>
    <button data-route="remote">Forced remote · 4 VMs</button>
    <button data-route="control">Local simulation · X570</button>
@@ -163,9 +167,15 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <div class="space"><div class="eyebrow" id="tag"></div><h2 id="heading"></h2><p class="intro" id="setup"></p></div>
   <div id="cards" class="cards"></div>
   <div class="notice" id="finding"></div>
+  <section id="proof" class="panel details" hidden>
+   <h3>Did workers actually compile code?</h3>
+   <p class="intro" id="participation"></p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Work completed on each VM"><table id="machines"></table></div>
+   <p class="note">A compilation counts when a worker returns a newly built result. A hit returns an existing result. Opening a connection counts as neither. VM numbers follow the order in the worker configuration.</p>
+  </section>
   <aside class="panel details" id="restart" hidden></aside>
   <div id="distribution"></div>
-  <div class="more"><a href="#routes">Compare routes ↓</a><a href="#placement">Follow two objects ↓</a><a href="#scale">Simulated scale ↓</a><a href="#method">Method &amp; data ↓</a></div>
+  <div class="more"><a href="#pilots">Workload selection ↓</a><a href="#routes">Small build comparison ↓</a><a href="#placement">Follow two objects ↓</a><a href="#scale">Simulated scale ↓</a><a href="#method">Method &amp; data ↓</a></div>
  </section>
  <div id="measured">
   <figure class="panel details">
@@ -182,8 +192,17 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
    <div class="scroll" tabindex="0" role="region" aria-label="Individual observations"><table id="runs"></table></div>
   </details>
  </div>
+ <section class="space" id="pilots">
+  <div class="eyebrow">Automatic scheduling · Four live VMs</div>
+  <h2>Which builds reached the workers?</h2>
+  <p class="intro">We tried two builds per version at each size before starting the comparison. Each version had to compile on at least two VMs in one step 1 build and receive a worker result in step 3. The first workload that passed both checks qualified. Pilot runs stay outside the comparison.</p>
+  <div class="panel details">
+   <div class="scroll" tabindex="0" role="region" aria-label="Workload selection checks"><table id="attempts"></table></div>
+   <p class="note">The VM columns show the largest number of distinct workers that compiled new code together in a single step 1 build. Worker hits alone cannot qualify a workload. <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">Pilot observations</a></p>
+  </div>
+ </section>
  <section class="space" id="routes">
-  <div class="eyebrow">Four VMs · Same generated workload</div>
+  <div class="eyebrow">Four VMs · Original eight-program workload only</div>
   <div class="line"><h2>What changes when we force remote work?</h2>
    <label>Show &nbsp;<select id="scope"><option value="phase">Selected step</option><option value="all">All four steps</option></select></label>
   </div>
@@ -224,8 +243,9 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <p>In the CSV, <code>first</code> is step 1, <code>warm</code> is step 2, <code>fresh</code> is step 3 and <code>edit</code> is step 4. An empty client cache in step 3 means the new checkout cannot use the client's results from step 1. A worker that compiled a matching object can still send it back.</p>
   <p><b>A hit</b> reuses an accepted client result or a worker result reported as cached. A miss requires a local or remote compilation. The headline rate counts both types of hit over all eligible actions. The worker-only rate divides worker hits by completed remote actions. A requested worker may lose a race with the client. There is no worker-only rate when no worker returns a result.</p>
   <p><b>The original primary outcome</b> is the change in hit rate in step 3 of the small automatic build. Each before and after trial shares a number, source size and expected behavior. Numbered inputs differ by 97 in the seed so the second version cannot inherit the first version's exact numbered keys. Common inputs can still carry over.</p>
-  <p>Compare each pair separately. The two-sided exact sign test doubles the smaller binomial tail, excluding ties. All ties give no evidence of a change. The baseline runs first. Changes in load and cache history limit independence. The other phases and routes are descriptive. This sample cannot establish a hit rate for every project or a fleet of millions.</p>
-  <p><b>Measurement limits.</b> The main client is a Ryzen 9 7950X using four VMs behind a shared gateway. The control is a Ryzen 9 5950X running four local worker processes. Both use Linux x86-64 and Go 1.27.5. Session lifetime is one minute. Other activity overlapped the runs. CPU and memory limits could not be independently verified on both hosts.</p>
+  <p><b>Automatic scheduling under load.</b> The larger experiment changes the build graph and lets Gust choose the job count and placement. No worker is forced and the client has no manual job limit. Before and after runs alternate order every ten pairs. Step 3 measures whether a second checkout can reuse results after an earlier build of the same code. The CSV includes separate counts of hits and new compilations on each VM.</p>
+  <p>The two-sided exact sign test doubles the smaller binomial tail, excluding ties. All ties give no evidence of a change. In the three original experiments the baseline ran first. Changes in load and cache history limit independence. This sample cannot establish a hit rate for every project or a fleet of millions.</p>
+  <p><b>Measurement limits.</b> The main client is a Ryzen 9 7950X using four VMs behind a shared gateway. The control is a Ryzen 9 5950X running four local worker processes. Both use Linux x86-64 and Go 1.27.5. The original runs used a one-minute session lifetime. The larger experiment uses the default. Other activity overlapped the runs. CPU and memory limits could not be independently verified on both hosts.</p>
   <p>Protocol bytes cover the traced worker actions and directory messages separately. The CSV includes elapsed and CPU microseconds, peak KiB, Linux filesystem block operations, source and result bytes, retries and lookup counts. Downloading saves every complete published trial on the selected route. Interrupted attempts are documented separately.</p>
   <div class="labels"><a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md">Measurement protocol ↗</a>
    <a href="https://github.com/ywy50/gust/blob/main/docs/designs/result-index.md">Discovery design ↗</a>
