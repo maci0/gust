@@ -32,6 +32,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
 | `gust c3c` | [Cache supported C3 programs and objects](../cookbook/traditional.md#c3) and offer portable objects to enrolled workers with `GUST_ROUTE=remote` |
+| `gust swift`, `gust xcodebuild` | [Run the installed tool locally](../cookbook/traditional.md#swift-package-manager-and-xcode). A `pass` event reports which tool owns compiler selection. |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
 | `gust gradle`, `gust mvn`, `gust sbt` | [Run the selected JVM build tool](../cookbook/traditional.md#jvm-builds) with its own caches and compiler settings. Explicit `gust ./gradlew`, `gust ./mvnw` and `gust ./sbt` run the project launcher |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |

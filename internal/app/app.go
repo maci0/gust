@@ -43,6 +43,8 @@ USAGE
   gust [options] go [arguments...]
   gust [options] bazel [arguments...]
   gust [options] buck2 [arguments...]
+  gust [options] swift [arguments...]
+  gust [options] xcodebuild [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] hare [arguments...]
   gust [options] c3c [arguments...]
@@ -78,6 +80,8 @@ TOOLS
   go             Distribute eligible Go package builds with -trimpath
   bazel          Keep Bazel's native cache and execution settings
   buck2          Keep Buck2's native cache and execution platform
+  swift          Run the installed Swift driver and SwiftPM locally
+  xcodebuild     Run the selected Xcode build locally
   rebrew         Run installed Rebrew with its own compiler and isolation
   hare           Cache Hare modules and distribute eligible compiler stages
   c3c            Cache C3 programs and distribute selected objects
@@ -217,6 +221,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runJVM(ctx, opts, name, args), true
 	case "bazel", "buck2":
 		return runExecutionClient(opts, name, args), true
+	case "swift", "xcodebuild":
+		return runSwift(ctx, opts, name, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":

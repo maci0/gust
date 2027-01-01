@@ -71,6 +71,8 @@ var commands = []command{
 	{name: "go", about: "Run Go with package workers", tool: true},
 	{name: "bazel", about: "Run Bazel with its native cache and executor", tool: true},
 	{name: "buck2", about: "Run Buck2 with its native execution platform", tool: true},
+	{name: "swift", about: "Run the installed Swift driver and package manager locally", tool: true},
+	{name: "xcodebuild", about: "Run the selected Xcode build locally", tool: true},
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},
 	{name: "hare", about: "Run Hare with verified compiler caching and workers", tool: true},
 	{name: "c3c", about: "Cache C3 programs and distribute selected objects", tool: true},

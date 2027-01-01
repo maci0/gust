@@ -18,6 +18,7 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh go test -race ./internal/zig' 'go test ./...' 'timeout 90 make check 2>&1 | tail' \
     'scripts/headless.sh env A=b go test -run X -bench Y ./internal/zig' '( scripts/traditional-smoke.sh )' \
     'make coverage BASE=v0.10.0' 'scripts/headless.sh go run ./scripts/changecheck .scratch/coverage.out' \
+    'scripts/headless.sh env GUST_TEST_SWIFT=/usr/bin/swift go test ./internal/app -run TestInstalledSwiftPM' \
     'make projectcheck' 'scripts/headless.sh go run ./scripts/projectcheck --size 256' \
     'make jvmcheck' 'scripts/headless.sh go test -v ./scripts/jvmcheck' \
     'make zigsurvey' 'make zigsurvey-public-coverage' 'scripts/headless.sh go run ./scripts/zigsurvey --public' \

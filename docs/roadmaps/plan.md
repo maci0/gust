@@ -165,7 +165,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | [Nix (`nix build`)](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build) | Provide the wrapper as a declared build input. Keep the sandbox enabled and preserve store paths, dependency references and substituter behavior. Verify a forced source build with substitutions disabled for the tested output |
   | [Gentoo Portage (`emerge`)](https://devmanual.gentoo.org/eclass-reference/make.conf/index.html) | Wrap eligible source compilation within the ebuild environment. Preserve Portage's sandbox, USE flags, compiler flags and merge phases. Compare packages from the same pinned repository and profile with binary package reuse disabled for the tested build |
   | Rebrew | [Design](../designs/rebrew.md). [Full Guild Wine verification](../reports/rebrew.md) matched 19,840 verdicts across all six targets on the earlier draft. [Upstream loopback checks](../reports/rebrew.md#upstream-action-loopback) matched both Verify bindings and all three CMake Release objects against native MSVC. Live Sortie and full Guild acceptance on the upstream transport remain open |
-  | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
+  | Swift Package Manager, Xcode | [Local delegation](../designs/swift.md) and mixed Swift/Clang parity. Xcode needs macOS verification |
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | [Delegated to their own drivers](../cookbook/traditional.md#jvm-builds). [Twelve clean restores](../reports/jvm-builds.md) skipped Java compilation |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
@@ -181,6 +181,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 #### JVM build caches
 
 [Delegation](../designs/jvm-builds.md) in review. The [real-tool check](../cookbook/development.md#jvm-build-checks) verifies compiler execution, class and Maven JAR bytes, edits, diagnostics and exit status. [Measurements](../reports/jvm-builds.md) cover Java with the tools' [native caches](../research/jvm-builds.md). Larger JVM projects remain unmeasured.
+
+#### Swift Package Manager and Xcode
+
+- [x] **SwiftPM delegation**. [Linux comparison](../reports/swift.md) matched 18 Swift Build files and 13 native engine files with debug information disabled, including Clang artifacts, executable behavior and failed-header status. [Tests](../../internal/app/swift_test.go) verify tool overrides and local reasons. Xcode requires separate macOS evidence. SDK, serialized diagnostics and Swift workers remain open.
 
 ### 6. Cargo and Rust
 

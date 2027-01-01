@@ -112,6 +112,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Preserve JVM build tool decisions](designs/jvm-builds.md) | Implemented |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 | [Hare compiler stages](designs/hare.md) | Implemented |
+| [Swift Package Manager and Xcode](designs/swift.md) | Implemented |
 
 ## Research
 
@@ -133,6 +134,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [JVM builds](research/jvm-builds.md) | Which shared outputs do Gradle, Maven and sbt already restore? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
 | [Hare](research/hare.md) | How do tool timestamps, imports and source paths affect a module build? |
+| [Swift Package Manager and Clang](research/swift.md) | Which compiler does SwiftPM select and what does it generate? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports
@@ -140,6 +142,7 @@ Primary-source notes with dates and takeaways for Gust.
 - [C3 program cache and live object parity](reports/c3.md)
 - [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md) · [Stock unshare loopback](reports/rebrew.md#stock-unshare-loopback)
 - [Gradle, Maven and sbt cache restores](reports/jvm-builds.md)
+- [Swift Package Manager and Clang comparison](reports/swift.md)
 
 ## Templates
 

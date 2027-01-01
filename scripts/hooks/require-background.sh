@@ -34,6 +34,7 @@ slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?c3check|((bash|sh)[[:space:]
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?(buildtoolcheck|bitbakecheck)'
 slow="$slow"'|make[[:space:]]+([^;&|"]*[[:space:]])?nativeclientscheck|((bash|sh)[[:space:]]+)?(\./)?scripts/nativeclients/(check|fixture)\.sh'
 slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*(\./\.\.\.|-bench|-fuzz|-race)'
+slow="$slow"'|go[[:space:]]+test[[:space:]][^;&|"]*TestInstalledSwiftPM[^;&|"]*'
 slow="$slow"'|(uv[[:space:]]+run[^;&|"]*|\./)scripts/(compare-builds|rebrew-bench|rebrew-cli-check|rebrew-stock-check|rebrew-action-check|rebrew-worker-smoke)\.py)'
 if printf '%s' "$call" | grep -Eq "$start$prefix$slow([[:space:]\"\\\\;&|)]|\$)"; then
     refuse "This check or benchmark can be slow."
