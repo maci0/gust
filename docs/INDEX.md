@@ -98,7 +98,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |
 | [Inspect or prune one enrolled worker](designs/worker-cache.md) | Implemented |
 | [Install and update without a checkout](designs/install.md) | In progress |
-| [Link C, C++ and Rust faster](designs/linking.md) | Planned |
+| [Link C, C++ and Rust faster](designs/linking.md) | In progress |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
