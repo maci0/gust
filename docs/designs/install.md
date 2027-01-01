@@ -44,7 +44,7 @@ Offline/unknown tag, corrupt download, full disk/permissions, lock contention, c
 1. Unauthenticated installer. **Done**
 2. Unauthenticated updater with `gh` fallback. **Done**
 3. Automate clean-`$HOME` README walkthrough in every release.
-4. Test public `gust update` against real 0.6.0 release assets.
+4. Verify the public updater against [published release assets](../cookbook/update.md#verification-and-recovery). **Done**
 5. Implement `gust uninstall`.
 6. Consider Homebrew/AUR/Nix packages after CLI stabilizes.
 

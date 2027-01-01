@@ -6,7 +6,7 @@ audience: users, maintainers
 
 # Update Gust in place
 
-Replaces the invoked `gust` binary, preserving permissions, running processes, worker settings, and caches. Only `gust update` checks for releases.
+`gust update` and its alias `gust upgrade` replace the invoked binary, preserving permissions, running processes, worker settings, and caches. Both accept the same options.
 
 ## Check for an update
 
@@ -52,6 +52,8 @@ gust update --check --json
 Exit 0 = completed (including no-op). Failures emit an [error object](../contracts/cli.md#for-scripts-and-agents) on stderr (exit 2 for bad args or dev build missing `--version`; exit 1 otherwise).
 
 ## Verification and recovery
+
+On 2027-01-01, a disposable Linux x86-64 copy returned identical JSON from `update --check` and `upgrade --check` and retained its original hash. `upgrade --version v0.10.1` installed the published GitHub release. The installed binary reported version 0.10.1, and its next `update --check` returned `current`.
 
 [internal/upgrade/command.go](../../internal/upgrade/command.go) selects the OS/arch asset, requires a unique SHA-256 entry, and inspects the embedded Go build record (name, version, platform, release flags) without executing the candidate. Online mode downloads by numeric asset ID, verifies sizes and SHA-256 against GitHub metadata, and matches the binary's Git revision to the tag commit. Checksums detect corruption but share the publisher's trust boundary (no independent signature).
 

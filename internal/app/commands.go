@@ -48,6 +48,14 @@ var groups = map[string]string{
 	"completion": "Print a shell completion script",
 }
 
+func updateCommand(name, about string) command {
+	return command{name: name, about: about, effects: idempotent, options: []option{
+		{Name: "--check", Type: "boolean", Default: false, Description: "Inspect the selected release without installing it"},
+		{Name: "--version", Type: "tag", Description: "Select vMAJOR.MINOR.PATCH, including an older release"},
+		{Name: "--from", Type: "path", Description: "Read a tagged release from this directory"}, jsonOption},
+		result: upgrade.Result{}, errors: []string{"not_found", "network", "verification", "busy", "internal"}}
+}
+
 var commands = []command{
 	{name: "zig", about: "Run Zig with caching and workers", tool: true},
 	{name: "make", about: "Run Make with compiler wrappers", tool: true},
@@ -84,11 +92,8 @@ var commands = []command{
 		{Name: "--max-size", Type: "size", Required: true, Description: "Bytes, or a number followed by K, M, G or T"}, cacheWorker, dryRun, jsonOption}, result: cacheReport{}, errors: []string{"config", "network", "internal"}},
 	{name: "cache clear", about: "Remove every cached result", effects: idempotent, options: []option{dryRun, jsonOption}, result: cacheReport{}, errors: []string{"internal"}},
 	{name: "doctor", about: "Check this installation", effects: readOnly, options: []option{jsonOption}, result: diagnosis{}},
-	{name: "update", about: "Check for or install a release", effects: idempotent, options: []option{
-		{Name: "--check", Type: "boolean", Default: false, Description: "Inspect the selected release without installing it"},
-		{Name: "--version", Type: "tag", Description: "Select vMAJOR.MINOR.PATCH, including an older release"},
-		{Name: "--from", Type: "path", Description: "Read a tagged release from this directory"}, jsonOption},
-		result: upgrade.Result{}, errors: []string{"not_found", "network", "verification", "busy", "internal"}},
+	updateCommand("update", "Check for or install a release"),
+	updateCommand("upgrade", "Alias for update"),
 	{name: "completion bash", about: "Print the Bash completion script", effects: readOnly},
 	{name: "completion zsh", about: "Print the Zsh completion script", effects: readOnly},
 	{name: "completion fish", about: "Print the Fish completion script", effects: readOnly},

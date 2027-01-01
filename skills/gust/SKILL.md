@@ -26,6 +26,8 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Cargo | `gust cargo build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
 
+Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
+
 For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
 
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.

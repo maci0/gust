@@ -152,7 +152,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 ## Release readiness
 
 - [x] **Documentation coverage**. Complete handbook ([brief](../brief.md), [PRD](../prds/0001-gust.md), [INDEX](../INDEX.md), [config](../contracts/configuration.md), [trust](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development](../cookbook/development.md), [SKILL](../../skills/gust/SKILL.md)) enforced by [docs_test.go](../docs_test.go).
-- [ ] **Install and update**. [Design](../designs/install.md), [update.md](../cookbook/update.md). **Remaining:** live release update test, automated README install script per release, `gust uninstall`.
+- [ ] **Install and update**. [Design](../designs/install.md), [published release update check](../cookbook/update.md#verification-and-recovery). **Remaining:** automated README install script per release and `gust uninstall`.
 - [x] **Diagnostics**. Offline [`gust doctor`](../contracts/cli.md#installation-check) with JSON and fixes ([commands_test.go](../../internal/app/commands_test.go)).
 - [x] **Cache care**. [`gust cache`](../contracts/cli.md#cache-maintenance) stats/verify/prune/clear ([maintain_test.go](../../internal/store/maintain_test.go)).
 - [x] **Worker cache care**. [Inspect or prune one enrolled worker](../designs/worker-cache.md). [Isolated end-to-end tests](../../internal/app/cache_worker_test.go) cover saved routes, preview, eviction and client isolation. [Protocol tests](../../internal/worker/cache_test.go) check requests and failures. [Measurements](../reports/worker-cache.md) include a live read-only check. No automatic client cap or cleanup during a build.

@@ -29,6 +29,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust doctor` | [Check the installation](#installation-check) without contacting a worker |
 | `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |
 | `gust update` | [Check for, install or roll back a release](../cookbook/update.md) |
+| `gust upgrade` | Alias for `gust update` |
 | `gust schema` | [Describe every command as JSON](#for-scripts-and-agents) |
 | `gust version` | Print version and revision (`--json` adds platform, Go version, build kind) |
 | `gust help`, `--help`, `-h` | Show summary (`gust help <cmd>` shows one command) |
