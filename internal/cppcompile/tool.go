@@ -68,17 +68,45 @@ func systemProgram(path string) bool {
 	return absolute(path) && (within(path, "/usr/bin") || within(path, "/bin") || within(path, "/usr/lib/gcc"))
 }
 
-func (b Bundle) cross() bool {
-	return filepath.Base(b.Exe) == "aarch64-linux-gnu-gcc"
+var crossTargets = []string{"aarch64-linux-gnu", "mipsel-linux-gnu"}
+
+// CrossDrivers lists the exact bare names eligible for automatic PATH shims.
+func CrossDrivers() []string {
+	var names []string
+	for _, target := range crossTargets {
+		names = append(names, target+"-gcc", target+"-g++")
+	}
+	return names
 }
 
+func (b Bundle) crossTarget() string {
+	driver := filepath.Base(b.Exe)
+	for _, target := range crossTargets {
+		if driver == target+"-gcc" || driver == target+"-g++" {
+			return target
+		}
+	}
+	return ""
+}
+
+func (b Bundle) cross() bool { return b.crossTarget() != "" }
+
 func (b Bundle) binutil(path string) bool {
-	return systemProgram(path) || b.cross() && (path == "/usr/aarch64-linux-gnu/bin/as" || path == "/usr/aarch64-linux-gnu/bin/objcopy")
+	target := b.crossTarget()
+	if target == "" {
+		return systemProgram(path)
+	}
+	for _, name := range []string{"as", "objcopy"} {
+		if path == "/usr/"+target+"/bin/"+name || path == "/usr/bin/"+target+"-"+name {
+			return true
+		}
+	}
+	return false
 }
 
 func (b Bundle) supportsTarget(target string) bool {
-	if b.cross() {
-		return target == "aarch64-linux-gnu"
+	if prefix := b.crossTarget(); prefix != "" {
+		return target == prefix
 	}
 	return strings.HasPrefix(target, "x86_64-") && strings.HasSuffix(target, "-linux-gnu")
 }
@@ -228,6 +256,20 @@ func (t *Tool) inspectGCC(ctx context.Context, language string) (*Tool, error) {
 	return t.inspectPrograms(ctx)
 }
 
+// Recheck symlink targets using only the selected toolchain's rules.
+func (b Bundle) validProgram(path, real string) bool {
+	switch {
+	case b.FilC:
+		return real == b.Frontend
+	case b.Clang:
+		return IsClang(real)
+	case path == b.Assembler || path == b.Objcopy:
+		return b.binutil(real)
+	default:
+		return systemProgram(real)
+	}
+}
+
 func (t *Tool) inspectPrograms(ctx context.Context) (*Tool, error) {
 	programs := t.programs()
 	paths := append(slices.Clone(programs), locale)
@@ -237,8 +279,7 @@ func (t *Tool) inspectPrograms(ctx context.Context) (*Tool, error) {
 	libs := make(map[string]string)
 	for _, p := range programs {
 		real, err := filepath.EvalSymlinks(p)
-		valid := systemProgram(real) || (p == t.Assembler || p == t.Objcopy) && t.binutil(real)
-		if err != nil || !valid && !(t.Clang && IsClang(real)) && !(t.FilC && real == t.Frontend) {
+		if err != nil || !t.validProgram(p, real) {
 			return nil, errors.New("unverified C compiler executable path")
 		}
 		interp, err := compiler.Interpreter(real)

@@ -20,6 +20,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Zig | `gust zig build` |
 | Make | `gust make -j8` |
 | AArch64 Linux Kbuild | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux` |
+| MIPS little-endian GCC and G++ | `gust make CC=mipsel-linux-gnu-gcc CXX=mipsel-linux-gnu-g++` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |

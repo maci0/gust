@@ -18,7 +18,7 @@ import (
 func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	drivers := compilers
 	if opts.CPPLauncher != "" {
-		drivers = append(slices.Clone(drivers), "aarch64-linux-gnu-gcc")
+		drivers = slices.Concat(drivers, cppcompile.CrossDrivers())
 	}
 	if opts.CPPLauncher != "" || opts.FilCLauncher != "" {
 		drivers = append(slices.Clone(drivers), "filcc", "fil++")

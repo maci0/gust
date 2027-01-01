@@ -35,6 +35,14 @@ Apply the same target checks before planning and during worker validation. Only 
 
 Save the kernel target with the reference and verify it against the ELF machine before comparing or replaying a run. A conflicting selection must fail. A cross audit needs a nonempty Kbuild C inventory and a matching count of remote C actions plus the known embedded configuration exception. Keep parity separate from placement.
 
+### More cross drivers and Kbuild comparisons
+
+Extend the [verified layouts](../research/cpp-and-linkers.md#cross-gcc-and-separate-kbuild-output) to both `gcc` and `g++` with the exact `mipsel-linux-gnu-` and `aarch64-linux-gnu-` prefixes. Check the reported target against the driver, restrict target-specific binutils to its own prefix and keep the versioned ARM assembler option exclusive to AArch64. Use the existing bundle hash, which includes driver name and bytes, and the normal dependency scan. Leave unknown prefixes and unverified compiler layouts local. Exercise both shims, exact object and dependency bytes, ELF identity, cache replay and header edits without executing target code.
+
+Extend the isolated Kbuild comparison to select GCC or `LLVM=1` consistently, with or without `O=`. Use an absolute host compiler, identical paths and fixed build metadata. Capture the plain kernel, configuration, symbol map, object inventory and any requested modules before cleaning and reconfiguring. Check the ELF machine, match target C and assembly compilations to worker traces, then repeat the wrapped build without cleaning. Reject unexpected local work, worker errors, missing traces and object recompilation. Keep the full-size wire budget separate from small correctness checks and preserve the existing live audit.
+
+Reuse the exact [AArch64 Kbuild selection](../research/cpp-and-linkers.md#aarch64-gcc-for-kbuild) for the isolated comparison. Record the target alongside the reference. Check the prefixed command saved by Kbuild, the GCC trace and the machine, class and byte order of both kernel and module. A conflicting environment or mismatched target must fail the audit.
+
 ### Clang on Linux x86-64
 
 Use the same Make, Ninja, CMake and package-build route for system `clang` and `clang++`. Keep explicit wrappers and project settings. See [driver discovery](../research/clang-workers.md).
