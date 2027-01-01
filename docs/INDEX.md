@@ -90,7 +90,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Make the hot path do less](designs/hot-path.md) | In progress |
 | [A command line that explains itself](designs/cli.md) | In progress |
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |
-| [Inspect or prune one enrolled worker](designs/worker-cache.md) | Planned |
+| [Inspect or prune one enrolled worker](designs/worker-cache.md) | Implemented |
 | [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |

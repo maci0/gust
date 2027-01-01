@@ -40,7 +40,7 @@ func entriesIn(base string, readDir func(string) ([]os.DirEntry, error), visit f
 		return err
 	}
 	for _, d := range dirs {
-		if !d.IsDir() || len(d.Name()) != 2 {
+		if !d.IsDir() || len(d.Name()) != 2 || strings.Trim(d.Name(), "0123456789abcdef") != "" {
 			continue
 		}
 		files, err := readDir(filepath.Join(base, d.Name()))
@@ -160,35 +160,52 @@ func (s *Store) PruneUsage(limit int64, now time.Time, dry bool) (u Usage, freed
 		return u, 0, err
 	}
 	defer blobs.Close()
-	account := func(root *os.Root, e entry, evict bool) error {
-		if evict {
-			if !dry {
-				if err := root.Remove(e.path); err != nil {
-					if errors.Is(err, fs.ErrNotExist) {
-						return nil
-					}
-					return err
-				}
-			}
-			freed += e.size
-			if !dry {
-				return nil
-			}
-		}
-		u.count(e, root == records)
-		return nil
-	}
+	p := prune{dry: dry}
 	var actions []entry
 	stale := func(e entry) bool { return now.Sub(e.used) > Grace }
 	if err := rootedEntries(records, func(e entry) error {
 		if e.temporary() {
-			return account(records, e, stale(e))
+			return p.account(records, e, true, stale(e))
 		}
 		actions = append(actions, e)
 		return nil
 	}); err != nil {
-		return u, freed, err
+		return p.usage, p.freed, err
 	}
+	keep, err := p.retain(records, actions, limit)
+	if err == nil {
+		err = rootedEntries(blobs, func(e entry) error {
+			return p.account(blobs, e, false, !keep[e.name] && stale(e))
+		})
+	}
+	return p.usage, p.freed, err
+}
+
+type prune struct {
+	dry   bool
+	usage Usage
+	freed int64
+}
+
+func (p *prune) account(root *os.Root, e entry, action, evict bool) error {
+	if evict && !p.dry {
+		if err := root.Remove(e.path); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+	}
+	if evict {
+		p.freed += e.size
+	}
+	if !evict || p.dry {
+		p.usage.count(e, action)
+	}
+	return nil
+}
+
+func (p *prune) retain(records *os.Root, actions []entry, limit int64) (map[string]bool, error) {
 	slices.SortFunc(actions, func(a, b entry) int {
 		return cmp.Or(b.used.Compare(a.used), strings.Compare(a.name, b.name))
 	})
@@ -199,8 +216,8 @@ func (s *Store) PruneUsage(limit int64, now time.Time, dry bool) (u Usage, freed
 		// Once full, no older record can affect the retained set.
 		if full || a.size > limit-total {
 			full = true
-			if err := account(records, a, true); err != nil {
-				return u, freed, err
+			if err := p.account(records, a, true, true); err != nil {
+				return nil, err
 			}
 			continue
 		}
@@ -209,7 +226,7 @@ func (s *Store) PruneUsage(limit int64, now time.Time, dry bool) (u Usage, freed
 			continue
 		}
 		if err != nil {
-			return u, freed, err
+			return nil, err
 		}
 		result, ok := readRecord(file, a.name)
 		size := a.size
@@ -222,8 +239,8 @@ func (s *Store) PruneUsage(limit int64, now time.Time, dry bool) (u Usage, freed
 		}
 		// Stop at first overflow to avoid keeping older small entries over newer large ones.
 		full = size > limit-total
-		if err := account(records, a, !ok || full); err != nil {
-			return u, freed, err
+		if err := p.account(records, a, true, !ok || full); err != nil {
+			return nil, err
 		}
 		if !ok || full {
 			continue
@@ -233,10 +250,7 @@ func (s *Store) PruneUsage(limit int64, now time.Time, dry bool) (u Usage, freed
 			keep[hash] = true
 		}
 	}
-	err = rootedEntries(blobs, func(e entry) error {
-		return account(blobs, e, !keep[e.name] && stale(e))
-	})
-	return u, freed, err
+	return keep, nil
 }
 
 func dataRoot(dir, kind string) (*os.Root, error) {
@@ -248,6 +262,10 @@ func dataRoot(dir, kind string) (*os.Root, error) {
 	if !info.IsDir() {
 		return nil, errors.New("cache data must be in real directories")
 	}
+	return openSameDirectory(path, info)
+}
+
+func openSameDirectory(path string, info os.FileInfo) (*os.Root, error) {
 	root, err := os.OpenRoot(path)
 	if err != nil {
 		return nil, err

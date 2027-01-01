@@ -25,7 +25,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |
 | `gust workers set`, `list`, `check`, `disconnect`, `clear` | Manage trusted workers: [Sortie sessions](../cookbook/sortie.md) or [other machines](../cookbook/providers.md). `set` accepts `--rustc=/absolute/path/to/rustc`. `list` and `check` show the saved compiler and accept `--json` |
-| `gust cache` | [Show, verify, prune or clear the local cache](#cache-maintenance) |
+| `gust cache` | [Manage the local cache or inspect and prune one enrolled worker](#cache-maintenance) |
 | `gust doctor` | [Check the installation](#installation-check) without contacting a worker |
 | `gust completion bash`, `zsh`, `fish` | [Print a completion script](#shell-completion) |
 | `gust update` | [Check for, install or roll back a release](../cookbook/update.md) |
@@ -141,10 +141,20 @@ gust cache prune --max-size 10G
 | `gust cache verify` | Hash blobs, check records, delete corrupt entries | 1 if damaged |
 | `gust cache prune --max-size SIZE` | Evict LRU entries above `SIZE` | 0 |
 | `gust cache clear` | Delete all entries | 0 |
+| `gust cache stats --worker NAME` | Inspect one enrolled worker's action records and blobs | 0 |
+| `gust cache prune --worker NAME --max-size SIZE` | Prune the selected worker to a one-time byte target | 0 |
 
 `SIZE` accepts bytes or `K`/`M`/`G`/`T`. `--json` outputs `path`, `actions`, `blobs`, `bytes` (plus `damaged` for `verify`, `removed_bytes` for `prune`/`clear`). `prune` and `clear` accept `--dry-run`.
 
-Safe during active builds (evicted entries simply recompile). `prune` spares files written in the last hour so size may temporarily exceed the limit; access times update at most daily. Worker, `ccache`, `sccache`, and Zig caches are independent.
+Pruning keeps newer action records by modification time, counting shared outputs once. Local hits update usage timestamps at most daily. Worker records use write time. Evicted actions recompile. Recent blobs and interrupted writes have an hour of grace, so a worker can exceed the target until the next prune. Concurrent builds can change totals during a scan. Stats and prune reject linked action or blob directories.
+
+### Worker cache
+
+`--worker` requires a single name in [saved enrollment](configuration.md#order-of-precedence). Only `stats` and `prune` support it. Cache commands reject `--workers` and `--via`. Worker requests also reject `--local` and `--no-cache`. Without `--worker`, cache commands operate locally.
+
+Worker JSON adds `worker` and uses the literal path `~/.cache/gust/worker`. A preview returns `dry_run: true`, current counts and removable bytes in `removed_bytes`. A real prune returns remaining counts and bytes removed. Neither sets an ongoing limit. Only managed action records, blobs and interrupted writes count. Toolchains, bootstrapped binaries, locks, job directories and other compiler caches are independent.
+
+An invalid selection exits 2. Connection and worker errors exit 1. A lost reply can follow partial eviction, so inspect usage before retrying. Gust never retries a prune or redirects it to local storage. See the [worker procedure](../cookbook/sortie.md#manage-worker-storage).
 
 ## Installation check
 

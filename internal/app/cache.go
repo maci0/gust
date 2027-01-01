@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,34 +11,41 @@ import (
 	"strings"
 	"time"
 
+	"gust/internal/fleet"
 	"gust/internal/report"
 	"gust/internal/store"
+	"gust/internal/worker"
 )
 
 const cacheHelp = `USAGE
-  gust cache [stats | verify] [--json]
+  gust cache [stats] [--worker NAME] [--json]
+  gust cache verify [--json]
   gust cache clear [--dry-run] [--json]
-  gust cache prune --max-size SIZE [--dry-run] [--json]
+  gust cache prune --max-size SIZE [--worker NAME] [--dry-run] [--json]
 
 COMMANDS
-  stats     Show the location and size of the local cache
+  stats     Show cache location and size
   verify    Check every entry and remove damaged ones
   prune     Remove the least recently used results above a size
-  clear     Remove all cached results
+  clear     Remove all local results
 
 OPTIONS
+  --worker NAME    Use one enrolled worker and its saved connection
   --max-size SIZE  Bytes, or a number followed by K, M, G or T
   --dry-run        Report what would be removed and change nothing
   --json           Print one machine-readable result
 
 EXAMPLES
-  gust cache                       Show how much space is used
-  gust cache prune --max-size 10G  Keep the most recent 10 GiB
-  gust cache verify --json         Check the cache from a script
+  gust cache                                                  Local usage
+  gust cache prune --max-size 10G                             Keep recent results
+  gust cache verify --json                                    Check local data
+  gust cache stats --worker gust-1                            Worker usage
+  gust cache prune --worker gust-1 --max-size 10G --dry-run    Preview cleanup
 `
 
 type cacheReport struct {
-	Path string `json:"path"`
+	Worker string `json:"worker,omitempty"`
+	Path   string `json:"path"`
 	store.Usage
 	Damaged *int   `json:"damaged,omitempty"`
 	Removed *int64 `json:"removed_bytes,omitempty"`
@@ -74,7 +82,7 @@ func formatSize(n int64) string {
 
 // cacheCommand returns 1 when it found damage, so a script can react even
 // though the damaged entries are already gone.
-func cacheCommand(p parsed, out io.Writer) (int, error) {
+func cacheCommand(ctx context.Context, opts options, p parsed, out io.Writer) (int, error) {
 	action := strings.TrimPrefix(p.name, "cache ")
 	var limit int64
 	if text, ok := p.values["--max-size"]; ok {
@@ -83,7 +91,32 @@ func cacheCommand(p parsed, out io.Writer) (int, error) {
 			return 0, report.As("usage", "See gust help cache", err)
 		}
 	}
-	r, err := maintain(action, limit, p.has("--dry-run"))
+	if opts.names != "" || opts.via != "" {
+		return 0, report.New("usage", "Use --worker NAME after cache stats or cache prune", "build routing options do not select a cache")
+	}
+	var r cacheReport
+	var err error
+	dry := p.has("--dry-run")
+	if p.has("--worker") {
+		name := p.values["--worker"]
+		if name == "" || opts.local || opts.bypass {
+			return 0, report.New("usage", "See gust help cache", "--worker needs one name and cannot be combined with --local or --no-cache")
+		}
+		req := worker.CacheRequest{Action: action}
+		if action == "prune" {
+			req.Limit = &limit
+			if dry {
+				req.Action = "preview"
+			}
+		}
+		res, err := fleet.Cache(ctx, name, req)
+		if err != nil {
+			return 0, err
+		}
+		r = cacheReport{Worker: name, Path: "~/.cache/gust/worker", Usage: *res.Usage, Removed: res.Removed, DryRun: dry}
+	} else {
+		r, err = maintain(action, limit, dry)
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -92,6 +125,9 @@ func cacheCommand(p parsed, out io.Writer) (int, error) {
 			return 0, err
 		}
 	} else {
+		if r.Worker != "" {
+			fmt.Fprintf(out, "Worker    %s\n", r.Worker)
+		}
 		fmt.Fprintf(out, "Location  %s\nResults   %d\nFiles     %d\nSize      %s\n", r.Path, r.Actions, r.Blobs, formatSize(r.Bytes))
 		if r.Damaged != nil {
 			fmt.Fprintf(out, "Damaged   %d removed\n", *r.Damaged)

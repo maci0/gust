@@ -56,6 +56,22 @@ scripts/headless.sh go run ./scripts/fleetcheck --custom-provider
 make containercheck
 ```
 
+## Check worker cache care
+
+On Linux x86-64, verify an actual Gust executable in disposable worker homes behind a simulated gateway. The [test](../../internal/app/cache_worker_test.go) previews cleanup, prunes, compares accounting and checks that neither the client nor the second worker lost data.
+
+```sh
+scripts/headless.sh go test ./internal/app -run '^TestWorkerCacheCLI$' -count=1
+```
+
+For an enrolled live worker, replace `gust-1` with its name. Run this sequence while builds are idle. Expect the same action, blob and byte counts before and after the preview. Recent blobs have a grace period.
+
+```sh
+bin/gust cache stats --worker gust-1 --json
+bin/gust cache prune --worker gust-1 --max-size 0 --dry-run --json
+bin/gust cache stats --worker gust-1 --json
+```
+
 ## Read the result
 
 Expect **PASS** and exit 0. Uses four independent targets, deleting `.zig-cache` and `zig-out` before each graph build while retaining Gust caches unless noted:

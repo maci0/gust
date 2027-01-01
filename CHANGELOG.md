@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Inspect one enrolled worker with `gust cache stats --worker NAME`. Preview a one-time limit with `gust cache prune --worker NAME --max-size 10G --dry-run`. Only the named worker uses the selected budget.
+
 ### Changed
 
-- `gust cache prune` now counts retained bytes during eviction. Cache inspection and pruning reject symlinked action or blob directories.
+- `gust cache prune` now counts retained bytes during eviction. Cache inspection and pruning reject symlinked action or blob directories. Cache commands reject `--workers` and `--via` to avoid cleaning the wrong store.
 
 ## 0.10.0 - 2027-01-01
 

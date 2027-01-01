@@ -1,7 +1,6 @@
 package store
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,6 +88,69 @@ func TestPruneUsageMissingDirectory(t *testing.T) {
 	}
 }
 
+func TestDataRootChangedBeforeOpen(t *testing.T) {
+	dir := t.TempDir()
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{t.TempDir(), filepath.Join(dir, "missing")} {
+		if root, err := openSameDirectory(path, info); err == nil {
+			root.Close()
+			t.Fatal("opened a different directory")
+		}
+	}
+}
+
+func TestPruneRaceAfterScan(t *testing.T) {
+	records, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer records.Close()
+	var p prune
+	// A record that disappeared must never count as ours to reclaim.
+	for _, limit := range []int64{0, 100} {
+		if _, err := p.retain(records, []entry{{path: "gone", size: 1}}, limit); err != nil || p.freed != 0 {
+			t.Fatal(p, err)
+		}
+	}
+	if err := records.Mkdir("changed", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := records.WriteFile("changed/unmanaged", []byte("preserve"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path  string
+		limit int64
+	}{
+		{"changed", 0}, {"changed", 100}, {"../outside", 100},
+	} {
+		if _, err := p.retain(records, []entry{{path: tc.path, size: 1}}, tc.limit); err == nil || p.freed != 0 {
+			t.Fatalf("unsafe eviction: %v %v", tc, p)
+		}
+	}
+}
+
+func TestPruneUnreadableShard(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a mode-000 directory")
+	}
+	s := newStore(t)
+	path := filepath.Join(s.Dir, "actions", "aa")
+	if err := os.Mkdir(path, 0000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0700) })
+	if _, err := s.Usage(); err == nil {
+		t.Fatal("accepted incomplete inventory")
+	}
+	if _, _, err := s.PruneUsage(0, time.Now(), false); err == nil {
+		t.Fatal("pruned with incomplete action set")
+	}
+}
+
 func TestPruneRejectsUnmanagedFiles(t *testing.T) {
 	s := newStore(t)
 	other := newStore(t)
@@ -99,37 +161,14 @@ func TestPruneRejectsUnmanagedFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.Dir, "blobs", "unmanaged"), []byte("safe"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(filepath.Join(s.Dir, "blobs", "xy"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.Dir, "blobs", "xy", ".gust-other"), []byte("safe"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if u, n, err := s.PruneUsage(0, time.Now(), false); err != nil || n != 0 || u != (Usage{}) || !has(other, key) {
 		t.Fatal(u, n, err)
-	}
-}
-
-func BenchmarkPruneReport(b *testing.B) {
-	s, err := Open(b.TempDir())
-	if err != nil {
-		b.Fatal(err)
-	}
-	for i := range 1000 {
-		text := fmt.Sprintf("object-%04d", i)
-		f := File{Path: "object", Hash: Sum([]byte(text)), Size: int64(len(text))}
-		if err := s.Put(f, strings.NewReader(text)); err != nil {
-			b.Fatal(err)
-		}
-		if err := s.Save(Sum([]byte("key"+text)), Result{Files: []File{f}}); err != nil {
-			b.Fatal(err)
-		}
-	}
-	now := time.Now().Add(2 * Grace)
-	for _, limit := range []int64{0, 1 << 30} {
-		b.Run(fmt.Sprintf("limit%d", limit), func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				u, n, err := s.PruneUsage(limit, now, true)
-				if err != nil || u.Actions != 1000 || u.Blobs != 1000 || (limit == 0 && n != u.Bytes) || (limit != 0 && n != 0) {
-					b.Fatal(u, n, err)
-				}
-			}
-		})
 	}
 }
 

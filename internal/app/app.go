@@ -40,7 +40,8 @@ USAGE
   gust [options] reprotest [arguments...]
   gust [options] shell [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
-  gust cache [stats | verify | prune --max-size SIZE | clear] [--json]
+  gust cache [stats | prune --max-size SIZE] [--worker NAME] [--json]
+  gust cache [verify | clear] [--json]
   gust doctor [--json]
   gust update [--check] [--version TAG] [--from DIR] [--json]
   gust completion bash | zsh | fish
@@ -116,6 +117,7 @@ EXAMPLES
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
+  gust cache stats --worker gust-1   Inspect the enrolled worker cache
   gust update --check                Look for a newer release
 `
 
@@ -294,7 +296,7 @@ func own(ctx context.Context, opts options, args []string, version, revision str
 	}
 	switch p.first() {
 	case "cache":
-		return cacheCommand(p, os.Stdout)
+		return cacheCommand(ctx, opts, p, os.Stdout)
 	case "doctor":
 		return doctor(ctx, opts, p, version, revision, os.Stdout)
 	case "completion":

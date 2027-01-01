@@ -43,6 +43,8 @@ Client-only; see [zig-c-code.md](../designs/zig-c-code.md) for exclusions and [c
 
 ## Worker lifecycle
 
+[Cache maintenance](../../internal/fleet/cache.go) opens one bounded provider connection to the saved worker through its configured gateway. After binary bootstrap it opens a dedicated [cache conversation](../../internal/worker/cache.go). Only the operation and optional size travel to the worker. Inspection, preview and eviction need no compiler or project inputs. The connection closes after the report. Builds never scan for automatic eviction.
+
 [pool.go](../../internal/fleet/pool.go) opens sessions lazily on cache misses, multiplexing [worker jobs](../designs/worker-slots.md) as numbered streams over one session per host. Between builds, the [keeper](../../internal/fleet/keep.go) [retains idle sessions](../designs/sessions.md). [transport.go](../../internal/fleet/transport.go) SHA-256-verifies the worker binary and uploads it on the same stream if missing; workers verify their Zig install before requesting inputs.
 
 With a gateway (`--via`), all streams share **one SSH connection** via [relay/server.go](../../internal/relay/server.go) (uploaded and verified the same way), running `sortie exec` per worker with 1 MiB per-direction stream windows so a stalled reader blocks only its stream. After a build, the relay retains idle workers and the keeper holds the single SSH connection. A dead relay restarts once; if the relay cannot run, workers fall back to per-stream SSH; SSH login failures stop further attempts behind that gateway.

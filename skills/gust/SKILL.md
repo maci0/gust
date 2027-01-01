@@ -70,6 +70,10 @@ gust workers set gust-1 gust-2
 - Use only user-allocated `gust-*` sessions; never start, stop, or release machines during builds.
 - Workers receive source inputs and return executable outputs run locally—enroll trusted machines only; use `gust --local` to keep source local.
 
+## Check worker storage
+
+Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview a budget with `gust cache prune --worker gust-1 --max-size 10G --dry-run --json`. Check `worker`, `dry_run` and `removed_bytes`. Only omit `--dry-run` for an authorized eviction. After an interrupted request, inspect usage before retrying. `clear` and `verify` apply only to the client.
+
 ## When something goes wrong
 
 1. Run `gust doctor --json` and follow `fix` for any `status: "problem"` check.

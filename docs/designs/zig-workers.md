@@ -62,7 +62,7 @@ Allow macOS/ARM64 clients to use Linux workers once cross-host Zig output parity
 Follow [zig-version.md](../cookbook/zig-version.md); dev builds remain uncached.
 
 ### 8. Cache limits on workers
-Extend `gust cache` to inspect and prune worker caches.
+[`gust cache` inspects and prunes one enrolled worker](worker-cache.md). Automatic limits remain out of scope.
 
 ## Settings
 

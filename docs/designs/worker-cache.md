@@ -2,7 +2,7 @@
 kind: design
 topic: worker cache inspection and pruning
 audience: operators, contributors
-status: planned
+status: implemented
 ---
 
 # Inspect or prune one enrolled worker

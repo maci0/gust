@@ -27,7 +27,7 @@ func TestCacheCommand(t *testing.T) {
 		p, err := parse(append(append([]string{"cache"}, args...), "--json"))
 		got := 0
 		if err == nil {
-			got, err = cacheCommand(p, &out)
+			got, err = cacheCommand(t.Context(), options{}, p, &out)
 		}
 		if err != nil {
 			got = report.Fail(&diag, true, err)
@@ -317,7 +317,7 @@ func TestSchema(t *testing.T) {
 	if d, err := show("cache"); err != nil || len(d.Commands) != 4 {
 		t.Fatal(d.Commands, err)
 	}
-	if d, err := show("cache", "prune"); err != nil || len(d.Commands) != 1 || len(d.Commands[0].Args) != 3 {
+	if d, err := show("cache", "prune"); err != nil || len(d.Commands) != 1 || len(d.Commands[0].Args) != 4 {
 		t.Fatal(d.Commands, err)
 	}
 	if _, err := show("cache", "prnue"); err == nil {
@@ -378,6 +378,7 @@ func TestCompletion(t *testing.T) {
 		{"gust cache pr", "prune"},
 		{"gust --local workers ch", "check"},
 		{"gust cache --dr", "--dry-run"},
+		{"gust cache --wo", "--worker"},
 		{"gust sch", "schema"},
 		{"gust completion f", "fish"},
 	} {

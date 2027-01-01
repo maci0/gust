@@ -38,7 +38,7 @@ Target releases in priority order (push tested work immediately; intermediate re
   1. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
   2. Distribute explicit-target Zig C-code builds.
   3. Cache Zig 0.17 `translate-c` steps.
-  4. Add worker cache limits.
+  4. [Worker cache limits](../designs/worker-cache.md) support one-time pruning and preview on enrolled machines.
 
 ### Risks
 
@@ -145,7 +145,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Install and update**. [Design](../designs/install.md), [update.md](../cookbook/update.md). **Remaining:** live release update test, automated README install script per release, `gust uninstall`.
 - [x] **Diagnostics**. Offline [`gust doctor`](../contracts/cli.md#installation-check) with JSON and fixes ([commands_test.go](../../internal/app/commands_test.go)).
 - [x] **Cache care**. [`gust cache`](../contracts/cli.md#cache-maintenance) stats/verify/prune/clear ([maintain_test.go](../../internal/store/maintain_test.go)).
-- [ ] **Worker cache care**. [Inspect and prune one enrolled worker](../designs/worker-cache.md) with a safe preview. The [store](../../internal/store/maintain_test.go) now reports size during eviction and rejects linked data roots. Remote access remains to be wired. Automatic client caps require zero build delay.
+- [x] **Worker cache care**. [Inspect or prune one enrolled worker](../designs/worker-cache.md). [Isolated end-to-end tests](../../internal/app/cache_worker_test.go) cover saved routes, preview, eviction and client isolation. [Protocol tests](../../internal/worker/cache_test.go) check requests and failures. No automatic client cap or cleanup during a build.
 - [x] **Shell completion**. Unified Bash/Zsh/Fish [completion](../contracts/cli.md#shell-completion) ([commands_test.go](../../internal/app/commands_test.go)).
 - [ ] **Self-describing command line**. [Design](../designs/cli.md), [commands_test.go](../../internal/app/commands_test.go). **Remaining:** trim agent skill and test against CLI Spec checker.
 - [ ] **Reproducible releases**. [Design](../designs/cli.md#implementation-steps): clean cross-directory byte-parity builds and release component list.

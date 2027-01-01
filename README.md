@@ -163,6 +163,7 @@ Wrap an entire interactive session with `gust bash` or `gust zsh`.
 | `gust doctor` | Check installation and suggest fixes |
 | `gust workers list` | List enrolled workers |
 | `gust cache` | Inspect, verify, prune, or clear local cache |
+| `gust cache stats --worker gust-1` | [Inspect an enrolled worker and preview cleanup](docs/cookbook/sortie.md#manage-worker-storage) |
 | `gust update` | Install latest release (`--check` to inspect only) |
 | `gust completion fish` | Print [shell completion](docs/contracts/cli.md#shell-completion) (Bash, Zsh, Fish) |
 | `gust --help` | List all commands and settings |
