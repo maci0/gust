@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,7 +33,7 @@ func (p *Plan) read(dir, path string) ([]byte, error) {
 	}
 	data, err := os.ReadFile(full)
 	after, _ := stamp(full)
-	if err != nil || before != after {
+	if err != nil || before != after || int64(len(data)) != before.Size {
 		return nil, changed
 	}
 	p.Files = append(p.Files, store.File{Path: path, Hash: store.Sum(data), Size: int64(len(data))})
@@ -186,21 +187,21 @@ func (p *Plan) project(dir string) error {
 }
 
 // Host defaults depend on the CPU and on which libc probes succeed.
-func localID(dir, exe string) (string, error) {
+func localKey(host fs.FS, dir, exe string, a Action) (string, error) {
 	var parts = []string{dir, exe, os.Getenv("BUILD_PATH_PREFIX_MAP")}
 	for _, path := range []string{"/proc/sys/kernel/random/boot_id", "/sys/devices/system/cpu/modalias"} {
-		b, err := os.ReadFile(path)
+		b, err := fs.ReadFile(host, strings.TrimPrefix(path, "/"))
 		if err != nil {
 			return "", err
 		}
 		parts = append(parts, string(b))
 	}
 	for _, path := range []string{"/lib/libc.so.6", "/usr/lib/libc.so.6", "/lib64/libc.so.6", "/lib/x86_64-linux-gnu/libc.so.6", "/usr/lib/x86_64-linux-gnu/libc.so.6", "/lib/aarch64-linux-gnu/libc.so.6", "/usr/lib/aarch64-linux-gnu/libc.so.6", "/lib/ld-musl-x86_64.so.1", "/lib/ld-musl-aarch64.so.1"} {
-		if _, err := os.Stat(path); err == nil {
+		if _, err := fs.Stat(host, strings.TrimPrefix(path, "/")); err == nil {
 			parts = append(parts, path)
 		}
 	}
-	return strings.Join(parts, "\x00"), nil
+	return key(a, strings.Join(parts, "\x00")), nil
 }
 
 func Inspect(cache, dir, exe string, args []string) (Plan, error) {
@@ -230,17 +231,14 @@ func Inspect(cache, dir, exe string, args []string) (Plan, error) {
 	if p.libraries(dir) != nil || store.Validate(p.Files) != nil || p.destination(dir) != nil {
 		return p, unsupported
 	}
-	var local string
 	if prefix != "" {
 		p.Portable = false
 	}
 	if !p.Portable {
-		local, err = localID(dir, exe)
-		if err != nil {
-			return p, err
-		}
+		p.Key, err = localKey(os.DirFS("/"), dir, exe, p.Action)
+		return p, err
 	}
-	p.Key = key(p.Action, local)
+	p.Key = key(p.Action, "")
 	return p, nil
 }
 

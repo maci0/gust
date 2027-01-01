@@ -34,11 +34,9 @@ func (c *Conn) SubmitC3(s *store.Store, dir, exe string, p c3compile.Plan) (Outc
 }
 
 func (c *Conn) serveC3(ctx context.Context, s *store.Store, h Hello) error {
-	if h.Version != c3compile.Version || h.ToolID != c3compile.Compiler().Hash {
-		return c.send(Ready{Error: "unsupported C3 compiler"})
-	}
-	if _, err := os.Stat("/usr/bin/bwrap"); err != nil {
-		return c.send(Ready{Error: "C3 requires Bubblewrap on the worker"})
+	_, isolationErr := os.Stat("/usr/bin/bwrap")
+	if reason := c3Rejection(h, isolationErr); reason != "" {
+		return c.send(Ready{Error: reason})
 	}
 	if err := c.send(Ready{ToolID: h.ToolID, CPUs: compileSlots()}); err != nil {
 		return err
@@ -59,4 +57,14 @@ func (c *Conn) serveC3(ctx context.Context, s *store.Store, h Hello) error {
 		return c.send(answer{Error: err.Error()})
 	}
 	return c.processNative(ctx, s, p.Key, p.Files, 1, "", nil, p.Check, func(d *time.Duration) (store.Result, error) { return p.Compile(ctx, s, d) })
+}
+
+func c3Rejection(h Hello, isolationErr error) string {
+	if h.Version != c3compile.Version || h.ToolID != c3compile.Compiler().Hash {
+		return "unsupported C3 compiler"
+	}
+	if isolationErr != nil {
+		return "C3 requires Bubblewrap on the worker"
+	}
+	return ""
 }

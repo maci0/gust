@@ -39,7 +39,8 @@ func (p Plan) Capture(s *store.Store, dir string, stdout []byte) (store.Result, 
 }
 
 func (p Plan) Restore(s *store.Store, dir string, r store.Result) error {
-	if p.Check(r) != nil || p.destination(dir) != nil || !p.validELF(s.Blob(r.Files[0].Hash)) {
+	before := p.previous
+	if p.Check(r) != nil || p.destination(dir) != nil || before != p.previous || !p.validELF(s.Blob(r.Files[0].Hash)) {
 		return unsupported
 	}
 	if p.Args[0] != "compile" {

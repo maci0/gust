@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -135,11 +136,26 @@ func TestOutputs(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
+	if p.Restore(s, dir, r) == nil {
+		t.Fatal("ignored output removal during work")
+	}
+	if err := p.destination(dir); err != nil {
+		t.Fatal(err)
+	}
 	if err := p.Restore(s, dir, r); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(path); !bytes.Equal(data, elf) {
 		t.Fatal("wrong object")
+	}
+	if err := p.destination(dir); err != nil {
+		t.Fatal(err)
+	}
+	project := p
+	project.Args = []string{"build"}
+	write(t, filepath.Join(dir, "build"), "blocked")
+	if project.Restore(s, dir, r) == nil {
+		t.Fatal("blocked directory")
 	}
 	elf[29] = 1
 	write(t, s.Blob(r.Files[0].Hash), string(elf))
@@ -252,6 +268,19 @@ func TestFailedCaptureAndTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, _ := parse(strings.Fields(portable))
+	if _, err := localKey(os.DirFS(dir), dir, "c3c", p.Action); err == nil {
+		t.Fatal("missing host identity")
+	}
+	if runtime.GOOS == "linux" {
+		if _, err := p.read("/proc", "self/status"); err != changed {
+			t.Fatal("size changed during read", err)
+		}
+	}
+	write(t, filepath.Join(dir, "test.c3"), "module test;")
+	p.Files = []store.File{{Path: "test.c3", Hash: store.Sum(nil)}}
+	if p.checkSources(dir) != changed {
+		t.Fatal("stale source in staging")
+	}
 	write(t, filepath.Join(dir, "obj"), "x")
 	if p.destination(dir) == nil || p.validELF(filepath.Join(dir, "missing")) || p.Restore(s, dir, store.Result{}) == nil {
 		t.Fatal("invalid destination")

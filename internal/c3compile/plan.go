@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -178,8 +179,8 @@ func identify(cache, exe string) (store.Stamp, error) {
 	if err != nil || f != Compiler() || after != st {
 		return st, unsupported
 	}
-	if settled && os.MkdirAll(filepath.Dir(note), 0700) == nil {
-		_ = os.WriteFile(note, []byte(id), 0600)
+	if settled {
+		_ = store.Atomic(note, 0600, func(w io.Writer) error { _, err := io.WriteString(w, id); return err })
 	}
 	return st, nil
 }
@@ -196,9 +197,10 @@ func (p *Plan) destination(dir string) error {
 	}
 	fi, err := os.Lstat(filepath.Join(dir, p.Output))
 	if os.IsNotExist(err) {
+		p.previous = store.Stamp{}
 		return nil
 	}
-	if err != nil || fi.Mode() != (store.File{Exec: p.Executable}).Mode() || fi.Sys().(*syscall.Stat_t).Nlink != 1 {
+	if err != nil || fi.Mode() != (store.File{Exec: p.Executable}).Mode() || fi.Sys().(*syscall.Stat_t).Nlink != 1 || syscall.Access(filepath.Join(dir, p.Output), 2) != nil {
 		return unsupported
 	}
 	p.previous = store.StampOf(fi)
