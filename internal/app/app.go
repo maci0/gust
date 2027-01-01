@@ -211,7 +211,7 @@ func getenv(key, def string) string {
 // runTool runs a build tool or compiler. It reports false for any other name.
 func runTool(ctx context.Context, opts options, name string, args []string) (int, bool) {
 	extra := traditional.BuildFrontend(name)
-	if extra || slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "dotnet", "msbuild", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++", "rustc", "zig"}, name) {
+	if extra || slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "nix", "dotnet", "msbuild", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++", "rustc", "zig"}, name) {
 		if err := traditional.Enter(name); err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 126, true

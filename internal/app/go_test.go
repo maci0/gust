@@ -16,7 +16,7 @@ import (
 
 func TestRecursiveToolLaunchers(t *testing.T) {
 	t.Setenv("GUST_INTERNAL_DEPTH", "40")
-	for _, name := range []string{"go", "hare", "c3c"} {
+	for _, name := range []string{"go", "hare", "c3c", "nix", "emerge", "dotnet", "msbuild", "turbo", "swift", "xcodebuild", "gradle", "mvn", "sbt", "bazel", "buck2"} {
 		if code, handled := runTool(t.Context(), options{}, name, []string{"version"}); !handled || code != 126 {
 			t.Fatalf("recursive %s launcher: %d %v", name, code, handled)
 		}
