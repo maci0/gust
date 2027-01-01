@@ -20,8 +20,8 @@ const (
 
 // Use the existing Zig and script launcher protocol. Only opted-in builds
 // need to classify a driver's actual arguments before the automatic wrapper.
-func (c *compiler) installLinkShim(cmd *exec.Cmd, opts Options) (string, error) {
-	exe, err := os.Executable()
+func (c *compiler) installLinkShim(cmd *exec.Cmd, opts Options, executable func() (string, error)) (string, error) {
+	exe, err := executable()
 	if err != nil {
 		return "", err
 	}

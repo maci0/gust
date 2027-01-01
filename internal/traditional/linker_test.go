@@ -101,7 +101,12 @@ func TestLinkShimErrors(t *testing.T) {
 	}
 	cmd := exec.Command("make")
 	c := compiler{}
-	dir, err := c.installLinkShim(cmd, Options{TraceJSON: true})
+	for _, err := range []error{os.ErrNotExist, nil} {
+		if _, result := c.installLinkShim(cmd, Options{}, func() (string, error) { return "", err }); result == nil {
+			t.Fatal("installed unavailable launcher")
+		}
+	}
+	dir, err := c.installLinkShim(cmd, Options{TraceJSON: true}, os.Executable)
 	if err != nil {
 		t.Fatal(err)
 	}

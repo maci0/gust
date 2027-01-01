@@ -123,7 +123,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			c = selectCompiler(opts, opts.sortieDistcc(cmd))
 		}
 		if linker.Enabled() && !slices.Contains(compilers, tool) {
-			dir, err := c.installLinkShim(cmd, opts)
+			dir, err := c.installLinkShim(cmd, opts, os.Executable)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "gust: cannot prepare linker:", err)
 				return 126

@@ -61,7 +61,10 @@ func driverKind(ctx context.Context, path string) (bool, error) {
 	cmd := exec.CommandContext(ctx, path, "-v")
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.CombinedOutput()
-	info := string(out)
+	return identifyDriver(string(out), err)
+}
+
+func identifyDriver(info string, err error) (bool, error) {
 	arch := map[elf.Machine]string{elf.EM_X86_64: "x86_64", elf.EM_AARCH64: "aarch64"}[host]
 	_, suffix, _ := strings.Cut(info, "Target: ")
 	target, _, _ := strings.Cut(suffix, "\n")
