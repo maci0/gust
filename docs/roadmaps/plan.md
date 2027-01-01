@@ -92,6 +92,10 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [x] **Parallel worker streams**. Implement the [worker slots design](../designs/worker-slots.md). The race checks cover lazy streams, upload recovery, capacity and placement. The [live checker](../cookbook/fleet.md#check-enrolled-sortie-workers) compares one stream with several and verifies the outputs.
 - [ ] **Operational path**. `gust workers list`, `check`, `disconnect` and `gust doctor` report the pool, with JSON for agents. **Remaining:** verify a new installation end to end with the same commands users run, and explain a worker's state after a failed build. Never provision or release infrastructure as a side effect of a build.
 
+#### Short Zig queues on a cold gateway
+
+Check [first-overflow costs](../research/zig-and-scheduling.md#short-queues-on-a-cold-gateway). Avoid starting workers when local slots turn over quickly. Verify forced routes, throughput under sustained demand, cancellation, failures and trace accuracy. Compare cold, warm, restored and edited builds.
+
 ### 3. Performance and resource use
 
 Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify workload, baseline, and resource; publish regressions too; never weaken verification.

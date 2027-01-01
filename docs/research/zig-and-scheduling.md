@@ -53,6 +53,14 @@ Checked 2027-01-01 with Zig 0.16.0 and 0.17.1. The [GNU ar manual](https://sourc
 | 0.17 builds its runner once per Zig install (independent of `build.zig`) | [0.17 notes](https://ziglang.org/download/0.17.0/release-notes.html) | Safe to memoize runner per install |
 | `zig build --listen=-` (editor protocol) and `--watch` (incremental) | 0.17 notes | Pass through to Zig |
 
+## Short queues on a cold gateway
+
+Checked 2027-01-01 on Linux x86-64 with Zig 0.17.1, Go 1.27.5 and Gust `891f1cb`. The [scheduler](../../internal/fleet/schedule.go) opens a stream per waiting automatic job. Even if the client wins every slot, [pool shutdown](../../internal/fleet/pool.go) waits for those opens and closes the [gateway](../../internal/fleet/gateway.go). The [live setup comparison](../reports/worker-setup.md) measured 4.446 s for four fresh connections.
+
+Two [routebench](../../scripts/routebench/main.go) rounds with three debug programs, two local slots, a populated Zig global cache and no kept sessions took 2.60 s median over the gateway versus 1.40 s local. A forwarding wrapper counted one SSH process per automatic build despite every action finishing locally. In two more four-program rounds the first local result took 439 and 885 ms. These observations motivate testing a one-second window. They cannot predict another network or compiler.
+
+[Go timers](https://pkg.go.dev/time#After) can share a select with cancellation. [WaitGroup.Go](https://pkg.go.dev/sync#WaitGroup.Go) tracks background work including tasks it starts. [synctest.Wait](https://pkg.go.dev/testing/synctest#Wait) lets tests observe all blocked goroutines before advancing the simulated clock. The [keeper](../../internal/fleet/keep.go) uses a private Unix socket. Its presence can suggest session reuse, while only a successful lease and handshake establish it.
+
 ## How other tools choose between local and remote
 
 On 2026-12-31, the [Zig build-system guide](https://ziglang.org/learn/build-system/) describes a dependency graph whose independent steps can run concurrently. The [distcc manual](https://www.distcc.org/man/distcc_1.html#DESCRIPTION) describes the same separation between a local build driver and remotely scheduled compiler jobs and explains why the driver needs enough parallel steps to feed the worker pool. Gust currently adds one job per configured machine to Zig's automatic budget. Its worker pool can already use multiple streams per machine. An explicit per-worker slot count gives the launcher a capacity estimate before any connections are open. The default per-worker capacity is learned after connecting, so the first change keeps its existing estimate.
