@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -43,6 +44,7 @@ type Pool struct {
 
 	ctx        context.Context
 	config     Config
+	validate   func() error
 	hello      worker.Hello
 	s          *store.Store
 	binary     func() (binary, error)
@@ -119,6 +121,7 @@ func nativePool(ctx context.Context, c Config, s *store.Store, id, name, version
 }
 
 func newPool(ctx context.Context, c Config, s *store.Store, hello worker.Hello) *Pool {
+	c.Workers = slices.Clone(c.Workers)
 	spare, cancel := context.WithCancel(ctx)
 	p := &Pool{
 		ctx: ctx, config: c, s: s, hello: hello,
@@ -127,6 +130,7 @@ func newPool(ctx context.Context, c Config, s *store.Store, hello worker.Hello) 
 		auto:        cmp.Or(c.Route, defaultRoute) == "auto",
 		local:       &limit{free: c.Slots()}, spare: spare, cancel: cancel,
 	}
+	p.validate = sync.OnceValue(func() error { return p.config.Validate() })
 	return p
 }
 
@@ -181,7 +185,7 @@ func (p *Pool) connect(ctx context.Context, s *slot) error {
 		}
 		s.link = m
 	}
-	client, err := p.open(ctx, s.host.name, m)
+	client, err := p.open(ctx, s.host, m)
 	if err == nil {
 		s.conn, err = converse(ctx, client, s.host.name, p.hello)
 	}

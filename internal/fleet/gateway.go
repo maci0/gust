@@ -283,7 +283,11 @@ func (m *machine) connectionError() error {
 }
 
 // open connects a machine on first use, through the relay if there is one.
-func (p *Pool) open(ctx context.Context, name string, m *machine) (*relay.Client, error) {
+func (p *Pool) open(ctx context.Context, h *host, m *machine) (*relay.Client, error) {
+	d, err := p.destination(h)
+	if err != nil {
+		return nil, err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.client != nil {
@@ -300,10 +304,10 @@ func (p *Pool) open(ctx context.Context, name string, m *machine) (*relay.Client
 	switch {
 	case err != nil:
 	case r != nil:
-		m.t, m.client, err = p.config.through(ctx, r, name, bin)
+		m.t, m.client, err = d.through(ctx, r, bin)
 	default:
 		m.t, m.client, err = p.config.dial(ctx, bin, func(ctx context.Context) (*exec.Cmd, error) {
-			return p.config.Exec(ctx, name, bootstrap(bin, len(relay.Hello()), "__worker"))
+			return d.exec(ctx, bootstrap(bin, len(relay.Hello()), "__worker"))
 		})
 	}
 	if p.rustLinks != nil {
@@ -353,15 +357,12 @@ func converse(ctx context.Context, m *relay.Client, name string, h worker.Hello)
 }
 
 // through opens a worker stream on the gateway relay (may reuse an idle worker).
-func (c Config) through(ctx context.Context, r *relay.Client, name string, bin binary) (*transport, *relay.Client, error) {
+func (d destination) through(ctx context.Context, r *relay.Client, bin binary) (*transport, *relay.Client, error) {
 	hello := relay.Hello()
-	args, err := c.arguments(name, bootstrap(bin, len(hello), "__worker"))
-	if err != nil {
-		return nil, nil, err
-	}
+	args := d.arguments(bootstrap(bin, len(hello), "__worker"))
 	request := relay.Request{
-		Name: name, Args: args, Key: store.Sum([]byte(strings.Join(args, "\x00"))),
-		Fresh: c.Idle <= 0, Idle: int64(c.Idle / time.Second),
+		Name: d.name, Args: args, Key: store.Sum([]byte(strings.Join(args, "\x00"))),
+		Fresh: d.config.Idle <= 0, Idle: int64(d.config.Idle / time.Second),
 	}
 	for {
 		s, reused, err := r.OpenWithHello(ctx, request, hello)

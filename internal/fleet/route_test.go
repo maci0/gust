@@ -491,6 +491,40 @@ func TestCancelStopsWaiting(t *testing.T) {
 	})
 }
 
+func TestCancelAfterWorkerGrant(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		p := New(ctx, Config{Workers: []string{"gust-1"}, LocalJobs: 1}, nil, zig.Tool{}, "")
+		<-p.local.request(false)
+		held := p.reserveSlot(p.host(), nil)
+		held.conn = &transport{in: &greetingSink{}, out: io.NopCloser(strings.NewReader("")), cancel: func() {}}
+		done := make(chan error, 1)
+		go func() {
+			_, err := p.Do(zig.Plan{}, nil, nil)
+			done <- err
+		}()
+		synctest.Wait()
+		if p.waiting.Len() != 1 {
+			t.Fatal("no queued job")
+		}
+		// Hold the local withdrawal until the worker grant and cancellation
+		// have both arrived. The waiter must return its unused stream.
+		p.local.mu.Lock()
+		p.release(held, nil, nil, nil)
+		cancel()
+		p.local.mu.Unlock()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		p.local.release()
+		p.Close()
+		if held.busy || held.failed != nil || held.host.active != 0 || p.active != 0 || p.local.free != 1 {
+			t.Fatalf("busy=%v failed=%v host=%d pool=%d local=%d", held.busy, held.failed, held.host.active, p.active, p.local.free)
+		}
+	})
+}
+
 func TestRouteSettings(t *testing.T) {
 	isolatedConfig(t)
 	t.Setenv("GUST_ROUTE", "auto")

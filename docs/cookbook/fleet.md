@@ -49,6 +49,12 @@ scripts/headless.sh go run ./scripts/fleetcheck --live --workers=gust-1 --compar
 
 ## Measure worker setup
 
+Measure [command preparation](../reports/worker-setup.md#worker-command-preparation) for four, 100,000 and one million simulated names. This compares a standalone command, the first worker in a fresh pool and another command after validation. No worker starts.
+
+```sh
+GOMAXPROCS=3 scripts/headless.sh go test ./internal/fleet -run '^$' -bench '^BenchmarkWorkerCommand$' -benchtime=300ms -count=5
+```
+
 [BenchmarkWorkerSetup](../../internal/fleet/bootstrap_test.go) opens a fresh worker session and compiler slot over an existing in-memory gateway. It counts both directions including the bootstrap script, handshakes and stream closes. Allocation totals include both peers. The worker binary is present and the fixture checks protocol framing without invoking Zig. Measure real process and network costs separately with the [paired startup check](verification.md#compare-worker-startup).
 
 ```sh

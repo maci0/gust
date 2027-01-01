@@ -19,7 +19,7 @@ Serve 4, 100,000, or 1,000,000,000 workers with identical commands and no fleet-
 | `sortie exec` | ~3.5 s vs ~0.2 s SSH | Paid [once per worker](#one-process-per-machine) |
 | Worker selection | ~6 µs/job at 100k and 1M workers | [Solved](#choose-without-looking-at-everyone) |
 | Shared source upload | Once per worker from client | Client upload bottleneck (open) |
-| Enrollment | Explicit list of names | Unusable at thousands (open) |
+| Enrollment | Explicit list of names | [One scan per pool](../reports/worker-setup.md#worker-command-preparation). Ranges remain open. |
 
 ## Design
 
@@ -41,7 +41,13 @@ Open workers lazily one waiting job at a time (50 waiting jobs in a 100k fleet o
 
 ### Choose without looking at everyone
 
-**Implemented** ([schedule.go](../../internal/fleet/schedule.go)). Unused workers allocate no state; active workers bucket by load with one wait queue, comparing ≤16 tied workers for input affinity and failing over on open errors. [scale_test.go](../../internal/fleet/scale_test.go) (20k jobs, Ryzen 9 7950X): 5.8 µs/job at both 1k and 1M workers (was 60 µs at 10k).
+**Implemented** ([schedule.go](../../internal/fleet/schedule.go)). Only reserved workers need scheduling state. Active workers share one wait queue and group by load, comparing ≤16 tied workers for input affinity and failing over on open errors. The original [scheduler benchmark](../../internal/fleet/scale_test.go) measured 5.8 µs/job at both 1k and 1M workers (20k jobs on Ryzen 9 7950X, previously 60 µs at 10k). It excludes connection setup.
+
+### Validate the selected worker
+
+The [setup probe](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) includes command preparation, which the scheduler benchmark excludes. Copy the ordered worker names into the pool at construction. Validate the entire private configuration once before the first connection, sharing the result across concurrent opens. Keep provider, gateway, name, duplicate and slot checks. An invalid unused name must reject the pool before any connection.
+
+Resolve each reservation by comparing its name and position with the validated list. Reject invalid positions and mismatches before starting a direct or relay session. Standalone commands still validate their own configuration and membership. Test both routes, concurrent selection and caller mutation. Compare first and subsequent selections separately. Copying and validating an explicit list still costs time and memory proportional to enrollment size.
 
 ### Several gateways
 

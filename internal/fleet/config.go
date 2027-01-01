@@ -41,7 +41,7 @@ func (c Config) Validate() error {
 	if err := c.validateProvider(); err != nil {
 		return err
 	}
-	seen := map[string]bool{}
+	seen := make(map[string]bool, len(c.Workers))
 	for _, name := range c.Workers {
 		if !c.validName(name) {
 			if c.provider() != sortieProvider {
