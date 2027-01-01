@@ -122,7 +122,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 The [handoff regression](../../internal/fleet/route_test.go) left one busy stream after cancellation in five of five runs before the fix. With the [slot returned before submission](../../internal/fleet/route.go), 100 race-enabled repetitions passed alongside queue and greeting cancellation.
 
-The [pool validates its private enrollment once](../designs/large-fleets.md#validate-the-selected-worker). [Provider tests](../../internal/fleet/provider_test.go) cover caller mutation, invalid names, duplicates and index mismatches on direct and relay routes. [Measurements](../reports/worker-setup.md#worker-command-preparation) separate first and repeated commands. Symbolic ranges remain open to avoid copying and validating every name at startup.
+The [pool validates its private enrollment once](../designs/large-fleets.md#validate-the-selected-worker). [Provider tests](../../internal/fleet/provider_test.go) cover caller mutation, invalid names, duplicates and index mismatches on direct and relay routes. [Measurements](../reports/worker-setup.md#worker-command-preparation) separate first and repeated commands. The [offline fleet passed](../reports/worker-setup.md#offline-checks). At one million names the [scheduler comparison](../reports/worker-setup.md#scheduler-cost-with-the-private-list) found about 16 MB more allocation per pool. Symbolic ranges remain open to avoid copying and validating every name at startup.
 
 #### Short Zig queues on a cold gateway
 

@@ -39,6 +39,30 @@ With four names, repeated preparation was 4.3× faster with the same allocation.
 
 To reproduce, run the [worker setup benchmarks](../cookbook/fleet.md#measure-worker-setup).
 
+### Scheduler cost with the private list
+
+[BenchmarkScheduler](../../internal/fleet/scale_test.go) includes pool creation and dispatch of 20,000 jobs, all finishing immediately. It excludes command preparation, so only the copy costs apply. On the same shared host with three available CPUs, three alternating pairs of two iterations compared `0a1055b` with `999de5c`. Times are medians and ranges in µs per job. Heap totals are median MB allocated per 20,000 jobs.
+
+| Names | Previous µs | With copy µs | Previous MB | With copy MB |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 12.64 (11.70–14.32) | 12.43 (10.27–13.22) | 11.93 | 11.33 |
+| 100,000 | 35.49 (29.03–44.13) | 29.28 (25.78–41.25) | 152.66 | 154.53 |
+| 1,000,000 | 23.84 (21.12–47.99) | 32.88 (29.08–33.64) | 152.46 | 168.73 |
+
+The million-name median rose 38%. All timing ranges overlap under concurrent load. The additional allocation follows the explicit list size. Repeat in each checkout with the same Go version and available CPUs.
+
+```sh
+GOMAXPROCS=3 scripts/headless.sh go test ./internal/fleet -run '^$' -bench '^BenchmarkScheduler$/^machines=(4|100000|1000000)$' -benchmem -benchtime=2x -count=1
+```
+
+### Offline checks
+
+On 2027-01-01 the [four-worker fixture](../cookbook/fleet.md#read-the-result) passed with Zig 0.17.1 and the embedded shim. Both the native graph and the C object graph placed four initial actions on four simulated workers with zero retries, restored all four locally and sent only the edited action back. The fixture also checked session reuse, four test programs, AArch64 ELF headers, concurrent edits, compiler errors and a single local retry on outage. The custom provider passed the same fixture on the baseline. No live workers participated.
+
+The [cancellation test](../../internal/fleet/route_test.go) reproduced a busy slot in all five runs before `1072cd4`. One hundred race-enabled repetitions passed afterward. [Enrollment tests](../../internal/fleet/provider_test.go) also ran with the race detector. The [coverage checker](../../scripts/changecheck/main.go) measured 41 of 41 statements in changed blocks against `0a1055b`, with 85.7% statement coverage in `internal/fleet`.
+
+Two local setup choices interfered with verification. Disabling Go's checksum database prevented the Makefile's toolchain selection. `GOTOOLCHAIN=local` selected the installed Go 1.27.5. Overriding `ZIG_LOCAL_CACHE_DIR` moved [TestCCompileNormalizesReport](../../internal/zig/cobject_test.go) away from its fixture's project cache. The test passed with the default local cache.
+
 ## Setup costs
 
 Linux x86-64, Ryzen 9 7950X, Go 1.27.5, Zig 0.17.1, headless 5 GiB scopes and `GOMAXPROCS=4` for the benchmarks. Medians of five samples per revision. Ranges show wall time across those samples. The [benchmarks](../cookbook/fleet.md#measure-worker-setup) run without SSH or compiler processes.
