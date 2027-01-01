@@ -25,6 +25,14 @@ Read [the plan and acceptance checks](docs/roadmaps/plan.md), [decision 0002](do
 - Protect personal data, credentials, and private project data. Use only authorized destinations and repository contexts; keep local identities, secrets, gateway names, and session state out of committed fixtures and logs.
 - Keep [the roadmap](docs/roadmaps/plan.md) accurate: separate implemented behavior, verified results, and future work; record unfinished changes and specific blockers so fresh sessions resume without chat history.
 
+## Standalone pull requests
+
+Every PR must be independently reviewable, testable and mergeable into the latest default branch. Each feature gets its own branch, worktree, tests and documentation. Never combine unrelated branches into an integration PR or use one PR to merge other open PRs.
+
+The only exception is a deliberately planned stack. Identify the dependency, base branch and merge order in each stacked PR. Parallel work, a busy CI queue and overlapping changes do not create a stack.
+
+Resolve conflicts on the affected feature branch against the latest default branch. Recheck the diff and run the affected checks there. Review and merge each verified PR separately as soon as it is ready. A blocked PR must not hold up an independent one. Confirm GitHub reports the PR merged and verify its contents on the target branch before reporting success. Clean up its worktree and both local and remote feature branches immediately.
+
 ## Finish each slice of work
 
 These requirements apply to every implementation, investigation, benchmark, review and release, including failed attempts. Each agent cleans up its own work. The coordinating agent verifies cleanup across all delegated tasks and authorized hosts.
