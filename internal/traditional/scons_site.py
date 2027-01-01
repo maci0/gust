@@ -1,10 +1,29 @@
 def _gust_site():
+    import json
     import os
     import shutil
+    import sys
     from SCons.Defaults import ConstructionEnvironment
 
     prefix = 'GUST_INTERNAL_TRAD_'
     root = os.environ[prefix + 'DIR']
+    socket = os.environ[prefix + 'SCONS_SOCKET']
+
+    def delegate(shell_env, reason):
+        if os.environ[prefix + 'SCONS_JSON'] == 'true':
+            sys.stderr.write(json.dumps(dict(event='pass', command='scons', reason=reason)) + '\n')
+        elif prefix + 'C_TRACE' in os.environ:
+            sys.stderr.write('gust: scons    ' + reason + '\n')
+        return shell_env
+
+    def matches(driver, path, original):
+        selected = shutil.which(driver, path=path)
+        if not selected or not os.path.isabs(selected):
+            return False
+        # /bin may alias /usr/bin. A project symlink in another directory
+        # still owns its driver name and relative toolchain search paths.
+        return os.path.realpath(os.path.dirname(selected)) == os.path.realpath(os.path.dirname(original))
+
     # Expose only the selected alias. Other tools can have a different
     # resolution (or be absent entirely) on an action's private PATH.
     aliases = {}
@@ -26,26 +45,36 @@ def _gust_site():
             return shell_env
         if not str(target[0]).endswith(('.o', '.os')):
             return shell_env
-        if any(k in shell_env for k in ('CCACHE_DISABLE', 'CCACHE_PREFIX', 'CCACHE_PREFIX_CPP', 'DISTCC_HOSTS')):
-            return shell_env
         name = str(source[0])
         if name.endswith('.c'):
-            driver = env.get('CC')
+            var = 'CC'
         elif name.endswith(('.C', '.cc', '.cpp', '.cxx')):
-            driver = env.get('CXX')
+            var = 'CXX'
         else:
             return shell_env
+        if any(k in shell_env for k in ('CCACHE_DISABLE', 'CCACHE_PREFIX', 'CCACHE_PREFIX_CPP', 'DISTCC_HOSTS')):
+            return delegate(shell_env, 'project wrapper settings')
+        if not socket and not matches('ccache', path, os.environ[prefix + 'C']):
+            return delegate(shell_env, 'ccache unavailable on action PATH')
+        shared = str(target[0]).endswith('.os')
+        compiler = 'SH' + var if shared else var
+        command = env.get(compiler + 'COM')
+        if not isinstance(command, str) or not command.startswith('$' + compiler + ' '):
+            return delegate(shell_env, 'custom compiler command')
+        driver = env.get(compiler)
+        if shared and driver == '$' + var:
+            driver = env.get(var)
         if not isinstance(driver, str) or driver not in aliases:
-            return shell_env
+            return delegate(shell_env, 'explicit or unsupported driver')
         alias, key = aliases[driver]
-        selected = shutil.which(driver, path=path)
-        if not selected or not os.path.isabs(selected):
-            return shell_env
-        if os.path.realpath(selected) != os.path.realpath(os.environ[key]):
-            return shell_env
-        for k in (key, prefix + 'C', prefix + 'C_TRACE', 'GUST_INTERNAL_CPP_SOCKET'):
+        if not matches(driver, path, os.environ[key]):
+            return delegate(shell_env, 'project compiler search path')
+        for k in (key, prefix + 'C', prefix + 'C_TRACE', prefix + 'SET_CCACHE_PREFIX',
+                  prefix + 'SET_CCACHE_PREFIX_CPP', prefix + 'SET_CCACHE_REMOTE_STORAGE'):
             if k in os.environ:
                 shell_env[k] = os.environ[k]
+        if socket:
+            shell_env['GUST_INTERNAL_CPP_SOCKET'] = socket
         shell_env[prefix + 'DIR'] = alias
         shell_env['PATH'] = alias + os.pathsep + path
         return shell_env

@@ -102,6 +102,10 @@ int main() { return sum<16>(value()); }
 					}
 				}
 				log, _ := run(phase, tc.build, false)
+				if (phase == "launcher" && !strings.Contains(log, "custom compiler command")) ||
+					(phase == "custom" && !strings.Contains(log, "project compiler search path")) {
+					t.Fatalf("missing SCons delegation reason: %s", log)
+				}
 				var seen []string
 				for line := range strings.SplitSeq(log, "\n") {
 					var ev struct{ Event, Name, Command, Worker, Reason string }
@@ -157,6 +161,14 @@ int main() { return sum<16>(value()); }
 				}
 			}
 			if tc.name == "SCons" {
+				write("launcher", "#!/bin/sh\nset -eu\ntest -z \"${GUST_INTERNAL_CPP_SOCKET-}\"\nexec \"$@\"\n")
+				if err := os.Chmod(filepath.Join(project, "launcher"), 0700); err != nil {
+					t.Fatal(err)
+				}
+				write("SConstruct", "env = Environment()\nfor key in ['CCCOM', 'CXXCOM']:\n    env[key] = './launcher ' + env[key]\nenv.Program('example', ['value.c', 'main.cpp'])\n")
+				if got := build("launcher"); !maps.EqualFunc(plain, got, bytes.Equal) {
+					t.Fatal("explicit launcher changed outputs")
+				}
 				// Use the same bare name on a project-private search path.
 				// A host alias here would silently bypass the chosen compiler.
 				driver := filepath.Join(project, "tools", "gcc")

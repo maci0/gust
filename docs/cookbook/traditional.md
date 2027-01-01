@@ -87,7 +87,7 @@ gust --trace scons -j4
 
 SCons 4.4 and later can run a private environment hook for C and C++ object actions. It exposes one alias for a bare driver only when the action and launcher resolve it to the same compiler. It uses the existing native worker route or plain ccache. The hook leaves the project's construction variables, flags and search paths intact. It never copies the full launcher environment into a clean action.
 
-Existing `site_scons` directories, `SCONSFLAGS`, site or upward-search options and unrecognized options keep SCons in control. Ordinary targets, assignments, `-j`, `-Q`, `-s`, `-k` and one `-C` are supported. Absolute or compound driver commands, custom action environments selecting a different compiler, and projects replacing the environment hook can bypass Gust.
+Existing `site_scons` directories, `SCONSFLAGS`, site or upward-search options and unrecognized options keep SCons in control. Ordinary targets, assignments, `-j`, `-Q`, `-s`, `-k` and one `-C` are supported. Absolute or compound driver commands, prefixed launchers and private driver directories keep their original route. Inspect `pass` reasons with `--trace=json`. Projects replacing the environment hook can bypass Gust entirely.
 
 ## BitBake
 

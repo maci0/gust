@@ -81,12 +81,10 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 	if tool == "cargo" && opts.CargoRustc != "" {
 		cmd.Env = append(cmd.Env, "RUSTC="+opts.CargoRustc)
 	}
-	if opts.CPPLauncher != "" {
+	if opts.CPPLauncher != "" && tool != "scons" {
 		cmd.Env = append(cmd.Env, "GUST_INTERNAL_CPP_SOCKET="+opts.CPPSocket)
 		// A project's own ccache keeps its cache and distributes its misses.
-		if tool != "scons" {
-			cmd.Env = append(cmd.Env, "CCACHE_PREFIX="+opts.CPPLauncher)
-		}
+		cmd.Env = append(cmd.Env, "CCACHE_PREFIX="+opts.CPPLauncher)
 	}
 	switch {
 	case opts.NoCache:

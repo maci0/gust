@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -92,16 +93,22 @@ func (c compiler) scons(cmd *exec.Cmd, opts Options) string {
 		opts.trace("scons", "no eligible action wrapper")
 		return ""
 	}
-	original := cmd.Env
-	dir, err := c.shims(cmd, opts)
+	var routes exec.Cmd
+	dir, err := c.shims(&routes, opts)
 	if err == nil && dir != "" {
 		if err = os.WriteFile(filepath.Join(dir, "site_init.py"), sconsSite, 0600); err == nil {
+			for _, kv := range routes.Env {
+				if strings.HasPrefix(kv, routePrefix) {
+					cmd.Env = append(cmd.Env, kv)
+				}
+			}
+			cmd.Env = append(cmd.Env, routePrefix+"SCONS_SOCKET="+opts.CPPSocket,
+				routePrefix+"SCONS_JSON="+strconv.FormatBool(opts.TraceJSON))
 			cmd.Args = slices.Insert(cmd.Args, 1, "--site-dir="+dir)
 			opts.trace("scons", "compiler aliases available to object actions")
 			return dir
 		}
 	}
-	cmd.Env = original
 	opts.trace("scons", "could not prepare compiler aliases")
 	return dir
 }
