@@ -11,7 +11,7 @@ date: 2026-12-31
 
 ## CMake assembly
 
-On 2027-01-01, Linux x86-64 with GCC/G++ 16.2.1 and CMake 4.5.2 built the [mixed-language fixture](../../scripts/cppcheck/worker.go) with Ninja and Unix Makefiles. Before the change, each generator sent six C and C++ actions to the offline worker. Neither sent `assembly.S`. The [guarded object rule](../designs/cpp-workers.md#cmake-assembly) sent all seven eligible actions to the named worker. The linked program calls the assembly symbol. Objects, archives and the program matched plain CMake byte for byte.
+On 2027-01-01, Linux x86-64 with GCC/G++ 16.2.1 and CMake 4.5.2 built the [mixed-language fixture](../../scripts/cppcheck/worker.go) with Ninja and Unix Makefiles. Before the change, each generator sent six C and C++ actions to the offline worker. Neither sent `assembly.S`. The [guarded object rule](../designs/cpp-workers.md#cmake-assembly) sent all seven eligible actions to the named worker. The C entry point calls C, C++ and assembly symbols from the archive. Objects, archives and the program matched plain CMake byte for byte.
 
 Deleting the build tree with the worker down produced seven client hits. Editing the shared header rebuilt only the affected C and assembly objects remotely. Other header edits retained the assembly hit. Compiler errors and local recovery still matched the plain fixture. The [launcher tests](../../internal/traditional/cmake_asm_test.go) cover explicit and empty settings, a custom target launcher, an unsupported target, builds outside Gust and unchanged rebuilds.
 
@@ -23,6 +23,8 @@ scripts/headless.sh go run ./scripts/cppcheck --gust bin/gust --part projects
 ```
 
 The hook requires a fresh explicit `-B` tree and literal top-level `project(... ASM)`. The module recognizes native Linux system `cc`, `gcc` and `clang` drivers and the stock compile rule. Only GCC worker placement was measured here. Assembly outside the preprocessed worker input set stays local. This checks placement and outputs, with no live network or speed claim.
+
+The Go suites for `internal/traditional` and `scripts/cppcheck` exercised all 72 statements in changed blocks against `d266d59`. Both the shell fallback and embedded Zig launcher were checked. During the broader test run an exported `ZIG_LOCAL_CACHE_DIR` redirected the unrelated Zig report test away from its synthetic `.zig-cache` output. Run that test without the override.
 
 ## Four-worker Make and shell check
 

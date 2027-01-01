@@ -54,13 +54,13 @@ var fixtureFiles = map[string]string{
 #endif
 int plain(void) { return printf("%s", __FILE__) + USED + GENERATED + LATER; }
 `,
-	"object.cpp":      "#include <map>\n#include <string>\nstd::map<int, std::string> object() { return {{1, \"one\"}}; }\n",
+	"object.cpp":      "#include <map>\n#include <string>\nextern \"C\" int from_cpp() { return std::map<int, std::string>{{1, \"one\"}}.size(); }\n",
 	"split.c":         "struct point { int x, y; };\nint split(struct point *p) { return p->x + p->y; }\n",
 	"native.c":        "void native(float *a, const float *b) { for (int i = 0; i < 64; i++) a[i] += b[i] * 3; }\n",
 	"noisy.c":         "int noisy(int x) { int unused; return x; }\n",
 	"assembly.S":      "#include \"used.h\"\n.globl assembly\nassembly: mov $USED, %eax\n ret\n.section .note.GNU-stack,\"\",@progbits\n",
 	"precompiled.cpp": "std::vector<int> precompiled() { return {1, 2}; }\n",
-	"main.c":          "int plain(void); int assembly(void);\nint main(void) { return plain() == assembly(); }\n",
+	"main.c":          "int plain(void); int from_cpp(void); int assembly(void);\nint main(void) { return plain() == assembly() + from_cpp(); }\n",
 }
 
 type workerCheck struct {
