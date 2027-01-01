@@ -52,6 +52,8 @@ On a miss, hash the observed files and check exact read lengths. Walk again befo
 
 For a compiler larger than 1 MiB, [overlap reading with hashing](../research/zig-and-scheduling.md#cold-toolchain-identity) using two 256 KiB halves of one buffer and an unbuffered channel. Feed SHA-256 in file order, drain the reader before closing the file and reject read errors or length changes. Reuse the buffer for library files. Small compilers and resumed streams keep the 128 KiB sequential path.
 
+Open nonblocking so a substituted FIFO cannot stall the walk. Refuse final-component symlinks for library files and preserve compiler symlinks. Match each opened file against the observed stamp before reading and cap the read at the observed length plus one byte. A different stamp, short read, extra byte or failed final walk prevents publication.
+
 Check both keys against an independent sequential walk. Exercise changes, unreadable inputs, malformed memos, fallback and concurrent lookups. Measure fresh stores, clean restores and edits separately with a fixed Zig global cache. Verify output bytes and traces before reporting timings.
 
 ### 4. Skip outputs that are already correct
