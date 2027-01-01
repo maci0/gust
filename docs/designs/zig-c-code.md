@@ -40,6 +40,8 @@ For project `#if` and `#elif`, follow the identifiers through their possible rep
 
 After a Gust miss, [Zig's own cache can still select the old object](../research/zig-c-inputs.md#a-shadow-with-zigs-cache-retained). Extend the portable C object's fresh local compiler cache to actions compiling C, C++ or assembly on the client. Preserve the global cache, source arguments, include paths and link arguments. Stage captured outputs in the requested cache before replying. Leave links without source inputs and the existing translation isolation unchanged. Verify retained-cache shadowing against a fresh plain object and a subsequent Gust hit.
 
+Retain the project cache location for `addConfigHeader`. Before compiling, snapshot a single regular `.h` in a declared `o/<digest>` include directory within bounded reads. Require the same content afterwards and on each hit. A digest-shaped directory alone confers no trust. Keep ambiguous, oversized or symlinked layouts on the ordinary timestamp checks.
+
 Use a harmless unrelated path in unit and compiler tests. Change its contents and require a hit. Edit the included header, shadow it beside the source and in an earlier include directory, and require misses with the expected program output. Check ambiguous input, restoration after undo and the pinned public survey. Compare dependency counts and scanner cost with version 2.
 
 ### What stays with Zig
