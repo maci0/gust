@@ -20,7 +20,7 @@ Either worker can take either source. The shared [header](../../examples/c/src/c
 
 ## In your project
 
-Use Linux x86-64 and [install Gust](../../README.md#quick-start). Enroll two trusted Linux x86-64 workers with Bubblewrap using [Sortie](../cookbook/sortie.md#enroll-sessions-once) or [another provider](../cookbook/providers.md). They receive sources and return executable code.
+Use Linux x86-64 and [set up Gust and two trusted workers](README.md#set-up-the-examples) with Bubblewrap. They receive sources and return executable code.
 
 Look at the build output for one executable. If you see separate compiles followed by a link, keep your normal compiler and flags. Prefix your build command with `gust` and allow at least two jobs. For a GNU Make project, try the default target with a trace.
 
@@ -29,6 +29,8 @@ gust --trace=json make -j2
 ```
 
 With enough local slots, that command can stay entirely local. Use the settings in [the example](#try-the-example) to check worker placement.
+
+Make recipes with absolute compiler paths bypass the aliases on `PATH`. For an existing [CMake build](../cookbook/traditional.md#cmake), configure with `gust cmake` before building so CMake records the launcher. Explicit project launchers take precedence.
 
 If the driver compiles and links everything in one call, give the build tool separate jobs.
 
@@ -48,7 +50,7 @@ Build with GCC and check that the program prints `north`.
 
 ```sh
 GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json make \
-    -C examples/c -B -j2 CC=gcc BUILD=build/gcc build/gcc/north
+    -C examples/c -B -j2 CC=gcc BUILD=build/gcc build/gcc/north &&
 ./examples/c/build/gcc/north
 ```
 
@@ -58,7 +60,7 @@ The [C++ Makefile](../../examples/cpp/Makefile) compiles [north.cpp](../../examp
 
 ```sh
 GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json make \
-    -C examples/cpp -B -j2 CXX=g++ BUILD=build/g++ build/g++/north
+    -C examples/cpp -B -j2 CXX=g++ BUILD=build/g++ build/g++/north &&
 ./examples/cpp/build/g++/north
 ```
 
@@ -70,7 +72,7 @@ With the [Fil-C 0.687 musl package](../cookbook/traditional.md#fil-c) on `PATH`,
 
 ```sh
 GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json make \
-    -C examples/c -B -j2 CC=filcc BUILD=build/filcc build/filcc/north
+    -C examples/c -B -j2 CC=filcc BUILD=build/filcc build/filcc/north &&
 ./examples/c/build/filcc/north
 ```
 
@@ -79,7 +81,7 @@ For C++, use `fil++` and compile the same two files as C++17. The separate [iost
 ```sh
 GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json make \
     -C examples/c -B -j2 CC=fil++ 'CFLAGS=-x c++ -std=c++17 -O2' \
-    BUILD=build/fil++ build/fil++/north
+    BUILD=build/fil++ build/fil++/north &&
 ./examples/c/build/fil++/north
 ```
 

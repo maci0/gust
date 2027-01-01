@@ -50,7 +50,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | --- | --- |
 | `make plan` | List open roadmap tasks |
 | `make nixcheck` | [Build Zig objects through Nix](traditional.md#nix) with a pinned isolated store on Linux x86-64 |
-| `make build` | Build `bin/gust` |
+| `make build` | Build `bin/gust` and reuse a [verified native shim](../reports/shim.md#building-gust-itself) on eligible development builds |
 | `make install` | Build and install to `BINDIR` (default `~/.local/bin`) |
 | `make install-skill` | Link agent skill into `SKILLDIR` (default `~/.agents/skills`) |
 | `make test` | Run unit tests |

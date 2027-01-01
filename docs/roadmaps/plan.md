@@ -28,9 +28,13 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ### Readiness review
 
+**Concatenated embeds** extend the project coverage milestone after 0.10.1. Require all 14 actions to hit in the default [generated graph](../reports/project-coverage.md#concatenated-embeds).
+
 Five reviewers checked the roadmap against the merged code. The [verification record](../reports/readiness.md) distinguishes merged work from published releases. The [corrections and regression checks](../reports/readiness.md#corrections-and-checks) cover the reproduced output differences, cancellation, worker status and cache reports. Confirm release readiness with the final candidate.
 
 ### Next steps
+
+**Project guides and follow-up features.** This batch has three reviewers checking the guides and seven implementers covering Zig embeds, portable Zig C includes, CMake assembly, native link memory, Rust's bundled LLD, worker ranges and safe uninstall. One additional agent measures build, push and CI cost. Verify each change, merge it when ready and remove the corresponding worktrees. The extra agent allocation ends with this batch.
 
 **Parallel work after 0.10.1.** The owner authorized 15 subagents for this batch only, with the same four enrolled workers. Commit and push small steps, open focused PRs, review the changes against current main, resolve conflicts and merge verified work as it becomes ready. A completed task needs its tests, documentation and evidence. Keep milestone status separate from individual PR status.
 
@@ -92,7 +96,8 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [x] **Language split**. Universal Zig shim + Go coordinator/worker in one binary (with Go fallback); see [ADR 0001](../decisions/0001-compiler-boundary.md), [ADR 0002](../decisions/0002-implementation.md), and [engines.md](../reports/engines.md).
 - [x] **Zig first**. Intercept `gust zig build`, direct compile, test, and run on Zig 0.17.1 and 0.16.0 with local build runner and [verification checks](../cookbook/verification.md).
 - [x] **Verified input and output cache**. Key compiler, target, flags, imports, and embeds; verify outputs, reject concurrent edits, pass through unsupported work ([build.md](../architecture/build.md), [fleet.md](../cookbook/fleet.md)).
-- [x] **Project coverage**. [`make projectcheck`](../cookbook/verification.md#generated-zig-projects) compares a deterministic mixed graph with plain Zig through edits, failures, concurrency and foreign targets. [Regression checks](../../scripts/projectcheck/coverage_test.go) enforce cache keys, per-artifact pass-throughs and placement. [Measured](../reports/project-coverage.md) on Zig 0.16.0 and 0.17.1 with four live workers. The computed embed remains uncached.
+- [x] **Project coverage**. [`make projectcheck`](../cookbook/verification.md#generated-zig-projects) compares a deterministic mixed graph with plain Zig through edits, failures, concurrency and foreign targets. [Regression checks](../../scripts/projectcheck/coverage_test.go) enforce cache keys, per-artifact pass-throughs and placement. [Measured](../reports/project-coverage.md) on Zig 0.16.0 and 0.17.1 with four live workers.
+- [x] **Concatenated embeds**. [Literal chains](../designs/zig-workers.md#concatenated-embed-paths) use the exact file bytes on clients and workers. [Scanner and invalidation tests](../../internal/zig/embed_test.go) and [generated graph results](../reports/project-coverage.md#concatenated-embeds) cover same-size edits on both compilers with local and offline worker builds.
 - [x] **Public Zig project survey**. [Measurements](../reports/zig-survey.md) and [timing tests](../../scripts/zigsurvey/timing_test.go) cover per-artifact fallback attribution separately from the generated project.
 - [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go), [translation checks](../cookbook/verification.md#zig-translation)). [Portable C objects](../cookbook/fleet.md#verify-c-objects-in-zig-builds) work on Zig workers. Remaining work includes additional search paths, macro includes, linked programs and macOS clients.
   - **Project include directories on Zig workers.** [Top-level `-I`](../designs/zig-workers.md#project-include-directories) with a closed set of project headers passed [ordering, invalidation and fallback tests](../../internal/zig/cinclude_test.go) and [offline worker comparisons](../reports/zig-c-code.md#project-include-directories-on-an-offline-worker) on both Zig versions. Per-file include flags and mixed project and bundled searches remain local.
@@ -135,6 +140,8 @@ The [pool validates its private enrollment once](../designs/large-fleets.md#vali
 [Automatic scheduling](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway) uses a bounded delay before opening a cold gateway. [Queue tests](../../internal/fleet/gateway_queue_test.go) cover cancellation, failover, sustained demand and kept sessions. [Buffered greeting tests](../reports/worker-setup.md#cancellation-during-a-greeting) cover the shutdown race when a speculative connection is cancelled. [Three paired rounds](../reports/routing.md#short-queues-after-0101) avoided all three SSH launches and reduced fresh four-program builds from 2.63 to 1.52 s. The live fleet verified placement and recovery. Compare throughput on longer jobs and other networks.
 
 ### 3. Performance and resource use
+
+- [x] **Development builds and push checks**. [Verified native shim reuse](../reports/shim.md#building-gust-itself) and [shared Make prerequisites](../reports/shim.md#push-and-ci-checks) measured locally. Hosted speed, Git transport improvements and the [performance targets](../brief.md#performance) remain open.
 
 Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify workload, baseline, and resource; publish regressions too; never weaken verification.
 

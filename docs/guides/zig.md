@@ -18,30 +18,30 @@ zig build --verbose
 
 If you already see independent `build-obj` or `build-lib` calls feeding the executable, **leave the code alone**. Enroll workers and try `gust --trace zig build`. Each step can start as soon as its inputs are ready.
 
-If you see one `build-exe` call for your application, Zig analyzes the root and its imports together. More files, `@import` statements, threads or workers won't divide [that one call](../decisions/0001-compiler-boundary.md). To expose separate work, choose two substantial components that can compile without each other's outputs.
+If `build-exe` does all the compilation and no separate objects or libraries feed it, Zig analyzes the root and its imports together. More files, `@import` statements, threads or workers won't divide [that one call](../decisions/0001-compiler-boundary.md). To expose separate work, choose two substantial components that can compile without each other's outputs.
 
 | Where to change the project | What the calculator does |
 | --- | --- |
 | Component sources | [add.zig](../../examples/zig-objects/add.zig) and [mul.zig](../../examples/zig-objects/mul.zig) each define an `export fn`. Keep the implementation and its private imports inside the component. |
-| Application code | [main.zig](../../examples/zig-objects/main.zig) declares matching `extern fn` signatures and calls them. Both sides must agree on names, argument types, result types and calling convention. |
-| Build graph | [build.zig](../../examples/zig-objects/build.zig) creates one module and one `b.addObject` step per component. Pass the same target and optimization mode to the objects and the executable. |
+| Application code | Replace direct imports of the extracted implementations with matching `extern fn` declarations and calls as in [main.zig](../../examples/zig-objects/main.zig). Match names, argument types, result types and calling convention. |
+| Build graph | [build.zig](../../examples/zig-objects/build.zig) creates one module and one `b.addObject` step per component. Attach each component's imports and generated files to its module. Use the same target and optimization mode as the executable. |
 | Final executable | `app.addObjectFile(obj.getEmittedBin())` makes the application wait for each object. Neither object waits for the other. `b.addExecutable` produces the single program. |
 
 The example uses the host target and strips symbols for a repeatable comparison. Keep your project's target, debug settings, dependency imports and generated inputs when adapting it. The ordinary `zig build` must still work without Gust.
 
 ## Try the example
 
-Use a Linux x86-64 client, Zig 0.17.1, [Gust](../../README.md#quick-start), `jq` and two [trusted workers](../cookbook/sortie.md#enroll-sessions-once) with a matching Zig toolchain. [SSH and containers](../cookbook/providers.md) work too. From a Gust checkout, confirm the workers are reachable and enter the example.
+Use a Linux x86-64 client, Zig 0.17.1, `jq` and [Gust with two trusted workers](README.md#set-up-the-examples) with a matching Zig toolchain. From a Gust checkout, confirm the workers are reachable and enter the example.
 
 ```sh
-gust workers check
+gust workers check &&
 cd examples/zig-objects
 ```
 
 Build a reference first. It should print `42`. A separate prefix keeps it available for comparison.
 
 ```sh
-zig build -j2 -Doptimize=small --prefix zig-out/plain
+zig build -j2 -Doptimize=small --prefix zig-out/plain &&
 ./zig-out/plain/bin/calc
 ```
 
@@ -61,15 +61,19 @@ cmp zig-out/plain/bin/calc zig-out/bin/calc
 jq -r 'select(.name) | [.name, .command, .event, .worker, .cached] | @tsv' zig-out/trace.jsonl
 ```
 
-For a first build with no cached results, this [check](../../examples/zig-objects/placement.jq) prints `true` only if **two distinct workers compiled** `add` and `mul` and the client built `calc`. It rejects worker cache hits, local retries and missing object results.
+For a first build with no cached results, this [calculator-specific check](../../examples/zig-objects/placement.jq) prints `true` only if **two distinct workers compiled** `add` and `mul` and the client built `calc`. It rejects worker cache hits, local fallback and missing object results.
 
 ```sh
 jq -se -f placement.jq zig-out/trace.jsonl
 ```
 
-On a repeat build, a client `hit` or a `remote` event with `cached=true` means previous work was reused. A `local` or `pass` event for an object means it stayed on your machine. Check [trace fields](../contracts/cli.md) and [worker diagnostics](../cookbook/troubleshooting.md) before changing the project. For a real migration, compare your normal tests and program behavior with plain Zig, then edit just one component and check which objects recompile.
+**In your own trace**, find the `build-obj` or `build-lib` rows for your components. Look for `remote`, `cached=false`, distinct worker names and no retries. A client `hit` or a `remote` event with `cached=true` means previous work was reused. To exercise both compiles again, make a fresh harmless edit to both sources before repeating the comparison. Deleting `zig-out` leaves both caches available.
+
+Compare the original tests and program behavior with plain Zig. Then edit just one component and check which objects recompile.
 
 ## Limits
+
+A `local` or `pass` event can be expected even for independent jobs. Host libraries, native C builds and links with object inputs can require the client. Check [eligibility](../contracts/cli.md#eligibility), [trace fields](../contracts/cli.md) and [worker diagnostics](../cookbook/troubleshooting.md) before changing your code.
 
 Use this pattern for components with a small, stable interface. Generic functions and compile-time Zig types need their definitions available during compilation. Keep them in imported modules or expose a concrete, ABI-compatible function. Separate objects can reduce cross-module optimization and add transfer and linking costs. Measure a representative clean build and an edit before keeping the split. For everyday builds, `gust zig build` uses local CPUs first.
 

@@ -42,6 +42,8 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 
 ## Performance
 
+For building Gust, pushing changes and running CI, target **100,000× faster** with **99% less resource use**. Preserve behavior, artifact verification and every test. Separate local build time, Git transport, hosted jobs and runner queue time when reporting results.
+
 Reduce total wire bytes by 99% on a large compilation such as Linux. Count both directions, identify the baseline and cache state, and verify the resulting objects and worker route.
 
 Reduce full sender and receiver processing time by 99% on real Zig outputs and submit the changes for review. Include reconstruction, verification and publication. Report framing and wire bytes separately.

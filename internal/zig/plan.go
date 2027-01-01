@@ -26,6 +26,8 @@ type Action struct {
 	SourceDateEpoch string `json:",omitempty"`
 	// CLibrary identifies the full Zig distribution for portable C objects.
 	CLibrary string `json:",omitempty"`
+	// Version only actions that rely on the literal concatenation grammar.
+	EmbedConcat bool `json:",omitempty"`
 }
 
 func (a Action) Key() string {
@@ -391,6 +393,7 @@ func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, 
 		}
 	}
 	var err error
+	p.EmbedConcat = src.joined
 	if p.Files, err = src.manifest(); p.Foreign != nil && len(src.files) == 0 {
 		err = nil // A library can consist of C code only.
 	}
