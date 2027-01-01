@@ -96,6 +96,84 @@ func TestRetainedCManifestShadow(t *testing.T) {
 	buildWithGust(after, 1)
 }
 
+func TestCHeaderIdentity(t *testing.T) {
+	const header = "#pragma once\n#ifdef VALUE\n#undef VALUE\n#define VALUE 2\n#else\n#define VALUE 1\n#endif\n"
+	const answer = "int answer(void) {return VALUE;}\n"
+	for _, mode := range []string{"hardlink", "symlink", "copy", "parent"} {
+		t.Run(mode, func(t *testing.T) {
+			zig := setupCObject(t)
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			write := func(name, data string) { must(os.WriteFile(name, []byte(data), 0600)) }
+			change := func() {
+				must(os.Remove("b.h"))
+				write("b.h", header)
+			}
+			if mode == "parent" {
+				write("optional.h", "")
+				write("main.c", "#if __has_include(\"sub/../optional.h\")\n#define VALUE 2\n#else\n#define VALUE 1\n#endif\n"+answer)
+				change = func() { must(os.Mkdir("sub", 0700)) }
+			} else {
+				write("main.c", "#include \"a.h\"\n#include \"b.h\"\n"+answer)
+				write("a.h", header)
+				switch mode {
+				case "hardlink":
+					must(os.Link("a.h", "b.h"))
+				case "symlink":
+					must(os.Symlink("a.h", "b.h"))
+				case "copy":
+					write("b.h", header)
+					change = func() {
+						must(os.Remove("b.h"))
+						must(os.Link("a.h", "b.h"))
+					}
+				}
+			}
+			args := []string{"build-obj", "main.c", "-OReleaseSmall", "-fstrip", "-femit-bin=main.o"}
+			object := func() []byte {
+				data, err := os.ReadFile("main.o")
+				must(err)
+				must(os.Remove("main.o"))
+				return data
+			}
+			var before []byte
+			for phase := range 2 {
+				if phase == 1 {
+					change()
+				}
+				if log, err := exec.CommandContext(t.Context(), zig, append(args, "--cache-dir", t.TempDir())...).CombinedOutput(); err != nil {
+					t.Fatal(err, string(log))
+				}
+				want := object()
+				if bytes.Equal(before, want) {
+					t.Fatal("changing the path did not change the plain object")
+				}
+				before = want
+				time.Sleep(200 * time.Millisecond)
+				for attempt := range 2 {
+					b := &build{ctx: t.Context(), opts: options{local: true, trace: true}}
+					code, err := b.start(zig, append(args, "--cache-dir", t.TempDir()))
+					must(err)
+					if code != 0 || !bytes.Equal(object(), want) {
+						t.Fatalf("phase %d attempt %d differs from fresh plain Zig", phase, attempt)
+					}
+					wantHit := int64(attempt)
+					if mode == "parent" {
+						wantHit = 0
+					}
+					if int64(b.hits.Load()) != wantHit || int64(b.local.Load()) != 1-wantHit || b.fallbacks.Load() != 0 {
+						t.Errorf("phase %d attempt %d: expected %d hits, got %d hits, %d local and %d fallbacks", phase, attempt, wantHit, b.hits.Load(), b.local.Load(), b.fallbacks.Load())
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestCObjectShadowAndSearchPaths(t *testing.T) {
 	zig := setupCObject(t)
 	write := func(path, text string) {
