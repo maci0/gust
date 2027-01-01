@@ -90,7 +90,15 @@ scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust
 
 The check compares 24 objects and 24 dependency files with plain Make on each build. Default Make and a shell build after a header edit must use every worker. A clean replay must hit the client cache for every source. Output columns give the worker, action count, bytes sent and bytes received for the actions. The offline nested suite reports `SKIP` for three cases if ccache is missing.
 
-On an x86-64 client with system `aarch64-linux-gnu-gcc` and its target headers, use the cross variant. It compares 12 AArch64 objects and their depfiles with plain Make and applies the same worker and cache checks. [Linux Kbuild comparison](../reports/wire.md#aarch64-kernel-cross-build).
+The verified Linux x86-64 layout uses `/usr/bin/aarch64-linux-gnu-gcc`, its frontend under `/usr/lib/gcc`, and cross binutils under `/usr/aarch64-linux-gnu/bin`. Unverified layouts such as `/usr/lib/gcc-cross`, bare assembler lookups and native CPU settings stay with the original compiler. Gust accepts `-Wa,-march=armv8.5-a` only for the cross target. Other prefixed drivers, including `aarch64-linux-gnu-g++`, have no automatic alias.
+
+Check the installed compiler and header invalidation locally. The test-only setting `GUST_TEST_CROSS_GCC=1` makes a missing or unsupported compiler fail the check.
+
+```sh
+scripts/headless.sh env GUST_TEST_CROSS_GCC=1 go test -count=1 ./internal/cppcompile -run '^TestInstalledAArch64GCC$'
+```
+
+With enrolled workers, the cross variant compares 12 AArch64 objects and their depfiles with plain Make and applies the same worker and cache checks. See the [Linux Kbuild comparison](../reports/wire.md#aarch64-kernel-cross-build).
 
 ```sh
 scripts/headless.sh bash scripts/cppcheck/live.sh --live-cross bin/gust

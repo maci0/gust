@@ -45,9 +45,20 @@ type Invocation struct {
 	// Extra lists declared inputs that dependency output omits.
 	Extra []string
 	// Native says that an option asks for the client's own CPU.
-	Native bool
-	narrow bool
-	scan   []string
+	Native       bool
+	narrow       bool
+	armAssembler bool
+	scan         []string
+}
+
+func (p Invocation) checkTarget(b Bundle) error {
+	if p.Native && b.cross() {
+		return errors.New("native CPU options are unsupported for cross GCC workers")
+	}
+	if p.armAssembler && !b.cross() {
+		return errors.New("versioned ARM assembler option requires AArch64 GCC")
+	}
+	return nil
 }
 
 // Flags reading optional files or writing undeclared outputs; the sandbox
@@ -152,9 +163,11 @@ func Parse(dir string, args []string) (Invocation, error) {
 				}
 			}
 		case strings.HasPrefix(arg, "-Wa,"):
-			if !assembler.MatchString(arg) {
+			if !assembler.MatchString(arg) || strings.Contains(arg, "=native") {
 				return p, fmt.Errorf("unverified assembler option %.80s", arg)
 			}
+			// Only the versioned ARM -march form admits a dot in this list.
+			p.armAssembler = p.armAssembler || strings.Contains(arg, ".")
 			keep(arg)
 		case strings.HasPrefix(arg, "-fmodule-mapper="):
 			mapper := arg[len("-fmodule-mapper="):]
@@ -181,7 +194,7 @@ func Parse(dir string, args []string) (Invocation, error) {
 			if arg == "-m32" || arg == "-mx32" {
 				p.narrow = true
 			}
-			if strings.HasSuffix(arg, "=native") {
+			if strings.Contains(arg, "=native") {
 				if arg != "-march=native" && arg != "-mtune=native" {
 					return p, fmt.Errorf("unverified machine option %.80s", arg)
 				}
@@ -306,7 +319,10 @@ func (a Action) Validate(b Bundle) (Invocation, error) {
 	if a.ToolID != b.Key() || store.Validate(a.Files) != nil || len(a.Dirs) > store.MaxFiles || len(a.Links) > store.MaxFiles {
 		return p, errors.New("invalid GCC action manifest")
 	}
-	if p.Native != (a.Native != nil) || a.Native != nil && (b.cross() || !a.Native.valid()) {
+	if err := p.checkTarget(b); err != nil {
+		return p, err
+	}
+	if p.Native != (a.Native != nil) || a.Native != nil && !a.Native.valid() {
 		return p, errors.New("invalid native CPU options")
 	}
 	for _, kv := range a.Env {

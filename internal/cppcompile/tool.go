@@ -48,7 +48,36 @@ func (b Bundle) cross() bool {
 }
 
 func (b Bundle) binutil(path string) bool {
-	return systemProgram(path) || b.cross() && absolute(path) && filepath.Dir(path) == "/usr/aarch64-linux-gnu/bin"
+	return systemProgram(path) || b.cross() && (path == "/usr/aarch64-linux-gnu/bin/as" || path == "/usr/aarch64-linux-gnu/bin/objcopy")
+}
+
+func (b Bundle) supportsTarget(target string) bool {
+	if b.cross() {
+		return target == "aarch64-linux-gnu"
+	}
+	return strings.HasPrefix(target, "x86_64-") && strings.HasSuffix(target, "-linux-gnu")
+}
+
+// Cross GCC often reports a path through several parent directories. Only
+// collapse those components if the kernel resolves both names to one file.
+func (b Bundle) programPath(name, path string, valid func(string) bool) (string, error) {
+	if path == name && !b.cross() {
+		path = "/usr/bin/" + name
+	}
+	if b.cross() && filepath.IsAbs(path) {
+		if clean := filepath.Clean(path); clean != path {
+			actual, err := os.Stat(path)
+			normalized, cleanErr := os.Stat(clean)
+			if err != nil || cleanErr != nil || !os.SameFile(actual, normalized) {
+				return "", errors.New("ambiguous GCC subprogram path")
+			}
+			path = clean
+		}
+	}
+	if !valid(path) {
+		return "", errors.New("unverified GCC subprogram")
+	}
+	return path, nil
 }
 
 const loader = "/lib64/ld-linux-x86-64.so.2"
@@ -107,9 +136,7 @@ func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 		return nil, errors.New("native C worker currently requires GCC")
 	}
 	target, err := compilerCommand(ctx, exe, "-dumpmachine").Output()
-	machine := strings.TrimSpace(string(target))
-	native := strings.HasPrefix(machine, "x86_64-") && strings.HasSuffix(machine, "-linux-gnu")
-	if err != nil || (t.cross() && machine != "aarch64-linux-gnu") || (!t.cross() && !native) {
+	if err != nil || !t.supportsTarget(strings.TrimSpace(string(target))) {
 		return nil, errors.New("unverified GCC target")
 	}
 	frontend := "cc1"
@@ -120,28 +147,10 @@ func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 	}
 	program := func(name string, valid func(string) bool) (string, error) {
 		out, err := compilerCommand(ctx, exe, "-print-prog-name="+name).Output()
-		path := strings.TrimSpace(string(out))
 		if err != nil {
 			return "", err
 		}
-		if path == name && !t.cross() {
-			path = "/usr/bin/" + name // GCC searches PATH itself.
-		}
-		if t.cross() && filepath.IsAbs(path) {
-			clean := filepath.Clean(path)
-			if clean != path {
-				actual, actualErr := os.Stat(path)
-				normalized, normalizedErr := os.Stat(clean)
-				if actualErr != nil || normalizedErr != nil || !os.SameFile(actual, normalized) {
-					return "", errors.New("ambiguous GCC subprogram path")
-				}
-				path = clean
-			}
-		}
-		if !valid(path) {
-			return "", errors.New("unverified GCC subprogram")
-		}
-		return path, nil
+		return t.programPath(name, strings.TrimSpace(string(out)), valid)
 	}
 	if t.Frontend, err = program(frontend, systemProgram); err != nil {
 		return nil, err

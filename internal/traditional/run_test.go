@@ -28,6 +28,7 @@ func TestRunHelper(t *testing.T) {
 	os.Exit(Run(t.Context(), os.Args[i+1], os.Args[i+2:], Options{
 		Trace: os.Getenv("TRACE") == "1", Local: os.Getenv("LOCAL") == "1", NoCache: os.Getenv("BYPASS") == "1",
 		CosmoWrapper: os.Getenv("COSMO_WRAPPER"),
+		CPPLauncher:  os.Getenv("TEST_CPP_LAUNCHER"),
 	}))
 }
 
@@ -133,6 +134,22 @@ func TestCompilerSelection(t *testing.T) {
 				t.Fatalf("want %q, got %q, stderr %q", want, out, diag)
 			}
 		})
+	}
+}
+
+func TestMakeCrossAlias(t *testing.T) {
+	f := setup(t)
+	f.toolchain("aarch64-linux-gnu-gcc", "aarch64-linux-gnu-g++", "ccache")
+	f.script("worker", `printf 'worker '; exec "$@"`)
+	f.script("make", `aarch64-linux-gnu-gcc -c "unit name.c" -Wa,-march=armv8.5-a
+aarch64-linux-gnu-g++ -c test.cc`)
+	want := "aarch64-linux-gnu-gcc <-c> <unit name.c> <-Wa,-march=armv8.5-a>\naarch64-linux-gnu-g++ <-c> <test.cc>\n"
+	if out, diag := f.run(0, "make"); out != want || diag != "" {
+		t.Fatal(out, diag)
+	}
+	f.env = append(f.env, "TEST_CPP_LAUNCHER="+filepath.Join(f.bin, "worker"))
+	if out, diag := f.run(0, "make"); out != "worker "+want || diag != "" {
+		t.Fatal(out, diag)
 	}
 }
 
