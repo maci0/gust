@@ -23,7 +23,15 @@ On 2027-01-01 the [offline benchmark](../../internal/fleet/range_test.go) constr
 
 At 100,000 names the compact selection was about 10,830× faster and allocated 99.98% fewer bytes. The whole-build targets remain open. Fresh work still runs the compiler. Hits still check inputs and restore verified outputs.
 
-Race tests for the app and fleet packages passed with Zig 0.17.1, including direct and relayed stand-ins. Against `d266d59` the first profile exercised 108 of 112 changed statements. Adding invalid enrollment and exact cache-member checks raised this to 110 of 112, including all range parser statements. The remaining two are the C3 pool loader call and error check. The pinned static C3 0.8.7 executable was unavailable offline.
+Race tests for the app and fleet packages passed with Zig 0.17.1, including direct and relayed stand-ins. Against `d266d59` the first profile exercised 108 of 112 changed statements. Adding invalid enrollment and exact cache-member checks raised this to 110 of 112. The offline environment lacked C3. A second run at `08d8b77` with the [checksum-verified C3 0.8.7 compiler](../../scripts/c3check.sh) on `PATH` covered both C3 loader statements and the shared setup failure cases below. All 135 changed statements relative to `913a81b` ran.
+
+Reproduce with the static C3 distribution and Zig on the command search path.
+
+```sh
+mkdir -p .scratch
+GUST_TEST_ZIG=zig scripts/headless.sh go test -count=1 -timeout 5m -race -covermode=atomic -coverprofile=.scratch/ranges.out ./internal/app ./internal/fleet
+scripts/headless.sh go run ./scripts/changecheck --base 913a81b --require-full .scratch/ranges.out
+```
 
 The offline `make fleetcheck` on Zig 0.17.1 initially opened a second session. The fixture's nested socket path exceeded the [keeper's 100-byte limit](../../internal/fleet/keep.go). Repeating with a shorter private `TMPDIR` passed native, cross-target, session reuse, C object, cache and recovery checks. The suite used four explicit stand-ins. The [range tests](../../internal/fleet/range_test.go) separately verified the same direct and gateway transports with numbered names.
 
