@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- On Linux x86-64 with a direct Zig compiler, Gust computes the native target report at compile time. This avoids building the helper's compiler runtime on first use. The original query remains available if the helper cannot compile or run.
+
 ## 0.10.1 - 2027-01-01
 
 ### Upgrade

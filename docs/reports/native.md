@@ -2,16 +2,35 @@
 kind: report
 topic: Zig native CPU detection and startup time
 audience: contributors
-date: 2026-12-31
+date: 2027-01-01
 ---
 
 # Detect the native CPU during Zig startup
+
+## First object with empty compiler and Gust caches
+
+On Linux x86-64 the [compact helper](../../internal/zig/native_linux.zig) reduced the time to produce the first native object **13.2× on Zig 0.17.1** and **12.0× on Zig 0.16.0** compared with Gust 0.10.1. Both Gust versions spent more time than plain Zig on the first object. The advantage over plain Zig came on replay. A new compile still runs Zig, and a hit still verifies inputs and restores checked output.
+
+| Zig | Route | First ms | CPU ms | Peak KiB | Replay ms | Replay CPU ms | Replay peak KiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.17.1 | Plain | 82.62 | 554.0 | 176,766 | 22.32 | 77.75 | 106,270 |
+| 0.17.1 | Gust 0.10.1 | 2,401 | 3,458 | 354,894 | 4.49 | 12.45 | 20,340 |
+| 0.17.1 | Compact probe | 182.3 | 848.8 | 183,790 | 4.46 | 11.82 | 20,144 |
+| 0.16.0 | Plain | 89.07 | 592.5 | 171,476 | 31.11 | 84.30 | 102,778 |
+| 0.16.0 | Gust 0.10.1 | 2,186 | 3,265 | 332,000 | 5.29 | 15.51 | 20,372 |
+| 0.16.0 | Compact probe | 182.3 | 891.3 | 174,446 | 5.05 | 14.69 | 20,366 |
+
+Medians of six rotated rounds per compiler on a shared Ryzen 9 7950X, Go 1.27.5, `GOMAXPROCS=4`, Linux tmpfs. The [benchmark](../cookbook/performance.md#first-object-with-empty-compiler-and-gust-caches) built a stripped release object and checked byte equality, identical action keys and local compile then hit traces. The replay removed the emitted object and kept both caches. CPU sums user and system time across descendants. Peak is the largest process RSS. Block writes and network traffic were zero.
+
+First-build CPU fell 75.5% and 72.7% respectively. Peak RSS fell 48.2% and 47.5%. These gains fall short of 10,000× speed and 99% resource savings. They depend on an empty Zig global cache. With an existing global cache, Zig can already reuse the runtime helper. Linux discovery memoization skips both versions of the helper on unchanged builds.
+
+## Earlier parallel query measurements
 
 Starting [native.zig](../../internal/zig/native.zig) alongside `zig env` for direct `zig` ELF/Mach-O binaries cut warm `gust zig build-obj` from 11.4–11.5 ms to **~8.6 ms** on Linux x86-64 (smaller gain on Zig 0.17.1 build graphs because runner discovery still follows `zig env`).
 
 ## Behavior & rejected alternative
 
-[native.go](../../internal/zig/native.go) still runs the selected Zig compiler each time (reusing Zig's own cache; scripts/relative overrides keep sequential order; mismatches against `zig env` discard and requery). Embedding a runtime CPU detector in the Zig shim bloated the Linux x86-64 payload from 277,824 to 734,784 B and pinned 0.17.1 CPU tables, so it was rejected.
+[native.go](../../internal/zig/native.go) uses the selected compiler on a discovery miss. Launchers and relative overrides keep sequential order. A mismatched compiler path forces a new query after `zig env`. Embedding a runtime CPU detector in the Zig shim bloated the Linux x86-64 payload from 277,824 to 734,784 B and pinned 0.17.1 CPU tables, so it was rejected.
 
 ## Measurements
 

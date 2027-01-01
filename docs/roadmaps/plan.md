@@ -44,7 +44,7 @@ Target releases in priority order (push tested work immediately; intermediate re
   1. Reduce [toolchain fingerprint](../../internal/zig/fingerprint.go) overhead while preserving every compiler and library identity check.
   2. Reduce I/O and allocation during [output capture](../../internal/store/store.go) without exposing unverified or partial files.
   3. Reduce [cold worker setup](../designs/hot-path.md#transfers) costs and verify actual placement, retries and wire traffic.
-  4. Reduce the first [CPU query](../research/zig-and-scheduling.md#native-cpu-query-on-an-empty-zig-cache) when Zig's global cache is also empty. Compare the complete target, CPU and feature string against the original compiler query on both Zig versions.
+  4. [First CPU query](../designs/hot-path.md#first-linux-x86-64-cpu-query) on Linux x86-64. [Parity tests](../../internal/zig/native_test.go) cover both Zig versions. With both caches empty, [first-object times](../reports/native.md#first-object-with-empty-compiler-and-gust-caches) fell from 2.19–2.40 s to 182 ms, still above plain Zig.
 
 ### Risks
 
