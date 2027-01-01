@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,7 +12,68 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/fstest"
+	"testing/iotest"
 )
+
+// A file can disappear after directory enumeration, or fail partway
+// through a read. Neither case can produce a trusted digest.
+type disappeared struct{ fs.DirEntry }
+
+func (disappeared) Info() (fs.FileInfo, error) { return nil, fs.ErrNotExist }
+
+type failedRead struct{ fs.File }
+
+func (failedRead) Read([]byte) (int, error) { return 0, syscall.EIO }
+
+type interruptedTree struct {
+	fs.FS
+	disappear bool
+}
+
+func (tree interruptedTree) ReadDir(name string) ([]fs.DirEntry, error) {
+	entries, err := fs.ReadDir(tree.FS, name)
+	if tree.disappear {
+		entries[0] = disappeared{entries[0]}
+	}
+	return entries, err
+}
+func (tree interruptedTree) Open(name string) (fs.File, error) {
+	f, err := tree.FS.Open(name)
+	if name == "file" && err == nil {
+		return failedRead{f}, nil
+	}
+	return f, err
+}
+
+func TestSnapshotReadFailures(t *testing.T) {
+	files := fstest.MapFS{"file": {Data: []byte("content")}}
+	for _, tc := range []struct {
+		gone bool
+		want error
+	}{{true, fs.ErrNotExist}, {false, syscall.EIO}} {
+		_, err := snapshotFS(interruptedTree{files, tc.gone}, "", "")
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("got %v, want %v", err, tc.want)
+		}
+	}
+	// Enumeration reports a link but the filesystem cannot read it.
+	links := fstest.MapFS{"link": {Mode: fs.ModeSymlink, Data: []byte("target")}}
+	if _, err := snapshotFS(interruptedTree{links, false}, "", ""); err == nil {
+		t.Fatal("unreadable link accepted")
+	}
+}
+
+func TestDigestParity(t *testing.T) {
+	data := bytes.Repeat([]byte("fragment"), 8192)
+	for _, prefix := range [][]byte{nil, []byte("header")} {
+		got, err := streamDigest(prefix, iotest.HalfReader(bytes.NewReader(data)))
+		want := sha256.Sum256(bytes.Join([][]byte{prefix, data}, nil))
+		if err != nil || got != want {
+			t.Fatalf("got %x, %v, want %x", got, err, want)
+		}
+	}
+}
 
 func TestSnapshot(t *testing.T) {
 	dir := t.TempDir()
@@ -140,6 +203,23 @@ func TestRunpathNeedsPlainWitnessAndSameLibrary(t *testing.T) {
 	write(b)
 	if _, err := outputs(dir, lib); err == nil {
 		t.Fatal("accepted missing library")
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	put(t, outside, "must stay outside")
+	if err := os.MkdirAll(filepath.Join(root, b), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{outside, filepath.Join("..", "..", "..", "..", filepath.Base(filepath.Dir(outside)), "outside"), lib} {
+		link := filepath.Join(root, b, lib)
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := outputs(dir, lib); err == nil {
+			t.Fatal("accepted invalid library link", target)
+		}
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
 	}
 	content, err := os.ReadFile(filepath.Join(root, a, lib))
 	if err != nil {

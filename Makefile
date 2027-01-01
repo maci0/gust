@@ -52,10 +52,17 @@ fleetcheck: build
 projectcheck: build
 	scripts/headless.sh $(GO) run ./scripts/projectcheck $(PROJECTCHECK_FLAGS)
 
-.PHONY: zigsurvey
+.PHONY: zigsurvey zigsurvey-public-coverage
 ZIGSURVEY_FLAGS ?= --project examples/zig -- -Doptimize=small
 zigsurvey: build
 	scripts/headless.sh $(GO) run ./scripts/zigsurvey $(ZIGSURVEY_FLAGS)
+
+zigsurvey-public-coverage: build
+	@set -eu; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+	scripts/headless.sh $(GO) test -count=1 -cover -covermode=atomic ./scripts/zigsurvey -args -test.gocoverdir="$$stage"; \
+	scripts/headless.sh $(GO) build -cover -covermode=atomic -o "$$stage/zigsurvey" ./scripts/zigsurvey; \
+	GOCOVERDIR="$$stage" scripts/headless.sh "$$stage/zigsurvey" --public; \
+	scripts/headless.sh $(GO) tool covdata percent -i="$$stage" -pkg=gust/scripts/zigsurvey
 
 wirecheck: build
 	scripts/headless.sh $(GO) run ./scripts/wirebench

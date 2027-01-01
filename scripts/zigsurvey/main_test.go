@@ -26,6 +26,9 @@ func put(t *testing.T, path, data string) {
 }
 
 func TestOptions(t *testing.T) {
+	if prerequisites("darwin", "arm64") == nil || prerequisites("linux", "arm64") == nil {
+		t.Fatal("accepted unsupported survey host")
+	}
 	if entry(nil, io.Discard, io.Discard) != 1 || entry([]string{"--help"}, io.Discard, io.Discard) != 0 {
 		t.Fatal("unexpected command exit status")
 	}
@@ -241,6 +244,36 @@ func TestFetchFailure(t *testing.T) {
 	p.source = "git+https://example.invalid"
 	if err := p.fetch(t.Context(), filepath.Join(t.TempDir(), "fetch"), "gust"); err == nil {
 		t.Fatal("ignored Zig fetch error")
+	}
+	if os.Geteuid() != 0 {
+		// Extraction can leave unreadable subdirectories. Stop before a
+		// partially cleaned download directory reaches the build sandbox.
+		put(t, filepath.Join(dir, "tar"), "#!/bin/sh\nset -e\nmkdir .cache\ntouch .cache/tmp\nchmod 000 .cache\n")
+		work := filepath.Join(t.TempDir(), "fetch")
+		t.Cleanup(func() { _ = os.Chmod(filepath.Join(work, ".cache"), 0700) })
+		p.zigHash = "expected"
+		if err := p.fetch(t.Context(), work, "zig16"); !errors.Is(err, os.ErrPermission) {
+			t.Fatalf("expected failed cleanup, got %v", err)
+		}
+	}
+}
+
+func TestRemovedWorkingDirectory(t *testing.T) {
+	project := fixture(t, fakeBuild)
+	dir := filepath.Dir(project)
+	cwd := filepath.Join(dir, "cwd")
+	if err := os.Mkdir(cwd, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+	if err := os.Remove(cwd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := executable("../gust"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("resolved relative executable without cwd: %v", err)
+	}
+	if err := run(t.Context(), []string{"--project", "../project", "--gust", filepath.Join(dir, "gust")}, io.Discard); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("resolved relative input without cwd: %v", err)
 	}
 }
 

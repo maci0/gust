@@ -88,6 +88,12 @@ Use `--gust`, `--zig`, `--zig16` and `--timeout` to select executables and chang
 
 Read `TIMED/TOTAL` to see which pass-throughs could be associated with a unique compiler duration. A dash means no attributable timing. The bounds sum Zig's reported steps across samples, which can overlap. The wall column measures each entire build. A local recompile appears separately. Tool failure, invalid trace or artifact mismatch exits nonzero. No timing threshold affects the result.
 
+To measure the survey tool's own statement coverage, combine its offline tests and one instrumented public run. Use an unprivileged account for permission tests and a C compiler for the ELF and malformed symlink cases.
+
+```sh
+make zigsurvey-public-coverage
+```
+
 ## Compare two Gust revisions
 
 [scripts/compare-builds.py](../../scripts/compare-builds.py) (stdlib-only via `uv`) alternates baseline and candidate builds in isolated homes/caches across the 4-target example and a direct object, failing on unexpected misses/fallbacks (`--zig zig16` for 0.16.0; `--out FILE` for nanosecond timings; use [engines.md](../reports/engines.md) for per-role comparisons):

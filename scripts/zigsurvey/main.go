@@ -249,15 +249,20 @@ func (o options) measure(ctx context.Context, p project, root string, r ranking,
 	return nil
 }
 
+func prerequisites(system, arch string) error {
+	if system != "linux" || arch != "amd64" {
+		return errors.New("zigsurvey requires Linux x86-64")
+	}
+	_, err := exec.LookPath("bwrap")
+	return err
+}
+
 func run(parent context.Context, args []string, out io.Writer) error {
 	o, extra, err := parse(args, out)
 	if err != nil {
 		return err
 	}
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		return errors.New("zigsurvey requires Linux x86-64")
-	}
-	if _, err := exec.LookPath("bwrap"); err != nil {
+	if err := prerequisites(runtime.GOOS, runtime.GOARCH); err != nil {
 		return err
 	}
 	if o.gust, err = executable(o.gust); err != nil {

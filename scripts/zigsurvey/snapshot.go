@@ -67,9 +67,14 @@ func linkedDigest(path, root, library string) ([32]byte, error) {
 	}
 	defer lib.Close()
 	clear(data[i : i+len(rp[0])])
+	return streamDigest(data, lib)
+}
+
+func streamDigest(prefix []byte, src io.Reader) ([sha256.Size]byte, error) {
+	var digest [sha256.Size]byte
 	check := sha256.New()
-	check.Write(data)
-	if _, err := io.Copy(check, lib); err != nil {
+	check.Write(prefix)
+	if _, err := io.Copy(check, src); err != nil {
 		return digest, err
 	}
 	check.Sum(digest[:0])
@@ -77,13 +82,13 @@ func linkedDigest(path, root, library string) ([32]byte, error) {
 }
 
 func outputs(dir, library string) (snapshot, error) {
+	return snapshotFS(os.DirFS(dir), dir, library)
+}
+
+func snapshotFS(tree fs.FS, dir, library string) (snapshot, error) {
 	files := snapshot{}
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+	err := fs.WalkDir(tree, ".", func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
-			return err
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
 			return err
 		}
 		info, err := entry.Info()
@@ -93,24 +98,23 @@ func outputs(dir, library string) (snapshot, error) {
 		item := artifact{mode: info.Mode() & (os.ModeType | 0111)}
 		switch {
 		case info.Mode().IsRegular():
-			f, err := os.Open(path)
+			f, err := tree.Open(rel)
 			if err != nil {
 				return err
 			}
 			defer f.Close()
-			sum := sha256.New()
-			if _, err := io.Copy(sum, f); err != nil {
+			item.digest, err = streamDigest(nil, f)
+			if err != nil {
 				return err
 			}
-			sum.Sum(item.digest[:0])
 			if library != "" && (strings.HasPrefix(rel, "bin/") || strings.HasPrefix(rel, "examples/")) {
-				item.linked, err = linkedDigest(path, filepath.Dir(dir), library)
+				item.linked, err = linkedDigest(filepath.Join(dir, rel), filepath.Dir(dir), library)
 				if err != nil {
 					return err
 				}
 			}
 		case info.Mode()&os.ModeSymlink != 0:
-			item.link, err = os.Readlink(path)
+			item.link, err = fs.ReadLink(tree, rel)
 			if err != nil {
 				return err
 			}
