@@ -46,6 +46,7 @@ audience: users, operators, contributors
 | C/C++ cache misses over Sortie | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
 | Worker cache cleanup and space accounting | [Cache measurements](reports/worker-cache.md) |
+| Removing a Linux user installation | [Isolated uninstall verification](reports/uninstall.md) |
 | Gentoo package contents and compiler cache hits | [Portage comparison](reports/portage.md) |
 | Force a sandboxed Nix source build | [Declared Zig wrapper and object comparison](reports/nix.md) |
 | Test changes and cache hits | [Verification](cookbook/verification.md) |
