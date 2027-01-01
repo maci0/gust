@@ -89,16 +89,30 @@ do
 done
 ```
 
-For a live comparison, use a private Gust configuration with exactly four trusted Sortie workers. The runner uses all four on the same route. It sets a one-minute session lifetime, checks the names of machines returning a result and disconnects its own sessions at exit. Each trial checks output hashes and program exit values against plain Zig outside the timed interval. Use Bash in a background task with a log and timeout per run. The log appends to allow a restart with `-measure-first` and `-measure-last`. Preserve failures, resume only at complete trial boundaries and never include duplicate numbers.
+### Verify default scheduling first
+
+Use a private `GUST_CONFIG` selecting exactly four trusted Sortie workers through one gateway. Use a new directory for a new experiment. With both binaries built above, run the [automatic distribution check](../../scripts/projectcheck/automatic_test.go) as a background task. The driver starts the [pilots](#automatic-distribution-under-load) before starting either measured arm. It validates prior observations when resuming. Remove inherited scheduler settings. Supply no worker overrides or worker-specific binaries. The actual build is `gust --trace=json zig build -Doptimize=small`.
+
+```sh
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 4h -count=1 -v -run '^TestAutomaticDistribution$' ./scripts/projectcheck -args -automatic-study="$PWD/.scratch/cache-study"
+```
+
+Append `-automatic-pilots` to stop after the pilot checks. The driver writes separate JSONL files for each attempted size, then `natural-baseline.jsonl` and `natural-candidate.jsonl` under the study directory. Each `automatic` field records the build mode, revision label, graph size, pilot status and two arrays of four counts. Each position identifies one VM in enrollment order. `Compiles` counts accepted uncached remote actions. `Hits` counts accepted cached remote actions. They must agree with the trace totals and number of distinct workers. Never infer that a VM ran the compiler from a reservation, a cache lookup or an upload.
+
+Each size uses a separate seed range. Start with 130,000,000 plus 100,000 times the program count plus 211 times the trial number. Add 50,000 for pilot builds only. Add 97 to the candidate on odd trials or the baseline on even trials. Both programs in each pair have the same expected values. A new key for the numbered programs does not clear the shared caches.
+
+### Reproduce the original eight-program control
+
+This command explicitly opts into a workload that can run entirely locally. It cannot establish that automatic distribution occurred. Use the same private configuration. The small control sets a one-minute session lifetime, checks the names of machines returning a result and disconnects its own sessions at exit. Each trial checks output hashes and program exit values against plain Zig outside the timed interval. Use Bash in a background task with a log and timeout per run. The log appends to allow a restart with `-measure-first` and `-measure-last`. Preserve failures, resume only at complete trial boundaries and never include duplicate numbers.
 
 ```sh
 for side in baseline candidate
 do
-  GOMAXPROCS=4 scripts/headless.sh go test -timeout=75m -count=1 -run '^TestCacheComparison$' ./scripts/projectcheck -args -measure-live -measure-gust="$PWD/.scratch/cache-study/$side/bin/gust" -measure-side="$side" -measure-log="$PWD/.scratch/cache-study/fleet-$side.jsonl" || exit 1
+  GOMAXPROCS=4 scripts/headless.sh go test -timeout=75m -count=1 -run '^TestCacheComparison$' ./scripts/projectcheck -args -measure-live -measure-small-control -measure-gust="$PWD/.scratch/cache-study/$side/bin/gust" -measure-side="$side" -measure-log="$PWD/.scratch/cache-study/fleet-$side.jsonl" || exit 1
 done
 ```
 
-For the independent host control, run the same command on the second machine without `-measure-live`, using `control-` for the file prefix. This selects four separate worker processes with private stores on that host. For the distributed comparison, keep `-measure-live`, add `-measure-remote` and use `remote-` as the prefix.
+For the independent host control, remove both `-measure-live` and `-measure-small-control` on the second machine, using `control-` for the file prefix. This selects four separate worker processes with private stores on that host. For the forced comparison, keep `-measure-live`, replace `-measure-small-control` with `-measure-remote` and use `remote-` as the prefix.
 
 ### Primary comparison
 
