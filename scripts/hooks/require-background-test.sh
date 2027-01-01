@@ -18,10 +18,12 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh go test -race ./internal/zig' 'go test ./...' 'timeout 90 make check 2>&1 | tail' \
     'scripts/headless.sh env A=b go test -run X -bench Y ./internal/zig' '( scripts/traditional-smoke.sh )' \
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
+    'make kernelwire' 'scripts/headless.sh bash scripts/kernelwire/check.sh linux.tar' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
     'make rebrew-stock-check' 'scripts/headless.sh uv run --offline --no-project scripts/rebrew-stock-check.py' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-action-check.py' \
+    'scripts/headless.sh uv run --offline --no-project scripts/rebrew-worker-smoke.py' \
     'scripts/rebrew-verify-pair.sh' \
     'scripts/rebrew-image-pack.sh' \
     'scripts/rebrew-worker-setup.sh' \
