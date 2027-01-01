@@ -131,6 +131,20 @@ esac
 }
 
 func TestCFixtureCreationFailure(t *testing.T) {
+	for _, dir := range []bool{true, false} {
+		client := cHarness(t, "true", "true")
+		path := filepath.Join(client.project, "include")
+		if dir {
+			if err := os.MkdirAll(filepath.Join(path, "mixed.h"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.cBuild(t.Context(), ""); err == nil || !strings.Contains(err.Error(), "include") {
+			t.Fatalf("expected include fixture failure: %v", err)
+		}
+	}
 	for _, name := range []string{"build.zig", "extra.zig", "unit0.c", "value.h"} {
 		client := cHarness(t, "true", "true")
 		if err := os.Mkdir(filepath.Join(client.project, name), 0700); err != nil {

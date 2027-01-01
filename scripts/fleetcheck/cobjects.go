@@ -24,6 +24,7 @@ pub fn build(b: *std.Build) void {
             .target = target, .optimize = opt, .strip = true, .link_libc = true,
             .root_source_file = if (i == 1) b.path("extra.zig") else null,
         });
+        if (i == 1) m.addIncludePath(b.path("include"));
         m.addCSourceFile(.{ .file = b.path(b.fmt("{s}.c", .{name})), .flags = &.{"-DPLUS=3"} });
         const obj = b.addObject(.{ .name = name, .root_module = m });
         b.getInstallStep().dependOn(&b.addInstallFile(obj.getEmittedBin(), b.fmt("{s}.o", .{name})).step);
@@ -51,10 +52,18 @@ func (s *suite) cBuild(ctx context.Context, baseline string) error {
 	if err := write("extra.zig", "export fn extra() u32 { return 42; }\n"); err != nil {
 		return err
 	}
+	if err := os.MkdirAll(filepath.Join(s.project, "include"), 0700); err != nil {
+		return err
+	}
+	if err := write("include/mixed.h", "#define MIXED 7\n"); err != nil {
+		return err
+	}
 	for i := range n {
 		c := fmt.Sprintf("#include <stdint.h>\nint32_t f%d(void) { return PLUS + %d; }\n", i, i)
 		if i == 0 {
 			c = "#include \"value.h\"\n#include <stdint.h>\nint32_t f0(void) { return PLUS + VALUE; }\n"
+		} else if i == 1 {
+			c = "#include <mixed.h>\nint f1(void) { return PLUS + MIXED; }\n"
 		}
 		if err := write(fmt.Sprintf("unit%d.c", i), c); err != nil {
 			return err
