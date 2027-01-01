@@ -477,7 +477,7 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	var output, log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &log
 	if err := cmd.Run(); err != nil {
-		return a, nil, errors.New("GCC dependency scan failed")
+		return a, nil, fmt.Errorf("%s dependency scan failed", t.compilerName())
 	}
 	text, ok := strings.CutPrefix(output.String(), "gust-inputs:")
 	if !ok {
@@ -530,6 +530,11 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 				if _, err := add(gcc + "/crtbegin.o"); err != nil {
 					return a, nil, err
 				}
+				if p.code16 && strings.Contains(log.String(), "\nSelected multilib: 32;") {
+					if _, err := add(gcc + "/32/crtbegin.o"); err != nil {
+						return a, nil, err
+					}
+				}
 				break
 			}
 		}
@@ -552,7 +557,7 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 			return a, nil, err
 		}
 		if f.unsure {
-			return a, nil, fmt.Errorf("%s reads files that GCC does not report", filepath.Base(path))
+			return a, nil, fmt.Errorf("%s reads files that %s does not report", filepath.Base(path), t.compilerName())
 		}
 		read = append(read, origin{filepath.Dir(at(path)), f})
 	}

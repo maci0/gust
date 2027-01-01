@@ -258,7 +258,7 @@ func (a Action) Compile(ctx context.Context, t Bundle, staged string, s *store.S
 		}
 		for line := range strings.SplitSeq(string(messages), "\n") {
 			if strings.Contains(line, "error") {
-				return result, fmt.Errorf("worker GCC: %.240s", line)
+				return result, fmt.Errorf("worker %s: %.240s", t.compilerName(), line)
 			}
 		}
 		return result, fmt.Errorf("worker GCC compile failed: %w", err)

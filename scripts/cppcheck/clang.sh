@@ -46,6 +46,8 @@ out/unit.o: src/unit.S
 	@clang -Wp,-MMD,out/unit.d -c $< -o $@
 diagnose:
 	@clang -Wall -fcolor-diagnostics $(FLAGS) -c diagnostic.c -o diagnostic.o
+realmode.o: realmode.S
+	@clang --target=x86_64-linux-gnu --target=x86_64-linux-gnu -m16 -g -Os -march=i386 -mregparm=3 -mstack-alignment=4 -c $< -o $@
 EOF
 find src -type f -printf '%f\n' | sort >sources
 reset_outputs() {
@@ -134,6 +136,17 @@ EOF
     verify_build remote cmake --build build --parallel 2
     ninja -C build -t clean >clean.log
     verify_build hit ninja -C build -j2
+    printf '.text\n.globl start\nstart: mov $42, %%ax\nret\n' >realmode.S
+    make realmode.o
+    mv realmode.o plain.o
+    timeout 60 "$gust" --trace=json make realmode.o 2>realmode.log
+    cmp plain.o realmode.o
+    header=$(readelf -h realmode.o)
+    grep -q 'Machine:.*Intel 80386' <<<"$header"
+    jq -R 'fromjson? | select(.command == "clang")' realmode.log |
+        jq -es 'length == 1 and .[0].event == "remote" and .[0].name == "realmode.S" and .[0].cached == false' >/dev/null ||
+        { cat realmode.log >&2; exit 1; }
+    echo 'PASS real-mode assembly'
     diagnose() {
         local phase=$1 route=$2 status=$3 plain=0 actual=0
         rm -f diagnostic.o
