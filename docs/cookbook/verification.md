@@ -63,7 +63,7 @@ scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test ./internal/app -r
 
 ## Shared library consumers
 
-On Linux x86-64 the [generated project](#generated-zig-projects) links a program with `$ORIGIN/../lib`. The `library` phase edits the shared library. The consumer must relink locally, return the new value and hit in the `relinked` phase. Only the computed embed still passes through on a clean rebuild. The [planner tests](../../internal/zig/shared_object_test.go) also replace a versioned library under Zig's cache at the same size and modification time, remove it, restore it and check path order and unsafe inputs.
+On Linux x86-64 the [generated project](#generated-zig-projects) links a program with `$ORIGIN/../lib`. The `library` phase edits the shared library. The consumer must relink locally, return the new value and hit in the `relinked` phase. The [planner tests](../../internal/zig/shared_object_test.go) also replace a versioned library under Zig's cache at the same size and modification time, remove it, restore it and check path order and unsafe inputs.
 
 Compare [direct links](../../internal/app/shared_object_test.go) with plain Zig, including a changed SONAME under the same filename, ordered RUNPATH edits, mixed C links and delegation of a text linker script disguised as a versioned shared object. The run fixture puts a library where only Zig's global-cache executable can find it through `$ORIGIN`.
 
@@ -80,7 +80,9 @@ On Linux x86-64, run the [mixed graph](../designs/project-coverage.md) with plai
 make projectcheck
 ```
 
-Increase the number of programs and change concurrency to check larger builds. After shared-link caching, only the computed embed passes through. It accounts for a smaller share as you add programs.
+The default clean rebuild must restore all 14 actions. In the `embed` phase a same-size edit to `café data.txt` must recompile the eight numbered programs and `computed`, whose [path joins two literals](../designs/zig-workers.md#concatenated-embed-paths). On the worker route, all nine must compile remotely. The five unaffected actions must hit.
+
+Increase the number of programs and change concurrency to check larger builds.
 
 ```sh
 make projectcheck PROJECTCHECK_FLAGS="--size 256 --jobs 16"

@@ -29,7 +29,7 @@ Common `pass` reasons (safe fallback to normal Zig; see [eligibility](../contrac
 
 | Reason | Meaning |
 | --- | --- |
-| `computed import or embedded file` | Non-literal path cannot be statically resolved |
+| `computed import or embedded file` | Use a literal path or, for `@embedFile`, [plain strings joined with `++`](../designs/zig-workers.md#concatenated-embed-paths). Other expressions stay with Zig |
 | `C import requires the local include environment` | Uses `@cImport` |
 | `external or private source dependency` | Source outside project or in private dir |
 | `symlink input` | Input traversed through a symlink |

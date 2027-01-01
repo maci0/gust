@@ -7,6 +7,35 @@ date: 2027-01-01
 
 # What Gust still delegates to Zig
 
+## Concatenated embeds
+
+On 2027-01-01 the [generated graph](../cookbook/verification.md#generated-zig-projects) restored **14 of 14 actions** on both Zig 0.17.1 and 0.16.0. The previously delegated `computed` executable embeds `"café " ++ "data.txt"`. The [planner](../../internal/zig/source.go) now resolves that filename and checks the same input as the eight programs that embed it by a single literal. The earlier coverage figures below describe previous revisions.
+
+Each first local build compiled all 14 actions. With four simulated workers, 12 actions compiled remotely and two on the client. Warm and clean builds restored all 14 without retries or passes. Changing `café data.txt` from `A` to `B` with the same file length changed nine keys. All nine affected programs recompiled locally or on workers as requested, and the other five actions hit. The [checker](../../scripts/projectcheck/outputs.go) confirmed the new exit value of 66 and compared all installed bytes and native exit values against plain Zig. No live workers were used.
+
+### Clean rebuild comparison
+
+One run each at `d266d59` and `1f2002d` on a shared Linux x86-64 machine with Go 1.27.5, embedded shim, `GOMAXPROCS=2`, two build jobs, seed 1, eight numbered programs and a 3 GiB headless limit. Zig's global cache was populated. The checker removed the project cache and installed files but retained Gust's store. The baseline had one pass and 13 hits. Times include the local build runner. No timing threshold applies.
+
+| Zig | Route | Wall ms before → after | CPU ms before → after | Peak KiB before → after | Embed edit ms after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0.17.1 | Local | 124 → 57 | 186 → 72 | 116,716 → 21,568 | 398 |
+| 0.17.1 | Simulated workers | 113 → 50 | 196 → 70 | 120,632 → 21,532 | 451 |
+| 0.16.0 | Local | 1,349 → 1,209 | 1,973 → 1,737 | 227,068 → 231,076 | 471 |
+| 0.16.0 | Simulated workers | 1,386 → 1,250 | 2,052 → 1,803 | 227,768 → 231,632 | 491 |
+
+Local clean rebuilds were 2.18× faster on Zig 0.17.1 and 1.12× faster on 0.16.0. CPU fell 61% and 12%. Peak memory rose on Zig 0.16.0. The shared host and single samples limit timing claims. These results remain short of 10,000× speed and 99% resource savings. A new compilation runs the real compiler. A cache hit verifies inputs and restores outputs.
+
+The first full check flagged the missing roadmap milestone and a separate Go fixture binary mismatch while tracked files were changing. The milestone now links to these measurements. Run the full check on a fixed revision with the default Go test temporary directory.
+
+Run the [generated project](../cookbook/verification.md#generated-zig-projects) on each revision. Its checker expects the matching binary. Only the newer checker includes the embed edit.
+
+```sh
+export GOMAXPROCS=2
+make projectcheck PROJECTCHECK_FLAGS="--jobs 2 --size 8"
+scripts/headless.sh go run ./scripts/projectcheck --zig zig16 --jobs 2 --size 8
+```
+
 ## After caching shared library consumers
 
 On 2027-01-01 the [generated graph](../cookbook/verification.md#generated-zig-projects) restored **13 of 14** compiler actions (92.86%) on Zig 0.16.0 and 0.17.1, with eight programs, seed 1 and three jobs on Linux x86-64. Only the computed embed passed through. Both local builds and builds with four simulated workers matched every installed byte and program exit value from plain Zig. No live workers participated in this comparison.
