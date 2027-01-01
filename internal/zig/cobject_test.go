@@ -257,7 +257,7 @@ func TestCInputChangesAndLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if src.addC(root, name, map[string]bool{}, &budget, 128) {
+	if src.addC(root, name, map[string]bool{}, &budget, 128, &cSearch{}) {
 		t.Fatal("accepted deep header chain")
 	}
 	if err := os.Remove(filepath.Join(dir, name)); err != nil {
@@ -270,14 +270,14 @@ func TestCInputChangesAndLimits(t *testing.T) {
 	if _, ok := readC(root, name, info); ok {
 		t.Fatal("accepted replacement")
 	}
-	if src.addC(root, name, map[string]bool{}, &budget, 0) {
+	if src.addC(root, name, map[string]bool{}, &budget, 0, &cSearch{}) {
 		t.Fatal("accepted a different version of a previous input")
 	}
 	if os.Geteuid() != 0 {
 		if err := os.Chmod(filepath.Join(dir, name), 0); err != nil {
 			t.Fatal(err)
 		}
-		if src.addC(root, name, map[string]bool{}, &budget, 0) {
+		if src.addC(root, name, map[string]bool{}, &budget, 0, &cSearch{}) {
 			t.Fatal("accepted unreadable source")
 		}
 	}

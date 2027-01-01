@@ -33,6 +33,9 @@ type Action struct {
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
 	if a.CLibrary != "" {
+		if slices.ContainsFunc(a.Args, func(arg string) bool { return strings.HasPrefix(arg, "-I") }) {
+			return store.Sum(append([]byte("gust-zig-c-object-search-v1\x00"), data...))
+		}
 		return store.Sum(append([]byte("gust-zig-c-object-v2\x00"), data...))
 	}
 	// Previous worker archives may contain absolute, per-job member paths.
@@ -54,6 +57,8 @@ type Plan struct {
 	Script bool
 	// Foreign is set if the program uses C code or native libraries.
 	Foreign *Foreign
+	// Client-side include choices to recheck before accepting a result.
+	cLookups []cLookup
 }
 
 // ErrScript leaves the build script to Zig, as on every system but Linux.
