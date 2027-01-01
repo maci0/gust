@@ -103,7 +103,18 @@ For each paired trial subtract the old hit rate from the new one. Show the distr
 
 ### Distributed comparison
 
+**[First 50 distributed baseline trials](https://ywy50.github.io/gust/?route=remote).** All four VMs returned actions on every first and fresh build. In the fresh phase, ordinary worker selection restored 303 of 700 actions, or 43.29%. Workers compiled 297 and the client compiled 100. No retries or pass-throughs occurred. All 700 unchanged actions came from the client cache. [Per-phase observations](cache-discovery/remote-baseline.jsonl) include 39,172 source bytes uploaded and 5,071,326 action protocol bytes exchanged across the 50 fresh builds. This batch precedes the distributed candidate runs.
+
 In the first 34 complete baseline trials the client did every compilation despite four configured workers. A free client slot can beat gateway setup. Measure the cost of sending work to the fleet separately. Use the same four machines and four phases with `GUST_ROUTE=remote`, which sends portable jobs to workers and keeps local-only steps on the client. Use a separate seed range for this comparison. Do not assign objects to machines or prefill individual stores. Keep all trials including retries. Compare end-to-end times as well as hit rates against the automatic route. Each route has its own cache history. Forcing a route changes the experiment, so keep these figures outside the primary test.
+
+Wait for both automatic samples to finish first. The worker stores are shared, and starting the distributed run early could place reusable objects there during the primary test. Use 100 trials per version in the same order with a seed offset of 9,700,000, a multiple of 97. Seeded programs change keys while retaining the same behavior. Leave shared inputs and worker caches intact. Observe how often ordinary submission to the selected worker already finds a result. That can happen even without a directory.
+
+```sh
+for side in baseline candidate
+do
+  GOMAXPROCS=4 scripts/headless.sh go test -timeout=75m -count=1 -run '^TestCacheComparison$' ./scripts/projectcheck -args -measure-live -measure-remote -measure-gust="$PWD/.scratch/cache-study/$side/bin/gust" -measure-side="$side" -measure-log="$PWD/.scratch/cache-study/remote-$side.jsonl" || exit 1
+done
+```
 
 ### Controlled diagnostics
 
@@ -119,6 +130,12 @@ Use the same compiler, target, flags, source sizes, job limits, worker slots and
 | Lost or broken copy | Evict, damage or disconnect one holder. Include a newer publication racing with an older miss. | Stale reports, surviving copies, rejected bytes and fallback. |
 
 ## Read the numbers
+
+### Compare routes
+
+The [route comparison](https://ywy50.github.io/gust/#routes) keeps both versions and both live routes visible for the selected phase. The automatic and distributed experiments use separate keys for the numbered programs and run at different times. Read them as observations of two policies. Only before and after trials within the same experiment form statistical pairs. The X570 control uses different hardware and stays out of this table.
+
+For an overall view, sum hits and misses over all four phases on a single route. That gives the same weight to first builds, unchanged rebuilds, clean clients and edits. It describes this particular mix. A developer who mostly rebuilds in one checkout can see very different rates.
 
 ### Two live workers
 

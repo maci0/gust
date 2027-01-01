@@ -141,7 +141,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <div class="notice" id="finding"></div>
   <aside class="panel details" id="restart" hidden></aside>
   <div id="distribution"></div>
-  <div class="more"><a href="#placement">Follow two objects ↓</a><a href="#scale">Simulated scale ↓</a><a href="#method">Method &amp; data ↓</a></div>
+  <div class="more"><a href="#routes">Compare routes ↓</a><a href="#placement">Follow two objects ↓</a><a href="#scale">Simulated scale ↓</a><a href="#method">Method &amp; data ↓</a></div>
  </section>
  <div id="measured">
   <figure class="panel details">
@@ -158,6 +158,16 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
    <div class="scroll" tabindex="0" role="region" aria-label="Individual observations"><table id="runs"></table></div>
   </details>
  </div>
+ <section class="space" id="routes">
+  <div class="eyebrow">Four VMs · Same generated workload</div>
+  <div class="line"><h2>What changes when work goes to the fleet?</h2>
+   <label>Show &nbsp;<select id="scope"><option value="phase">Selected phase</option><option value="all">All four phases</option></select></label>
+  </div>
+  <div class="panel details">
+   <div class="scroll" tabindex="0" role="region" aria-label="Automatic and distributed routes"><table id="routesTable"></table></div>
+   <p class="note rule">Worker results include both worker hits and new worker compilations. Traffic includes accepted actions and directory payloads. The routes ran at different times. Only compare paired trials within a route. The four-phase total weights each phase equally.</p>
+  </div>
+ </section>
  <section class="space" id="placement">
   <div class="eyebrow">Controlled check · Two live workers</div>
   <h2>Where did each object come from?</h2>
@@ -176,7 +186,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <p class="intro">The scheduler matched the same two requests against successively larger numeric ranges. Only the first and last positions had work. Each row adds one explicit name outside the range.</p>
   <div class="panel details">
    <div class="scroll" tabindex="0" role="region" aria-label="Simulated scheduler results"><table id="scales"></table></div>
-   <p class="note rule">The names are simulated. This measures matching after enrollment. More real machines, simultaneous jobs or copies of one object require more capacity. Network, disk lookup, compilation and enrollment are outside this benchmark. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#matching-with-simulated-enrollment">Read the measurement details</a>.</p>
+   <p class="note rule">The names are simulated. This measures matching after enrollment. More real machines, simultaneous jobs or copies of one object require more capacity. Network, disk lookup, compilation and enrollment are outside this benchmark. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#matching-with-simulated-enrollment">Matching details</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#reading-actual-directory-records">Separate directory measurements</a>.</p>
   </div>
  </section>
  <details class="panel details" id="method" open><summary>How to read this study</summary>
