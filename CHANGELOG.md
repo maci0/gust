@@ -21,6 +21,7 @@
 - `gust upgrade` is an alias for [`gust update`](docs/cookbook/update.md).
 - `gust dotnet build`, `gust dotnet msbuild` and `gust msbuild` support eligible GCC actions from [Unix MSBuild tasks](docs/cookbook/traditional.md#msbuild). Managed compilation remains local.
 - Run [Gentoo Portage](docs/cookbook/traditional.md#gentoo-portage) with `gust emerge`. Set `GUST_PORTAGE=ccache` to request Portage's native compiler aliases for one build.
+- `gust turbo run` can cache eligible GCC compilations in [native Node tasks](docs/cookbook/traditional.md#turborepo) on Linux x86-64 and distribute them to enrolled workers. Turborepo retains its own task cache and strict environment.
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
 - [`gust nix build`](docs/cookbook/traditional.md#nix) preserves Nix store and substitution policy. Use the declared Zig wrapper to reuse verified objects within one sandboxed build.

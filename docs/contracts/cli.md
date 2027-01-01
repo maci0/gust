@@ -29,6 +29,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust go` | [Distribute supported Go builds](../cookbook/traditional.md#go-packages) with an existing `-trimpath`. Pass other commands to Go |
+| `gust turbo run`, `gust turbo build` | [Cache native GCC objects](../cookbook/traditional.md#turborepo) in eligible Linux x86-64 tasks. Other Turbo commands pass through unchanged. |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
 | `gust c3c` | [Cache supported C3 programs and objects](../cookbook/traditional.md#c3) and offer portable objects to enrolled workers with `GUST_ROUTE=remote` |

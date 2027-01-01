@@ -80,6 +80,10 @@ zigsurvey-public-coverage: build
 wirecheck: build
 	scripts/headless.sh $(GO) run ./scripts/wirebench
 
+.PHONY: turbocheck
+turbocheck: build
+	scripts/headless.sh bash scripts/cppcheck/turbo.sh
+
 .PHONY: kernelwire
 kernelwire: build
 	scripts/headless.sh bash scripts/kernelwire/check.sh "$(KERNEL_ARCHIVE)"

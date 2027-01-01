@@ -71,6 +71,7 @@ var commands = []command{
 	{name: "msbuild", about: "Run installed MSBuild with native compiler workers", tool: true},
 	{name: "cargo", about: "Run Cargo with sccache", tool: true},
 	{name: "go", about: "Run Go with package workers", tool: true},
+	{name: "turbo", about: "Run Turborepo with native compiler caching", tool: true},
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},
 	{name: "hare", about: "Run Hare with verified compiler caching and workers", tool: true},
 	{name: "c3c", about: "Cache C3 programs and distribute selected objects", tool: true},

@@ -43,6 +43,7 @@ USAGE
   gust [options] msbuild [arguments...]
   gust [options] cargo [arguments...]
   gust [options] go [arguments...]
+  gust [options] turbo [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] hare [arguments...]
   gust [options] c3c [arguments...]
@@ -77,6 +78,7 @@ TOOLS
   msbuild        Run installed MSBuild with native compiler workers
   cargo          Use enrolled Rust workers or select installed sccache
   go             Distribute eligible Go package builds with -trimpath
+  turbo          Cache eligible native compiles inside Turborepo tasks
   rebrew         Run installed Rebrew with its own compiler and isolation
   hare           Cache Hare modules and distribute eligible compiler stages
   c3c            Cache C3 programs and distribute selected objects
@@ -148,6 +150,7 @@ EXAMPLES
   gust hare build                    Build with the installed Hare driver
   gust c3c build                     Build a C3 project
   gust nix build                     Build the selected Nix output
+  gust turbo run build               Build a Turborepo workspace
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust emerge --version              Show the installed Portage version
@@ -214,6 +217,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runC3(ctx, opts, args), true
 	case "emerge":
 		return runPortage(ctx, opts, args), true
+	case "turbo":
+		return runTurbo(ctx, opts, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "nix":

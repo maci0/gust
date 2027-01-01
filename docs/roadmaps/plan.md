@@ -164,7 +164,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
   | MSBuild | [Native compiler design](../designs/msbuild.md). The [mixed project](../../examples/msbuild), [offline checker](../../scripts/msbuildcheck/msbuild_test.go) and [SDK comparison](../reports/msbuild.md) cover GCC tasks. Managed compilers and MSVC on Windows workers remain open. |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
-  | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
+  | Turborepo | [Native addon compiles](../cookbook/traditional.md#turborepo) use Gust's GCC path in strict tasks. [Route tests](../../internal/app/turbo_test.go) cover bypass and errors. [Measured](../reports/cpp-workers.md#turborepo-native-tasks) with a simulated worker, task hits, edited headers and an outage. JavaScript tasks remain with Turbo. |
 
 #### C3 programs and objects
 

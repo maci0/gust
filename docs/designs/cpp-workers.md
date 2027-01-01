@@ -49,6 +49,14 @@ Accept single-source `-c` compiles whose expanded `@file` args all belong to kno
 
 Ineligible (stay on existing route): `-E`/`-S`, multiple sources, stdin, PCH, modules, plugins, profile/coverage, split DWARF, `-save-temps`, unresolved `-march=native`/`-mtune=native`, `.include`/`.incbin`, and unknown flags.
 
+### Turborepo native tasks
+
+Keep Turborepo's npm graph, task cache, arguments, environment policy and concurrency intact. For `gust turbo run` and `gust turbo build` on Linux x86-64, reuse Gust's C and C++ coordinator. Run locally with verified object caching when no workers are configured or `--local` is set. A task may run a parallel native build even with task concurrency one. Respect explicit compiler paths and existing wrapper settings. Delegate management commands, unsupported configurations and `--no-cache` to the installed CLI.
+
+[Strict mode](../research/cpp-and-linkers.md#native-node-tasks-in-turborepo) preserves the executable search path and can drop the usual shim variables. Reuse the private generated aliases. Each compiler alias restores the task's search path and supplies the coordinator socket only to the compiler launcher. Let explicit launchers and CMake resolve the original compiler. Keep Gust trace events in the coordinator so replaying a cached task log cannot invent compiler events.
+
+Use a local npm workspace with a real Node-API addon. Compare both compiled objects, dependency files, linked addon and its loaded value with plain builds. Distinguish a whole-task hit with no invocations from a forced rebuild with object hits. Check a header edit, a failing compile, a worker outage and worker placement with the offline provider. Report timings and resource use without timing gates.
+
 ### Finding inputs
 
 Per [cpp-and-linkers.md](../research/cpp-and-linkers.md#finding-what-a-compilation-reads), `-M` alone is incomplete:

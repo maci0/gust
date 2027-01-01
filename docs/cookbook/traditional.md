@@ -177,6 +177,40 @@ With BitBake 2.16.0 on PATH, the `en_US.UTF-8` locale, GNU Make, GCC and Bubblew
 make bitbakecheck
 ```
 
+## Turborepo
+
+With `turbo` on your search path, prefix the usual task command. Keep the workspace's package manager, task cache and environment settings.
+
+```sh
+gust --trace=json turbo run build
+```
+
+On Linux x86-64, `turbo run` and `turbo build` can use Gust's verified GCC object cache with or without workers. Use `--local` before `turbo` to keep compilation on the client. Enrolled workers can take eligible misses under the [usual compiler rules](#workers-for-c-and-c). Task concurrency and compiler concurrency are independent. Gust leaves both the task arguments and the environment mode unchanged.
+
+Only compiler names resolved through `PATH` reach the [temporary aliases](../designs/cpp-workers.md#turborepo-native-tasks). Absolute compilers and explicit wrapper selections take precedence. Keep builds that persist compiler paths or hash the entire search path outside this route. A configured distcc route or ccache prefix, management commands and `--no-cache` pass through. JavaScript tasks, program execution and final links stay on the client.
+
+Turborepo can replay a whole task, including its logs, without running any compiler. To inspect Gust's object cache separately, force task execution using the local write-only cache. Read `gcc` events on stderr for the actual object and link decisions.
+
+```sh
+gust --trace=json turbo run build --cache=local:w
+```
+
+### Verify a native addon
+
+On Linux x86-64 install Node with headers under `/usr/include/node`, npm, GCC, G++, GNU time and Bubblewrap with user namespaces. The [fixture](../../scripts/cppcheck/turbo_test.go) runs without network or telemetry. It compares a Node-API addon with plain Turbo, loads the module, checks strict task filtering, local compiles, one simulated worker, whole-task and object hits, header edits, an outage and a compiler error.
+
+The default check downloads the pinned Linux x86-64 Turbo 2.11.19 archive into a temporary directory and verifies SHA-256 before extraction.
+
+```sh
+make turbocheck
+```
+
+For offline use with the native Turbo binary on your search path, select it explicitly.
+
+```sh
+TURBO=turbo make turbocheck
+```
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):

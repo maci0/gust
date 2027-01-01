@@ -32,6 +32,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Go 1.27 on Linux amd64 | `gust go build -trimpath ./...` when the build already uses `-trimpath` |
+| Turborepo with native GCC tasks | `gust turbo run build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
 | Hare | `gust hare build` (Linux x86-64, Hare 0.26.3). Check `harec` and `qbe` events. Native Hare cache hits start no compiler. Assembly and linking stay local. |
 | C3 | `gust c3c build` (static Linux x64 0.8.7 freestanding programs). For [portable objects](../../docs/cookbook/traditional.md#c3) use `GUST_ROUTE=remote` and verify `remote` with `command: "c3c"`. |
@@ -104,6 +105,8 @@ gust workers set gust-1 gust-2
 Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview a budget with `gust cache prune --worker gust-1 --max-size 10G --dry-run --json`. Check `worker`, `dry_run` and `removed_bytes`. Only omit `--dry-run` for an authorized eviction. After an interrupted request, inspect usage before retrying. `clear` and `verify` apply only to the client.
 
 ## When something goes wrong
+
+Turborepo replays task logs on a whole-task hit. Use `gust --trace=json turbo run build --cache=local:w` to run the task again and check live `gcc` events for native object hits and local links.
 
 1. Run `gust doctor --json` and follow `fix` for any `status: "problem"` check.
 2. Rerun with `--trace` and inspect the reason.
