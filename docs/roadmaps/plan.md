@@ -151,7 +151,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### Native Rust linking in 0.11
 
-Verify [native Rust linker selection](../designs/rust-linking.md) across ordinary Cargo and direct rustc commands. Preserve configured linkers and foreign targets. Verify real programs, symbols and failure handling against the installed default.
+[Native Rust linker selection](../designs/rust-linking.md) works for eligible Cargo and direct rustc programs on x86-64 GNU/Linux. [Checks and measurements](../reports/rust-links.md) verify LLD selection, mold retry, Wild bypass, custom drivers and cross-target diagnostics. Larger workspaces, bundled LLD and speed gains remain open.
 
 ## Release readiness
 

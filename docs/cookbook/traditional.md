@@ -174,6 +174,20 @@ Up to four on-demand Sortie connections per worker transfer files concurrently (
 
 Gust sets `CARGO_INCREMENTAL=0` only when unset (`CARGO_INCREMENTAL=1` disables `sccache` since `sccache` 0.19.0 fails version probes). Existing `RUSTC_WRAPPER` (even empty), `--config`, `-C`, config includes, unreadable configs, and config-level `CARGO_INCREMENTAL` overrides leave Cargo in control. Select `sccache` explicitly with `RUSTC_WRAPPER=sccache gust cargo build`.
 
+### Local Rust linker selection
+
+On Linux x86-64 with native GNU Rust, request a verified local linker for an ordinary Cargo program or direct rustc binary build.
+
+```sh
+GUST_LINKER=auto gust --trace=json cargo build
+```
+
+`auto` tries LLD, mold and Wild in order. Rust 1.90 and later normally use LLD already. The [measured sample](../reports/rust-links.md) was fastest with Gust's default settings. Unset `GUST_LINKER` or use `default` to preserve the existing route.
+
+Changing the preference takes effect on the next actual link. Cargo resolves its configuration first. Explicit wrappers, `-Clinker`, link arguments, foreign targets, LTO, libraries and unsupported driver options bypass selection. Eligible binaries stay local even with workers enrolled. Only rustc sees the temporary driver directory in `PATH`. Keep the default if a program embeds that variable.
+
+Look for a `linker` event with reason `selected` and check for a later retry. Gust reports these traces after the command, outside rustc diagnostics. Wild with external libraries stays on the project linker. A staged output with unverifiable runtime requirements retries the original driver, as does an unsuccessful candidate unless interrupted. A missing explicitly requested linker fails an eligible link through rustc.
+
 ### Try the Rust example
 
 Build [examples/rust](../../examples/rust) twice with isolated `sccache` (tested on 0.19.0) and check `Cache hits (Rust)` > 0 on the second run:
