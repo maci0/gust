@@ -26,6 +26,10 @@ Target releases in priority order (push tested work immediately; intermediate re
 | **0.15.0** Build tool coverage | `gust TOOL` works for the tools in the support list | **Build tool support**, **Stock Rebrew workers** | [Wrapper guide](../cookbook/traditional.md) · [Rebrew boundary](../designs/rebrew.md) | Each supported tool builds a representative project with the same outputs and exit status as without Gust |
 | **1.0.0** Stable | A settled command line, cache and worker protocol | **Target projects**, **Linux From Scratch**, **BLFS workstation** and everything above | | No open task here, and a full release rehearsal passes on all platforms |
 
+### Readiness review
+
+The owner authorized five reviewers for this check of the merged roadmap. Check Zig, scheduling and fleet operations, native linking and Rust, C and C++ targets, and the remaining languages and build tools. Cover installation, release and full-project requirements across these reviews. Record the verified scope, the open checks and the next dependency for each milestone.
+
 ### Next steps
 
 **Parallel work after 0.10.1.** The owner authorized 15 subagents for this batch only, with the same four enrolled workers. Commit and push small steps, open focused PRs, review the changes against current main, resolve conflicts and merge verified work as it becomes ready. A completed task needs its tests, documentation and evidence. Keep milestone status separate from individual PR status.
