@@ -2,7 +2,7 @@ package main
 
 import (
 	_ "embed"
-	"example.org/check/word"
+	"gust/examples/go/word"
 )
 
 //go:embed greeting.txt

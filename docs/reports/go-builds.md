@@ -7,7 +7,7 @@ date: 2027-01-01
 
 # A small Go module matched locally and on one Sortie worker
 
-The [Go fixture](../../scripts/gocheck/testdata/project) produced byte-identical archives and binaries. The standalone archive took **18.17 s** over Sortie and **20.4 ms** with plain Go. With a warm Go cache neither route compiled a package. The worker route lost time on every case involving a transfer.
+The Go fixture at `6084290` produced byte-identical archives and binaries. The standalone archive took **18.17 s** over Sortie and **20.4 ms** with plain Go. With a warm Go cache neither route compiled a package. The worker route lost time on every case involving a transfer. The [current example](../../examples/go) uses the repository module path and exposes the assembly routine through a Go function.
 
 ## Results
 

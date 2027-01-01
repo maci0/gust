@@ -86,8 +86,13 @@ func TestGo(t *testing.T) {
 	must(err)
 	must(zigcheck.Setup(root, driver))
 	project := filepath.Join(root, "project", "go module")
-	must(os.CopyFS(project, os.DirFS("testdata/project")))
+	must(os.CopyFS(project, os.DirFS("../../examples/go")))
 	write := func(name, contents string) { must(os.WriteFile(filepath.Join(project, name), []byte(contents), 0600)) }
+	write("go.mod", "module gust/examples/go\n\ngo 1.27\n")
+	const source = "word/word_amd64.go"
+	body, err := os.ReadFile(filepath.Join(project, source))
+	must(err)
+	edit := func(value string) { write(source, strings.Replace(string(body), "Answer = 42", "Answer = "+value, 1)) }
 	cgo := "0"
 	cacheProgram := ""
 	env := func(fail bool) []string {
@@ -186,7 +191,7 @@ func TestGo(t *testing.T) {
 	if bytes.Equal(binary.data, changed.data) {
 		t.Fatal("embedded data edit ignored")
 	}
-	write("word/word.go", "package word\nconst Answer = 43\nfunc Number() int\n")
+	edit("43")
 	edited := pair("export edit", false, ".")
 	check(edited, "remote go asm", "remote go compile", "remote go asm", "remote go compile", "local go link")
 	if bytes.Equal(edited.data, changed.data) {
@@ -224,7 +229,7 @@ func TestGo(t *testing.T) {
 		}
 		cgo = "0"
 	}
-	write("word/word.go", "package word\nconst Answer = undefined\nfunc Number() int\n")
+	edit("undefined")
 	diagnostics := func(exe string, args ...string) []byte {
 		cmd := exec.CommandContext(t.Context(), exe, args...)
 		cmd.Dir = project
