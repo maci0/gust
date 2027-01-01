@@ -23,6 +23,7 @@ make check
 | `internal/compiler` | ELF, library and sandbox helpers shared by the native compilers |
 | `internal/cppcompile` | GCC options, input discovery, action keys and isolated worker execution |
 | `internal/rustcompile` | Rust compiler identity, dependency scans, action keys and isolated worker execution |
+| `internal/harecompile` | Hare module imports, typedefs, portable SSA and assembly output validation |
 | `internal/store` | Verified blobs, action records and safe output staging |
 | `internal/fleet` | Worker enrollment, scheduling and Sortie transport |
 | `internal/relay` | Many worker streams over one connection, and the relay that runs on a gateway |
