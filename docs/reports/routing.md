@@ -9,6 +9,25 @@ date: 2026-12-31
 
 The original [debug comparisons](#debug-builds) made `auto` the default. A short burst with a cold gateway exposed a different cost. Opening SSH could delay the build even when every compiler ran on the client.
 
+## Discovering Zig results
+
+**Controlled diagnostic, 2027-01-02.** Can a fresh client retrieve two existing objects without compiling, even when the first enrolled worker lacks one or both? Keep these deliberately prepared caches separate from the [100-pair automatic comparison](worker-cache-discovery.md). Compare `e84b960` and the discovery branch, three fresh runs per version plus one traced run per version counting worker compiler starts. Repeat the [matching simulation](../../internal/fleet/discovery_test.go) three times with 100 ms benchmark samples on one Go processor. Early fixture development runs are excluded.
+
+The [offline fixture](../../scripts/fleetcheck/discovery_test.go) runs the client, provider and two real worker binaries on one shared Linux x86-64 Ryzen 9 7950X host. Use Go 1.27.5, the embedded Zig shim, Zig 0.17.1, `GOMAXPROCS=3` on the driver, two build jobs, one slot per worker, forced remote placement and no kept sessions. The client inherits the populated Zig global cache. Each run gives the workers isolated empty homes. Use the calculator's [addition and multiplication](../../examples/zig-objects) with stripped small objects installed separately. Compare each against plain Zig. Require exact keys on replay, changed bytes and a new key on a same-size edit, correct worker traces, no retries or pass-throughs and no contacts for client hits.
+
+| Phase | Starting state |
+| --- | --- |
+| Cold | Only B enrolled, empty worker and client stores |
+| Warm | New checkout with the same client store |
+| Only B | New checkout and client store, both objects on B, empty A listed first |
+| Seed A | Empty A compiles addition alone, B retains both objects |
+| Overlap | Fresh client, B listed first, addition on A and B, multiplication only on B |
+| Reverse | Restore A's seed state, reverse graph declaration and enrollment order, new client |
+| Edit | Reuse the previous client store, replace `a + b` with `a - b` and check a new addition object |
+| Damage and repeat | Candidate only. Replace A's addition blob with same-length zeros. A fresh client must recover from B, then the next client must contact only B. |
+
+Count verified hits and misses per object. Record median wall time, CPU time including simulated workers, largest process RSS, block reads and writes, input and output bytes, action wire bytes and provider pipe bytes. Pipe counts include bootstrap and handshakes, exclude command arguments, diagnostics and OS framing. Direct directory operations use local disk. Record actual compiler starts separately through `strace` to avoid mixing tracing overhead with timings. These trials do not estimate live network performance.
+
 ## Short queues after 0.10.1
 
 On 2027-01-01, four debug programs with two local slots took **1.52 s instead of 2.63 s** with the [initial gateway delay](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway). Fresh builds improved 1.73× across medians and won all three pairs, still 1.4% slower than local Gust and 20.6% slower than plain Zig.

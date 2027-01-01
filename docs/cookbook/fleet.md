@@ -26,6 +26,40 @@ scripts/headless.sh env GUST_ZIG=zig16 go run ./scripts/fleetcheck --workers=gus
 scripts/headless.sh go run ./scripts/fleetcheck --gust "$(command -v gust)"
 ```
 
+## Check worker result discovery
+
+The [controlled comparison](../reports/routing.md#discovering-zig-results) runs real worker executables with private caches. It requires Linux x86-64, Bash, `tee`, Zig 0.17.1 and Go 1.27.5. The test suite also runs this fixture when `GUST_TEST_ZIG=zig` is set.
+
+For a comparison, build the original binary from the exact Git tree at `e84b960` in a new private directory. The current test driver can then measure that executable without changing the checkout.
+
+```sh
+mkdir -p .scratch
+baseline=$(mktemp -d "$PWD/.scratch/worker-before.XXXXXXXX")
+git archive e84b960 | tar -x -C "$baseline"
+(cd "$baseline" && REVISION=e84b9606fcc7 scripts/headless.sh scripts/build.sh gust)
+```
+
+Measure the earlier route. The baseline mode reports the actual placement and skips the new discovery assertions.
+
+```sh
+scripts/headless.sh env GOMAXPROCS=3 GUST_TEST_ZIG=zig go test -count=3 -v ./scripts/fleetcheck -run '^TestDiscoverZigResults$' -args -discovery-gust="$baseline/gust" -discovery-baseline
+```
+
+Build the candidate and verify fresh-client discovery, stale-copy recovery and clean reuse.
+
+```sh
+make build
+scripts/headless.sh env GOMAXPROCS=3 GUST_TEST_ZIG=zig go test -count=3 -v ./scripts/fleetcheck -run '^TestDiscoverZigResults$' -args -discovery-gust="$PWD/bin/gust"
+```
+
+For independent compiler-start counts, repeat each command with `-count=1` and append `-discovery-exec` to its arguments. This requires `strace` and permission to trace child processes. Keep its times separate. Remove the temporary baseline directory after saving the sanitized evidence.
+
+Measure assignment to two known holders in symbolic ranges, excluding directory I/O and worker connections.
+
+```sh
+scripts/headless.sh go test ./internal/fleet -run '^$' -bench '^BenchmarkResultMatching$' -cpu 1 -benchtime=100ms -count=3
+```
+
 ## Check enrolled Sortie workers
 
 Trusted workers only (receives fixture inputs, may bootstrap Zig, returns native executables run locally). Inspect enrollment, then run against 1–4 enrolled `gust-*` sessions (keeps saved Sortie path/gateway, never manages VMs; final outage checks stay offline):
