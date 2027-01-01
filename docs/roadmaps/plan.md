@@ -131,6 +131,8 @@ The [pool validates its private enrollment once](../designs/large-fleets.md#vali
 
 #### Numeric worker enrollment
 
+Check automatic failover when every worker shares a failed prerequisite. Keep local fallback and individual worker recovery, and verify a single waiting action cannot exhaust a range by retrying a cached failure.
+
 [One numeric range](../designs/large-fleets.md#enroll-by-range) plus optional literal names implemented on a branch. [Offline tests](../../internal/fleet/range_test.go) cover direct and relay selection, providers, duplicates, endpoint validation and a billion names. [Measurements](../reports/worker-setup.md#numeric-worker-enrollment) cover the first reservation. Multiple ranges, bulk checks above 256 members and gateway groups remain open.
 
 #### Short Zig queues on a cold gateway
