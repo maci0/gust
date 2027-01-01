@@ -13,6 +13,7 @@
 
 ### Added
 
+- Linux x86-64 workers can compile eligible system Clang and Clang++ jobs, including explicit AArch64 Linux GNU targets. Gust verifies the driver plan, compiler, runtime and headers. [Worker checks](docs/cookbook/traditional.md#clang-workers).
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).

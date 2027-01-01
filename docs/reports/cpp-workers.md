@@ -19,6 +19,42 @@ On 2027-01-01 the [live check](../../scripts/cppcheck/live.sh) ran with Gust at 
 | Delete outputs and rebuild | 0, 0, 0, 0 | 24 | 0 |
 | Change the shared header and run Make inside Gust's Bash shell | 7, 7, 4, 6 | 0 | 0 |
 
+## Clang objects and dependency files
+
+On 2027-01-01, [the Make comparison](../cookbook/traditional.md#clang-workers) at `e9701b9` used Clang 23.1.7, Linux x86-64, four Make jobs, one local compiler slot and one slot per worker. Both Gust binaries used the Go shim and `-trimpath`. One sample per row, forced remote routing, fresh client stores and no kept connections. The live workers retained existing files. The offline worker started empty.
+
+Every row matched plain Make byte for byte for 19 objects and 19 dependency files. The sources comprised eight native C files, eight C++ files using system headers, one preprocessed assembly file and two AArch64 C and C++ files using an explicit sysroot. Only readelf inspected foreign objects. Every remote build had 19 compiler runs, no local retries and no worker hits. Replay deleted outputs first and hit the client cache 19 times. Changing the shared header rebuilt all 19 objects.
+
+| Route | First build, s | Replay, s | Header edit, s | User + system CPU, s (first / replay / edit) |
+| --- | ---: | ---: | ---: | --- |
+| Plain Make in offline run | 0.35 | — | 0.31 | 1.28 / — / 1.14 |
+| Gust `891f1cb`, all local | 1.20 | 1.23 | 1.25 | 1.28 / 1.31 / 1.32 |
+| One offline worker | 5.26 | 0.75 | 2.22 | 6.50 / 1.72 / 2.05 |
+| Plain Make in live run | 0.31 | — | 0.29 | 1.16 / — / 1.08 |
+| Four Sortie workers | 38.50 | 0.64 | 10.82 | 4.44 / 1.40 / 1.31 |
+
+GNU time measured the command and its local descendants. It excludes Sortie worker CPU. Live placement was 6/2/6/5 initially and 5/5/5/4 after the edit. The action streams carried 197,464 and 57,555 bytes in both directions, plus 103,713,576 and 9,896 bytes of outgoing toolchain traffic. Client hits used no workers.
+
+The offline replay was 1.64× faster than the previous Gust route, with 31% more CPU. First and edited builds regressed. Even replay lost to plain Make on this small graph. Neither 10,000× speed nor 99% resource savings was reached. Fresh misses run the real compiler. Hits still discover headers, verify inputs and restore outputs.
+
+For a paired offline comparison, pass a third argument to the offline check with the path to a previous Gust executable built with `-trimpath` before Clang support. The check requires local compilation on that baseline.
+
+The [offline fixture](../../scripts/cppcheck/clang.sh) also built a two-source static library with Clang through CMake. Both compiles ran on the stand-in worker. After a clean, both were client hits through Ninja. The two objects, both split debug files and the archive matched plain CMake.
+
+### Recheck after the Clang clock and real-mode guards
+
+At `fe93b8f` the same 19-source checks passed with a fresh client store and previously uploaded compilers on four live workers. Placement was 6/7/5/1 on the first build and 5/4/5/5 after the edit. All 19 replayed locally. The action streams carried 94,102 and 110,011 bytes, plus 8,658 and 9,896 bytes of outgoing toolchain traffic. The toolchain cache state differs from the earlier run.
+
+| Route | First build, s | Replay, s | Header edit, s | User + system CPU, s (first / replay / edit) |
+| --- | ---: | ---: | ---: | --- |
+| Plain Make in offline run | 0.41 | — | 0.29 | 1.37 / — / 1.09 |
+| Gust `891f1cb`, all local | 1.57 | 1.21 | 1.21 | 1.62 / 1.28 / 1.29 |
+| One offline worker | 5.39 | 0.72 | 2.10 | 6.68 / 1.65 / 2.00 |
+| Plain Make in live run | 0.55 | — | 0.30 | 1.61 / — / 1.10 |
+| Four Sortie workers | 16.19 | 0.69 | 11.24 | 1.63 / 1.56 / 1.40 |
+
+The offline replay beat the previous Gust route by 1.68× while using 29% more CPU. It still lost to plain Make. Offline checks also matched a Kbuild-style i386 real-mode assembly object and direct Clang's colored diagnostics and exit statuses for warnings, syntax errors and missing headers.
+
 ## CMake projects
 
 Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:
