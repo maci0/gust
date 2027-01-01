@@ -222,6 +222,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <p class="intro">Run one build per version at each size until both qualify for CPU measurement. Keep the default scheduler and change how many independent Zig programs parse JSON.</p>
   <div class="path" aria-label="Programs per build"><b>512</b> → <b>1,024</b> → <b>2,048</b> → <b>4,096</b></div>
   <p>Each build starts with new inputs and an empty client cache. Workers keep their stores. If every size fails, a separate 1,024-program run with <code>-j64</code> tests a wider queue. It cannot qualify the defaults.</p>
+  <p class="rule">Both versions initially allow 36 simultaneous build jobs here. Gust counts 32 client slots and one job per enrolled VM. A longer queue gives workers more time to connect. It leaves the same number of jobs available at once. Workers can open additional streams after connecting. If a client slot frees up, the client can race an outstanding worker request. Only the accepted result counts.</p>
   <p class="rule">The Ryzen 9 7950X client reaches four Sortie VMs on the X570 host through an SSH gateway. The <a href="?route=natural#proof">earlier 160-program study</a> ran directly on the X570 host. The hardware and connection both changed.</p>
  </section>
  <div class="labels"><a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md">Full pilot protocol ↗</a><div class="revs" id="pilot-revisions"></div></div>

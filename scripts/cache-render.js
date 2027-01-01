@@ -36,7 +36,8 @@ for(const key of ['cache',...Object.keys(pages)]){
   byId(key+'-view').hidden=key!==page;
   byId(key+'-link').ariaCurrent=key===page?'page':null;
 }
-byId('download').hidden=byId('methods-link').hidden=page!=='cache';
+byId('download').hidden=page==='caveats';
+byId('methods-link').hidden=page!=='cache';
 if(page!=='cache'){
   const [title,description]=pages[page];
   document.title=title+' · Gust';
@@ -98,6 +99,9 @@ function studyCosts(){
   const first=pair('natural','first')[1], initial=summary(first);
   const [small,forced,control]=['fleet','remote','control'].map(key=>pair(key).map(summary));
   const [x,y]=forced;
+  const screens=data.sustained.builds.filter(r=>r.automatic.Mode==='default');
+  const localWins=screens.reduce((n,r)=>n+r.LocalOvertakes,0);
+  const peak=Math.max(...screens.map(r=>r.remote/r.automatic.Programs));
   const seconds=n=>fmt(n/1e6)+' s';
   return '<section class="panel summary"><div><b class="amount">'+fmt(bytes(b)/bytes(a))+'×</b><h2>Worker protocol traffic</h2>'+
     '<p>Same code, empty client cache. With discovery, workers supplied '+fmt(b.worker+b.remote)+' accepted results, up from '+fmt(a.worker+a.remote)+'. Source uploads fell from '+fmt(a.total('Sent'))+' to '+fmt(b.total('Sent'))+' bytes. Returned output grew from '+fmt(a.total('Received')/1e6)+' to '+fmt(b.total('Received')/1e6)+' MB before compression.</p></div>'+
@@ -116,7 +120,9 @@ function studyCosts(){
       'Worker hits rose from '+fmt(x.worker)+' to '+fmt(y.worker)+', but '+slower('remote')+' of 100 pairs took longer. Forcing remote compilation changes what gets stored on the workers.','?route=remote')+
     card('X570 · Simulation',fmt(bytes(control[1])/bytes(control[0]))+'×','worker protocol traffic',
       'Hits rose from '+fmt(control[0].worker)+' to '+fmt(control[1].worker)+' on four processes sharing the client host. Trial 58 timed out and restarted with new stores. Its cache history changed.','?route=control')+
-    '</div><p class="note rule">Except for the first-build card, these figures compare clean checkouts of previously built code. Shared caches and host load connect successive trials. The distribution of outcomes may differ on other projects.</p>';
+    '</div><p class="note rule">Except for the first-build card, these figures compare clean checkouts of previously built code. Shared caches and host load connect successive trials. The distribution of outcomes may differ on other projects.</p>'+
+    '<aside class="panel space"><span class="eyebrow">Sustained load · Separate pilot</span><h3>What happens when the client finishes first?</h3>'+
+    '<p class="intro">Across '+screens.length+' first builds at default parallelism, the client won '+fmt(localWins)+' recorded races against workers on numbered programs. The highest accepted worker share in a single build was '+percent(peak)+'. The trace omits the cost of discarded work. These runs cannot show how much CPU the workers spent.</p><a href="?tab=sustained">See the four-VM pilot →</a></aside>';
 }
 function parts(s,dir){
   return [['client',s.client],['worker',s.worker],['miss',s.remote+s.local]].map(([k,n])=>
@@ -294,6 +300,16 @@ function render(){
     rows.flatMap((rs,i)=>rs.map(r=>[labels[armNames[i]],r.Trial,r.ClientHits,r.WorkerHits,r.LocalCompiles,r.RemoteCompiles,fmt(r.WallUS/1000),fmt(r.CPUUS/1000)])));
 }
 byId('download').onclick=()=>{
+  if(page==='sustained'){
+    const csv=['Mode,Arm,Revision,Programs,Seed,Client,VM1,VM2,VM3,VM4,LocalOvertakes,AllHits,AllMisses,ActionBytes,DirectoryBytes,WallUS,ClientCPUUS,PeakKiB'];
+    for(const r of data.sustained.builds){
+      const {Mode,Arm,Programs}=r.automatic;
+      csv.push([Mode,Arm,data.revisions[Arm],Programs,r.Seed,r.local,...r.vms,r.LocalOvertakes,r.WorkerHits,
+        r.LocalCompiles+r.RemoteCompiles,r.WireSent+r.WireReceived,r.directory_sent_bytes+r.directory_received_bytes,
+        r.WallUS,r.CPUUS,r.PeakKiB].join(','));
+    }
+    return saveCsv(csv,'sustained');
+  }
   const fields=Object.keys(data[route].baseline[0]).filter(k=>k!=='automatic');
   const detail=route==='natural'?['Programs','Workload','Mode',...['Compiles','Hits'].flatMap(k=>
     [1,2,3,4].map(i=>'VM'+i+k))]:[];
@@ -303,14 +319,19 @@ byId('download').onclick=()=>{
     csv.push([route,arm,data.revisions[arm],...fields.map(k=>r[k]),
       ...(e?[e.Programs,e.Workload||'small',e.Mode,...e.Compiles,...e.Hits]:[])].join(','));
   }
+  saveCsv(csv,route);
+};
+function saveCsv(csv,name){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([csv.join('\r\n')+'\r\n'],{type:'text/csv'}));
-  a.download='gust-'+route+'.csv';
+  a.download='gust-'+name+'.csv';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-};
-renderPilots();
-render();
+}
+if(page==='cache'){
+  renderPilots();
+  render();
+}
 
 const cases=[...document.querySelectorAll('[data-case]')];
 function renderPlacement(which) {
@@ -332,13 +353,15 @@ function renderPlacement(which) {
   byId('traffic').textContent='Discovery saved '+fmt(totals[0].source-totals[1].source)+' source bytes. '+
     'The action protocol used '+fmt(Math.abs(diff))+(diff>0?' more':' fewer')+' bytes in this run.';
 }
-for(const b of cases) b.onclick=()=>renderPlacement(b.dataset.case);
-renderPlacement('scarce');
-const maxBytes=Math.max(...data.scale.map(r=>r.bytes));
-const midpoint=(list,key)=>quantile(list.map(row=>row[key]),.5);
-byId('scales').innerHTML=table('Per pair of requests. Three samples per range. Bars start at zero. Directory reads were timed separately on the X570 host.',
-  ['Range size','Matching heap, B','Relative heap','Allocations','Matching, ns','Directory, µs'],
-  data.scale.map(r=>[fmt(r.count),fmt(r.bytes),'<div class="proportions"><i aria-hidden="true" class="stripe" style="width:'+100*r.bytes/maxBytes+'%"></i></div>',r.allocations,fmt(r.median),fmt(midpoint(data.lookup.range[r.count],'ns')/1000)]));
-byId('copies').innerHTML=table('Median of three samples with 200 warm reads each. One key in a simulated range of 100 million.',
-  ['Copies','Page requests','Allocated bytes','Full scan, µs'],
-  Object.entries(data.lookup.copies).map(([count,rows])=>[fmt(Number(count)),rows[0].pages,fmt(midpoint(rows,'bytes')),fmt(midpoint(rows,'ns')/1000)]));
+if(page==='cache'){
+  for(const b of cases) b.onclick=()=>renderPlacement(b.dataset.case);
+  renderPlacement('scarce');
+  const maxBytes=Math.max(...data.scale.map(r=>r.bytes));
+  const midpoint=(list,key)=>quantile(list.map(row=>row[key]),.5);
+  byId('scales').innerHTML=table('Per pair of requests. Three samples per range. Bars start at zero. Directory reads were timed separately on the X570 host.',
+    ['Range size','Matching heap, B','Relative heap','Allocations','Matching, ns','Directory, µs'],
+    data.scale.map(r=>[fmt(r.count),fmt(r.bytes),'<div class="proportions"><i aria-hidden="true" class="stripe" style="width:'+100*r.bytes/maxBytes+'%"></i></div>',r.allocations,fmt(r.median),fmt(midpoint(data.lookup.range[r.count],'ns')/1000)]));
+  byId('copies').innerHTML=table('Median of three samples with 200 warm reads each. One key in a simulated range of 100 million.',
+    ['Copies','Page requests','Allocated bytes','Full scan, µs'],
+    Object.entries(data.lookup.copies).map(([count,rows])=>[fmt(Number(count)),rows[0].pages,fmt(midpoint(rows,'bytes')),fmt(midpoint(rows,'ns')/1000)]));
+}

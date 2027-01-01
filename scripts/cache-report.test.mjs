@@ -70,7 +70,13 @@ test('offline report runs on all phases and routes without an external script',a
   assert.equal(elements['sustained-link'].ariaCurrent,'page');
   assert.equal(elements['cache-view'].hidden,true);
   assert.equal(elements['sustained-view'].hidden,false);
-  assert.equal(elements.download.hidden,true);
+  assert.equal(elements.download.hidden,false);
+  elements.download.onclick();
+  assert.equal(name,'gust-sustained.csv');
+  const pilotCsv=(await download.text()).trim().split('\r\n');
+  assert.match(pilotCsv[0],/Client,VM1,VM2,VM3,VM4,LocalOvertakes,AllHits,AllMisses/);
+  assert.match(pilotCsv[1],/512,600000000,512,0,0,0,0,9,0,518,/);
+  assert.equal(pilotCsv.length,1+JSON.parse(html.match(/const data=(.*);/)[1]).sustained.builds.length);
   assert.match(html,/≥ 25%/);
   assert.match(html,/4 of 4/);
   assert.match(html,/≥ 85%/);
@@ -81,6 +87,8 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(elements['screen-resources'].innerHTML,/Avg. client CPU/);
   assert.match(elements['screen-reason'].textContent,/CPU overlap has not been tested/);
   execute('?tab=caveats');
+  assert.equal(elements.download.hidden,true);
+  assert.match(elements['study-costs'].innerHTML,/recorded races against workers/);
   assert.equal(elements['caveats-link'].ariaCurrent,'page');
   assert.equal(elements['sustained-view'].hidden,true);
   assert.equal(elements['caveats-view'].hidden,false);
