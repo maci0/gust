@@ -184,7 +184,7 @@ scripts/headless.sh bash scripts/kernelwire/live.sh --verify "$LIVE" "$GUST_CONF
 
 With GCC 16.2.0 and binutils 2.47, two Sortie workers compiled all 12 AArch64 objects in the [cross-toolchain fixture](../cookbook/traditional.md#workers-for-c-and-c). All objects and depfiles matched plain Make. A clean replay restored 12 client hits. A header edit rebuilt all 12 objects on the workers with byte parity. The full Linux 6.19 `defconfig` comparison is in progress.
 
-Run the comparison in the background with the x86-64 kernel prerequisites, `aarch64-linux-gnu-gcc`, cross binutils, jq and a trusted kernel archive. The host compiler uses an absolute path so its actions do not count as cross-compiler placement. The verifier checks parity before requiring remote placement.
+Run the comparison in the background with the x86-64 kernel prerequisites, `aarch64-linux-gnu-gcc`, cross binutils, jq and a trusted kernel archive. The launcher keeps the build home private and uses Sortie's existing local state and SSH key lookup. The host compiler uses an absolute path so its actions do not count as cross-compiler placement. The verifier checks parity before requiring remote placement.
 
 ```sh
 KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- \

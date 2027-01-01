@@ -21,6 +21,8 @@ if [[ -n ${KERNEL_CROSS_COMPILE:-} ]]; then
 fi
 build() {
     env -i HOME="$root/home" PATH="$PATH" LC_ALL=C.UTF-8 CCACHE_DISABLE=1 \
+        XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}" \
+        SORTIE_SSH_KEY="${SORTIE_SSH_KEY:-$HOME/.ssh/id_ed25519}" \
         SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" GUST_CONFIG="$config" GUST_CACHE_DIR="$root/cache" \
         GUST_ROUTE=remote GUST_KEEPALIVE=off GUST_WORKER_SLOTS=2 GUST_LOCAL_JOBS=2 \
         KBUILD_BUILD_USER=gust KBUILD_BUILD_HOST=worker KBUILD_BUILD_VERSION=1 \
