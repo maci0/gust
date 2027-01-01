@@ -62,11 +62,33 @@ export function scaleTable(report) {
   return results;
 }
 
+export function directoryTable(csv) {
+  const [header,...rows]=csv.trim().split('\n');
+  if(header!=='experiment,range_or_copies,run,iterations,ns_per_lookup,records,requests,heap_bytes,allocations')
+    throw Error('Unknown directory measurements');
+  const samples={range:{},copies:{}};
+  for(const row of rows){
+    const [type,...fields]=row.split(',');
+    const [size,run,iterations,ns,records,pages,bytes,allocs]=fields.map(Number);
+    if(!Object.hasOwn(samples,type)||fields.length!==8||!fields.every(n=>Number.isSafeInteger(+n)&&+n>0)||
+      iterations!==200||records!==(type==='range'?3:size)||pages!==1+Math.floor(records/16))
+      throw Error('Invalid directory sample');
+    const group=samples[type][size]??=[];
+    if(group.length+1!==run) throw Error('Missing or duplicate directory run');
+    group.push({ns,records,pages,bytes,allocs});
+  }
+  for(const group of Object.values(samples)) {
+    if(!Object.keys(group).length||Object.values(group).some(list=>list.length!==3)) throw Error('Incomplete directory samples');
+  }
+  return samples;
+}
+
 export function build() {
   const revisions=JSON.parse(read(root+'/revisions.json'));
   if (Object.entries(revisions).some(([k,v])=>!['baseline','candidate'].includes(k)||typeof v!=='string'||!/^\w{40}$/.test(v)||/[^a-f0-9]/.test(v))) throw Error('Invalid revisions');
   const data={revisions,placement:['before','after'].map(arm=>placement(JSON.parse(read(root+'/'+arm+'.json')))),
-    scale:scaleTable(read('docs/reports/routing.md'))};
+    scale:scaleTable(read('docs/reports/routing.md')),lookup:directoryTable(read('docs/reports/result-directory.csv'))};
+  if(data.scale.some(r=>!data.lookup.range[r.count])) throw Error('Missing directory range');
   for(const route of ['fleet','control','remote']) {
     data[route]={};
     for(const arm of ['baseline','candidate']) {

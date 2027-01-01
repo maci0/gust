@@ -183,6 +183,10 @@ function renderPlacement(which) {
 for(const b of cases) b.onclick=()=>renderPlacement(b.dataset.case);
 renderPlacement('scarce');
 const maxBytes=Math.max(...data.scale.map(r=>r.bytes));
-byId('scales').innerHTML=table('Per pair of requests. Three timing samples per range. Bars start at zero.',
-  ['Range size','Heap bytes','Relative heap','Allocations','Median ns'],
-  data.scale.map(r=>[fmt(r.count),fmt(r.bytes),'<div class="proportions"><i aria-hidden="true" class="stripe" style="width:'+100*r.bytes/maxBytes+'%"></i></div>',r.allocations,fmt(r.median)]));
+const midpoint=(list,key)=>quantile(list.map(row=>row[key]),.5);
+byId('scales').innerHTML=table('Per pair of requests. Three samples per range. Bars start at zero. Directory reads were timed separately on the X570 host.',
+  ['Range size','Matching heap, B','Relative heap','Allocations','Matching, ns','Directory, µs'],
+  data.scale.map(r=>[fmt(r.count),fmt(r.bytes),'<div class="proportions"><i aria-hidden="true" class="stripe" style="width:'+100*r.bytes/maxBytes+'%"></i></div>',r.allocations,fmt(r.median),fmt(midpoint(data.lookup.range[r.count],'ns')/1000)]));
+byId('copies').innerHTML=table('Median of three samples with 200 warm reads each. One key in a simulated range of 100 million.',
+  ['Copies','Page requests','Allocated bytes','Full scan, µs'],
+  Object.entries(data.lookup.copies).map(([count,rows])=>[fmt(Number(count)),rows[0].pages,fmt(midpoint(rows,'bytes')),fmt(midpoint(rows,'ns')/1000)]));

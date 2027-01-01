@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {build,trialRows,placement,scaleTable} from './cache-report.mjs';
+import {build,trialRows,placement,scaleTable,directoryTable} from './cache-report.mjs';
 import study from './cache-study.js';
 
 const sample=readFileSync('docs/reports/cache-discovery/fleet-baseline.jsonl','utf8')
@@ -42,6 +42,10 @@ test('only complete measured placements and consistent scale rows reach the page
   const report=readFileSync('docs/reports/routing.md','utf8');
   assert.equal(scaleTable(report).length,7);
   assert.throws(()=>scaleTable(report.replace('427.9, 417.6, 411.6','1, 2, 3')));
+  const csv=readFileSync('docs/reports/result-directory.csv','utf8');
+  assert.equal(directoryTable(csv).copies[1025][2].pages,65);
+  assert.throws(()=>directoryTable(csv.replace('copies,16,1,','copies,16,2,')));
+  assert.throws(()=>directoryTable(csv.replace(',1025,65,',',1025,64,')));
 });
 test('offline report runs on all phases and routes without an external script',()=>{
   const html=build();
@@ -80,6 +84,8 @@ test('offline report runs on all phases and routes without an external script',(
   scenarios[1].onclick();
   assert.match(elements.traffic.textContent,/3,951 fewer/);
   assert.match(elements.scales.innerHTML,/1,000,000,000/);
+  assert.match(elements.copies.innerHTML,/1,673,247/);
+  assert.match(html,/href="index.html" download="gust-worker-cache.html"/);
   for(const button of buttons){
     button.onclick();
     assert.equal(elements.restart.hidden,button.dataset.route!=='control'||control<58);

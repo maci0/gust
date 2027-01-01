@@ -73,6 +73,8 @@ figcaption{margin-top:12px}
 .flow-row .compiled{color:#a0450b}
 .destination{background:#ecf4f9;border-radius:8px;text-align:center;margin:15px 0;padding:12px}
 .destination b{display:block;font-size:.94rem}
+.save{display:inline-block;text-decoration:none;border-radius:8px;color:#adf2e6;padding:8px;font-weight:600}
+@media(max-width:700px){.actions .save{display:block;padding:4px;font-size:.8rem}.actions button{font-size:.8rem}.actions{gap:4px}}
 .stripe{display:inline-block;background:#1c8070;vertical-align:middle;border-radius:3px;height:10px}
 .proportions{min-width:120px}
 #placement,#scale,#method{scroll-margin-top:20px}
@@ -99,7 +101,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
 <header>
  <div class="wrap">
   <nav aria-label="Study resources"><a href="https://github.com/ywy50/gust" aria-label="Gust repository"><!--gust--></a>
-   <div class="choices actions"><a href="#method">Methodology ↓</a> <button id="download">Download CSV ↓</button></div>
+   <div class="choices actions"><a href="#method">Methodology ↓</a> <a class="save" href="index.html" download="gust-worker-cache.html">Save offline</a> <button id="download">Download CSV ↓</button></div>
   </nav>
   <div class="hero">
    <div class="eyebrow">Build performance &nbsp; / &nbsp; Zig 0.17.1</div>
@@ -187,6 +189,12 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <div class="panel details">
    <div class="scroll" tabindex="0" role="region" aria-label="Simulated scheduler results"><table id="scales"></table></div>
    <p class="note rule">The names are simulated. This measures matching after enrollment. More real machines, simultaneous jobs or copies of one object require more capacity. Network, disk lookup, compilation and enrollment are outside this benchmark. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#matching-with-simulated-enrollment">Matching details</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#reading-actual-directory-records">Separate directory measurements</a>.</p>
+  </div>
+  <div class="panel details">
+   <h3>Directory reads on a real filesystem</h3>
+   <p class="intro">Two keys with three published copies required one request at every simulated range size. Reading all copies of one popular key costs more. The directory returns up to 16 locations at a time.</p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Cost of reading every copy"><table id="copies"></table></div>
+   <p class="note rule">A full page needs a follow-up request to check for more copies. Real retrieval can stop at the first verified result. Heap bytes are cumulative allocations during the scan. These measurements exclude worker traffic. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/result-directory.csv">Downloadable measurements</a>.</p>
   </div>
  </section>
  <details class="panel details" id="method" open><summary>How to read this study</summary>
