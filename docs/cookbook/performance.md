@@ -145,6 +145,16 @@ scripts/headless.sh go test -v -count=1 -timeout 8m ./scripts/linkcheck -link-dr
 
 The driver comparison keeps the default consumer for a weak external import where Wild 0.11.0 changes binding. Add `-link-raw-wild` to reproduce that mismatch. For a build with linker selection enabled, append `-link-gust="$PWD/bin/gust"` to require a selection trace and check the original linker handles the incompatible input. The timing fixture uses only object inputs. Each gets a distinct path and runs a constructor calling 128 functions. The checker verifies the total count, execution and ELF properties after each timed link.
 
+### Worker directory costs
+
+Run on Linux x86-64 with Go 1.27.5. The [lookup benchmark](../../internal/fleet/directory_cost_test.go) creates a private per-user directory. It times a fresh read of two action keys and their three reported copies, including resolving enrolled names. Vary numeric enrollment while keeping the copies fixed. The second experiment reads one key through its last page with up to 1,025 copies. Compare that with [matching alone](../../internal/fleet/discovery_test.go). All positions are simulated. No workers or compilers start.
+
+```sh
+GOMAXPROCS=4 scripts/headless.sh go test -count=3 -run '^TestDirectoryCostBounds$' -bench '^BenchmarkResultDirectory$' -benchtime=200x -benchmem ./internal/fleet
+```
+
+Use a warm filesystem and report heap bytes, allocations, pages and records examined per iteration. The page count includes the first batched read. A full page requires another request to find the end of the list. An actual fetch can stop earlier. Enrollment, populating the directory, network setup, worker verification, result transfers and compiler work are outside these measurements.
+
 ## 4. Avoid common mistakes
 
 - **Idle host:** never run concurrent benchmarks.
