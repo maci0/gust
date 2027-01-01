@@ -94,7 +94,7 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 
 #### Short Zig queues on a cold gateway
 
-Check [first-overflow costs](../research/zig-and-scheduling.md#short-queues-on-a-cold-gateway). Avoid starting workers when local slots turn over quickly. Verify forced routes, throughput under sustained demand, cancellation, failures and trace accuracy. Compare cold, warm, restored and edited builds.
+[Automatic scheduling](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway) in review. [Queue tests](../../internal/fleet/gateway_queue_test.go) cover cancellation, failover, sustained demand and kept sessions. [Three paired rounds](../reports/routing.md#short-queues-after-0101) avoided all three SSH launches and reduced fresh four-program builds from 2.63 to 1.52 s. The live fleet verified placement and recovery. Compare throughput on longer jobs and other networks.
 
 ### 3. Performance and resource use
 
