@@ -26,7 +26,7 @@ One run each at `d266d59` and `1f2002d` on a shared Linux x86-64 machine with Go
 
 Local clean rebuilds were 2.18× faster on Zig 0.17.1 and 1.12× faster on 0.16.0. CPU fell 61% and 12%. Peak memory rose on Zig 0.16.0. The shared host and single samples limit timing claims. These results remain short of 10,000× speed and 99% resource savings. A new compilation runs the real compiler. A cache hit verifies inputs and restores outputs.
 
-The first full check flagged the missing roadmap milestone and a separate Go fixture binary mismatch while tracked files were changing. The milestone now links to these measurements. Run the full check on a fixed revision with the default Go test temporary directory.
+The first full check flagged the missing roadmap milestone and a separate Go fixture binary mismatch while tracked files were changing. With the milestone recorded and the default Go test temporary directory, `GUST_TEST_ZIG=zig make check` passed on fixed revision `6440d36`. The full coverage run against `d266d59` exercised all 48 statements in changed blocks. Both Zig smoke checks and the Zig 0.16.0 package tests passed.
 
 Run the [generated project](../cookbook/verification.md#generated-zig-projects) on each revision. Its checker expects the matching binary. Only the newer checker includes the embed edit.
 
