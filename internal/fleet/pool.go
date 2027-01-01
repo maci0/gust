@@ -85,7 +85,7 @@ func (p *Pool) WorkersRequested() int {
 }
 
 func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {
-	p := newNative(ctx, c, s, t.ID, "rustc", rustcompile.Version, slots, links)
+	p := nativePool(ctx, c, s, t.ID, "rustc", rustcompile.Version, slots, links)
 	p.prepare = func(conn *worker.Conn, inputs []store.File) error {
 		return conn.PrepareRust(s, t.ID, t.Bundle, inputs)
 	}
@@ -93,15 +93,18 @@ func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, 
 }
 
 func NewCPP(ctx context.Context, c Config, s *store.Store, t cppcompile.Bundle, slots *LocalSlots, links *RustLinks) *Pool {
-	id := t.Key()
-	p := newNative(ctx, c, s, id, "gcc", cppcompile.Version, slots, links)
+	return newNative(ctx, c, s, t.Key(), "gcc", cppcompile.Version, t, t.Files, slots, links)
+}
+
+func newNative(ctx context.Context, c Config, s *store.Store, id, name, version string, tool any, files []store.File, slots *LocalSlots, links *RustLinks) *Pool {
+	p := nativePool(ctx, c, s, id, name, version, slots, links)
 	p.prepare = func(conn *worker.Conn, _ []store.File) error {
-		return conn.PrepareNative(s, id, t, t.Files)
+		return conn.PrepareNative(s, id, tool, files)
 	}
 	return p
 }
 
-func newNative(ctx context.Context, c Config, s *store.Store, id, name, version string, slots *LocalSlots, links *RustLinks) *Pool {
+func nativePool(ctx context.Context, c Config, s *store.Store, id, name, version string, slots *LocalSlots, links *RustLinks) *Pool {
 	p := newPool(ctx, c, s, worker.Hello{Protocol: worker.Protocol, Version: version, ToolID: id, Compiler: name})
 	p.local = &slots.limit
 	// ponytail: fixed, use this build's own compile times if it proves too long or short.
