@@ -143,7 +143,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### Build tool acceptance for 0.15
 
-[Command delegation and wrapper selection](../../internal/traditional/frontend_test.go) cover [Autotools, Meson, SCons and BitBake](../designs/build-tools.md). Verify the installed tools for compiler settings, nested builds, local reasons, worker placement, replay, edits, failures and parity with plain builds. Qualify BitBake task integration separately from command delegation.
+[Command delegation and wrapper selection](../../internal/traditional/frontend_test.go) cover [Autotools, Meson, SCons and BitBake](../designs/build-tools.md). The [offline comparison](../reports/cpp-workers.md#autotools-meson-and-scons) verifies the first three with GCC and G++, including worker placement, replay, edits, no-op builds, failures and byte parity. Qualify BitBake task integration separately from command delegation.
 
 ### 6. Cargo and Rust
 

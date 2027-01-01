@@ -252,6 +252,12 @@ gust --no-cache cargo build
 
 ## Verify the integration
 
+On Linux x86-64 with Bubblewrap, GCC, G++, Autoconf, Automake, Make, Meson, Ninja and SCons 4.4+, run the [offline compiler fixture](../../scripts/cppcheck/frontends_test.go). It compares C and C++ objects and the linked program byte for byte, checks worker placement, replay, edits, no-op builds, worker loss, compiler failures and a private SCons compiler path.
+
+```sh
+make buildtoolcheck
+```
+
 Offline recording-wrapper smoke tests (requires Make, Ninja, CMake, C/C++, Cargo, `rustc`; fails if any project invokes external `zig`):
 
 ```sh
