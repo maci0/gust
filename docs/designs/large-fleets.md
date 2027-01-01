@@ -71,7 +71,7 @@ Accept ranges in worker names, group lists (`workers`/`via`/`sortie`) in `worker
 
 ## Failure handling
 
-An automatic pool stops requesting new connections after a shared enrollment or binary failure, a failed gateway login or an unavailable local provider executable. Preserve the original failure, any connected streams, already reserved work and FIFO local fallback. Separate failures after a provider launches can depend on the chosen machine. Keep trying another worker for those. A new pool retries setup.
+An automatic pool stops requesting new connections after a shared enrollment or binary failure, a failed gateway login or a failure to start the local provider process, including its pipes and temporary log. Preserve the original failure, any connected streams, already reserved work and FIFO local fallback. Separate failures after a provider launches can depend on the chosen machine. Keep trying another worker for those. A new build retries setup.
 
 Single-worker failures fail over and aggregate in summary; relay failures requeue all jobs, reconnect once, then continue on other groups/client; unrunnable relay falls back to per-stream SSH; slow workers are [overtaken](scheduling.md#overtaking-slow-workers); stalled readers block only their own stream window.
 

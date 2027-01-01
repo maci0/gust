@@ -68,6 +68,7 @@ type Pool struct {
 	active   int
 	last     *slot
 
+	stopDials    bool // a shared prerequisite failed during automatic dispatch
 	gatewayQueue int  // initial automatic Zig queue that can wait for the client
 	gatewayTimer bool // one deadline for the entire build
 }
