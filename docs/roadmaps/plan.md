@@ -34,7 +34,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.9.0 (done):** GCC C/C++ workers ([cpp-workers.md](../reports/cpp-workers.md)), Cosmopolitan caching, delta wire transfers ([wire.md](../reports/wire.md)), CI reproducibility checks, stale-cache audit fixes + tests.
 - **0.9.1:** [Worker job budgets](../designs/worker-slots.md), verified [Linux kernel placement](../reports/wire.md#live-kernel-placement), faster transfers and [Rebrew delegation](../cookbook/traditional.md#rebrew). Stock Rebrew worker support remains open.
 - **0.10.0 (next, Zig first):**
-  1. Build generated Zig project + coverage table.
+  1. Implement the [generated project](../designs/project-coverage.md) end to end from current main in a separate worktree. Include an actionable cache gap report, automated regression checks and `make projectcheck`. Verify offline and on the four allocated `gust-` Sortie VMs.
   2. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
   3. Distribute explicit-target Zig C-code builds.
   4. Cache Zig 0.17 `translate-c` steps.
