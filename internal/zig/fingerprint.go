@@ -216,8 +216,17 @@ func (t Tool) fingerprint(cache string, all bool) (string, *compilerPrefix, erro
 var errToolchainChanged = errors.New("toolchain changed while hashing")
 
 func (t Tool) hashSnapshot(s toolchainSnapshot, all bool, start time.Time) (string, *compilerPrefix, error) {
-	h := sha256.New()
-	buf := make([]byte, 128<<10)
+	stamp := store.StampOf(s.compiler)
+	var h hash.Hash
+	if p := t.prefix; all && p != nil && p.path == t.Exe && p.stamp == stamp && stamp.SettledAt(start) {
+		h = cloneHash(p.state)
+	}
+	size := 128 << 10
+	readAhead := h == nil && stamp.Size > 1<<20
+	if readAhead {
+		size = 512 << 10
+	}
+	buf := make([]byte, size)
 	var line []byte
 	write := func(name string, info fs.FileInfo) error {
 		line = append(line[:0], name...)
@@ -228,21 +237,20 @@ func (t Tool) hashSnapshot(s toolchainSnapshot, all bool, start time.Time) (stri
 			return err
 		}
 		defer in.Close()
-		n, err := io.CopyBuffer(h, struct{ io.Reader }{in}, buf)
+		var n int64
+		if readAhead && name == "zig" {
+			n, err = readCompiler(h, in, buf)
+		} else {
+			n, err = io.CopyBuffer(h, struct{ io.Reader }{in}, buf)
+		}
 		if err == nil && n != info.Size() {
 			return errToolchainChanged
 		}
 		return err
 	}
-	stamp := store.StampOf(s.compiler)
 	var prefix *compilerPrefix
-	var resumed hash.Hash
-	if p := t.prefix; all && p != nil && p.path == t.Exe && p.stamp == stamp && stamp.SettledAt(start) {
-		resumed = cloneHash(p.state)
-	}
-	if resumed != nil {
-		h = resumed
-	} else {
+	if h == nil {
+		h = sha256.New()
 		if err := write("zig", s.compiler); err != nil {
 			return "", nil, err
 		}
@@ -263,4 +271,34 @@ func (t Tool) hashSnapshot(s toolchainSnapshot, all bool, start time.Time) (stri
 		return "", nil, errToolchainChanged
 	}
 	return hex.EncodeToString(h.Sum(nil)), prefix, nil
+}
+
+// Sending the next half on an unbuffered channel waits until the previous
+// half has been hashed. Only then can the reader reuse that previous half.
+func readCompiler(h hash.Hash, in io.Reader, buf []byte) (int64, error) {
+	chunks := make(chan []byte)
+	var readErr error
+	go func() {
+		defer close(chunks)
+		a, b := buf[:len(buf)/2], buf[len(buf)/2:]
+		for {
+			n, err := in.Read(a)
+			if n > 0 {
+				chunks <- a[:n]
+			}
+			if err != nil {
+				if err != io.EOF {
+					readErr = err
+				}
+				return
+			}
+			a, b = b, a
+		}
+	}()
+	var total int64
+	for chunk := range chunks {
+		h.Write(chunk)
+		total += int64(len(chunk))
+	}
+	return total, readErr
 }

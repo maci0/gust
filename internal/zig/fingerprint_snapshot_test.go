@@ -1,16 +1,19 @@
 package zig
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"hash"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"gust/internal/store"
@@ -74,6 +77,7 @@ func referenceFingerprint(t *testing.T, tool Tool, all bool) (string, string) {
 
 func TestFingerprintEncoding(t *testing.T) {
 	tool, cache := fingerprintTool(t), scratch(t)
+	put(t, filepath.Dir(tool.Exe), "zig", strings.Repeat("odd-length!", 100003))
 	for _, all := range []bool{false, true} {
 		want, key := referenceFingerprint(t, tool, all)
 		path := filepath.Join(cache, "support", "fingerprints", key)
@@ -96,6 +100,22 @@ func TestFingerprintEncoding(t *testing.T) {
 			if data, err := os.ReadFile(path); err != nil || string(data) != want {
 				t.Fatalf("wrong memo for %s: %s %v", key, data, err)
 			}
+		}
+	}
+}
+
+func TestCompilerReadAhead(t *testing.T) {
+	data := strings.Repeat("abcdefg", 177)
+	want := sha256.Sum256([]byte(data))
+	for _, fail := range []error{nil, io.ErrUnexpectedEOF} {
+		var in io.Reader = strings.NewReader(data)
+		if fail != nil {
+			in = io.MultiReader(in, iotest.ErrReader(fail))
+		}
+		h := sha256.New()
+		n, err := readCompiler(h, iotest.DataErrReader(in), make([]byte, 32))
+		if n != int64(len(data)) || err != fail || !bytes.Equal(h.Sum(nil), want[:]) {
+			t.Fatalf("got %d bytes, %x, %v; want %d, %x, %v", n, h.Sum(nil), err, len(data), want, fail)
 		}
 	}
 }
