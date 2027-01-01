@@ -1,0 +1,84 @@
+---
+kind: report
+topic: generated Zig project coverage
+audience: users, contributors
+date: 2027-01-01
+---
+
+# What Gust still delegates to Zig
+
+**Two compiler actions passed through on every clean rebuild.** The trace identified `computed`, which constructs an `@embedFile` path, and `consumer`, which sets `-rpath` for the shared library. The C source and system library in `capp` compiled on the client and hit on rebuild.
+
+| Numbered programs | Client hits | Pass-throughs | Share restored |
+| ---: | ---: | ---: | ---: |
+| 8 | 12 | 2 | 85.71% |
+| 64 | 68 | 2 | 97.14% |
+| 256 | 260 | 2 | 99.24% |
+
+Each graph adds six actions to the numbered programs. The generator, two libraries and C executable are cacheable. The two pass-throughs stay constant as the graph grows. The [95% goal](../prds/0001-gust.md#measures-of-success) is met at 64 and 256. The default eight-program case remains below it. These percentages count compiler actions. They do not estimate the share of build time saved or predict coverage on public projects.
+
+## Regression checks
+
+The [checker](../../scripts/projectcheck/coverage.go) verifies individual trace events against the [edit sequence](../../scripts/projectcheck/phases.go) and reconciles them with the summary. With eight programs and workers enabled the expected results are as follows. On the local route add the remote column to local.
+
+| Phase | Hits | Local | Remote | Pass |
+| --- | ---: | ---: | ---: | ---: |
+| Cold | 0 | 1 | 11 | 2 |
+| Warm, clean, no-op build script edit, remove module, deleted install | 12 | 0 | 0 | 2 |
+| Shared input edit | 4 | 0 | 8 | 2 |
+| Generator input edit | 10 | 0 | 2 | 2 |
+| Fetched package edit, changed option, add module | 11 | 0 | 1 | 2 |
+| Passing test, first failing test, each cross-object | 0 | 0 | 1 | 0 |
+| Repeated failing test, each restored cross-object | 1 | 0 | 0 | 0 |
+| Syntax error | 0 | 0 | 0 | 1 |
+
+Tests ran locally and the repeated failure still failed after a hit on the test executable. The syntax error matched plain Zig's exit, diagnostic and partial output. The build runner is outside the project action counts. Zig 0.17.1 also showed an independently cached `build.zig` and a miss after its no-op edit.
+
+Two plain builds at the same path agreed. Every installed program and library matched plain Zig byte for byte, including the worker build in a different directory. Every program returned the expected value. The checker inspected Linux, macOS, Windows and WebAssembly objects and verified byte-identical restores without launching them.
+
+The first comparison exposed a [worker path in static archives](../research/zig-and-scheduling.md#archive-paths). The [worker fix](../../internal/worker/server.go) keeps the library cache inside the staged tree. The fixture declares the library target explicitly and uses `$ORIGIN/../lib` for the consumer. This avoids differences from Zig's native target selection and build-directory search path. The checker compares the original bytes without rewriting paths.
+
+## Live placement
+
+All four enrolled Sortie workers participated at size 64 and 16 jobs. Each run made 142 remote requests across the complete sequence. No action retried locally. The first graph had 67 remote actions, one local C action and two pass-throughs. The shared edit sent exactly the 64 numbered programs back to workers.
+
+| Zig | Compilations on workers 1 / 2 / 3 / 4 | Worker hits | Clean client hits |
+| --- | --- | ---: | ---: |
+| 0.16.0 | 55 / 39 / 23 / 25 | 0 | 68 |
+| 0.17.1 | 44 / 37 / 24 / 30 | 7 | 68 |
+
+The live runs used existing worker stores and fresh client stores. The checker lists the worker for each phase and artifact and marks worker hits separately.
+
+## Resource samples
+
+One run per row on a 32-thread Ryzen 9 7950X Linux x86-64 client with Go 1.27.5. The test used the [headless limits](../cookbook/headless.md#resource-limits) and a temporary filesystem in memory. Other checks overlapped. Treat timings as observations, never as acceptance thresholds. The compiler still runs for new work. A hit checks inputs and restores verified outputs.
+
+Each cell below shows elapsed milliseconds for **cold / unchanged / clean rebuild**. The clean rebuild deletes both Zig output directories and retains Gust's cache. Cold starts with a fresh project and client cache. The Zig tool cache is shared. The worker column uses four simulated workers at sizes 8 and 256 and four live Sortie workers at 64.
+
+| Zig | Size | Jobs | Plain Zig | Local Gust | Gust with workers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.17.1 | 8 | 4 | 2359 / 38 / 2263 | 2281 / 19 / 130 | 6164 / 24 / 139 |
+| 0.17.1 | 64 | 16 | 2504 / 66 / 2263 | 4255 / 57 / 302 | 10646 / 49 / 160 |
+| 0.17.1 | 256 | 16 | 3490 / 235 / 3441 | 4739 / 166 / 207 | 5533 / 167 / 283 |
+| 0.16.0 | 64 | 16 | 3316 / 76 / 2739 | 2848 / 78 / 917 | 14344 / 74 / 937 |
+| 0.16.0 | 256 | 16 | 6105 / 317 / 5672 | 4395 / 238 / 1028 | 6465 / 224 / 1024 |
+
+At size 256 on Zig 0.17.1 the clean rebuild was 16.6× faster with local Gust (3441 / 207). The first live build at size 64 took 4.25× as long as plain Zig (10646 / 2504). For this small per-program workload, forcing remote placement was expensive.
+
+The following Zig 0.17.1 samples give client CPU milliseconds, largest process RSS in KiB and filesystem block reads plus writes in KiB. Each cell lists **plain / local / with workers**. Simulated workers contribute to the local process accounting. Live VM resources are excluded. Low block I/O reflects the memory filesystem and page cache.
+
+| Size | Phase | CPU ms | Peak RSS KiB | Block I/O KiB |
+| ---: | --- | ---: | ---: | ---: |
+| 8 | Cold | 4423 / 4431 / 13954 | 207568 / 203516 / 285148 | 0 / 3508 / 0 |
+| 8 | Warm | 90 / 47 / 51 | 41284 / 40964 / 41284 | 0 / 0 / 0 |
+| 8 | Clean | 4378 / 337 / 341 | 208680 / 121500 / 118204 | 0 / 0 / 0 |
+| 64 | Cold | 12717 / 15532 / 2119 | 210744 / 210392 / 209176 | 0 / 12268 / 1116 |
+| 64 | Warm | 456 / 244 / 242 | 41284 / 41288 / 41284 | 0 / 648 / 0 |
+| 64 | Clean | 13155 / 681 / 545 | 212496 / 119208 / 122232 | 0 / 80 / 0 |
+| 256 | Cold | 41870 / 42000 / 55208 | 207556 / 210304 / 289020 | 0 / 0 / 48 |
+| 256 | Warm | 1930 / 870 / 917 | 41284 / 41284 / 41028 | 0 / 0 / 4 |
+| 256 | Clean | 40802 / 1171 / 1211 | 206808 / 117100 / 117568 | 0 / 0 / 0 |
+
+## Reproduction
+
+Follow the [verification guide](../cookbook/verification.md#generated-zig-projects) with seed 1 for the offline measurements and seed 42 for the live graph. The two Zig versions also passed simultaneous isolated runs with eight programs, seed 2 and one job each.

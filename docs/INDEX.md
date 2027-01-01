@@ -48,6 +48,7 @@ audience: users, operators, contributors
 | Session reuse savings | [Session measurements](reports/sessions.md) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |
+| Generated Zig builds and uncached actions | [Project coverage](reports/project-coverage.md) |
 | Caching C code in Zig projects | [C code measurements](reports/zig-c-code.md) |
 | Local vs remote routing | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) · [C/C++](reports/cpp-workers.md) · [repeated Cargo](reports/rust-rebuilds.md) |
 | Toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |

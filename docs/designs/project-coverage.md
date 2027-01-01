@@ -43,14 +43,9 @@ Fail fast on first mismatch, printing phase, seed, unexpected events, and reprod
 
 ## Implementation steps
 
-1. Deterministic generator + test.
-2. Plain vs local Gust output comparison.
-3. Coverage table + all edit phases.
-4. Job counts, second Zig version, foreign targets.
-5. Simulated and live workers.
-6. Wire `make projectcheck` into release rehearsal.
-7. Profile public Zig projects for pass-through time loss.
-8. Implement highest-impact missing cases (C/`@cImport` via [cpp-workers.md](cpp-workers.md) / [zig-workers.md](zig-workers.md#2-c-sources-and-cimport); external `--pkg-dir`/`--system`/`--fork` roots; local-only system libs; computed embeds stay local).
+The [generated graph and coverage table](../reports/project-coverage.md) cover both Zig versions, simulated and live workers, input edits, failures and cross-objects. [Release rehearsal](../../scripts/release/main.go) runs the checker against the packaged Linux binary.
+
+The next step is to profile public Zig projects for time lost to pass-throughs. Rank remaining gaps by measured cost, including [C inputs](zig-workers.md#2-c-sources-and-cimport), external package roots and system libraries. Computed embeds stay local.
 
 ## Checks
 
@@ -66,5 +61,4 @@ Incremental compilation, `--watch`, build web UI.
 
 ## Open questions
 
-- Which public projects support both Zig 0.16 and 0.17 when step 7 starts?
-- Exact plain-Zig byte determinism per target (answered in step 2).
+- Which public projects support both Zig 0.16 and 0.17?
