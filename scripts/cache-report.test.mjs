@@ -53,17 +53,24 @@ test('offline report runs on all phases and routes without an external script',a
   const elements=Object.fromEntries([...html.matchAll(/id="([\w-]+)"/g)].map(m=>[m[1],{}]));
   const buttons=['fleet','control','remote'].map(route=>({dataset:{route},setAttribute(){}}));
   const scenarios=['scarce','only-B'].map(name=>({dataset:{case:name},setAttribute(){}}));
+  const steps=[...html.matchAll(/<button data-step="(\w+)">/g)].map(m=>({
+    dataset:{step:m[1]},setAttribute(key,value){this[key]=value}
+  }));
+  assert.deepEqual(steps.map(b=>b.dataset.step),['first','warm','fresh','edit']);
+  assert.match(html,/Workers keep their caches throughout/);
+  assert.doesNotMatch(html,/fresh[- ]client/i);
   let name,download;
-  const document={getElementById:id=>elements[id],querySelectorAll:q=>q==='[data-case]'?scenarios:buttons,
+  const document={getElementById:id=>elements[id],querySelectorAll:q=>({'[data-case]':scenarios,'[data-route]':buttons,'[data-step]':steps})[q],
     createElement:()=>({click(){name=this.download}})};
   const url={createObjectURL(blob){download=blob;return 'blob:study'},revokeObjectURL(){}};
-  elements.phase.value='fresh';
   const execute=search=>runInNewContext(html.split('<script>')[1].split('</script>')[0],
     {document,location:{search},URLSearchParams,URL:url,Blob,setTimeout:fn=>fn()},{timeout:3000});
   execute('?route=control');
-  assert.match(elements.tag.textContent,/Independent host control/);
+  assert.match(elements.tag.textContent,/X570 local simulation/);
+  assert.match(elements.experiment.textContent,/same X570 machine/);
   execute('?route=remote');
-  assert.match(elements.tag.textContent,/Distributed comparison/);
+  assert.match(elements.tag.textContent,/Forced remote compilation/);
+  assert.match(elements.experiment.textContent,/four Sortie VMs/);
   const remote=JSON.parse(html.match(/const data=(.*);/)[1]).remote;
   if(!remote.candidate||remote.candidate.length===400) assert.match(elements.resources.innerHTML,/52.17%/);
   if(remote.candidate.length===400) {
@@ -73,14 +80,16 @@ test('offline report runs on all phases and routes without an external script',a
   }
   execute('?route=__proto__');
   assert.match(elements.tag.textContent,/Automatic scheduling/);
+  assert.match(elements.experiment.textContent,/No worker returned a result/);
   assert.match(elements.resources.innerHTML,/No worker results/);
   assert.match(elements.finding.innerHTML,/number of compilations was unchanged/);
   execute('');
   assert.match(elements.cards.innerHTML,/actions reused/);
-  assert.match(elements.routesTable.innerHTML,/Fresh client/);
+  assert.match(elements.routesTable.innerHTML,/Rebuild with an empty client cache/);
+  assert.match(elements.setup.textContent,/worker compiled an object in step 1/);
   elements.scope.value='all';
   elements.scope.onchange();
-  assert.match(elements.routesTable.innerHTML,/All four phases/);
+  assert.match(elements.routesTable.innerHTML,/All four steps/);
   assert.match(elements.routesTable.innerHTML,/46.43%/);
   assert.doesNotMatch(elements.routesTable.innerHTML,/X570/);
   elements.scope.value='phase';
@@ -114,9 +123,12 @@ test('offline report runs on all phases and routes without an external script',a
     assert.deepEqual(csv,expected);
     assert.equal(elements.restart.hidden,button.dataset.route!=='control'||control<58);
     if(!elements.restart.hidden) assert.match(elements.restart.innerHTML,/Omitting pair 58/);
-    for(const phase of ['first','warm','fresh','edit']){
-      elements.phase.value=phase;
-      elements.phase.onchange();
+    for(const [i,step] of steps.entries()){
+      step.onclick();
+      assert.equal(steps.filter(b=>b['aria-pressed']).length,1);
+      assert.equal(step['aria-pressed'],true);
+      assert.equal(elements.heading.textContent[0],String(i+1));
+      assert.match(elements.setup.textContent,[/shared inputs/,/checkout A/,/checkout B/,/embedded value/][i]);
       for(const e of Object.values(elements)) assert.doesNotMatch(e.innerHTML||'',/NaN|undefined|Infinity/);
     }
   }

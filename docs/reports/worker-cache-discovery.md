@@ -26,6 +26,21 @@ On 2027-01-02 the first [pilot driver](https://github.com/ywy50/gust/commit/067a
 
 **Second protocol, recorded before running it.** Keep the same compiler, machine settings, output checks, four phases, first qualifying workload rule, seeds, repetitions and thresholds. Vary the work in each compiler invocation. Each numbered Zig program now decodes a structured JSON document using Zig's standard library and computes its checked exit value from the parsed fields. This remains a generated build, with no delay loops, worker priming or artificial client limits. Try 48, 96, 192, then 384 programs in that order, identified by `automatic.Workload=json`. Only this second workload can qualify after all four earlier sizes have been rejected. A comparison against the original tiny programs would mix workloads.
 
+## What each build starts with
+
+The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
+
+Each numbered trial measures these four builds in order. The machine stays the same throughout. The worker caches and Zig global cache persist. **None of these four steps empties every cache.**
+
+| Step and CSV phase | Source and checkout | Client Gust cache at the start | Worker caches at the start |
+| --- | --- | --- | --- |
+| 1 · Build this version (`first`) | New numbered program inputs, checkout A | Empty | Earlier trials can supply results for unchanged shared inputs |
+| 2 · Rebuild in place (`warm`) | Same source, same checkout A | Keeps step 1 | Kept |
+| 3 · Rebuild with an empty client cache (`fresh`) | Same source copied into clean checkout B | Empty, separate from A | Can supply matching results from step 1 or earlier trials |
+| 4 · Rebuild after an edit (`edit`) | Change one embedded value in checkout B | Keeps step 3 | Kept |
+
+For example, if a worker compiles an object in step 1, the client in step 3 can fetch it. If the client alone compiled that object and nobody else had a copy, step 3 must compile it again. Plain Zig reference builds verify outputs separately and do not populate Gust worker caches.
+
 ## Matched results
 
 **Primary outcome, all 100 pairs.** With [four live VMs available](cache-discovery/fleet-candidate.jsonl), fresh-client reuse was 0 of 1,400 actions on both versions. All 100 pairs tied. The median, minimum and maximum change were zero. No non-tied pairs remain for the sign test. **There is no evidence of better reuse on this automatic workload.** The client completed every compilation. Discovery cannot find a worker copy that was never created.
