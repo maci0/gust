@@ -187,4 +187,6 @@ Delegates completion after a wrapped tool name where the shell supports it.
 
 ## Direct outputs
 
+Gust's wrapper recursion limit also applies to indirect `go`, `hare` and `c3c` launchers. When a tool repeatedly routes back into Gust, the command exits 126 and suggests correcting PATH.
+
 Direct compiles restore primary outputs and companions together (e.g., Windows `.pdb` and DLL `.lib`: `-femit-bin=out/renamed.dll` from `demo.zig` restores `out/renamed.dll`, `out/renamed.pdb`, `out/demo.lib`). Intermediate objects stay in Zig's cache. Unfamiliar output sets, out-of-project paths, symlinks, and special files defer to Zig.
