@@ -1,0 +1,106 @@
+const byId=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+const percent=n=>fmt(n*100)+'%';
+const labels={baseline:'Before discovery',candidate:'With discovery'};
+const phases={
+  first:['First build','New checkout and client store. Shared inputs can already exist on workers.'],
+  warm:['Unchanged rebuild','Same checkout and client cache. All inputs stay the same.'],
+  fresh:['Fresh client','The same code builds again in a clean checkout with a new client store. Can workers supply the missing results?'],
+  edit:['Source edit','One embedded value changes without changing file length. The fresh client keeps its previous results.']
+};
+const routes={
+  fleet:['Automatic scheduling','Four Sortie VMs are available. The client can finish jobs before workers connect.'],
+  remote:['Distributed comparison','Four Sortie VMs receive portable work on the remote route. Local-only actions stay on the client.'],
+  control:['Independent host control','Four worker processes share one X570 host. These are local stand-ins for the fleet.']
+};
+let route='fleet';
+const buttons=[...document.querySelectorAll('[data-route]')];
+for(const b of buttons) b.onclick=()=>{route=b.dataset.route;render()};
+byId('phase').onchange=render;
+const armNames=Object.keys(labels);
+const link=arm=>'<a href="https://github.com/ywy50/gust/commit/'+data.revisions[arm]+'">'+labels[arm]+' · '+data.revisions[arm].slice(0,8)+'</a>';
+byId('revisions').innerHTML=armNames.filter(arm=>data.revisions[arm]).map(link).join('');
+function parts(s,dir){
+  return [['client',s.client],['worker',s.worker],['miss',s.remote+s.local]].map(([k,n])=>
+    '<i class="'+k+'" style="'+dir+':'+100*n/s.eligible+'%"></i>').join('');
+}
+function card(arm,rows,s){
+  const start='<article class="panel"><div class="line"><h3>'+labels[arm]+'</h3>';
+  if(!s) return start+'<span class="badge pending">Pending</span></div><div class="score"><b>Awaiting verified trials</b></div><p class="note">Results appear here after all four phases of a trial match plain Zig. Missing observations stay blank.</p></article>';
+  return start+'<span class="badge '+(rows.length===100?'':'pending')+'">'+rows.length+' / 100 trials</span></div>'+
+    '<div class="score"><span class="amount">'+percent(s.hit)+'</span><span>of '+fmt(s.eligible)+' actions reused</span></div>'+
+    '<div class="bar" aria-hidden="true">'+parts(s,'width')+'</div><div class="counts">'+
+    [['client','Client hits',s.client],['worker','Worker hits',s.worker],['miss','Misses',s.remote+s.local]].map(([k,name,n])=>
+      '<div><small><i class="key '+k+'"></i>'+name+'</small><b>'+fmt(n)+'</b></div>').join('')+
+    '</div><p class="rule note">Workers returned results in <b>'+s.contacts+' of '+rows.length+'</b> builds. The client compiled '+fmt(s.local)+' actions and workers compiled '+fmt(s.remote)+'.</p></article>';
+}
+function plot(arm,rows){
+  return '<div class="chartTitle"><span class="legend">'+labels[arm]+'</span> <small> · '+rows.length+' builds</small></div>'+
+    '<div class="plot" aria-hidden="true">'+Array.from({length:100},(_,i)=>{
+      const r=rows[i];
+      if(!r) return '<span class="sample"></span>';
+      return '<span class="sample" title="Trial '+r.Trial+' · '+r.ClientHits+' client hits · '+r.WorkerHits+' worker hits · '+(r.LocalCompiles+r.RemoteCompiles)+' compiled">'+parts(summary([r]),'height')+'</span>';
+    }).join('')+'</div>';
+}
+function table(caption,head,rows){
+  return '<caption>'+caption+'</caption><thead><tr>'+head.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map(([name,...values])=>'<tr><th scope="row">'+name+'</th>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody>';
+}
+function finding(phase,a,b){
+  if(!a.length) return 'This experiment has no published trials yet. Choose the automatic route to see the first observations.';
+  if(!b.length) return '<b>Baseline only.</b> '+(summary(a).contacts===0?'Every result came from the client. No worker returned a result. ':'')+
+    'The change in hit rate needs matched before and after trials.';
+  const {wins,losses,ties,deltas,p}=paired(a,b);
+  const n=deltas.length;
+  const metric=route==='fleet'&&phase==='fresh'?'Primary comparison':'Additional comparison';
+  return '<p><b>'+metric+' · '+n+' matched trials'+(n<100?' so far':'')+'.</b> '+
+    'The hit rate rose in '+wins+', stayed the same in '+ties+' and fell in '+losses+'. '+
+    'Median change '+fmt(quantile(deltas,.5))+' percentage points, ranging from '+fmt(Math.min(...deltas))+' to '+fmt(Math.max(...deltas))+'. '+
+    (p===null?'All pairs tied. There is no evidence of a change.':('Two-sided sign test, p = '+Number(p.toPrecision(4))+'.'))+'</p>';
+}
+const measures=[
+  ['Local compilations',s=>s.local],['Worker compilations',s=>s.remote],
+  ['Worker reservations¹',s=>s.total('workers_requested')],['Worker results',s=>s.worker+s.remote],
+  ['Retries',s=>s.total('Retries')],['Pass-throughs',s=>s.total('Passes')],
+  ['Directory requests',s=>s.total('directory_requests')],['Result lookups',s=>s.total('result_lookups')],
+  ['Fetch attempts',s=>s.total('result_fetches')],['Confirmed stale copies',s=>s.total('result_misses')],
+  ['Hits via discovery',s=>s.total('result_hits')],
+  ['Source sent · bytes',s=>s.total('Sent')],['Results received · bytes',s=>s.total('Received')],
+  ['Action protocol · bytes',s=>s.total('WireSent')+s.total('WireReceived')],
+  ['Directory protocol · bytes',s=>s.total('directory_sent_bytes')+s.total('directory_received_bytes')],
+  ['Median wall time · ms',s=>s.median('WallUS')/1000],['95th percentile · ms',s=>s.p95('WallUS')/1000],
+  ['Median client CPU · ms',s=>s.median('CPUUS')/1000],['Median peak RSS · MiB',s=>s.median('PeakKiB')/1024],
+  ['Input blocks',s=>s.total('InBlocks')],['Output blocks',s=>s.total('OutBlocks')]
+];
+function render(){
+  const phase=byId('phase').value;
+  for(const b of buttons) b.setAttribute('aria-pressed',b.dataset.route===route);
+  const rows=armNames.map(k=>(data[route][k]||[]).filter(r=>r.Phase===phase));
+  const stats=rows.map(r=>r.length?summary(r):null);
+  byId('tag').textContent=routes[route][0]+' · '+(route==='fleet'&&phase==='fresh'?'Primary outcome':'Additional view');
+  byId('heading').textContent=phases[phase][0];
+  byId('setup').textContent=phases[phase][1]+' '+routes[route][1];
+  byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');
+  byId('finding').innerHTML=finding(phase,...rows);
+  byId('measured').hidden=!rows[0].length;
+  byId('download').disabled=!rows[0].length;
+  byId('plots').innerHTML=armNames.map((a,i)=>rows[i].length?plot(a,rows[i]):'').join('');
+  byId('resources').innerHTML=table('Totals across the trials shown, except where labeled. ¹Requested workers summed over builds, including unused reservations.',
+    ['Metric','Before','With discovery'],measures.map(([label,f])=>[label,...stats.map(s=>s?fmt(f(s)):'—')]));
+  byId('runs').innerHTML=table('All verified builds for this phase. Scroll across for timing and CPU.',
+    ['Version','Trial','Client hits','Worker hits','Compiled locally','On workers','Wall ms','CPU ms'],
+    rows.flatMap((rs,i)=>rs.map(r=>[labels[armNames[i]],r.Trial,r.ClientHits,r.WorkerHits,r.LocalCompiles,r.RemoteCompiles,fmt(r.WallUS/1000),fmt(r.CPUUS/1000)])));
+}
+byId('download').onclick=()=>{
+  const fields=Object.keys(data[route].baseline[0]);
+  const csv=[['Route','Arm','Revision',...fields].join(',')];
+  for(const arm of armNames) for(const r of data[route][arm]||[]){
+    csv.push([route,arm,data.revisions[arm],...fields.map(k=>r[k])].join(','));
+  }
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv.join('\r\n')+'\r\n'],{type:'text/csv'}));
+  a.download='gust-'+route+'.csv';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+render();
