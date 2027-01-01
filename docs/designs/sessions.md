@@ -32,6 +32,7 @@ build 2 ←─ borrows the pipes ┘
 
 ### Failure rules
 
+- If cancellation or a timeout wins while the reply to a greeting is already buffered, the dial must discard the client together with its transport. Only a successful exchange may publish a reusable client.
 - Killed/interrupted build: never returns stream → keeper closes it (worker exits after [1 min silence](large-fleets.md)).
 - Dead idle worker: 5 s check fails → opens fresh session.
 - Changed worker Zig: build continues without that worker.
