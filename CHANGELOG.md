@@ -14,6 +14,7 @@
 ### Added
 
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
+- Prefix Gradle, Maven, sbt and their project launchers with Gust. A trace explains why these tools keep control of compilation and caching.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
 
 ## 0.10.1 - 2027-01-01

@@ -25,6 +25,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
+| JVM | `gust gradle build`, `gust mvn package`, `gust sbt compile` or the project's `./gradlew`, `./mvnw` or `./sbt` after `gust`. Expect a `pass` event. Read the build tool's logs for cache hits. |
 
 For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
 

@@ -38,6 +38,9 @@ USAGE
   gust [options] rebrew [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
+  gust [options] gradle [arguments...]
+  gust [options] mvn [arguments...]
+  gust [options] sbt [arguments...]
   gust [options] shell [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
   gust cache [stats | prune --max-size SIZE] [--worker NAME] [--json]
@@ -62,6 +65,9 @@ TOOLS
                  x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
                  aarch64-unknown-cosmo-cc or aarch64-unknown-cosmo-c++
   reprotest      Wrap local reprotest builds without altering variations
+  gradle         Run Gradle or ./gradlew with its own build cache
+  mvn            Run Maven or ./mvnw with the selected extensions
+  sbt            Run sbt or ./sbt with its compilation settings
   shell          sh, bash, zsh, fish or another installed shell with tool shims
 
 OPTIONS
@@ -114,6 +120,9 @@ EXAMPLES
   gust cargo build --release         Build a release with Cargo
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
+  gust ./gradlew build               Use the project's Gradle wrapper
+  gust mvn package                   Run Maven's package lifecycle
+  gust sbt compile                   Run sbt's compile task
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
@@ -156,6 +165,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		}
 	}
 	switch name {
+	case "gradle", "./gradlew", "mvn", "./mvnw", "sbt", "./sbt":
+		return runJVM(ctx, opts, name, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":

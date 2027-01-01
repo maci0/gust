@@ -23,6 +23,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
+| `gust gradle`, `gust mvn`, `gust sbt` | [Run the selected JVM build tool](../cookbook/traditional.md#jvm-builds) with its own caches and compiler settings. Explicit `gust ./gradlew`, `gust ./mvnw` and `gust ./sbt` run the project launcher |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |
 | `gust workers set`, `list`, `check`, `disconnect`, `clear` | Manage trusted workers: [Sortie sessions](../cookbook/sortie.md) or [other machines](../cookbook/providers.md). `set` accepts `--rustc=/absolute/path/to/rustc`. `list` and `check` show the saved compiler and accept `--json` |
 | `gust cache` | [Manage the local cache or inspect and prune one enrolled worker](#cache-maintenance) |
@@ -72,7 +73,7 @@ Each JSON trace line has an `event` field (filter stderr for lines starting with
 | `retry` | Worker failed; retrying locally |
 | `script` | `build.zig` compiled locally (or restored if `cached: true`); excluded from totals |
 | `unavailable` | Auto route could not open `worker` (`reason` explains); build continues (`worker: "the relay"` means fallback to per-worker SSH) |
-| `pass` | Delegated to original compiler. Check `reason` and, for named Zig build steps, the artifact `name` in JSON |
+| `pass` | Delegated to the original compiler or build tool. Check `reason` and, for named Zig build steps, the artifact `name` in JSON |
 | `cache` | Cache entry discarded or not saved (`reason` explains) |
 | `summary` | Build totals (client hits, local compiles, completed remote actions, pass-throughs) |
 
