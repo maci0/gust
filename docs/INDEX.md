@@ -103,6 +103,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
+| [Hare compiler stages](designs/hare.md) | In progress |
 
 ## Research
 
@@ -119,6 +120,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
+| [Hare](research/hare.md) | How do tool timestamps, imports and source paths affect a module build? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports
