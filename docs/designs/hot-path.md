@@ -44,6 +44,14 @@ Warm single-object build: [~3.9 ms](../reports/startup.md) (was 8.4 ms in 0.6.0)
 
 **Implemented.** Parallelizes metadata walks across up to 8 dirs (2.6→1.3 ms). Must always walk (dir mtime does not catch nested file edits).
 
+#### Cold toolchain fingerprints
+
+Preserve both [0.10.1 byte streams](../research/zig-and-scheduling.md#cold-toolchain-identity), including pure Zig exclusions, the full C library, file sizes and ordering. Keep both memo formats and action keys. Use the sorted entries from each parallel directory read in depth-first order. Format metadata into reusable scratch space. Join absolute file paths only when opening or visiting files.
+
+On a miss, hash the observed files and check exact read lengths. Walk again before publication and reject a changed compiler, file set or metadata. A pure Zig miss can also save the SHA-256 state just after reading the compiler. Keep this state private to the current build. Resume a full-library miss from a clone only for the same settled compiler path, device, inode, size, mode, mtime and ctime. If cloning is unavailable, the compiler is recent or any stamp differs, hash from scratch. Never persist intermediate state or infer a full-library result from the pure result.
+
+Check both keys against an independent sequential walk. Exercise changes, unreadable inputs, malformed memos, fallback and concurrent lookups. Measure fresh stores, clean restores and edits separately with a fixed Zig global cache. Verify output bytes and traces before reporting timings.
+
 ### 4. Skip outputs that are already correct
 
 **Implemented** ([restore.go](../../internal/store/restore.go), [outputs.md](../reports/outputs.md)). Hashes existing project-cache outputs once, records metadata in project-cache `gust` notes, and leaves matching files untouched; any mismatch restores and verifies all action outputs.
