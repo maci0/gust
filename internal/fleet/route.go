@@ -173,8 +173,11 @@ func (p *Pool) do(files []store.File, submit func(*worker.Conn) (worker.Outcome,
 	if errors.Is(err, ErrLocal) {
 		return p.compile(p.ctx, local)
 	}
-	if p.ctx.Err() != nil {
-		return Done{}, p.ctx.Err()
+	if cancelled := p.ctx.Err(); cancelled != nil {
+		if err == nil { // Only a successful take owns a worker slot.
+			p.release(w, nil, nil, nil)
+		}
+		return Done{}, cancelled
 	}
 	if err != nil {
 		if w != nil {

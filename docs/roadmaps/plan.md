@@ -120,7 +120,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Worker reservations and enrollment
 
-[Offline probes](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) found a busy slot after cancellation at dispatch and a full enrollment scan on each worker open. Return granted slots on cancellation and validate the pool's private enrollment once. Check invalid destinations on direct and relay routes. Measure first and repeated command preparation separately.
+The [handoff regression](../../internal/fleet/route_test.go) left one busy stream after cancellation in five of five runs before the fix. With the [slot returned before submission](../../internal/fleet/route.go), 100 race-enabled repetitions passed alongside queue and greeting cancellation. The [enrollment probe](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) found a full scan on every open. Validate the private enrollment once, check invalid destinations on both routes and measure first and repeated preparations separately.
 
 #### Short Zig queues on a cold gateway
 

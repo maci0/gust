@@ -5,6 +5,7 @@
 ### Fixed
 
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
+- Cancelling a queued job just after worker assignment now releases the unused slot and clears its active count.
 
 ### Changed
 
