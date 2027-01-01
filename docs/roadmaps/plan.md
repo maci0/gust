@@ -149,6 +149,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Large Cargo workspaces**. Verify 8-worker concurrency, LTO memory/concurrency caps, independent scan/compile limits, coordinated uploads, and cold vs runtime-warm full telemetry.
 - [ ] **Parallel Rust transfers**. Up to 4 on-demand Sortie connections/worker sharing locks/cache; verify offline fault handling and 1- vs 8-worker scaling.
 
+#### Native Rust linking in 0.11
+
+Verify [native Rust linker selection](../designs/rust-linking.md) across ordinary Cargo and direct rustc commands. Preserve configured linkers and foreign targets. Verify real programs, symbols and failure handling against the installed default.
+
 ## Release readiness
 
 - [x] **Documentation coverage**. Complete handbook ([brief](../brief.md), [PRD](../prds/0001-gust.md), [INDEX](../INDEX.md), [config](../contracts/configuration.md), [trust](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development](../cookbook/development.md), [SKILL](../../skills/gust/SKILL.md)) enforced by [docs_test.go](../docs_test.go).
