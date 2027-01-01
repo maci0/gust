@@ -36,6 +36,8 @@ After splicing lines, distinguish actual directives and existence queries from c
 
 For a bare include macro, retain its use directory. Resolve it after scanning the reported files and command-line definitions so report order cannot matter. Require an unambiguous quoted header and check the same search candidates as a literal at each use. Decline to store results with unresolved or computed directives. Keep translation and portable worker inputs literal-only.
 
+For project `#if` and `#elif`, follow the identifiers through their possible replacement lists. If any expansion could paste tokens, leave the action uncached. This includes aliases defined in later reported files and helper macros from system headers. Visit each definition once to bound cycles. Token pasting used only to construct ordinary code need not disable caching.
+
 Use a harmless unrelated path in unit and compiler tests. Change its contents and require a hit. Edit the included header, shadow it beside the source and in an earlier include directory, and require misses with the expected program output. Check ambiguous input, restoration after undo and the pinned public survey. Compare dependency counts and scanner cost with version 2.
 
 ### What stays with Zig
