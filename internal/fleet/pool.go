@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gust/internal/cppcompile"
@@ -33,6 +34,8 @@ type host struct {
 	active    int
 	blobs     map[string]struct{}
 	openError error
+	readGate  chan struct{} // one cache-only transfer at a time per physical machine
+	reads     int           // queued or active transfers
 	machine   machine
 	in        *index // where the scheduler finds this machine, and its place there
 	at        int
@@ -46,6 +49,7 @@ type Pool struct {
 	config     Config
 	interval   workerRange
 	validate   func() error
+	positions  map[string]int
 	hello      worker.Hello
 	s          *store.Store
 	binary     func() (binary, error)
@@ -59,18 +63,24 @@ type Pool struct {
 	gateway    gateway
 	rustLinks  *RustLinks
 
-	mu       sync.Mutex
-	hosts    []*host // machines used so far, in configured order
-	ready    index   // machines with a connected stream to spare
-	openable index   // machines that can open another stream
-	waiting  list.List
-	wanting  list.List
-	active   int
-	last     *slot
+	mu                sync.Mutex
+	hosts             []*host // machines used so far, in configured order
+	discovery         resultRequests
+	directoryRequests atomic.Int64
+	directorySent     atomic.Int64
+	directoryReceived atomic.Int64
+	ready             index // machines with a connected stream to spare
+	openable          index // machines that can open another stream
+	waiting           list.List
+	wanting           list.List
+	active            int
+	last              *slot
 
-	stopDials    bool // a shared prerequisite failed during automatic dispatch
-	gatewayQueue int  // initial automatic Zig queue that can wait for the client
-	gatewayTimer bool // one deadline for the entire build
+	stopDials      bool // a shared prerequisite failed during automatic dispatch
+	gatewayQueue   int  // initial automatic Zig queue that can wait for the client
+	gatewayTimer   bool // one deadline for the entire build
+	gatewayReady   chan struct{}
+	gatewayPending int
 }
 
 func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *Pool {
@@ -85,7 +95,7 @@ func New(ctx context.Context, c Config, s *store.Store, t zig.Tool, id string) *
 func (p *Pool) WorkersRequested() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return len(p.hosts)
+	return len(p.hosts) + len(p.discovery.sparse)
 }
 
 func NewRust(ctx context.Context, c Config, s *store.Store, t rustcompile.Tool, slots *LocalSlots, links *RustLinks) *Pool {
@@ -133,7 +143,13 @@ func newPool(ctx context.Context, c Config, s *store.Store, hello worker.Hello) 
 		local:       &limit{free: c.Slots()}, spare: spare, cancel: cancel,
 	}
 	p.interval, _ = c.interval() // Invalid enrollment fails validation before opening.
-	p.validate = sync.OnceValue(func() error { return p.config.Validate() })
+	p.validate = sync.OnceValue(func() error {
+		if p.hello.Compiler != "" {
+			return p.config.Validate()
+		}
+		p.positions = make(map[string]int, len(p.config.Workers))
+		return p.config.validateNames(p.positions)
+	})
 	return p
 }
 
@@ -152,6 +168,9 @@ func (p *Pool) Close() {
 			}
 			h.machine.close(p.config, h.name)
 		})
+	}
+	for _, h := range p.discovery.sparse {
+		wg.Go(func() { h.machine.close(p.config, h.name) })
 	}
 	wg.Wait()
 	p.gateway.close(p.config)

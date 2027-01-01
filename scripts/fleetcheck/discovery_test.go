@@ -283,6 +283,7 @@ func measureDiscovery(t *testing.T, phase, streams string, tr trace, cmd *exec.C
 
 func (f *discoveryFixture) check(t *testing.T, phase string, names []string, tr trace, contacts []string, want map[string][]byte) {
 	t.Helper()
+	var found int64
 	for _, name := range names {
 		a := tr.Actions[name]
 		edited := phase == "edit" && name == "add"
@@ -312,11 +313,18 @@ func (f *discoveryFixture) check(t *testing.T, phase string, names []string, tr 
 		if (phase == "overlap" || phase == "reverse") && name == "add" {
 			worker = "gust-a"
 		}
-		if !a.Cached || a.Sent != 0 || a.Worker != worker {
+		if !a.Cached || !a.Discovered || a.Sent != 0 || a.Worker != worker {
 			t.Fatalf("%s %s expected verified copy on %s: %+v", phase, name, worker, a)
 		}
+		found++
 		if (phase == "only-b" || phase == "forgot") && !slices.Equal(contacts, []string{"gust-b"}) {
 			t.Fatal("contacted a nonholder", contacts)
 		}
+	}
+	sum := tr.Summary
+	t.Logf("%s directory=%d lookups=%d fetches=%d stale=%d accepted=%d", phase, sum.Directory, sum.Lookups, sum.Fetches, sum.Misses, sum.Found)
+	if !*discoveryBaseline && (sum.Found != found || sum.Lookups != int64(sum.Remote) || sum.Fetches != found+sum.Misses ||
+		(phase == "damage") != (sum.Misses == 1) || phase == "warm" && sum.Directory != 0) {
+		t.Fatalf("%s: invalid discovery summary %+v", phase, sum)
 	}
 }

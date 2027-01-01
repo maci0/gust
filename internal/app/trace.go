@@ -20,6 +20,7 @@ type event struct {
 	Package             string `json:"package,omitempty"`
 	Worker              string `json:"worker,omitempty"`
 	Cached              bool   `json:"cached"`
+	Discovered          bool   `json:"discovered,omitempty"`
 	Sent                int64  `json:"sent_bytes"`
 	Received            int64  `json:"received_bytes"`
 	WireSent            int64  `json:"wire_sent_bytes,omitempty"`
@@ -38,6 +39,7 @@ type event struct {
 	WorkersRequested    *int   `json:"workers_requested,omitempty"`
 	Pass                int64  `json:"pass,omitempty"`
 	*rustRemoteMetrics
+	*fleet.DiscoveryStats
 }
 
 type rustRemoteMetrics struct {
@@ -56,6 +58,7 @@ type rustRemoteMetrics struct {
 func (b *build) report(e event) {
 	if e.Event == "summary" && b.pool != nil {
 		e.WorkersRequested = new(b.pool.WorkersRequested())
+		e.DiscoveryStats = b.pool.DiscoveryStats()
 	}
 	if b.opts.json {
 		data, err := json.Marshal(e)
@@ -116,7 +119,7 @@ func (b *build) record(start time.Time, kind, key string, p zig.Plan, done fleet
 	case "remote":
 		b.remote.Add(1)
 	}
-	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: done.Worker, Cached: kind == "hit" || done.Cached, Sent: done.Sent, Received: done.Received, WireSent: done.WireSent, WireReceived: done.WireReceived, Reason: reason, Duration: time.Since(start).Milliseconds()})
+	b.report(event{Event: kind, Key: key, Command: p.Args[0], Name: p.Name, Worker: done.Worker, Cached: kind == "hit" || done.Cached, Discovered: done.Discovered, Sent: done.Sent, Received: done.Received, WireSent: done.WireSent, WireReceived: done.WireReceived, Reason: reason, Duration: time.Since(start).Milliseconds()})
 }
 
 // Planning can stop before the build runner's --name option. Report only

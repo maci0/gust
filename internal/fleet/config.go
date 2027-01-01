@@ -38,6 +38,12 @@ var hostPattern = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9]
 var binPattern = regexp.MustCompile(`^[a-zA-Z0-9_./][a-zA-Z0-9_./+-]*$`)
 
 func (c Config) Validate() error {
+	return c.validateNames(make(map[string]int, len(c.Workers)))
+}
+
+// Keep the positions already visited for duplicate detection when a Zig
+// pool needs reverse lookup. A symbolic range costs one entry at most.
+func (c Config) validateNames(positions map[string]int) error {
 	if err := c.validateProvider(); err != nil {
 		return err
 	}
@@ -45,7 +51,6 @@ func (c Config) Validate() error {
 	if err != nil {
 		return err
 	}
-	seen := make(map[string]bool, len(c.Workers))
 	for i, name := range c.Workers {
 		if i == 0 && r.count > 0 {
 			continue
@@ -56,10 +61,10 @@ func (c Config) Validate() error {
 			}
 			return fmt.Errorf("invalid worker %q, expected gust- followed by a session name", name)
 		}
-		if seen[name] || r.contains(name) {
+		if _, duplicate := positions[name]; duplicate || r.contains(name) {
 			return fmt.Errorf("duplicate worker %q", name)
 		}
-		seen[name] = true
+		positions[name] = i + max(0, r.count-1)
 	}
 	if c.Via != "" && !hostPattern.MatchString(c.Via) {
 		return errors.New("invalid SSH host alias")
