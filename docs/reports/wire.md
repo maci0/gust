@@ -168,7 +168,7 @@ On 2027-01-01 four Sortie workers handled **2,974 actions** on Linux 6.19 x86-64
 
 The first comparison used a reference in another directory. Debug paths differed in 42 real-mode and objtool objects. Rebuilding the reference at the same path made all 42 byte-identical without stripping or excluding anything.
 
-With jq and one to four enrolled, trusted Sortie workers, run the following in the background. The script builds its own plain reference in the same directory because debug information embeds build paths. It then uses two slots per worker, two client slots and `GUST_ROUTE=remote`. Gust supplies the Make job count. The check compares every object and the four final artifacts, requires all enrolled workers, and rejects local C actions, retries, client hits and unavailable workers. It allows worker cache hits and reports them separately. Only the isolated cold check above measures complete stream traffic.
+With jq and one to four enrolled, trusted Sortie workers, run the following in the background. The script builds its own plain reference in the same directory because debug information embeds build paths. It defaults to two slots per worker, accepts `GUST_WORKER_SLOTS`, and uses two client slots and `GUST_ROUTE=remote`. Gust supplies the Make job count. The check compares every object and the four final artifacts, requires all enrolled workers, and rejects local C actions, retries, client hits and unavailable workers. It allows worker cache hits and reports them separately. Only the isolated cold check above measures complete stream traffic.
 
 ```sh
 scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust "$KERNEL_ARCHIVE"

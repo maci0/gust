@@ -24,7 +24,7 @@ build() {
         XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}" \
         SORTIE_SSH_KEY="${SORTIE_SSH_KEY:-$HOME/.ssh/id_ed25519}" \
         SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" GUST_CONFIG="$config" GUST_CACHE_DIR="$root/cache" \
-        GUST_ROUTE=remote GUST_KEEPALIVE=off GUST_WORKER_SLOTS=2 GUST_LOCAL_JOBS=2 \
+        GUST_ROUTE=remote GUST_KEEPALIVE=off GUST_WORKER_SLOTS="${GUST_WORKER_SLOTS:-2}" GUST_LOCAL_JOBS=2 \
         KBUILD_BUILD_USER=gust KBUILD_BUILD_HOST=worker KBUILD_BUILD_VERSION=1 \
         KBUILD_BUILD_TIMESTAMP='Thu Jan 1 00:00:00 UTC 1970' SOURCE_DATE_EPOCH=0 \
         timeout 60m "$@" >>"$root/build.log" 2>>"$root/trace.log"
