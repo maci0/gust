@@ -58,6 +58,20 @@ function finding(phase,a,b){
     'Median change '+fmt(quantile(deltas,.5))+' percentage points, ranging from '+fmt(Math.min(...deltas))+' to '+fmt(Math.max(...deltas))+'. '+
     (p===null?'All pairs tied. There is no evidence of a change.':('Two-sided sign test, p = '+Number(p.toPrecision(4))+'.'))+'</p>';
 }
+function showRestart(before,after){
+  const panel=byId('restart');
+  panel.hidden=route!=='control'||after.length<58;
+  if(panel.hidden) return;
+  const report=(name,filter)=>{
+    const a=before.filter(filter), b=after.filter(filter);
+    const {wins,ties,losses}=paired(a,b);
+    return '<p class="note"><b>'+name+'</b> · '+percent(summary(a).hit)+' → '+percent(summary(b).hit)+
+      ' reused. Higher in '+wins+', tied in '+ties+', lower in '+losses+'.</p>';
+  };
+  panel.innerHTML='<h3>One interrupted control trial</h3>'+
+    '<p class="intro">The first attempt at trial 58 timed out during fresh-client configuration, before that phase contacted a worker. Trial 58 restarted with its original seed and fresh worker stores. The two completed phases from the interrupted attempt are <a href="https://github.com/ywy50/gust/blob/main/docs/reports/cache-discovery/control-interrupted.jsonl">preserved separately</a>.</p>'+
+    report('Before the restart',r=>r.Trial<58)+report('Omitting pair 58',r=>r.Trial!==58);
+}
 const measures=[
   ['Local compilations',s=>s.local],['Worker compilations',s=>s.remote],
   ['Worker reservations¹',s=>s.total('workers_requested')],['Worker results',s=>s.worker+s.remote],
@@ -85,6 +99,7 @@ function render(){
     ' Showing the first '+rows[0].length+' matched trials. The CSV includes all '+published+' baseline trials.':'');
   byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');
   byId('finding').innerHTML=finding(phase,...rows);
+  showRestart(...rows);
   const distribution=new Map();
   for(const delta of paired(...rows).deltas){
     const value=Number(delta.toFixed(8));

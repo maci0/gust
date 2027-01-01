@@ -11,11 +11,29 @@ The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as
 
 ## Matched results
 
-**Interim batch, trials 1–50 of 100.** In the [four-VM sample](cache-discovery/fleet-candidate.jsonl), all 50 fresh-client pairs tied at zero hits. The new version sent 124 directory requests containing 298 key lookups and exchanged 52,334 directory bytes without obtaining a result. It has no location to reuse when the client has always won the race to compile the object. Treat this as added work, even though the median elapsed time was lower.
+**Primary outcome, all 100 pairs.** With [four live VMs available](cache-discovery/fleet-candidate.jsonl), fresh-client reuse was 0 of 1,400 actions on both versions. All 100 pairs tied. The median, minimum and maximum change were zero. No non-tied pairs remain for the sign test. **There is no evidence of better reuse on this automatic workload.** The client completed every compilation. Discovery cannot find a worker copy that was never created.
 
-In the [X570 control](cache-discovery/control-candidate.jsonl), the same 50 pairs saw 108 → 341 worker hits out of 700 fresh-client actions. Compilations fell from 592 to 359. There were 49 improvements, one tie and no losses. Action protocol traffic increased from 2,681,810 to 4,420,927 bytes. These are four local worker processes sharing a host. Do not extrapolate their hit rate to the four VMs.
+| Fresh-client measurement | Before | With discovery |
+| --- | ---: | ---: |
+| Local compilations | 1,400 | 1,400 |
+| Completed worker actions | 0 | 0 |
+| Worker counts reserved, summed over builds | 393 | 136 |
+| Directory requests / keys looked up | 0 / 0 | 255 / 618 |
+| Directory payload sent / received, bytes | 0 / 0 | 63,336 / 45,006 |
+| Median client CPU, ms | 4,407 | 4,315 |
+| Median peak RSS, KiB | 209,086 | 209,214 |
+| Input / output blocks | 163,976 / 1,472 | 179,664 / 512 |
+| Median / 95th percentile elapsed, ms | 3,243 / 3,531 | 3,154 / 3,450 |
 
-For partial samples the interactive report compares only the matching prefix. All published baseline trials stay available in the CSV. Wait for all 100 pairs before interpreting the primary outcome.
+The candidate exchanged 108,342 directory bytes without a fetch. A lower median duration alone cannot establish an improvement. On both versions the first build compiled all 14 actions locally, the warm phase restored all 14 locally and the edit restored 12 while recompiling two. There were no dropped live trials, retries or pass-throughs. One hundred repeated builds of this graph are not a representative sample of every project.
+
+**Control interruption.** On the X570 host, the first attempt at candidate trial 58 stopped at the 120-second timeout during fresh-client configuration. The summary showed a cancelled configurer, zero directory requests and zero worker reservations. The child exited with status 137. The harness also reported a nonempty temporary directory during cleanup. The underlying cause is unknown. The [two completed phases from that attempt](cache-discovery/control-interrupted.jsonl) are kept outside the analysis. Trial 58 restarted from its plain reference with the original seed. The new process used fresh private stores and worker processes for the remaining trials. The first 57 trials share the original stores. This break in cache history matters when interpreting the control. The live automatic run continued without a restart.
+
+In the [X570 control](cache-discovery/control-candidate.jsonl), the full 100 pairs saw 230 → 665 worker hits out of 1,400 fresh-client actions, or 16.43% → 47.50%. Compilations fell from 1,170 to 735. There were 98 improvements, one tie and one loss. The paired median change was +35.71 percentage points, ranging from −28.57 to +50. The descriptive two-sided sign test gives p ≈ 3.16 × 10⁻²⁸. Removing the restarted pair leaves 98 improvements and one tie, 16.31% → 47.98%. The 57 pairs before the interruption went from 15.79% to 48.50%.
+
+**The control traded more traffic for less compilation.** Source uploads fell from 44,082 to 12,012 bytes, while action protocol traffic rose from 5,070,479 to 8,722,667 bytes. Median client CPU fell from 4,844 to 2,752 ms. The separate local directory needed 1,092 requests. There were 664 accepted discoveries plus one ordinary worker hit. These are four local worker processes sharing a host. Do not extrapolate their hit rate to the four VMs.
+
+The [first 50 pairs](https://github.com/ywy50/gust/commit/4f611bb) are unchanged in the completed sample. For partial samples the interactive report compares only the matching prefix. All published baseline trials stay available in the CSV.
 
 ## First 100 trials before discovery
 
