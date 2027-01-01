@@ -12,6 +12,19 @@ import (
 	"gust/internal/fleet"
 )
 
+// Re-read the actual published pilot and trial files with the same
+// ordering and distribution checks used to resume a live campaign.
+func TestPublishedAutomaticComparison(t *testing.T) {
+	root := filepath.Join("..", "..", "docs", "reports", "cache-discovery")
+	next, err := nextStudyBlock(root, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.path != "" {
+		t.Fatalf("published automatic comparison incomplete, missing %s trial %d", next.arm, next.first)
+	}
+}
+
 func TestRetainedPilotControls(t *testing.T) {
 	// Some pilots retrieved existing results. None produced the required
 	// multi-worker compilation evidence.

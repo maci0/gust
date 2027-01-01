@@ -75,7 +75,7 @@ test('offline report runs on all phases and routes without an external script',a
   const remote=JSON.parse(html.match(/const data=(.*);/)[1]).remote;
   if(!remote.candidate||remote.candidate.length===400) assert.match(elements.resources.innerHTML,/52.17%/);
   if(remote.candidate.length===400) {
-    assert.match(elements.finding.innerHTML,/574 fewer compilations/);
+    assert.match(elements.finding.innerHTML,/574 fewer newly compiled results/);
     assert.match(elements.finding.innerHTML,/rose 26.15%/);
     assert.match(elements.finding.innerHTML,/longer in 95 of 100 pairs/);
   }
@@ -85,6 +85,17 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(elements.resources.innerHTML,/No worker results/);
   assert.match(elements.finding.innerHTML,/number of compilations was unchanged/);
   const {natural,pilots,revisions}=JSON.parse(html.match(/const data=(.*);/)[1]);
+  for(const rows of [natural.baseline,natural.candidate]){
+    assert.equal(rows.length,400);
+    assert.equal(rows[0].automatic.Programs,160);
+    assert.equal(rows[0].automatic.Workload,'json-direct');
+  }
+  execute('');
+  assert.match(elements.tag.textContent,/Larger build · 100 matched trials/);
+  assert.match(elements.finding.innerHTML,/528 fewer newly compiled results/);
+  assert.match(elements.finding.innerHTML,/991,239 to 8,463,239 bytes/);
+  assert.match(elements.participation.textContent,/At least two VMs compiled in 59/);
+  assert.match(elements.participation.textContent,/At least two VMs compiled in 53/);
   execute('?route=natural');
   assert.match(elements.tag.textContent,/Larger build/);
   assert.equal(elements.proof.hidden,natural.baseline.length===0);

@@ -11,6 +11,52 @@ The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as
 
 ## Automatic distribution under load
 
+**[All 100 matched pairs](https://ywy50.github.io/gust/?route=natural) completed on four live Sortie VMs.** The Ryzen 9 5950X client ran the 160-program JSON build directly on the Sortie host. Both revisions used default scheduling. On a clean checkout of the same code, Gust restored **551 of 16,600 actions** with discovery, up from **23**. The client still compiled 95.61% of the actions with discovery. Median elapsed time fell 2.54%, while accepted worker protocol traffic increased 8.54×.
+
+### Where the work ran
+
+Each build had 160 generated Zig programs and six other compiler actions. Each revision ran 100 trials with four measured steps per trial. All 800 measured builds matched their plain Zig references, including installed bytes and program exit values. There were no retries, pass-throughs, omitted trials or restarted measurements. The 12 pilot workloads are separate.
+
+| Proof of automatic distribution | [Before](cache-discovery/natural-baseline.jsonl) | [With discovery](cache-discovery/natural-candidate.jsonl) |
+| --- | ---: | ---: |
+| Step 1 builds with new compilations on a VM | 69 / 100 | 68 / 100 |
+| Step 1 builds with new compilations on at least two VMs | 59 / 100 | 53 / 100 |
+| Step 1 new compilations on VMs 1, 2, 3 and 4 | 76, 77, 72, 56 | 67, 68, 51, 43 |
+| Step 3 builds with a completed worker result of either kind | 82 / 100 | 100 / 100 |
+| Step 3 hits on VMs 1, 2, 3 and 4 | 7, 7, 4, 5 | 245, 140, 52, 114 |
+| Step 3 new compilations on VMs 1, 2, 3 and 4 | 92, 68, 63, 54 | 72, 43, 40, 23 |
+
+The counts above come from accepted actions. If the client and a worker raced, only the winning result counts. These traces do not establish the total number of compiler processes started. The [separate compiler-start check](routing.md#two-isolated-workers) covers the controlled two-worker fixture.
+
+### Clean checkout after building the same code
+
+**Step 3** starts with no local Gust results. A worker may still have an object from step 1 or a prior trial. A fully cold system cannot supply a result that has never been built. All 100 pairs showed higher overall hit rates. The median paired gain was 3.01 percentage points, ranging from 0.60 to 8.43. There were no ties or losses. The two-sided exact sign test gives p ≈ 1.58 × 10⁻³⁰ under the independence assumption. Shared caches and host load limit that interpretation.
+
+| Step 3 measurement | Before | With discovery |
+| --- | ---: | ---: |
+| Hits / all eligible actions | 23 / 16,600 (0.14%) | 551 / 16,600 (3.32%) |
+| Hits / completed worker actions | 23 / 300 (7.67%) | 551 / 729 (75.58%) |
+| Misses requiring a new result | 16,577 | 16,049 |
+| Client / worker compilations | 16,300 / 277 | 15,871 / 178 |
+| Directory requests / keys looked up | 0 / 0 | 4,568 / 16,400 |
+| Verified hits through discovery / ordinary worker hits | 0 / 23 | 547 / 4 |
+| Source bytes sent | 125,154 | 81,239 |
+| Output bytes received | 12,330,770 | 28,346,320 |
+| Worker action protocol bytes | 991,239 | 8,463,239 |
+| Median client CPU, seconds | 157.98 | 152.54 |
+| Median peak RSS, KiB | 208,346 | 209,124 |
+| Filesystem input / output blocks | 0 / 800 | 0 / 2,240 |
+| Median elapsed, seconds | 7.964 | 7.761 |
+| 95th percentile elapsed, seconds | 9.141 | 9.241 |
+
+The hit rate uses **all** eligible actions as its denominator. The worker-only rate excludes thousands of locally compiled actions. The direct directory lives on the client and used no network bytes. It still consumed CPU and filesystem resources. Protocol counters exclude connection setup and unaccepted work. Reported client CPU includes concurrent child processes. Worker CPU was not measured.
+
+**The tradeoff.** Discovery avoided 528 newly compiled results. Median client CPU fell 3.45% and source uploads fell 35.09%. More results came back over the worker connections. Elapsed time increased in 39 pairs and the 95th percentile rose. One generated workload on this client cannot establish a general speedup. The original 7950X client reached the same VMs via SSH and did not pass the selection checks. The direct result does not establish a benefit for that gateway setup.
+
+The per-trial observations of the other three steps are also in the [interactive report](https://ywy50.github.io/gust/?route=natural). Step 1 had 6 → 318 worker hits, including shared inputs. Step 2 restored all 16,600 results locally on both revisions. In step 4 each version restored 16,400 locally and compiled 200 locally. Across the equal mix of four steps, overall reuse was 33,029 → 33,869 of 66,400 (49.74% → 51.01%).
+
+### Plan recorded before measurement
+
 **Plan recorded before the new runs, 2027-01-02.** Does discovery improve fresh-client reuse when an ordinary Zig build already distributes compilation? The original eight-program sample never completed a worker action. The forced route and X570 control answer different questions. Keep all three unchanged.
 
 Use the same Linux x86-64 client, four enrolled Sortie VMs, gateway, Zig 0.17.1 and Go 1.27.5. Use the embedded-shim builds of `e84b960` and `4b3a397` under test. The latter has the same production code as `523e39c`. Leave routing, local concurrency, worker slots, job count and session lifetime at their normal defaults. Remove inherited overrides, including the fleet fixture's remote setting. Keep real worker stores and the shared Zig global cache intact. Do not delay local jobs, preplace objects, throttle the client or choose holders. Use isolated client stores and runtime directories. Limit the headless scope to 12 GiB and 3,500 tasks.
@@ -63,9 +109,9 @@ The publication check rejected the first ten pairs as a standalone comparison. T
 
 In step 3 the original route restored 2 of 3,320 actions (0.06%). With discovery it restored 80 (2.41%). The client still compiled 3,199 of those 3,320 actions on the new version. The median duration rose from 7.91 to 8.46 seconds. Keep this experiment separate from the forced remote and simulated results.
 
-**Halfway, all 50 pairs so far.** The [baseline](cache-discovery/natural-baseline.jsonl) completed new compilations on VMs in 32 initial builds, including 24 with at least two VMs compiling. The [candidate](cache-discovery/natural-candidate.jsonl) did so in 36, including 29 with multiple VMs. The client still handled most of each build.
+**[Halfway, trials 1–50](https://github.com/ywy50/gust/commit/17dfdc7).** The baseline completed new compilations on VMs in 32 initial builds, including 24 with at least two VMs compiling. The candidate did so in 36, including 29 with multiple VMs. The client still handled most of each build.
 
-In the clean checkout, worker hits increased from 10 to 250 of 8,300 eligible actions (0.12% → 3.01%). The rate improved in all 50 pairs. Client compilations fell from 8,159 to 7,950 and worker compilations from 131 to 100. The worker protocol exchanged 430,867 → 3,210,645 bytes. Median elapsed time was 7.96 → 7.97 seconds. These are interim totals. The comparison will include all 100 pairs.
+In the clean checkout, worker hits increased from 10 to 250 of 8,300 eligible actions (0.12% → 3.01%). The rate improved in all 50 pairs. Client compilations fell from 8,159 to 7,950 and worker compilations from 131 to 100. The worker protocol exchanged 430,867 → 3,210,645 bytes. Median elapsed time was 7.96 → 7.97 seconds. All rows from these interim reports remain unchanged in the completed sample.
 
 ## What each build starts with
 

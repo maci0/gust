@@ -133,7 +133,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
   **Next under efficient transfers and routing.** Measure worker startup, read-only stream opens, waiting for each holder and returning verified output separately. Test reusing a read stream and reducing directory round trips against this same workload. Preserve the cold local path and ordinary fallback. A higher hit rate alone does not justify changing automatic routing.
 
-- [ ] **Automatic distribution under load**. [Selected workload](../reports/worker-cache-discovery.md#selected-workload) · [Scheduling](../designs/scheduling.md). The first [50 matched pairs](../reports/worker-cache-discovery.md#participation-during-measurement) passed the distribution checks. Finish 100, check actual VM participation again and verify the public report. Report results even if reuse or speed does not improve.
+- [x] **Automatic distribution under load**. [100 matched pairs](../reports/worker-cache-discovery.md#automatic-distribution-under-load) · [Per-worker evidence](https://ywy50.github.io/gust/?route=natural#proof) · [Scheduling](../designs/scheduling.md). Both versions passed [pilot and sample checks](../../scripts/projectcheck/automatic_test.go) on the direct Sortie client. Multiple VMs compiled new code in 59 baseline and 53 candidate step 1 builds. Step 3 restored 23 → 551 of 16,600 actions, with 8.54× the action protocol traffic. Preserve the [rejected pilots](../reports/worker-cache-discovery.md#pilot-outcome-and-second-workload) and the separate negative gateway result. [Pages validation](../../scripts/cache-report.mjs) checks every update.
 
 #### Discover verified Zig results
 
