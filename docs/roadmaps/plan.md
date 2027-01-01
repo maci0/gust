@@ -41,7 +41,7 @@ Target releases in priority order (push tested work immediately; intermediate re
   4. [Worker cache limits](../designs/worker-cache.md) support one-time pruning and preview on enrolled machines.
   5. [Verified cache hits and restores](../reports/outputs.md#verification-allocations-after-0100) reuse bounded verification buffers.
 - **Cold builds after 0.10.1.** Use three new subagents for this batch only. Prepare independent tested pull requests against the release and leave them ready for review. Compare fresh builds, clean restores and edits with the same compiler and build graph. Use only the four allocated workers for live comparisons.
-  1. Reduce [toolchain fingerprint](../../internal/zig/fingerprint.go) overhead while preserving every compiler and library identity check.
+  1. [Toolchain fingerprints](../designs/hot-path.md#cold-toolchain-fingerprints) in review. [Tests](../../internal/zig/fingerprint_snapshot_test.go) preserve both key formats and reject changed inputs. [Fresh, warm, clean and edit measurements](../reports/toolchain.md#cold-fingerprints-after-0101) cover both Zig versions. Pure Zig lookup heap bytes and graph edit time increased.
   2. Reduce I/O and allocation during [output capture](../../internal/store/store.go) without exposing unverified or partial files.
   3. Reduce [cold worker setup](../designs/hot-path.md#transfers) costs and verify actual placement, retries and wire traffic.
 
