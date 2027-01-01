@@ -2,6 +2,7 @@
 set -euo pipefail
 
 gust=$(realpath "${1:-bin/gust}")
+objects=$(realpath "$(dirname "$0")/../examples/c3/objects")
 mode=${3:---offline}
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
@@ -32,8 +33,11 @@ elif [[ "$mode" == --offline ]]; then
     cat > "$root/sortie" <<'SCRIPT'
 #!/bin/sh
 set -eu
-test "$#" = 4 && test "$1" = exec && test "$2" = gust-test && test "$3" = --
-exec env -i PATH=/usr/bin:/bin HOME="$C3_WORK/worker" sh -c "$4"
+test "$#" = 4
+test "$1" = exec
+test "$3" = --
+case "$2" in gust-test|gust-app|gust-sum) ;; *) exit 2 ;; esac
+exec env -i PATH=/usr/bin:/bin HOME="$C3_WORK/$2" sh -c "$4"
 SCRIPT
     chmod +x "$root/sortie"
     export GUST_SORTIE="$root/sortie"
@@ -103,3 +107,25 @@ for worker in "${workers[@]}"; do
 done
 echo 'phase wall_s user_s system_s rss_KiB in_blocks out_blocks'
 paste "$root/metrics" "$root/memory"
+
+if [[ $mode == --offline ]]; then
+    mkdir "$root/objects"
+    cp "$objects"/{Makefile,app.c3,sum.c3} "$root/objects/"
+    cd "$root/objects"
+    unset MAKEFLAGS MFLAGS GUST_WORKERS
+    ln -s "$gust" "$root/gust"
+    export PATH="$root:$PATH" GUST_CACHE_DIR="$root/object-cache"
+    make -j2
+    ./calc
+    for file in app.o sum.o calc; do mv "$file" "$file.plain"; done
+    make -j2 --output-sync=target \
+        APP_C3C='gust --workers=gust-app --trace=json c3c' \
+        SUM_C3C='gust --workers=gust-sum --trace=json c3c' 2>trace ||
+        { cat trace >&2; exit 1; }
+    cat trace
+    jq -es 'length == 2 and all(.[]; .event == "remote" and .command == "c3c" and .cached == false)
+        and (map([.name, .worker]) | sort) == [["app.o", "gust-app"], ["sum.o", "gust-sum"]]' trace >/dev/null
+    for file in app.o sum.o calc; do cmp "$file.plain" "$file"; done
+    ./calc
+    echo 'Two worker objects and one locally linked C3 program matched plain compilation'
+fi
