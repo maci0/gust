@@ -38,3 +38,10 @@ Checked 2027-01-01.
 - [Cargo build](https://doc.rust-lang.org/cargo/commands/cargo-build.html#miscellaneous-options) accepts positive, negative and default job counts. Cargo owns parallelism even when the client's CPUs cover every job. A cache lookup requires no idle worker.
 - [The rustc book](https://doc.rust-lang.org/rustc/command-line-arguments.html#--sysroot-override-the-system-root) describes sysroot crate lookup and `--extern` candidates. A Linux x86-64 rustc 1.100.1 binary dependency scan of a library returning a constant selected 107 MiB of metadata from a 378 MiB target library directory. Uploading the whole directory would include unrelated compiler and sanitizer artifacts.
 - [The worker](../../internal/worker/slots.go) locks missing digests in order. [The stream](../../internal/worker/wire.go) allows one missing-input request per exchange. A cold runtime and the selected standard files can share one request, with per-file verification and no changes to the Cargo action key.
+
+## Concurrent link memory
+
+Checked 2027-01-01.
+
+- [Cargo profile LTO](https://doc.rust-lang.org/cargo/reference/profiles.html#lto) can request full graph ThinLTO even when codegen uses one unit. Inspect the actual `-C lto=thin` and `--emit` arguments because dependencies and compiler probes can use different modes.
+- [Linux procfs](https://www.kernel.org/doc/html/latest/filesystems/proc.html) exposes proportional set size (PSS) in `smaps_rollup`. It apportions shared resident pages between users. Summed RSS counts shared pages repeatedly. The per-thread `children` file lists only direct children and can miss processes exiting during enumeration. A periodic process-tree sample gives a lower-bound observation of sustained memory use, with no guarantee of finding a short peak.
