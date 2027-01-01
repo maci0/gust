@@ -7,7 +7,7 @@ Gust means **Give Us Spare Threads**. Zig is the first priority: prefix an ordin
 1. Read [the brief](docs/brief.md) (owner requirements and standing instructions; **never make the owner repeat one**) and update numbered requirement states in [PRD 0001](docs/prds/0001-gust.md) alongside the work.
 2. Run `make plan`. Rerun it **during the session after every checkpoint** and after any context change.
 3. Take the next open task in dependency order, Zig first. Complete its code, tests, docs, and roadmap entry together.
-4. Commit, push, and return to step 2.
+4. Commit and push, [finish the slice](#finish-each-slice-of-work), then return to step 2. After each merge, remove its local worktree before starting another slice.
 
 **Do not stop while authorized tasks remain open.** Releases, passing checks, and context changes are checkpoints. Mark tasks complete only with linked evidence.
 
@@ -25,9 +25,24 @@ Read [the plan and acceptance checks](docs/roadmaps/plan.md), [decision 0002](do
 - Protect personal data, credentials, and private project data. Use only authorized destinations and repository contexts; keep local identities, secrets, gateway names, and session state out of committed fixtures and logs.
 - Keep [the roadmap](docs/roadmaps/plan.md) accurate: separate implemented behavior, verified results, and future work; record unfinished changes and specific blockers so fresh sessions resume without chat history.
 
-## Background work
+## Finish each slice of work
 
-Clean up stale Gust build caches and worktrees on each authorized build host. Check worktree status, ancestry and active use first. Preserve uncommitted work, useful source archives and verification evidence. Scope remote builds to temporary directories, keep credentials on the client and remove disposable output when checks finish.
+These requirements apply to every implementation, investigation, benchmark, review and release, including failed attempts. Each agent cleans up its own work. The coordinating agent verifies cleanup across all delegated tasks and authorized hosts.
+
+| Trigger | Required action |
+| --- | --- |
+| Before reporting a result or deleting its only copy | **Commit and push the evidence to Git.** Confirm the remote commit and link it or its tracked files from the plan. |
+| At the end of each slice, even while its PR is open | Collect all results, stop task-owned processes and remove temporary files, logs, downloads, source archives, build outputs, private caches and remote staging directories created for that slice. |
+| Immediately after each merge | Remove every local linked worktree for that PR, including constituent branches of an integration PR. This also applies when someone else merges it. |
+| Before calling the slice complete | Verify no task-owned processes, disposable files, private caches or merged worktrees remain. Check `git worktree list` and `git worktree prune --dry-run`. |
+
+**What belongs in Git.** Commit reproducible tests or commands and the relevant inputs, versions, baseline, results, limitations and failures in tests, reports or research pages. A PR comment, local log or expiring CI artifact alone is insufficient. Never commit raw logs, cache directories, binaries, personal details, private paths, credentials or session data as evidence. Keep credentials on the client. Once the sanitized evidence is pushed, delete the disposable copies. Do not keep a local evidence archive.
+
+**Safe removal.** From another checkout, confirm the PR merged and its commits are accounted for. Inspect tracked, untracked and ignored files, worktree locks and active users. Use `git worktree remove` without force. Never remove the primary checkout, unrelated files, uncommitted changes, unmerged work or shared caches belonging to other work.
+
+**Blocked cleanup.** Retain only what is still in use or cannot safely be removed. Identify the specific dependency or blocker, the responsible agent and the next cleanup trigger. The coordinator must retry as soon as the blocker clears and report anything still outstanding. A possible future use is insufficient reason to keep files.
+
+## Background work
 
 **Every command that can exceed 30 seconds MUST run as a background task** (test suites, smoke/fleet checks, benchmarks, fuzzing, live worker runs, release steps). Start it, continue working or reply, and collect results when done; never block in the foreground while the owner waits.
 
@@ -63,6 +78,7 @@ Clean up stale Gust build caches and worktrees on each authorized build host. Ch
 
 - **One home per fact.** Follow [docs/INDEX.md](docs/INDEX.md); update the relevant guide, contract, roadmap, and changelog with every user-visible change, and [skills/gust/SKILL.md](skills/gust/SKILL.md) when commands or traces change. `make check` fails on undocumented commands, settings, trace events, Make targets, or packages. Separate intended behavior, decisions, running code, and measurement reports; index new pages when useful.
 - Put a quick start right after a README title, place explanations before executable-only fenced blocks, and keep CLI references aligned with examples.
+- Make every table row understandable on its own. Name the applicable tools and conditions in each row. Avoid “Same”, ditto marks and “as above”. Put separate commands on separate lines.
 - **Condense documentation and comments.** Evaluate every added or modified Markdown file and code comment against these rules before completing a task (scoped to affected content and relevant dependencies, not repository-wide scans):
   - Maximize information density: cut filler, redundancy, and verbose phrasing; consolidate overlapping statements without altering meaning, scope, applicability, or precedence.
   - Preserve all constraints, invariants, requirements, prohibitions, exceptions, normative distinctions (`MUST`/`SHOULD`/`MAY`), meaningful qualifiers, ordering, dependencies, commands, paths, references, statuses, and decisions.
