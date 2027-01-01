@@ -2,7 +2,7 @@
 kind: design
 topic: Portage compiler caching
 audience: contributors
-status: in progress
+status: implemented
 ---
 
 # Let Portage cache sandboxed builds
@@ -21,7 +21,7 @@ Resolve `emerge` outside Gust shims and delegate exactly once. Do not wrap the w
 
 ## Settings
 
-Use `GUST_PORTAGE=ccache` for a single invocation. Consume it before starting Portage. Keep `FEATURES` untouched when it explicitly selects or disables a wrapper, resets all features, or when `CCACHE_DISABLE`, `--local` or `--no-cache` applies. This opt-in has environment precedence over profile defaults. A trace reports the request or delegation reason, never an assumed hit.
+Use `GUST_PORTAGE=ccache` for a single invocation. Consume it before starting Portage. Preserve the [explicit settings](../cookbook/traditional.md#gentoo-portage) and existing wrapper features. This opt-in has environment precedence over profile defaults. A trace reports the request or delegation reason, never an assumed hit.
 
 ## Failure handling
 
