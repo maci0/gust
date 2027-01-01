@@ -145,7 +145,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 - [x] **Compiler wrapper**. Auto `sccache` for `gust cargo`/`rustc` preserving explicit wrappers and incremental builds ([traditional.md](../cookbook/traditional.md)).
 - [x] **Direct Rust workers**. [Design](../designs/rust-workers.md). Local-first overflow ([rust-routing.md](../reports/rust-routing.md)), [local cache across worker and job counts](../../internal/app/cargo_cache_test.go), kept Cargo sessions ([rust-rebuilds.md](../reports/rust-rebuilds.md)), saved portable `--rustc`, Debian/Ubuntu GCC links, [bundled sysroot upload](../../internal/worker/rust_test.go) and [verified mount reuse](../../internal/rustcompile/sysroot_test.go).
-- [ ] **Procedural macros and Rust links**. Verified GNU driver/linker/startup/lib links checked by [offline fixture](../cookbook/development.md) (including client/worker macro loading). **Remaining:** full workspace comparisons.
+- [x] **Procedural macros and Rust links**. Verified GNU driver, linker, startup files, libraries and macro loading in the [offline fixture](../cookbook/development.md). [Four-worker workspace](../reports/rust-rebuilds.md#cargo-workspace-on-four-sortie-workers) matched plain Cargo through library edits, a macro change, failure and simulated worker loss.
 - [ ] **Large Cargo workspaces**. Verify 8-worker concurrency, LTO memory/concurrency caps, independent scan/compile limits, coordinated uploads, and cold vs runtime-warm full telemetry.
 - [ ] **Parallel Rust transfers**. Up to 4 on-demand Sortie connections/worker sharing locks/cache; verify offline fault handling and 1- vs 8-worker scaling.
 
