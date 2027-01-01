@@ -84,3 +84,11 @@ On 2027-01-01, Linux x86-64, GCC 16.2.1, Clang 23.1.7, GNU ld 2.47, LLD 23.1.7. 
 | Named archives around a wrapper in a response file | Program returned 1 | Program returned 2 | Program returned 2 |
 
 With explicit LLD, the caller followed by a single archive returned 2 and a whole archive followed by its caller returned 1, matching plain builds. Both traces confirmed LLD without retry. These tests cover explicit driver inputs. They do not establish equivalence for all runtime libraries a driver may add.
+
+At `6d3cdbb`, Go 1.27.5 and Zig 0.17.1 passed `GUST_TEST_ZIG=zig make check`, `make smoke`, `make traditional-smoke` and `make shimcheck`. The [strict coverage check](../cookbook/verification.md#review-test-coverage) exercised all 39 changed statements against `0a1055b` and all of `internal/linker`. The first handbook check flagged an unassigned roadmap item. Linking the passing tests and closing the item resolved it.
+
+The native matrix also passed with both driver families and the embedded shim. Reproduce the compatibility check with an existing native build.
+
+```sh
+scripts/headless.sh go test -count=1 -timeout 120s -v ./scripts/linkcheck -link-drivers=gcc,clang -linkers=lld -link-sizes=1,16 -link-rounds=2 -link-gust="$PWD/bin/gust"
+```
