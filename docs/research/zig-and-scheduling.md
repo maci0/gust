@@ -19,6 +19,8 @@ Checked 2027-01-01 against installed Go 1.27.5, Zig 0.17.1 and the [0.10.1 finge
 
 The [Go memory model](https://go.dev/ref/mem#Channel_communication) orders an unbuffered receive before the matching send completes. With two alternating buffers, sending the second waits until the consumer finishes hashing the first. In a local probe on 2027-01-01, three runs of eight fresh pure fingerprints each gave median times of 124 ms sequential and 98 ms with two 256 KiB buffers. Doubling them again saved less than 1 ms. CPU cost varied. These are component timings on a shared Ryzen 9 7950X, with the Zig files already in the OS page cache.
 
+Moving the second walk after hashing leaves more time for a file to change between inspection and open. On Linux, [open(2)](https://man7.org/linux/man-pages/man2/open.2.html) documents that `O_NOFOLLOW` rejects a symlink at the final path component, and `O_NONBLOCK` avoids waiting for a FIFO writer while regular files still use ordinary I/O. [Go's Unix file implementation](https://go.dev/src/os/file_unix.go) also avoids toggling nonblocking mode when it was requested at open. Checked 2027-01-01 on Go 1.27.5. An additional descriptor stat cost about 4.5 MB of heap per fresh mixed lookup in two four-iteration trials. The flags plus stat reduced mean wall time from 355 to 327 ms in that probe.
+
 ### Timing a delegated action
 
 Checked 2027-01-01 against the [Zig build system guide](https://ziglang.org/learn/build-system/) and the installed release sources, [0.16.0 build runner](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/compiler/build_runner.zig) and [0.17.1 Maker](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker.zig).
