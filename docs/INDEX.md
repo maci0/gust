@@ -85,7 +85,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Build on anything that can run a command](designs/providers.md) | In progress |
 | [Run several jobs per worker](designs/worker-slots.md) | Implemented |
 | [Compile where it finishes first](designs/scheduling.md) | Implemented |
-| [Prove Gust on real Zig projects](designs/project-coverage.md) | Planned |
+| [Prove Gust on real Zig projects](designs/project-coverage.md) | In progress |
 | [Make the hot path do less](designs/hot-path.md) | In progress |
 | [A command line that explains itself](designs/cli.md) | In progress |
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |

@@ -2,7 +2,7 @@
 kind: design
 topic: larger Zig projects
 audience: contributors
-status: planned
+status: in progress
 ---
 
 # Prove Gust on real Zig projects
@@ -13,14 +13,15 @@ Measure exact hit/pass coverage across realistic Zig graphs, catch coverage regr
 
 ## Current behavior
 
-Tests rely on the four-binary [examples/zig/build.zig](../../examples/zig/build.zig), missing shared modules, codegen steps, libraries, C sources, packages, and regressions that silently increase pass-throughs.
+The [generator](../../scripts/projectcheck/generate.go) adds a mixed graph alongside the four-binary [smoke test](../../examples/zig/build.zig) and independent [routing benchmark](../../scripts/routebench/main.go). Its [build script](../../scripts/projectcheck/build.zig) uses a compiled generator and a real local archive fetched by Zig, so it can run offline.
 
 ## Design
 
 ### Generated project
 
 `scripts/projectcheck` deterministically generates a project from `(seed, size)` (default 8; benchmarks 64/256):
-- Shared module used by all programs; 5-deep import chain; compiled codegen tool; changing build options; static + shared libs with consumers; unit tests (one toggleable failure); text/binary `@embedFile`; local + fetched `build.zig.zon` packages (`zig-pkg` [already works](zig-workers.md#current-behavior), including edits inside `zig-pkg`); one C file and one system lib (currently uncached); spaces/non-ASCII filenames.
+- All numbered programs import a shared module with a five-deep import chain and text/binary embeds. The first also reads generated code, build options, a local dependency and a fetched package under `zig-pkg`.
+- Other actions cover a static and a shared library with a consumer, a C source with a system library ([Linux client cache](zig-c-code.md)), a computed embed, and unit tests with a toggleable failure. Inputs include spaces and non-ASCII filenames.
 
 ### Expected coverage & phases
 
