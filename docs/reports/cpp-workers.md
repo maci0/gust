@@ -24,7 +24,7 @@ scripts/headless.sh go run ./scripts/cppcheck --gust bin/gust --part projects
 
 The hook requires a fresh explicit `-B` tree and literal top-level `project(... ASM)`. The module recognizes native Linux system `cc`, `gcc` and `clang` drivers and the stock compile rule. Only GCC worker placement was measured here. Assembly outside the preprocessed worker input set stays local. This checks placement and outputs, with no live network or speed claim.
 
-The Go suites for `internal/traditional` and `scripts/cppcheck` exercised all 72 statements in changed blocks against `d266d59`. Both the shell fallback and embedded Zig launcher were checked. During the broader test run an exported `ZIG_LOCAL_CACHE_DIR` redirected the unrelated Zig report test away from its synthetic `.zig-cache` output. Run that test without the override.
+The Go suites for `internal/traditional` and `scripts/cppcheck` exercised all 72 statements in changed blocks against `d266d59`. Both the shell fallback and embedded Zig launcher were checked. `make shimcheck`, `scripts/traditional-smoke.sh --require-shim` and `GUST_TEST_ZIG=zig make check` passed. An earlier run with `ZIG_LOCAL_CACHE_DIR` redirected the unrelated Zig report test away from its synthetic `.zig-cache` output. The Go fixture then reported a cache miss during a concurrent commit. Both passed with the override unset and the checkout fixed at `b9be9a7`.
 
 ## Four-worker Make and shell check
 
