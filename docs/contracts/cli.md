@@ -74,7 +74,9 @@ Each JSON trace line has an `event` field (filter stderr for lines starting with
 | `unavailable` | Auto route could not open `worker` (`reason` explains); build continues (`worker: "the relay"` means fallback to per-worker SSH) |
 | `pass` | Delegated to original compiler. Check `reason` and, for named Zig build steps, the artifact `name` in JSON |
 | `cache` | Cache entry discarded or not saved (`reason` explains) |
-| `summary` | Build totals (client hits, local compiles, remote submissions, pass-throughs) |
+| `summary` | Build totals (client hits, local compiles, completed remote actions, pass-throughs) |
+
+With a Zig worker pool, `summary.workers_requested` counts distinct workers reserved, including failed or cancelled opens. Zero means the scheduler requested no worker. A positive count can include reused sessions. Use `remote` events to identify which workers supplied results.
 
 `key` identifies the action. `remote` events include `worker`, `cached`, `sent_bytes`, `received_bytes` (uncompressed), `wire_sent_bytes`, `wire_received_bytes` (actual stream bytes), and `duration_ms` (empty fields omitted).
 
