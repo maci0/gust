@@ -64,7 +64,7 @@ func TestAmbiguousConfigDirectories(t *testing.T) {
 	f := Foreign{projectCache: cache, Search: []string{cache, generated}}
 	reject := func() {
 		t.Helper()
-		known := map[string]string{}
+		known := map[string]inputState{}
 		f.configHeaders(known)
 		if len(known) != 0 {
 			t.Fatal("unexpected input", known)
@@ -82,7 +82,7 @@ func TestAmbiguousConfigDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := Foreign{projectCache: alias, Search: []string{strings.Replace(generated, cache, alias, 1)}}
-	known := map[string]string{}
+	known := map[string]inputState{}
 	link.configHeaders(known)
 	if len(known) != 0 {
 		t.Fatal("followed a symlinked generated path")
@@ -106,6 +106,9 @@ func TestForeignNotesKeyMigration(t *testing.T) {
 	}
 	if old := store.Sum(append([]byte("gust-zig-foreign-v2\x00"), payload...)); p.Key() == old {
 		t.Fatal("old notes could miss a shadow beside a macro use")
+	}
+	if old := store.Sum(append([]byte("gust-zig-foreign-v3\x00"), payload...)); p.Key() == old {
+		t.Fatal("old notes could miss changes in header identity")
 	}
 	p.Foreign = nil
 	if p.Key() != p.Action.Key() {
@@ -219,6 +222,9 @@ func TestUncertainHeaderOperands(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, source := range []string{
+		"#include \"sub/../a.h\"",
+		"#if __has_include(<sub/../a.h>)",
+		"#define H \"sub/../a.h\"\n#include H",
 		"#include UNKNOWN",
 		"#define CMD \"other.h\"\n#include CMD",
 		"#define PATH <file.h>\n#include PATH",
@@ -244,6 +250,36 @@ func TestUncertainHeaderOperands(t *testing.T) {
 		if _, err := observed(t, p, "", "a.c"); err == nil {
 			t.Errorf("trusted %q", source)
 		}
+	}
+}
+
+func TestHeaderParentResolution(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "src/arch/a.c", "#include \"../../config.h\"\n")
+	put(t, dir, "config.h", "#define CONFIG 1\n")
+	put(t, dir, "other/config.h", "#define CONFIG 2\n")
+	if err := os.MkdirAll(filepath.Join(dir, "other/base/child"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	p, err := foreignPlan(t, dir, "build-obj", "src/arch/a.c", "-Isub/child")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Foreign.Search = p.Foreign.Search[:1]
+	facts, err := observed(t, p, "", "src/arch/a.c", "config.h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(facts, func(f Fact) bool {
+		return f.Path == dir+"/sub/child/../../config.h" && f.Hash == ""
+	}) {
+		t.Fatal("missing search path was cleaned before lookup")
+	}
+	if err := os.Symlink("other/base", filepath.Join(dir, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := observed(t, p, "", "src/arch/a.c", "config.h"); err == nil {
+		t.Fatal("a parent crossed a directory symlink")
 	}
 }
 

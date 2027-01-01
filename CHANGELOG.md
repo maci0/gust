@@ -5,7 +5,7 @@
 ### Fixed
 
 - Rust packages loading procedural macros now compile locally by default. This prevents silent changes when a macro uses a private input. [Self-contained consumers](docs/cookbook/traditional.md#procedural-macro-inputs) can opt in and rebuild once with fresh keys.
-
+- On Linux, Zig C builds now detect when two headers become links to one file or separate copies, even when their bytes match. Gust verifies leading `../` in header names and leaves ambiguous parent paths uncached. Existing Linux C, translation and system-library cache entries rebuild once.
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
 - Cancelling a queued job just after worker assignment now releases the unused slot and clears its active count.
 - `gust workers list` distinguishes same-named workers on different provider commands, including those behind a shared SSH gateway.

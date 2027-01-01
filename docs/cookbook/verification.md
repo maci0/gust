@@ -36,6 +36,14 @@ The [retained-cache test](../../internal/app/cobject_test.go) seeds a Zig manife
 scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/app -run '^TestRetainedCManifestShadow$' -count=1
 ```
 
+Check [header identity](../../internal/app/cobject_test.go) with fresh Zig project caches and a retained Gust store. Each change between linked and separate headers must match fresh plain Zig, then replay from Gust. The `sub/../optional.h` existence test must compile locally each time. The `../optional.h` probe must detect a new search directory and hit on replay.
+
+```sh
+for compiler in zig zig16; do
+    scripts/headless.sh env GUST_TEST_ZIG="$compiler" go test ./internal/app -run '^TestCHeaderIdentity$' -count=1 -v || exit 1
+done
+```
+
 ## Zig translation
 
 On Linux, `GUST_TEST_ZIG=zig make check` runs the [translation fixture](../../internal/app/translate_test.go) with Zig 0.17.1 and the Go fallback shim. To check the embedded shim, point the same fixture at the built binary. It compares generated Zig bytes with plain builds, including header edits, a new shadowing file, an optional header, macros, target changes, unsupported options and compiler errors.

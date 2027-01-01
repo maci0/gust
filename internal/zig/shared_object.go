@@ -44,11 +44,6 @@ func (p *Plan) planShared(src *sources) error {
 		if arg == "-target" && (i+1 == len(p.Args) || p.Args[i+1] != "native" && !strings.Contains(p.Args[i+1], "-linux")) {
 			return errors.New("shared library cache requires a Linux target")
 		}
-		// Cleaning a parent traversal can cross a symlink differently
-		// from Zig. Leave this spelling to the original compiler.
-		if foreignFile(arg) && slices.Contains(strings.Split(arg, "/"), "..") {
-			return errors.New("ambiguous linker input path")
-		}
 	}
 	for _, path := range p.Foreign.Inputs {
 		if !sharedObject(path) && filepath.Ext(path) != ".a" && filepath.Ext(path) != ".o" {

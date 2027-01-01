@@ -44,6 +44,16 @@ Retain the project cache location for `addConfigHeader`. Before compiling, snaps
 
 Use a harmless unrelated path in unit and compiler tests. Change its contents and require a hit. Edit the included header, shadow it beside the source and in an earlier include directory, and require misses with the expected program output. Check ambiguous input, restoration after undo and the pinned public survey. Compare dependency counts and scanner cost with version 2.
 
+### Header paths and aliases
+
+The [Linux comparison](../research/zig-c-inputs.md#header-paths-and-file-identity) found two stale hits. Move the client request key to version 4, leaving pure Zig and portable C objects unchanged. Decline ambiguous parent traversals in header operands, explicit source names and search directories before path cleaning can remove a lookup. Apply the same rules to quoted macros and translation.
+
+Two names for one file can make `#pragma once` skip an inclusion. Compare the file relationships across all regular inputs and lookup candidates using the device and inode from each existing stat. In sorted path order, record which earlier path names the same file. Include this relationship in the result key and check it on lookup even when bytes match. Keep machine identifiers out of the key. New timestamps must still force content verification.
+
+Keep leading parent components in header names such as `../../cs_priv.h`. Check the original lookup from each search directory alongside the cleaned path. Preserve absent candidates. For regular files with parent components, require actual resolution to agree with the cleaned path on publication and replay. Leave interior parents such as `sub/../optional.h` uncached.
+
+Compare cold, changed and repeated objects against fresh plain Zig on both versions. Cover links becoming copies, copies becoming links and a newly created parent path. Keep ordinary header replays and undo hits. Test key migration and check the existing C, translation and shared link fixtures for regressions.
+
 ### What stays with Zig
 
 Gust leaves clock macros, assembler file reads, computed header queries, ambiguous include operands, unknown compiler flags (including `-include` and plugins), non-Linux clients and C-toolchain environment variables other than `CC` uncached. The clock and assembler checks cover `__DATE__`, `__TIME__`, `__TIMESTAMP__`, `.incbin` and `.include`.
