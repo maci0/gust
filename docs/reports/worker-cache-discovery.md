@@ -9,6 +9,19 @@ date: 2027-01-01
 
 The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
 
+## First 100 trials before discovery
+
+On 2027-01-02, both baselines completed 100 trials, each containing four measured builds and two plain Zig reference builds. No trials were dropped. The client kept all work on its own machine in the primary sample, even though four workers were configured. On a fresh checkout, the sum of reserved worker counts was 393 across the 100 builds. **Zero workers returned an action in those builds.** The separate host control did complete remote actions using worker processes.
+
+| Phase | Four VMs available, client hits / worker hits / misses | Four processes on X570, client hits / worker hits / misses |
+| --- | ---: | ---: |
+| First build | 0 / 0 / 1,400 | 0 / 153 / 1,247 |
+| Unchanged rebuild | 1,400 / 0 / 0 | 1,400 / 0 / 0 |
+| Fresh client | 0 / 0 / 1,400 | 0 / 230 / 1,170 |
+| Edit | 1,200 / 0 / 200 | 1,200 / 0 / 200 |
+
+The [primary client](cache-discovery/fleet-baseline.jsonl) used an AMD Ryzen 9 7950X with a shared SSH gateway to four Sortie VMs. The [X570 control](cache-discovery/control-baseline.jsonl) ran on a Ryzen 9 5950X. Both ran on shared Linux x86-64 hosts. No pass-throughs or retries occurred. Worker and Zig caches could persist. The headless runner requested 8 GiB and 2,800 tasks locally and 8 GiB and 2,000 tasks on the second host. Enforced systemd limits could not be verified. The first measurements overlapped other checks. Timing and resource counters describe the observed conditions. Do not infer a speedup from them alone.
+
 ## Publish each batch
 
 Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). Keep previous observations. The [Pages workflow](../../.github/workflows/pages.yml) checks the data and builds one self-contained page when report inputs land on main. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
