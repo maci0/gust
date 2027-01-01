@@ -34,6 +34,50 @@ func BenchmarkCapture(b *testing.B) {
 	}
 }
 
+// Preserve the original filesystem layout when comparing subsequent
+// installs. Rewriting fixture bytes can hide expensive sparse extents.
+func BenchmarkInstallCaptured(b *testing.B) {
+	if *captureInput == "" {
+		b.Skip("set -capture-input to a compiler output on the test filesystem")
+	}
+	f, err := Describe(*captureInput, "app")
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, method := range []string{"import", "try-clone", "capture"} {
+		b.Run(method, func(b *testing.B) {
+			s, err := Open(b.TempDir())
+			if err != nil {
+				b.Fatal(err)
+			}
+			switch method {
+			case "import":
+				err = s.Import(f, *captureInput)
+			case "try-clone":
+				err = Atomic(s.Blob(f.Hash), 0600, func(w io.Writer) error {
+					in, err := os.Open(*captureInput)
+					if err != nil {
+						return err
+					}
+					defer in.Close()
+					return verifiedClone(w.(*os.File), in, f)
+				})
+			case "capture":
+				_, err = s.captureFile(*captureInput, f.Path, MaxBytes)
+			}
+			if err != nil {
+				b.Fatal(err)
+			}
+			dest := filepath.Join(b.TempDir(), f.Path)
+			for b.Loop() {
+				if err := s.Install(f, dest); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func benchmarkCapture(b *testing.B, data []byte) {
 	s, err := Open(b.TempDir())
 	if err != nil {

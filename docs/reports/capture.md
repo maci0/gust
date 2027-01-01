@@ -7,7 +7,13 @@ date: 2027-01-01
 
 # Cold output capture
 
-The first measurements below use revision `b2d8046`. Its unconditional attempt to clone every output of 1 MiB or larger exposed slower clean restores on Btrfs.
+The initial revision `b2d8046` tried to clone every output of 1 MiB or larger, exposing slower clean restores on Btrfs. The revised design skips files whose allocated blocks fall short of their logical size.
+
+## Restoring the original sparse layout
+
+Three batches of 50 verified installs each on Btrfs preserved the [Zig fixture's sparse layout](../research/zig-and-scheduling.md#reusing-sparse-outputs) at capture. Median time per install was **6.67 ms** after the original sequential import, **10.18 ms** after a reflink and **6.80 ms** after revised capture. The candidate traded lower write volume on sparse files for faster subsequent restores. Block allocation only guides the copy choice. All paths check contents.
+
+## First revision
 
 Capturing a newly written **10,465,122-byte Zig executable** took **11.17 → 7.72 ms** on Btrfs (1.45×) and **12.96 → 10.58 ms** on tmpfs (1.22×). Gust 0.10.1 hashed the source twice. The [candidate](../../internal/store/capture.go) opens it once, stages it privately and compares the staged bytes with the source while computing one SHA-256 digest. It still checks the path and metadata before atomic publication.
 
@@ -68,9 +74,15 @@ Alternate the first binary of each pair.
 ```sh
 for fs in "$PWD/.scratch/bench" /tmp; do
     for version in old new new old old new new old old new; do
-        scripts/headless.sh env TMPDIR="$fs" ".scratch/store-$version.test" -test.run '^$' -test.bench Capture -test.benchtime=40x -test.benchmem -capture-input .scratch/zig-exe || exit 1
+        scripts/headless.sh env TMPDIR="$fs" ".scratch/store-$version.test" -test.run '^$' -test.bench '^BenchmarkCapture$' -test.benchtime=40x -test.benchmem -capture-input .scratch/zig-exe || exit 1
     done
 done
+```
+
+On the revised candidate, compare repeated installs after a sequential import, a clone where supported and normal capture.
+
+```sh
+scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" .scratch/store-new.test -test.run '^$' -test.bench '^BenchmarkInstallCaptured$' -test.benchtime=50x -test.count 3 -capture-input .scratch/zig-exe
 ```
 
 Build the candidate and use the verified release as the baseline.

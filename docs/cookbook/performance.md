@@ -20,14 +20,14 @@ Targeted microbenchmarks:
 | --- | --- |
 | Startup cost | `scripts/headless.sh env GUST_TEST_ZIG=zig go test -run '^$' -bench Preflight -benchmem ./internal/zig` |
 | Source scanning | `scripts/headless.sh env GUST_TEST_ZIG=zig go test -run '^$' -bench Scanner -benchmem ./internal/zig` |
-| Cold output capture | `scripts/headless.sh go test -run '^$' -bench Capture -benchmem ./internal/store` |
+| Cold output capture | `scripts/headless.sh go test -run '^$' -bench '^BenchmarkCapture$' -benchmem ./internal/store` |
 | Verified cache hits and restores | `scripts/headless.sh go test -run '^$' -bench 'Output|Verify' -benchmem ./internal/store` |
 | Transfer cost | `scripts/headless.sh go test -run '^$' -bench WorkerTransfer -benchmem ./internal/worker` |
 | Single compiler call | `make shimbench` |
 
 In the store benchmark, `Noted` primes and checks a settled note before measuring hits. `Compare` removes the note to force a rehash. `Rewrite` materializes every output. See [output measurements](../reports/outputs.md).
 
-[Capture](../../internal/store/capture_bench_test.go) rewrites the compiler output and removes the previous blob outside the timer. Each iteration checks the manifest and published bytes. Include a real Zig executable and set `TMPDIR` to exercise the checkout filesystem.
+[Capture](../../internal/store/capture_bench_test.go) rewrites the compiler output and removes the previous blob outside the timer. Each iteration checks the manifest and published bytes. `InstallCaptured` measures repeated installs while preserving the compiler's original file layout at capture. Include a real Zig executable and set `TMPDIR` to exercise the checkout filesystem.
 
 ```sh
 mkdir -p .scratch/bench

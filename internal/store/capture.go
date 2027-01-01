@@ -36,7 +36,7 @@ func (s *Store) captureFile(path, name string, remaining int64) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	f.Hash, err = captureDigest(out, in, f.Size)
+	f.Hash, err = captureDigest(out, in, f.Size, info.Sys().(*syscall.Stat_t).Blocks)
 	if err == nil {
 		err = out.Chmod(0600)
 	}
@@ -82,9 +82,15 @@ type captureBuffer struct{ staged, source [16 << 10]byte }
 // Keep at most 128 KiB idle. Concurrent captures never wait for scratch.
 var captureBuffers = make(chan *captureBuffer, 4)
 
+// Cloning can flush dirty data and preserve a costly layout on every
+// restore. Use Linux's 512-byte block count only as a hint to avoid holes.
+func preferClone(size, blocks int64) bool {
+	return size >= 1<<20 && blocks >= (size+511)/512
+}
+
 // A fresh file can change without a new timestamp. Compare every staged
 // byte with a second read of the source while hashing only the staged copy.
-func captureDigest(out, in *os.File, size int64) (string, error) {
+func captureDigest(out, in *os.File, size, blocks int64) (string, error) {
 	var buf *captureBuffer
 	select {
 	case buf = <-captureBuffers:
@@ -97,8 +103,7 @@ func captureDigest(out, in *os.File, size int64) (string, error) {
 		default:
 		}
 	}()
-	// Reflinking can flush dirty data. Pay that cost only on large files.
-	if size < 1<<20 || clone(out, in) != nil {
+	if !preferClone(size, blocks) || clone(out, in) != nil {
 		// Hide File.ReadFrom so neither copy_file_range nor the generic
 		// fallback can bypass the supplied buffer.
 		dst := struct{ io.Writer }{out}

@@ -115,7 +115,7 @@ func TestCaptureCopyErrors(t *testing.T) {
 		if size == 4 {
 			out.Close()
 		}
-		_, err = captureDigest(out, in, size)
+		_, err = captureDigest(out, in, size, 1)
 		if err == nil || (size == 4 && !errors.Is(err, os.ErrClosed)) {
 			t.Fatal(size, err)
 		}
@@ -124,6 +124,32 @@ func TestCaptureCopyErrors(t *testing.T) {
 		}
 		in.Close()
 		out.Close()
+	}
+}
+
+func TestCaptureSparseOutput(t *testing.T) {
+	const size = 1 << 20
+	if preferClone(size-1, 2048) || !preferClone(size, 2048) ||
+		preferClone(size+1, 2048) || !preferClone(size+1, 2049) {
+		t.Fatal("wrong size or partial block boundary")
+	}
+	s := newStore(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app")
+	if err := os.WriteFile(path, []byte("header"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, size+1); err != nil {
+		t.Fatal(err)
+	}
+	files, err := s.Capture(dir)
+	if err != nil || len(files) != 1 {
+		t.Fatal(files, err)
+	}
+	want := make([]byte, size+1)
+	copy(want, "header")
+	if got, err := os.ReadFile(s.Blob(files[0].Hash)); err != nil || !bytes.Equal(got, want) || files[0].Hash != Sum(want) {
+		t.Fatal("sparse output lost bytes", err)
 	}
 }
 
