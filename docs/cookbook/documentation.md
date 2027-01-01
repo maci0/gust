@@ -77,7 +77,7 @@ On Linux, use an installed Mermaid CLI (`mmdc`), its headless Chromium and Bubbl
 )
 ```
 
-Expect two numbered SVGs per theme. Check that each has a title and description. Inspect both at 328 px and 830 px available width in both themes. Keep the reading direction consistent. Show the [distributed build](../../README.md#how-distributed-compilation-works) branching into independent compilations on different workers and joining into one executable. Keep the workers side by side and text legible with no clipping or overlap. Put protocol detail in the [full exchange](../architecture/build.md#one-compilation-across-the-network). Remove the generated previews after review.
+Expect two numbered SVGs per theme. Check that each has a title and description. Preserve the [original cache diagram](../../README.md#how-it-works). Show the [distributed build](../../README.md#how-distributed-compilation-works) in the same section with each worker above its output object. Follow both files back to the machine that links them. Inspect the diagram at 328 px and 830 px in both themes for clipping or overlap. Put protocol detail in the [full exchange](../architecture/build.md#one-compilation-across-the-network). Remove the generated previews after review.
 
 ## Publish it
 
