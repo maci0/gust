@@ -54,6 +54,7 @@ test('offline report runs on all phases and routes without an external script',(
   runInNewContext(html.split('<script>')[1].split('</script>')[0],{document},{timeout:3000});
   assert.match(elements.cards.innerHTML,/actions reused/);
   const matched=JSON.parse(html.match(/const data=(.*);/)[1]).fleet.candidate.length/4;
+  const control=JSON.parse(html.match(/const data=(.*);/)[1]).control.candidate.length/4;
   assert.equal(elements.cards.innerHTML.split('>'+matched+' / 100 trials').length-1,2);
   assert.match(elements.finding.innerHTML,new RegExp(matched+' matched trials'));
   assert.match(elements.paths.innerHTML,/Multiplication object/);
@@ -63,6 +64,8 @@ test('offline report runs on all phases and routes without an external script',(
   assert.match(elements.scales.innerHTML,/1,000,000,000/);
   for(const button of buttons){
     button.onclick();
+    assert.equal(elements.restart.hidden,button.dataset.route!=='control'||control<58);
+    if(!elements.restart.hidden) assert.match(elements.restart.innerHTML,/Omitting pair 58/);
     for(const phase of ['first','warm','fresh','edit']){
       elements.phase.value=phase;
       elements.phase.onchange();

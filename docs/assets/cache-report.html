@@ -139,6 +139,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <div class="space"><div class="eyebrow" id="tag"></div><h2 id="heading"></h2><p class="intro" id="setup"></p></div>
   <div id="cards" class="cards"></div>
   <div class="notice" id="finding"></div>
+  <aside class="panel details" id="restart" hidden></aside>
   <div id="distribution"></div>
   <div class="more"><a href="#placement">Follow two objects ↓</a><a href="#scale">Simulated scale ↓</a><a href="#method">Method &amp; data ↓</a></div>
  </section>
@@ -183,7 +184,8 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <p><b>A hit</b> reuses an accepted client result or a worker result reported as cached. A miss requires a local or remote compilation. The denominator excludes pass-throughs. A requested worker may lose a race with the client. Only completed remote actions count toward worker use.</p>
   <p><b>Primary outcome</b> is the change in fresh-client hit rate on the automatic route. Each before and after trial shares a number, source size and expected behavior. Numbered inputs differ by 97 in the seed so the second version cannot inherit the first version's exact numbered keys. Common inputs can still carry over.</p>
   <p>Compare each pair separately. The two-sided exact sign test doubles the smaller binomial tail, excluding ties. All ties give no evidence of a change. The baseline runs first. Changes in load and cache history limit independence. The other phases and routes are descriptive. This sample cannot establish a hit rate for every project or a fleet of millions.</p>
-  <p>Protocol bytes cover the traced worker actions and directory messages separately. The CSV includes elapsed and CPU microseconds, peak KiB, filesystem block operations, source and result bytes, retries and lookup counts. Downloading saves every published phase on the selected route.</p>
+  <p><b>Measurement limits.</b> The main client is a Ryzen 9 7950X using four VMs behind a shared gateway. The control is a Ryzen 9 5950X running four local worker processes. Both use Linux x86-64 and Go 1.27.5. Session lifetime is one minute. Other activity overlapped the runs. CPU and memory limits could not be independently verified on both hosts.</p>
+  <p>Protocol bytes cover the traced worker actions and directory messages separately. The CSV includes elapsed and CPU microseconds, peak KiB, Linux filesystem block operations, source and result bytes, retries and lookup counts. Downloading saves every complete published trial on the selected route. Interrupted attempts are documented separately.</p>
   <div class="labels"><a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md">Measurement protocol ↗</a>
    <a href="https://github.com/ywy50/gust/blob/main/docs/designs/result-index.md">Discovery design ↗</a>
    <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">Source data ↗</a></div>
