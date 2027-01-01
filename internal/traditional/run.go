@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"gust/internal/linker"
 )
 
 type Options struct {
@@ -40,6 +42,10 @@ func (o Options) trace(tool, decision string) {
 
 // Run forwards all tool args unchanged (incl. make -j and Cargo --) with child-only env overrides.
 func Run(ctx context.Context, tool string, args []string, opts Options) int {
+	if err := linker.Validate(os.Getenv("GUST_LINKER")); !opts.NoCache && err != nil {
+		fmt.Fprintln(os.Stderr, "gust:", err)
+		return 2
+	}
 	if tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
@@ -88,6 +94,9 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		opts.trace(tool, "pass through")
 	case tool == "cargo":
 		configureCargo(cmd, args, opts)
+		if done := prepareRustLink(cmd, tool, args, opts); done != nil {
+			defer done()
+		}
 		if opts.CargoWrapper != "" && !terminalInput() {
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			cmd.WaitDelay = 2 * time.Second
@@ -105,6 +114,10 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			}()
 		}
 	case tool == "rustc":
+		if done := prepareRustLink(cmd, tool, args, opts); done != nil {
+			defer done()
+			break
+		}
 		c := selectRust(opts)
 		if c.program == "" || c.wrapped(exe) {
 			opts.trace(tool, "no automatic wrapper")

@@ -182,11 +182,12 @@ type rustPool struct {
 
 func runCargo(ctx context.Context, opts options, args []string) int {
 	// Subprocess of "gust cargo run" may invoke gust; outer wrapper belongs to another workspace.
-	if name := filepath.Base(os.Getenv("RUSTC_WRAPPER")); name == rustLauncher || name == "gust-rustc" {
+	if name := filepath.Base(os.Getenv("RUSTC_WRAPPER")); name == rustLauncher || name == "gust-rustc" || name == traditional.RustLinkWrapper {
 		os.Unsetenv("RUSTC_WRAPPER")
 		os.Unsetenv(rustSocket)
+		os.Unsetenv(traditional.RustLinkDir)
 	}
-	o := traditional.Options{Trace: opts.trace, Local: opts.local, NoCache: opts.bypass}
+	o := traditional.Options{Trace: opts.trace, TraceJSON: opts.json, Local: opts.local, NoCache: opts.bypass}
 	native := func() int { return traditional.Run(ctx, "cargo", args, o) }
 	cfg, err := fleet.Load(opts.names, opts.via)
 	if err != nil {
@@ -395,7 +396,8 @@ func nativeMetrics(out worker.Outcome) *rustRemoteMetrics {
 
 func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) (store.Result, error), record func(context.Context) (*rustcompile.Reply, error)) *rustcompile.Reply {
 	start := time.Now()
-	pkg := rustcompile.Environment(req.Env)["CARGO_PKG_NAME"]
+	env := rustcompile.Environment(req.Env)
+	pkg := env["CARGO_PKG_NAME"]
 	args, removed := rustcompile.ForRemote(req.Args)
 	p, err := rustcompile.Parse(args)
 	if err != nil {
@@ -410,6 +412,9 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 		b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: err.Error(), Scan: scan, ScanWait: scanWait, Probe: probe})
 		_, _ = b.localSlots.Run(b.Context, executeLocal)
 		return nil
+	}
+	if env[traditional.RustLinkDir] != "" {
+		return local(fmt.Errorf("opt-in Rust link on client"))
 	}
 	if slices.Contains(b.localPackages, pkg) {
 		return local(fmt.Errorf("package selected by GUST_RUST_LOCAL_PACKAGES"))

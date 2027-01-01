@@ -21,7 +21,7 @@ func rustLinkSkip(args []string) string {
 		switch key {
 		case "--test", "-g", "-O", "-v", "--verbose":
 			continue
-		case "--print", "-vV", "-V", "--version", "--help":
+		case "--print", "-vV", "-V", "--version", "--help", "-":
 			return "compiler query"
 		case "--crate-name", "--crate-type", "--target", "--emit", "--edition", "--out-dir",
 			"--error-format", "--json", "--cfg", "--check-cfg", "--cap-lints", "--force-warn",
@@ -87,12 +87,12 @@ func rustLinkArgs(args []string) ([]string, bool) {
 			native = true
 		case "-o", "-L":
 			i++
-			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "@") {
+			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "@") || strings.HasPrefix(args[i], "-") {
 				return nil, false
 			}
 			path := args[i]
 			if arg == "-o" {
-				if output || path == "-" {
+				if output {
 					return nil, false
 				}
 				output = true
