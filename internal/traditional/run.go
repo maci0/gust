@@ -174,9 +174,13 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 }
 
 func terminalInput() bool {
-	// Use winsize ioctl (not char-device check, which matches /dev/null) to detect real TTYs/PTYs.
+	return IsTerminal(os.Stdin)
+}
+
+// IsTerminal excludes character devices such as /dev/null.
+func IsTerminal(f *os.File) bool {
 	var size [4]uint16
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&size)))
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&size)))
 	return errno == 0
 }
 

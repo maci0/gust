@@ -71,6 +71,12 @@ func TestC3Pass(t *testing.T) {
 	if code, _, _ := c3Invoke(t, "c3c", "build"); code != 13 {
 		t.Fatal(code)
 	}
+	t.Setenv("GUST_CACHE_DIR", "")
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CACHE_HOME", "")
+	if code, _, _ := c3Invoke(t, "c3c", "build"); code != 13 {
+		t.Fatal("no cache home", code)
+	}
 }
 
 const c3Project = `{"target":"linux-x64","cpu":"generic","output":".","sources":["test.c3"],
@@ -117,6 +123,7 @@ func TestC3Release(t *testing.T) {
 	write(provider, `#!/bin/sh
 set -eu
 test "$#" = 4 && test "$1" = exec && test "$2" = gust-test && test "$3" = --
+if test -f "$C3_WORK/touch"; then touch "$C3_WORK/project/test.c3"; fi
 exec env -i PATH=/bin:/usr/bin HOME="$C3_WORK/worker" sh -c "$4"
 `, 0700)
 	t.Setenv("GUST_SORTIE", provider)
@@ -198,6 +205,22 @@ exec env -i PATH=/bin:/usr/bin HOME="$C3_WORK/worker" sh -c "$4"
 		}
 	}
 	write("test.c3", c3Source, 0644)
+	if code, _, diag := c3Invoke(t, strings.Fields("--trace=json c3c "+strings.Replace(c3Object, "--emit-only test", "--emit-only absent", 1))...); code != 0 || !strings.Contains(diag, "output or inputs changed") {
+		t.Fatal("absent module", diag)
+	}
+	t.Run("terminal", func(t *testing.T) {
+		pty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+		if err != nil {
+			t.Skip("no PTY")
+		}
+		defer pty.Close()
+		saved := os.Stdout
+		os.Stdout = pty
+		defer func() { os.Stdout = saved }()
+		if code := runC3(t.Context(), options{local: true}, strings.Fields(c3Object+" -q")); code != 0 {
+			t.Fatal("terminal", code)
+		}
+	})
 	t.Setenv("GUST_ROUTE", "invalid")
 	if code, _, _ := c3Invoke(t, strings.Fields("c3c "+c3Object)...); code != 2 {
 		t.Fatal(code)
@@ -216,6 +239,21 @@ exec env -i PATH=/bin:/usr/bin HOME="$C3_WORK/worker" sh -c "$4"
 	e = check(c3Object, obj, "remote")
 	if !e.Cached || e.Sent != 0 || e.ToolSent != 0 {
 		t.Fatal("missed worker hit")
+	}
+	t.Setenv("GUST_CACHE_DIR", filepath.Join(root, "blocked-cache"))
+	blocked := filepath.Join(root, "blocked-cache", "actions")
+	if err := os.MkdirAll(blocked, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(blocked, e.Key[:2]), "blocked", 0600)
+	if e := check(c3Object, obj, "remote"); e.Reason != "cache write failed" {
+		t.Fatal("missed cache failure")
+	}
+	t.Setenv("GUST_CACHE_DIR", filepath.Join(root, "during-edit"))
+	write(filepath.Join(root, "touch"), "", 0600)
+	check(c3Object, obj, "retry,local")
+	if err := os.Remove(filepath.Join(root, "touch")); err != nil {
+		t.Fatal(err)
 	}
 	write("test.c3", strings.Replace(c3Source, "42", "52", 1), 0644)
 	e = check(c3Object, obj, "remote")

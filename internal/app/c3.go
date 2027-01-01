@@ -82,7 +82,7 @@ func runC3(ctx context.Context, opts options, args []string) int {
 	}
 	e.Event = "local"
 	// C3 detects colour on stdout. Preserve that decision when teeing the stream.
-	if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 && !slices.Contains(args, "--ansi=no") && !slices.Contains(args, "--ansi=yes") {
+	if traditional.IsTerminal(os.Stdout) && !slices.Contains(args, "--ansi=no") && !slices.Contains(args, "--ansi=yes") {
 		cmd.Args = append(cmd.Args, "--ansi=yes")
 	}
 	cmd.Stdin = os.Stdin
