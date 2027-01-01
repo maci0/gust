@@ -124,6 +124,7 @@ func rememberTool(cache, key string, t Tool) {
 type runnerRecord struct {
 	Path  string
 	Stamp store.Stamp
+	Hash  string
 }
 
 func runnerFile(cache, key, id string) string {
@@ -140,19 +141,42 @@ func recallRunner(cache, key, id string) string {
 	if err != nil || !info.Mode().IsRegular() || store.StampOf(info) != r.Stamp {
 		return ""
 	}
+	// A freshly compiled Maker must be usable immediately. Verify its bytes
+	// on every reuse until one successful check with a settled timestamp.
+	if r.Hash != "" {
+		file, err := store.Describe(r.Path, bootstrapName)
+		if err != nil || file.Hash != r.Hash {
+			return ""
+		}
+		if r.Stamp.SettledAt(time.Now()) {
+			r.Hash = ""
+			saveRunner(cache, key, id, r)
+		}
+	}
 	return r.Path
 }
 
 func rememberRunner(cache, key, id, path string) {
 	info, err := os.Lstat(path)
-	if err != nil {
+	if err != nil || !info.Mode().IsRegular() {
 		return
 	}
-	stamp := store.StampOf(info)
-	if !stamp.SettledAt(time.Now()) {
-		return
+	r := runnerRecord{Path: path, Stamp: store.StampOf(info)}
+	if !r.Stamp.SettledAt(time.Now()) {
+		if filepath.Base(path) != bootstrapName {
+			return
+		}
+		file, err := store.Describe(path, bootstrapName)
+		if err != nil {
+			return
+		}
+		r.Hash = file.Hash
 	}
-	if data, err := json.Marshal(runnerRecord{path, stamp}); err == nil {
+	saveRunner(cache, key, id, r)
+}
+
+func saveRunner(cache, key, id string, r runnerRecord) {
+	if data, err := json.Marshal(r); err == nil {
 		remember(runnerFile(cache, key, id), data)
 	}
 }

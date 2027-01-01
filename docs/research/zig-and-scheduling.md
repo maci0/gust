@@ -45,6 +45,8 @@ Checked 2027-01-01 with Zig 0.16.0 and 0.17.1. The [GNU ar manual](https://sourc
 
 Checked 2027-01-01 on Linux x86-64 with Zig 0.17.1. The [build system](https://ziglang.org/learn/build-system/) executes a project's graph through a separate program. In [main.zig, build dispatch and jitCmdInner](https://codeberg.org/ziglang/zig/src/tag/0.17.1/src/main.zig#L352), Zig builds [compiler/Maker.zig](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker.zig) for the native host, stripped and safety checked. `ZIG_DEBUG_CMD` requests a debug runner. Zig supplies the compiler, library, global cache and random seed to that executable. The 0.16.0 [runner](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/compiler/build_runner.zig) imports the project itself.
 
+Zig's [environment check](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/zig.zig#L996) tests key presence, so even an empty `ZIG_DEBUG_CMD` requests a debug runner.
+
 **Probe.** The 0.17.1 discovery command `zig build --gust-find-maker` with an empty global cache took 57.46 s, 57.61 CPU seconds and 1,210,092 KiB peak RSS before the expected unknown-option error. The same command took 0.01 s on repeat. No project was present. Building the installed Maker source directly with the same Zig, `-OReleaseSafe -fstrip -fno-llvm` and three compiler threads took 3.92 s and 337,516 KiB. That executable produced the same unknown-option diagnostic. The self-hosted backend emitted a much larger executable (38,933,444 versus 4,638,952 bytes). Single samples isolate startup. They establish neither project parity nor a whole-build speedup.
 
 ### Build runner

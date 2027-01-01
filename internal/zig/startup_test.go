@@ -21,6 +21,11 @@ const fakeRoot = "GUST_TEST_FAKE_ROOT"
 // answers of a native executable named zig.
 func TestMain(m *testing.M) {
 	root := os.Getenv(fakeRoot)
+	// Compiler actions clear the fixture environment. Never let an
+	// unexpected bootstrap recursively run the suite in the fake compiler.
+	if filepath.Base(os.Args[0]) == "zig" && len(os.Args) > 1 && os.Args[1] == "build-exe" {
+		os.Exit(3)
+	}
 	if root == "" || filepath.Base(os.Args[0]) != "zig" {
 		os.Exit(m.Run())
 	}
