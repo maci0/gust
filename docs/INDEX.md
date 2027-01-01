@@ -125,6 +125,8 @@ Primary-source notes with dates and takeaways for Gust.
 
 ## Reports
 
+- [C3 program cache and live object parity](reports/c3.md)
+
 - [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md)
 
 ## Templates

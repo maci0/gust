@@ -143,7 +143,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### C3 programs and objects
 
-The [C3 tests](../../internal/app/c3_test.go) compare cached freestanding executables, libraries and distributed selected objects to plain static C3 0.8.7. The [clock and system-link inputs](../research/c3.md) still prevent general native project caching. Verify placement on enrolled workers with the upstream nolibc project.
+- [x] **Freestanding C3 0.8.7**. [Tests](../../internal/app/c3_test.go) cover executables, source libraries, distributed objects and fallback. [Four live workers](../reports/c3.md) matched the upstream nolibc object byte-for-byte. Client replay reached 1.47× on the project. The [clock and system-link inputs](../research/c3.md) still prevent general native project caching.
 
 ### 6. Cargo and Rust
 

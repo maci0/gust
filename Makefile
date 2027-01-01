@@ -89,6 +89,11 @@ ccodecheck: build
 cosmocheck: build
 	scripts/headless.sh $(GO) run ./scripts/cosmocheck
 
+.PHONY: c3check
+C3_MODE ?= --offline
+c3check: build
+	scripts/headless.sh bash scripts/c3check.sh bin/gust "$(C3_PROJECT)" "$(C3_MODE)"
+
 distcccheck: build
 	scripts/headless.sh $(GO) run ./scripts/distcccheck
 

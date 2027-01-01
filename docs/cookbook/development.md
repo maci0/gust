@@ -64,6 +64,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
 | `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
+| `make c3check` | Verify the pinned C3 release, compare the public nolibc program and check object placement with an offline worker. Set `C3_PROJECT` to an existing nolibc directory and put static 0.8.7 on `PATH` to skip downloads. |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |

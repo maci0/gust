@@ -51,6 +51,15 @@ jobs:
             make projectcheck PROJECTCHECK_FLAGS="--size 64 --jobs 16"
             make reprocheck
           fi
+      - name: Compare the C3 0.8.7 nolibc project and selected object
+        if: github.event_name == 'pull_request'
+        run: |
+          if scripts/headless.sh bwrap --unshare-all --ro-bind / / -- /bin/true; then
+            make c3check
+          else
+            echo '::warning::Bubblewrap unavailable, verifying local C3 outputs only'
+            make c3check C3_MODE=--local
+          fi
       - name: Check the generated graph on Zig 0.16.0
         shell: bash
         run: |
