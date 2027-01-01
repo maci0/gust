@@ -90,7 +90,12 @@ test('offline report runs on all phases and routes without an external script',a
   assert.equal(elements.proof.hidden,natural.baseline.length===0);
   assert.equal(elements.download.disabled,natural.baseline.length===0);
   for(const {size} of pilots) assert.match(elements.attempts.innerHTML,new RegExp(' · '+size+'<'));
+  assert.match(elements.attempts.innerHTML,/7950X · Gateway/);
+  if(pilots.some(p=>p.baseline[0].automatic.Workload==='json-direct')){
+    assert.match(elements.attempts.innerHTML,/5950X · Direct/);
+  }
   if(natural.baseline.length){
+    if(natural.baseline[0].automatic.Workload==='json-direct') assert.match(elements.experiment.textContent,/directly to four Sortie VMs/);
     assert.match(elements.attempts.innerHTML,/Qualified/);
     assert.match(elements.machines.innerHTML,/VM 4/);
     assert.match(elements.participation.textContent,/workers compiled new code/);

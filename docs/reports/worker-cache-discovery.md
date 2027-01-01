@@ -136,6 +136,20 @@ GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -t
 
 Append `-automatic-pilots` to stop after the pilot checks. The driver writes separate JSONL files for each attempted size, then `natural-baseline.jsonl` and `natural-candidate.jsonl` under the study directory. Each `automatic` field records the build mode, revision label, graph size, pilot status and two arrays of four counts. Each position identifies one VM in enrollment order. `Compiles` counts accepted uncached remote actions. `Hits` counts accepted cached remote actions. They must agree with the trace totals and number of distinct workers. Never infer that a VM ran the compiler from a reservation, a cache lookup or an upload.
 
+If the gateway workloads all fail, run the same driver on the Linux x86-64 machine with direct access to the same Sortie sessions. Its private configuration must contain the same four workers in the same order and an absolute path to the installed `sortie`, without a gateway field or a slot override. Use the same binaries. Carry only the sanitized, complete gateway pilot files across to the second study directory. Set `XDG_CACHE_HOME` to a private directory while retaining the populated `ZIG_GLOBAL_CACHE_DIR`. The runner checks that the earlier attempts failed before allowing direct trials. A simulated provider, route override or missing earlier size blocks the run.
+
+To run without a checkout on the second host, compile the driver on the original client. Transfer the driver, the two versioned Gust binaries, the [headless wrapper](../../scripts/headless.sh) and the pilot files to the study directory on the second host. Keep the `baseline/bin/gust` and `candidate/bin/gust` paths. Keep machine-specific configuration private on each client.
+
+```sh
+scripts/headless.sh go test -trimpath -c -o .scratch/cache-study/meter ./scripts/projectcheck
+```
+
+Run from that directory on the second host after setting the private paths above. Save the log separately and use a bounded background task.
+
+```sh
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 ./headless.sh ./meter -test.timeout=7h55m -test.v -test.run '^TestAutomaticDistribution$' -automatic-study="$PWD"
+```
+
 Each size uses a separate seed range. Start with 130,000,000 plus 100,000 times the program count plus 211 times the trial number. Add 50,000 for pilot builds only. Add 97 to the candidate on odd trials or the baseline on even trials. Both programs in each pair have the same expected values. A new key for the numbered programs does not clear the shared caches.
 
 If a process stops, wait for it and its child builds to exit before resuming. The runner accepts a complete prefix of the declared sequence. It refuses to skip, reorder or silently reuse part of a trial. If an interrupted trial left a partial file, preserve the entire attempt privately outside the study directory. Restore only the verified prefix through the last complete four-phase trial under the original filename, or leave it absent if no trial finished. Record the failure, partial observations and any worker cache history that could affect the rerun. Never discard a complete local-only trial. A failed distribution check is a result and cannot be retried as an interruption.
