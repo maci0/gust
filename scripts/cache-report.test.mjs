@@ -75,6 +75,11 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(html,/4 of 4/);
   assert.match(html,/≥ 85%/);
   assert.match(html,/Matched pairs · blocked/);
+  assert.match(elements['screen-charts'].innerHTML,/512 programs · Default/);
+  assert.match(elements['screen-charts'].innerHTML,/128 worker results required/);
+  assert.match(elements['screen-machines'].innerHTML,/Local wins/);
+  assert.match(elements['screen-resources'].innerHTML,/Avg. client CPU/);
+  assert.match(elements['screen-reason'].textContent,/CPU overlap has not been tested/);
   execute('?tab=caveats');
   assert.equal(elements['caveats-link'].ariaCurrent,'page');
   assert.equal(elements['sustained-view'].hidden,true);

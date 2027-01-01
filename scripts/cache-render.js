@@ -46,6 +46,40 @@ if(page!=='cache'){
     byId('kicker').textContent='Build performance / Evidence and limits';
     byId('study-costs').innerHTML=studyCosts();
   }
+  if(page==='sustained') renderScreen(data.sustained);
+}
+function renderScreen({builds,confirm,rejected}){
+  const defaults=builds.filter(r=>r.automatic.Mode==='default');
+  const peak=Math.max(...defaults.map(r=>r.remote/r.automatic.Programs));
+  byId('screen-outcome').textContent=confirm?'CPU confirmation required':rejected?'No default size qualified':'Pilot in progress';
+  byId('screen-reason').textContent=confirm?
+    'Both versions met the work share and participation requirements. Three more pairs must establish sustained CPU use.':
+    'Across '+defaults.length+' default builds, the highest share of new programs delivered by workers was '+percent(peak)+'. Both versions need at least 25% and results from all four VMs. CPU overlap has not been tested.';
+  const charts=[];
+  for(let i=0;i<builds.length;i+=2){
+    const pair=builds.slice(i,i+2).sort((a,b)=>armNames.indexOf(a.automatic.Arm)-armNames.indexOf(b.automatic.Arm));
+    const {Mode,Programs}=pair[0].automatic;
+    const diag=Mode==='j64';
+    const result=diag?'Diagnostic only':pair.every(r=>r.passes)?'Check CPU next':'Below requirements';
+    const shares=pair.map(r=>{
+      const ratio=r.remote/Programs;
+      return '<div class="share"><span>'+labels[r.automatic.Arm]+'</span><div class="track" aria-hidden="true">'+
+        '<i class="worker" style="width:'+100*ratio+'%"></i></div><strong>'+
+        fmt(r.remote)+' / '+fmt(Programs)+' · '+percent(ratio)+'</strong></div>';
+    }).join('');
+    charts.push('<article class="panel workload'+(diag?' diagnostic':'')+'"><div class="line"><h3>'+fmt(Programs)+' programs · '+
+      (diag?'Wider queue (<code>-j64</code>)':'Default')+'</h3><span class="badge pending">'+result+'</span></div>'+shares+
+      '<p class="note">'+fmt(Programs/4)+' worker results required · All four VMs contributed in '+pair.filter(r=>r.vms.every(Boolean)).length+' of 2 builds.</p></article>');
+  }
+  byId('screen-charts').innerHTML=charts.join('');
+  const name=r=>[fmt(r.automatic.Programs)+(r.automatic.Mode==='j64'?' · -j64':''),labels[r.automatic.Arm]];
+  byId('screen-machines').innerHTML=table('New numbered programs by machine, in run order. Supporting actions excluded.',
+    ['Programs','Version','Client','VM 1','VM 2','VM 3','VM 4','Local wins'],
+    builds.map(r=>[...name(r),fmt(r.local),...r.vms,fmt(r.LocalOvertakes)]));
+  byId('screen-resources').innerHTML=table('Whole build including six supporting actions. All hits are on supporting actions. A miss requires compilation.',
+    ['Programs','Version','Hits','Misses','Action bytes','Directory bytes','Elapsed','Avg. client CPU'],
+    builds.map(r=>[...name(r),r.WorkerHits,fmt(r.RemoteCompiles+r.LocalCompiles),fmt(r.WireSent+r.WireReceived),
+      fmt(r.directory_sent_bytes+r.directory_received_bytes),fmt(r.WallUS/1e6)+' s',percent(r.CPUUS/r.WallUS/32)]));
 }
 function studyCosts(){
   const pair=(key,step='fresh')=>armNames.map(a=>data[key][a]?.filter(r=>r.Phase===step));

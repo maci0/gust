@@ -141,6 +141,17 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
 .briefing .summary .target .amount{color:#8de3d4}
 .briefing .overview p{font-size:.97rem}
 .briefing .overview a{font-weight:600;font-size:.92rem}
+.workload{margin:18px 0}
+.workload .line+div{margin-top:18px}
+.workload .share{display:grid;align-items:center;gap:6px 18px;grid-template-columns:10em 1fr 11em;margin:10px 0}
+.share strong{text-align:right}
+.share .track{background:#c3d6f3;border-radius:5px;position:relative;height:16px}
+.share .track:after{content:"";height:24px;position:absolute;left:25%;top:-4px;border-left:3px solid var(--miss);box-shadow:1px 0 white}
+.client-tint{background:#c3d6f3}
+.track i{display:block;height:100%;border-radius:5px}
+.diagnostic{border-color:#deac84}
+#pilot-details{margin:20px 0}
+@media(max-width:700px){.workload .share{grid-template-columns:1fr auto;font-size:.87rem;gap:6px}.share .track{grid-row:2;grid-column:1/-1}.workload .share+.share{margin-top:20px}.workload h3{font-size:1rem}}
 @media(max-width:520px){.studies{gap:0;justify-content:space-between}.studies a{font-size:.83rem}.actions .save{display:block}.briefing{padding-top:16px}}
 @media(max-width:900px){.stream{display:none}.controls .line{align-items:flex-start}.controls .choices{width:100%}.controls button{flex:1 0 auto}}
 @media(max-width:700px){.cards{grid-template-columns:1fr}.plot{grid-template-columns:repeat(25,1fr)}.hero{padding:29px 0}.hero p{font-size:1rem}.wrap{width:92%}.actions a{display:none}nav svg{width:84px}.choices button{padding:.6em .65em;font-size:.84rem}.counts small{font-size:.78rem}td,th{font-size:.86rem;padding:8px 6px}.space{margin-top:24px}.sample{height:35px}.note{font-size:.85rem}}
@@ -177,13 +188,29 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
 </header>
 <main id="sustained-view" class="wrap briefing" hidden>
  <section class="panel summary">
-  <div><h2>Pilot planned</h2>
-   <p>Can a single Zig build keep a busy client and four workers compiling together? Both versions must pass every check before we measure cache reuse.</p></div>
+  <div><h2 id="screen-outcome"></h2>
+   <p id="screen-reason"></p></div>
   <div class="target"><b class="amount">0 / 100</b><span>Matched pairs · blocked</span></div>
  </section>
  <section>
+  <h2 class="space">Who compiled the programs?</h2>
+  <p class="intro">Each bar is one complete build. The numbers show how many new programs the workers compiled and the client used. Only the default job count can qualify.</p>
+  <div class="choices note"><span><i class="key worker"></i>Workers</span> &nbsp; <span><i class="key client-tint"></i>Client</span> &nbsp; <span><i class="key miss"></i>25% required</span></div>
+  <div id="screen-charts"></div>
+  <p class="note">One build per version and size. All installed bytes and program exit values matched plain Zig. There were no retries or pass-throughs. These first builds test placement. They cannot establish the improvement in reuse on a later checkout.</p>
+  <details class="panel" id="pilot-details" open>
+   <summary>Where each build ran</summary>
+   <div class="scroll" tabindex="0" role="region" aria-label="Accepted programs by machine"><table id="screen-machines"></table></div>
+   <p class="note">A local win means Gust explicitly reported that the client finished before a worker. These wins are included in the client column. A reservation alone gives no information about how much work a VM did.</p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Whole build measurements"><table id="screen-resources"></table></div>
+   <p class="note">Average client CPU use divides CPU time by elapsed time and 32 logical CPUs. This includes build coordination and child processes. It cannot tell us which machines compiled during the same second. Worker CPU overlap remains unmeasured.</p>
+   <p class="note">Action bytes count accepted worker replies and their requests. Directory bytes count lookup traffic separately. Connection setup, cancelled work and provider overhead are outside these totals.</p>
+   <a href="https://github.com/ywy50/gust/blob/main/docs/reports/cache-discovery/sustained.jsonl">Per-program placements and counters ↗</a>
+  </details>
+ </section>
+ <section>
   <h2 class="space">What qualifies a build?</h2>
-  <p class="intro">These are requirements. The pilot has no results yet.</p>
+  <p class="intro">Both versions must meet the first two requirements at the same size before the CPU study begins.</p>
   <div class="overview">
    <article class="panel"><span class="eyebrow">01 · Useful work</span><strong class="number">≥ 25%</strong><h3>Compiled on workers</h3><p>Count new numbered programs the client accepts from workers, divided by all numbered programs. Exclude cache hits, reservations, discarded work and the six supporting actions.</p></article>
    <article class="panel"><span class="eyebrow">02 · Participation</span><strong class="number">4 of 4</strong><h3>VMs deliver new work</h3><p>Each VM must supply a newly compiled program in the same build. Compare files and exit values with plain Zig. Check each version separately.</p></article>
