@@ -73,7 +73,7 @@ func (s suite) pair(binary, scope, want string) pairResult {
 		}
 		cmd := exec.CommandContext(ctx, binary, "--local", "--trace=json", s.cxx, "payload.c.o", "-Wl,-v", "-o", target)
 		cmd.Dir = s.dir
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + s.dir, "GUST_CACHE_DIR=" + filepath.Join(s.dir, "cache"), "GUST_LINKER=lld", "GUST_WORKERS=off", "CCACHE_DISABLE=1", "LC_ALL=C", "GOMAXPROCS=2"}
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + s.dir, "TMPDIR=" + s.dir, "GUST_CACHE_DIR=" + filepath.Join(s.dir, "cache"), "GUST_LINKER=lld", "GUST_WORKERS=off", "CCACHE_DISABLE=1", "LC_ALL=C", "GOMAXPROCS=2"}
 		cmd.Stdout, cmd.Stderr = &output[i], &output[i]
 		commands[i] = cmd
 	}

@@ -77,8 +77,12 @@ On 2027-01-01 two simultaneous C++ links used LLD 23.1.7 and an identical precom
 | G++ scheduled, `139a4ee` | 92.400 | 91.201 | 1 | 122,254 |
 | Clang++ before, `d266d59` | 69.542 | 115.685 | 2 | 238,938 |
 | Clang++ scheduled, `139a4ee` | 134.961 | 135.815 | 1 | 122,168 |
+| G++ repeat before, `d266d59` | 64.211 | 108.921 | 2 | 240,038 |
+| G++ with recursive admission, `6984a09` | 113.436 | 112.266 | 1 | 121,798 |
+| Clang++ repeat before, `d266d59` | 91.821 | 154.582 | 2 | 239,674 |
+| Clang++ with recursive admission, `6984a09` | 150.724 | 165.238 | 1 | 121,790 |
 
-Each column is the median of the paired launches. Peak counts and RSS sample LLD processes every 2 ms, can miss short peaks and can double-count shared pages. They exclude drivers, file cache and other work. Under pressure, sampled peak RSS fell 49.0% for G++ and 48.9% for Clang++. Wall time grew 1.81× and 1.94×. The [admission rule](../designs/linking.md#memory-pressure-on-c-and-c-links) trades parallelism for lower concurrent memory use. Neither stretch target was reached.
+Each column is the median of the paired launches. Peak counts and RSS sample LLD processes every 2 ms, can miss short peaks and can double-count shared pages. They exclude drivers, file cache and other work. Under pressure, sampled peak RSS fell 49.0% for G++ and 48.9% for Clang++. Wall time grew 1.81× and 1.94×. After adding recursion protection, repeating the six rounds with the full test suite sharing the host reduced sampled RSS by 49.3% and 49.2%. Wall time grew 1.77× and 1.64×. The [admission rule](../designs/linking.md#memory-pressure-on-c-and-c-links) trades parallelism for lower concurrent memory use. Neither stretch target was reached.
 
 To repeat with a Go-only baseline at `.scratch/baseline` built from `d266d59`, use a host with cgroup v2, a systemd user session and CPUs 0 and 1 available.
 
