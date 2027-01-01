@@ -19,6 +19,8 @@ Direct `build-obj` shares the same plan, copying only the primary object to the 
 
 The pure-Zig fingerprint hashes the compiler, stdlib, compiler runtime, and support files while skipping `libc`, `libcxx`, `libcxxabi`, `libtsan`, and `libunwind` (which dominate cold metadata reads). If a compilation reports a dependency in a skipped tree, Gust discards the result and falls back to Zig. Any change in compiler binary, size, mode, mtime, or ctime invalidates the memoized identity.
 
+Gust [walks each library in lexical order](../designs/hot-path.md#cold-toolchain-fingerprints) and rechecks the compiler and file stamps before publishing a fresh fingerprint. If a build also needs the full C library, its second hash can resume after the same settled compiler bytes. Only the completed fingerprints are saved to disk. The memo and action keys match 0.10.1.
+
 ## Delivering a compiler reply
 
 [scripts/build.sh](../../scripts/build.sh) embeds the native [Zig shim](../../internal/shim/shim.zig); Gust verifies its digest and stages it privately (builds without the payload use the equivalent Go shim). Requests carry working directory and argv over the Unix socket with a `u32` byte length and NUL separators. Empty response = exec original compiler; non-empty response = Zig binary protocol reply, forwarded after reading the one-shot request and acknowledged back to Gust ([shim measurements](../reports/shim.md)).
