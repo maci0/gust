@@ -53,9 +53,11 @@ func Run(ctx context.Context, driver string, args []string, opts Options) (int, 
 			opts.Report(driver, "default", reason)
 			return 0, false
 		}
-		if name == "wild" && externalLibraries(args) {
-			opts.Report(driver, "default", "Wild cannot preserve external library bindings")
-			return 0, false
+		if name == "wild" {
+			if reason := wildRisk(args); reason != "" {
+				opts.Report(driver, "default", reason)
+				return 0, false
+			}
 		}
 		flag, err := Probe(ctx, driver, name)
 		switch {

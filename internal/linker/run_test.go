@@ -85,9 +85,14 @@ func TestRunDecisions(t *testing.T) {
 	t.Setenv("GUST_LINKER", "wild")
 	check(0, false, "Wild cannot preserve external library bindings", "-lbase")
 	check(0, false, "Wild cannot preserve external library bindings", "libother.so.1")
-	if externalLibraries([]string{"-shared", "base.o", "-Wl,-soname,libbase.so", "-o", "libbase.so"}) || !externalLibraries([]string{"@" + t.TempDir()}) {
+	if wildRisk([]string{"-shared", "base.o", "-Wl,-soname,libbase.so", "-o", "libbase.so"}) != "" || wildRisk([]string{"@" + t.TempDir()}) == "" {
 		t.Fatal("failed to distinguish output and input libraries")
 	}
+	response := filepath.Join(t.TempDir(), "objects.rsp")
+	if err := os.WriteFile(response, []byte("other.o ./copy.o"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(0, false, "Wild merges repeated object paths", "copy.o", "@"+response)
 	t.Setenv("GUST_LINKER", "auto")
 	t.Setenv("LD", "project-ld")
 	check(0, false, "explicit LD")

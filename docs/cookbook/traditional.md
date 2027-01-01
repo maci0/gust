@@ -72,7 +72,7 @@ GUST_LINKER=lld gust --trace cmake --build build-fast
 
 Direct compiler commands and bare Make or Ninja driver calls use the same policy. `GUST_LINKER=default` or `--no-cache` preserves the original route. Setting `mold`, `lld` or `wild` requests that linker only. On eligible links, a missing candidate or failed C or C++ smoke probe gives a diagnostic and status 2. `auto` tries the next candidate and eventually keeps the project linker. Changing this setting does not force a build system to relink up-to-date outputs.
 
-Explicit linker selections, driver wrappers, cross targets, LTO flags, linker scripts, stdin, unsupported options and non-link steps keep the project route. Wild skips explicit libraries and mold skips `--gc-sections` due to [symbol differences](../research/cpp-and-linkers.md#native-link-selection). If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
+Explicit linker selections, driver wrappers, cross targets, LTO flags, linker scripts, stdin, unsupported options and non-link steps keep the project route. Wild skips explicit libraries and repeated object paths. Mold skips `--gc-sections`. See [compatibility findings](../research/cpp-and-linkers.md#native-link-selection). If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
 
 ## Shells
 
