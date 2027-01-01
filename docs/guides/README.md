@@ -20,6 +20,8 @@ gust --trace=json zig build
 
 Link the language page directly from your project's build instructions. Each guide explains how to inspect your build, make the smallest useful change, run an example and verify the result.
 
+**Compiling** turns source code into a file that a later step can use. An **object file** (`.o`) holds compiled code for part of a program. An **archive** can bundle code and information about the functions and types available to other components. **Linking** combines compiled parts and resolves calls between them to produce the executable you run.
+
 | Project guide | What can run at the same time | Where the example finishes |
 | --- | --- | --- |
 | [Zig](zig.md) | Independent object builds from `build.zig` | Zig links the calculator on your machine. |
@@ -51,8 +53,10 @@ The list shows enrollment. `gust workers check` tests Zig specifically. To verif
 
 ## Check an existing build
 
+Read [what happens on a repeat Zig build](zig.md#will-the-next-build-go-back-to-worker-a) to distinguish a local cache hit, a worker cache hit and a new compilation. Worker selection and cache reuse are separate decisions.
+
 1. Compare with a clean build using the original toolchain, target, flags and tests. Keep the build usable without Gust.
-2. Check the [trace](../contracts/cli.md) for completed `remote` events with **different workers** and `cached=false`. A worker reservation alone does not prove compilation. Cache hits can leave all workers idle.
+2. Check the [trace](../contracts/cli.md) for completed `remote` events with **different workers** and `cached=false`. This proves which machines compiled which parts. The events alone do not establish that their work overlapped in time. A reservation may end in a local retry. Cache hits can leave all workers idle.
 3. Change one component and check which outputs rebuild. Measure both clean and incremental builds before keeping a new split. For small jobs, setup and transfers can cost more than local compilation.
 
 For supported platforms, local-only compilers and builds delegated to other tools, see the [language support table](../contracts/languages.md). For connection failures, see [worker troubleshooting](../cookbook/troubleshooting.md).

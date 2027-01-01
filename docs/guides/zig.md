@@ -8,6 +8,27 @@ audience: Zig project maintainers
 
 **Gust can distribute separate compiler calls within one `zig build`.** In the [calculator example](../../examples/zig-objects), two workers compile addition and multiplication at the same time. Your machine links both objects with `main.zig` into one program, `calc`. [See the diagram](../../README.md#how-distributed-compilation-works).
 
+| Machine | Input | What it produces |
+| --- | --- | --- |
+| Worker A | `add.zig` | Returns `add.o`, the object file containing the compiled addition function. |
+| Worker B | `mul.zig` | Returns `mul.o`, the object file containing the compiled multiplication function. |
+| Your machine | `main.zig`, `add.o` and `mul.o` | Zig builds and links `calc`. Running it evaluates `(1 + 5) × 7` and prints `42`. |
+
+The two object files hold machine code. Neither runs by itself. Zig manages their paths in its build cache and uses the verified copies that Gust returns.
+
+### Will the next build go back to worker A?
+
+**There is no permanent assignment.** After A compiles `add.zig`, A keeps the result and your machine saves a verified copy. The cache key includes the compiler, target, flags and inputs. Another build using the same filename with different code needs a different result.
+
+| Next build | Where `add.o` comes from | Trace |
+| --- | --- | --- |
+| Your machine has a matching result | Gust restores it without contacting a worker. | `hit` |
+| Your machine misses and has a free local slot in automatic mode | Zig compiles it on your machine. | `local` |
+| Gust chooses A and A still has the result | A returns the verified object without running Zig. | `remote` with `cached=true` |
+| Gust chooses B and B has no result | B requests missing inputs and compiles it, even if A has a copy. | `remote` with `cached=false` |
+
+The [scheduler](../../internal/fleet/schedule.go) chooses a worker **before** that [worker checks its cache](../../internal/worker/server.go). Availability and load come first. Among equally loaded candidates, Gust [prefers more known input bytes](../../internal/fleet/pool_test.go). It tracks file hashes seen during this build. It has no fleet-wide list of finished objects and does not ask every worker about each job.
+
 ## In your project
 
 First inspect the compiler calls for a clean build. Keep your normal target, optimization and build options.

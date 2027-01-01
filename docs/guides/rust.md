@@ -10,12 +10,14 @@ audience: users
 
 The [calculator](../../examples/rust-crates/Cargo.toml) has one binary and two local dependencies.
 
-| Step | What runs | Where |
+| Machine | Input | What it produces |
 | --- | --- | --- |
-| 1 | Compile [add](../../examples/rust-crates/add/src/lib.rs) | Worker 1 |
-| 1 | Compile [mul](../../examples/rust-crates/mul/src/lib.rs) | Worker 2 |
-| 2 | Compile and link [calc](../../examples/rust-crates/src/main.rs) using both libraries | One eligible worker or your machine |
-| 3 | Run `calc` | Your machine |
+| Worker A | [add](../../examples/rust-crates/add/src/lib.rs) library crate | Returns a Rust library archive (`.rlib`) containing the addition function. |
+| Worker B | [mul](../../examples/rust-crates/mul/src/lib.rs) library crate | Returns a Rust library archive (`.rlib`) containing the multiplication function. |
+| Your machine or one eligible worker | [main.rs](../../examples/rust-crates/src/main.rs) and both libraries | The Rust compiler builds and links the `calc` executable. |
+| Your machine | Verified `calc` executable | Running the program prints `42`. |
+
+Gust returns the compiled libraries and their metadata to Cargo on your machine. If a worker handles the last step, Gust makes both libraries available there and brings back the executable. Cargo chooses the archive filenames.
 
 The **build** of `mul` has no dependency on `add`, even though the **program** multiplies the result of an addition.
 

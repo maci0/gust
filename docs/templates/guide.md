@@ -12,6 +12,8 @@ Give each guide a stable path under `docs/guides/` so another repository can lin
 
 Title the guide with the outcome. Open with the smallest unit of parallel work, what a single build produces and when no project edits are needed. Keep these four headings in order so readers can link to them.
 
+Before the first heading, follow one program through the build. Name each input, the machine that processes it, its intermediate output and where that output goes next. Explain unfamiliar file extensions at first use. Identify which machine links the program and what the reader should see when it runs.
+
 ## In your project
 
 Show how to inspect an existing build. Explain the smallest useful change to its source or build files, how independent steps join and how to preserve ordinary builds without Gust. Link directly to the relevant files.
