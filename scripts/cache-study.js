@@ -5,7 +5,7 @@ function quantile(values, p) {
   return sorted[i]+(sorted[Math.ceil(x)]-sorted[i])*(x-i);
 }
 function rate(r) {
-  return (r.ClientHits+r.WorkerHits)/(14-r.Passes);
+  return (r.ClientHits+r.WorkerHits)/((r.automatic?.Programs??8)+6-r.Passes);
 }
 function paired(before,after) {
   const deltas=after.map((r,i)=>100*(rate(r)-rate(before[i])));
