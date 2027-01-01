@@ -22,6 +22,8 @@ On Arch Linux x86-64, Rust and Cargo 1.100.1 selected GCC 16.2.1 and LLD 23.1.7.
 
 The [underlying probes](../research/rust.md#runtime-version-requirements) found that mold raised the required glibc version from 2.34 to 2.39 on a minimal program. Wild changed symbol bindings. The guarded direct Rust builds for all three settings and `auto` matched the original LLD sample byte for byte. This does not establish general binary identity between linkers.
 
+An offline worker fixture requested remote placement. The coordinator reported `opt-in Rust link on client`, the program returned the expected result and the fixture recorded zero attempts to contact a worker.
+
 Changing the preference on a fresh Cargo target performed no link. A custom Cargo driver ran and a direct `-Clinker` survived. Both a Cargo build script and a direct `-Clink-args` wrote the requested symbol maps. AArch64 metadata diagnostics and status matched plain rustc. A missing symbol produced the original linker error and rustc status 1 after the retry. The diagnostic comparison normalizes only rustc's random temporary directory and removes Gust trace events. No foreign binaries or workers ran.
 
 ## Edited build measurements

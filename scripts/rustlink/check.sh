@@ -110,6 +110,20 @@ if ((rounds)); then
     cat times
 fi
 
+route=coordinator
+cat > no-sortie <<'SH'
+#!/bin/sh
+echo contacted > "${0%/*}/contacted"
+exit 77
+SH
+chmod +x no-sortie
+cargo clean --offline --quiet
+GUST_WORKERS=gust-rust-fixture GUST_PROVIDER=sortie GUST_SORTIE="$root/no-sortie" GUST_VIA='' \
+    GUST_ROUTE=remote GUST_KEEPALIVE=off GUST_LINKER=auto RUSTFLAGS="-L native=$root/native" \
+    "$gust" --trace=json "${build[@]}" 2>log || fail 'coordinated link failed'
+grep -q '"reason":"opt-in Rust link on client"' log || fail 'local coordinator bypassed'
+[[ ! -e contacted && $("$app") == $((10 + $(cat src/input.rs))) ]] || fail 'unexpected worker call or result'
+
 route=custom
 cat > custom <<'SH'
 #!/bin/sh
