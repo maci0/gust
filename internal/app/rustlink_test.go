@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -12,6 +14,36 @@ import (
 	"gust/internal/store"
 	"gust/internal/traditional"
 )
+
+func TestDirectRustLinkJSON(t *testing.T) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("native Rust linker selection")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("GUST_LINKER", "auto")
+	t.Setenv("GUST_INTERNAL_DEPTH", "")
+	if err := os.WriteFile(filepath.Join(dir, "rustc"), []byte("#!/bin/sh\nexit 17\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	trace, err := os.CreateTemp(dir, "trace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer trace.Close()
+	stderr := os.Stderr
+	defer func() { os.Stderr = stderr }()
+	os.Stderr = trace
+	if code := Main(t.Context(), []string{"--local", "--trace=json", "rustc", "-Clinker=cc", "main.rs"}, "", ""); code != 17 {
+		t.Fatalf("lost compiler status: %d", code)
+	}
+	data, err := os.ReadFile(trace.Name())
+	var decision struct{ Event, Command, Name, Reason string }
+	if err != nil || json.Unmarshal(data, &decision) != nil || decision.Event != "linker" || decision.Command != "rustc" ||
+		decision.Name != "default" || decision.Reason != "explicit Rust linker settings" {
+		t.Fatalf("missing explicit linker decision: %s (%v)", data, err)
+	}
+}
 
 func TestRustLinkLocal(t *testing.T) {
 	args := strings.Fields("--crate-name sample --crate-type bin --emit=dep-info,link --out-dir /tmp/target --error-format=json --json=artifacts main.rs")
