@@ -100,6 +100,14 @@ On 2027-01-01, [the include-order test](../../scripts/fleetcheck/cinclude_test.g
 
 All six rounds produced four new compilations on the simulated `gust-1` and two client hits apiece. No retries or pass-throughs occurred. The old route used local compilation. The [mixed Zig/C build graph](../../scripts/fleetcheck/cobjects.go) independently verified `addIncludePath`, placement, cache replay, edits and diagnostic parity on both versions. No live sessions or foreign executable runs were involved.
 
+Local `GUST_TEST_ZIG=zig make check` passed, as did `make smoke` with Zig 0.17.1 and `GUST_ZIG=zig16 make smoke` with Zig 0.16.0. [Search and fallback tests](../../internal/zig/cinclude_test.go) cover deleted inputs, changed search order, an unstaged earlier directory, links and ambiguous options. The focused profile exercised all 79 changed statements. Reproduce the coverage check from the repository root.
+
+```sh
+mkdir -p .scratch
+scripts/headless.sh env GUST_TEST_ZIG=zig go test -count=1 -covermode=atomic -coverprofile=.scratch/c.cover ./internal/zig ./scripts/fleetcheck -run 'Test(CObject|CInput|CGraph|CFixture|PortableInclude|RelativeC|CCompile|CDirect)'
+scripts/headless.sh go run ./scripts/changecheck --base d266d59 --require-full .scratch/c.cover
+```
+
 Medians of three rounds per version. Times are milliseconds. Each pair lists the previous local route then the candidate with forced worker routing. Wire bytes count both directions of accepted actions, excluding worker startup. CPU includes the local simulator. RSS is the largest process in KiB.
 
 | Zig | Phase | Plain | Gust wall | Gust CPU | Peak RSS | Candidate wire bytes |
