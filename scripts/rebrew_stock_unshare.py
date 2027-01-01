@@ -110,6 +110,44 @@ def worker(args):
                           exit_code=0, stdout="", stderr="", outputs=objects)))
 
 
+def check_verify_pair(root, store, env, gust):
+    if not shutil.which("jq") or not Path("/usr/bin/time").is_file():
+        print("SKIP saved Verify baseline check (requires jq and GNU time)")
+        return
+    pair = Path(__file__).resolve().with_name("rebrew-verify-pair.sh")
+    baseline = root.parent / "pair"
+    root.chmod(0o700)
+    shutil.rmtree(root / ".rebrew", ignore_errors=True)
+    for name in ("pair", "mismatch", "partial"):
+        state = root.parent / name
+        shutil.copytree(store, state / "cache/rebrew/experimental-unshare")
+        settings = dict(env, GUST_REBREW_VERIFY_PROJECT=str(root), GUST_STOCK_FAULT="",
+                        GUST_WORKERS="gust-first")
+        if state != baseline:
+            settings["GUST_REBREW_VERIFY_BASELINE"] = str(baseline)
+        executable = gust
+        if name == "mismatch":
+            settings["SOURCE_DATE_EPOCH"] = "1700000001"
+        if name == "partial":
+            executable = state / "partial"
+            extra = json.dumps(dict(event="rebrew_fallback", worker="gust-first"))
+            executable.write_text(f'#!/bin/sh\necho {shlex.quote(extra)} >&2\nexec {shlex.quote(gust)} "$@"\n')
+            executable.chmod(0o700)
+        result = subprocess.run([pair, state, executable, env["REBREW_EXECUTABLE"], "wine", "2", "2"],
+                                env=settings, text=True, capture_output=True, timeout=60)
+        if state == baseline:
+            require(result.returncode == 0 and
+                    (state / "remote-actions").read_text().splitlines() == ["gust-first"],
+                    f"fixed-clock Verify pair failed: {result.stdout}{result.stderr}")
+        elif name == "mismatch":
+            require(result.returncode == 2 and "build clocks differ" in result.stderr,
+                    "mismatched clock was not refused before compilation")
+        else:
+            require(result.returncode != 0 and "worker fallback" in result.stderr,
+                    f"unexpected mixed placement result: {result.stderr}")
+    print("Stock unshare Verify pair rejected mismatched clocks and mixed worker/fallback traces")
+
+
 def check(scratch, env, gust, compiler, fixture, image, tag):
     root = scratch / "native"
     fixture(root)
@@ -189,6 +227,7 @@ if os.path.basename(sys.argv[0]) == "rebrew":
             expected.append("local-batch")
         require(events == expected, f"{label} unexpected executor: {events}")
 
+    check_verify_pair(root, store, env, gust)
     header = root / "src/value.h"
     header.write_text("#define VALUE 42\n")
     for source in (root / "src").glob("*.c"):
