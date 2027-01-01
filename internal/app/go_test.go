@@ -15,6 +15,10 @@ import (
 )
 
 func TestGoOptions(t *testing.T) {
+	t.Setenv("GUST_INTERNAL_DEPTH", "40")
+	if code, handled := runTool(t.Context(), options{}, "go", []string{"version"}); !handled || code != 126 {
+		t.Fatalf("recursive Go launcher: %d %v", code, handled)
+	}
 	for flags, want := range map[string]bool{
 		"build trimpath": false, "build -trimpath ./...": true, "-trimpath --trimpath=false": false, "-trimpath -x": false,
 		"-n -trimpath": false, "-trimpath -C=/other": false, "-toolexec=custom -trimpath": false, "-trimpath -gcflags=-N": false,
