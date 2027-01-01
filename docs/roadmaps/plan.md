@@ -33,12 +33,12 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.8.0 (done):** Linux client Zig C-source & system-lib caching ([zig-c-code.md](../reports/zig-c-code.md)), local Rust library caching, kept Cargo sessions, Ubuntu/Debian GCC Rust links ([rust-rebuilds.md](../reports/rust-rebuilds.md)).
 - **0.9.0 (done):** GCC C/C++ workers ([cpp-workers.md](../reports/cpp-workers.md)), Cosmopolitan caching, delta wire transfers ([wire.md](../reports/wire.md)), CI reproducibility checks, stale-cache audit fixes + tests.
 - **0.9.1:** [Worker job budgets](../designs/worker-slots.md), verified [Linux kernel placement](../reports/wire.md#live-kernel-placement), faster transfers and [Rebrew delegation](../cookbook/traditional.md#rebrew). Stock Rebrew worker support remains open.
-- **0.10.0 (next, Zig first):**
-  1. [Generated project and coverage table](../reports/project-coverage.md) verified on both Zig versions, including the four allocated Sortie VMs.
-  2. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
-  3. Distribute explicit-target Zig C-code builds.
-  4. Cache Zig 0.17 `translate-c` steps.
-  5. Add worker cache limits.
+- **0.10.0** covers [larger Zig projects](../reports/project-coverage.md) on both Zig versions and four live Sortie workers. The trace now identifies named pass-throughs. Worker library archives no longer contain the temporary job path.
+- **After 0.10.0, Zig first.** Prepare the next independent changes as tested pull requests. Five subagents are authorized for this batch only. The four-worker allocation is unchanged.
+  1. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
+  2. Distribute explicit-target Zig C-code builds.
+  3. Cache Zig 0.17 `translate-c` steps.
+  4. Add worker cache limits.
 
 ### Risks
 
