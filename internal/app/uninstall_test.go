@@ -67,11 +67,19 @@ func TestUninstallInstalledBinary(t *testing.T) {
 	home := filepath.Join(root, "private home")
 	bin := filepath.Join(home, ".local/bin")
 	dst := filepath.Join(bin, "gust")
-	src := filepath.Join(root, "gust")
+	src := filepath.Join(root, "usr/bin/gust")
+	if err := os.MkdirAll(filepath.Dir(src), 0700); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", src, "../../cmd/gust").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
-	env := []string{"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + home, "BINDIR=" + bin, "GUST_BIN=" + src, "GUST_CONFIG=" + home + "/config", "GUST_CACHE_DIR=" + home + "/cache", "GOCOVERDIR=" + os.Getenv("GOCOVERDIR")}
+	config := filepath.Join(home, ".config/gust/workers.json")
+	cache := filepath.Join(home, ".cache/gust")
+	skill := filepath.Join(home, ".agents/skills/gust")
+	env := []string{"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + home, "BINDIR=" + bin, "GUST_BIN=" + src,
+		"GUST_CONFIG=" + config, "GUST_CACHE_DIR=" + cache, "XDG_RUNTIME_DIR=" + root + "/runtime",
+		"GOCOVERDIR=" + os.Getenv("GOCOVERDIR")}
 	install := func() {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), "../../scripts/install.sh", "binary")
@@ -100,10 +108,20 @@ func TestUninstallInstalledBinary(t *testing.T) {
 		return ""
 	}
 	install()
-	for _, path := range []string{home + "/config", home + "/cache", home + "/skill", bin + "/another"} {
+	preserve := []string{config, cache + "/blobs/keep", root + "/runtime/gust/session", bin + "/another", root + "/skill/SKILL.md"}
+	for _, path := range preserve {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.MkdirAll(filepath.Dir(skill), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root+"/skill", skill); err != nil {
+		t.Fatal(err)
 	}
 	if out := invoke(dst, 0, "help", "uninstall"); !strings.Contains(out, "--dry-run") {
 		t.Fatal(out)
@@ -141,7 +159,7 @@ func TestUninstallInstalledBinary(t *testing.T) {
 	if out := invoke(dst, 0, "uninstall", "--yes"); !strings.Contains(out, "Removed ") {
 		t.Fatal(out)
 	}
-	for _, path := range []string{home + "/config", home + "/cache", home + "/skill", bin + "/another"} {
+	for _, path := range preserve {
 		if b, err := os.ReadFile(path); err != nil || string(b) != "keep" {
 			t.Fatalf("changed unrelated path %s", path)
 		}
@@ -149,4 +167,16 @@ func TestUninstallInstalledBinary(t *testing.T) {
 	if names, err := os.ReadDir(bin); err != nil || len(names) != 1 {
 		t.Fatalf("staging leftovers: %v %v", names, err)
 	}
+	if path, err := os.Readlink(skill); err != nil || path != root+"/skill" {
+		t.Fatal("changed existing skill link")
+	}
+	// The default path can itself point at a package-managed executable.
+	if err := os.Symlink(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	invoke(dst, 1, "uninstall", "--yes")
+	if path, err := os.Readlink(dst); err != nil || path != src {
+		t.Fatal("changed package link")
+	}
+	invoke(src, 0, "version")
 }
