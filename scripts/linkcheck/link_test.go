@@ -204,7 +204,10 @@ void probe_throw();
 int member1();
 int member2();
 }
-int main() {
+#include <stdlib.h>
+extern "C" { int probe_count; }
+int main(int argc, char **argv) {
+    if (probe_count != (argc == 2 ? atoi(argv[1]) : 0)) return 3;
     try {probe_throw();} catch(int n) {
         printf("%d %d\n",n+probe_weak()+probe_tls++,member1()+member2());
         return probe_tls!=5;
@@ -233,16 +236,16 @@ func (s suite) verify(names []string) {
 		} else if !reflect.DeepEqual(original, got) {
 			s.t.Fatalf("%s changed the ELF contract\ndefault %+v\nactual  %+v", name, original, got)
 		}
-		s.execute()
+		s.execute(0)
 		s.t.Logf("%s %s verified dynamic metadata, symbols and execution", s.cc, name)
 	}
 }
 
 var appArgs = []string{"-pie", "unit.cpp.o", "-L.", "-Wl,--as-needed", "-lbase", "-lthrow", "-Wl,--whole-archive", "libparts.a", "-Wl,--no-whole-archive", "-Wl,-rpath,$ORIGIN"}
 
-func (s suite) execute() {
+func (s suite) execute(objects int) {
 	s.t.Helper()
-	if _, out := s.run("", filepath.Join(s.dir, "app")); out != "init\n42 3\nfini\n" {
+	if _, out := s.run("", filepath.Join(s.dir, "app"), strconv.Itoa(objects*128)); out != "init\n42 3\nfini\n" {
 		s.t.Fatalf("unexpected execution: %q", out)
 	}
 }
@@ -252,10 +255,24 @@ func (s suite) timeLinks(names []string, n int, debug bool) {
 	for i := range 128 {
 		fmt.Fprintf(&src, "static int f%d(int x){return x+%d;} static __attribute__((used)) int (*p%d)(int)=f%d;\n", i, i, i, i)
 	}
+	// Root the entire payload. A linker may otherwise discard unused local
+	// functions and quietly turn the largest fixture into a tiny executable.
+	src.WriteString("extern int probe_count; __attribute__((constructor)) static void consume(void){\n")
+	for i := range 128 {
+		fmt.Fprintf(&src, "probe_count += p%d(1) == %d;\n", i, i+1)
+	}
+	src.WriteString("}\n")
 	s.compile("extra.c", src.String(), s.cc, debug)
 	args := []string{"-pie", "-rdynamic", "unit.cpp.o", "base.c.o", "throw.cpp.o", "1/member.c.o", "2/member.c.o"}
-	for range n {
-		args = append(args, "extra.c.o")
+	for i := range n {
+		// Wild 0.11.0 deduplicates repeated input names. Distinct names
+		// and the exact constructor count above ensure equal work.
+		input := fmt.Sprintf("part-%d.o", i)
+		path := filepath.Join(s.dir, input)
+		if err := os.Link(filepath.Join(s.dir, "extra.c.o"), path); err != nil {
+			s.t.Fatal(err)
+		}
+		args = append(args, input)
 	}
 	measurements := make(map[string][]sample)
 	var original contract
@@ -269,8 +286,13 @@ func (s suite) timeLinks(names []string, n int, debug bool) {
 			} else if !reflect.DeepEqual(original, got) {
 				s.t.Fatalf("%s changed the executable contract: want %+v got %+v", name, original, got)
 			}
-			s.execute()
+			s.execute(n)
 			measurements[name] = append(measurements[name], v)
+		}
+	}
+	for _, input := range args[len(args)-n:] {
+		if err := os.Remove(filepath.Join(s.dir, input)); err != nil {
+			s.t.Fatal(err)
 		}
 	}
 	for _, name := range names {

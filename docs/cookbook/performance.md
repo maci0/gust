@@ -116,7 +116,7 @@ scripts/headless.sh env GOMAXPROCS=4 go run ./scripts/routebench --gust "$PWD/bi
 scripts/headless.sh go test -v -count=1 -timeout 8m ./scripts/linkcheck -link-drivers=gcc,clang -linkers=lld,mold,wild -link-sizes=1,64,512 -link-rounds=4
 ```
 
-The driver comparison keeps the default consumer for a weak external import where Wild 0.11.0 changes binding. Add `-link-raw-wild` to reproduce that mismatch. For a build with linker selection enabled, append `-link-gust="$PWD/bin/gust"` to require a selection trace and check the original linker handles the incompatible input. The timing fixture uses only object inputs. It checks execution and ELF properties after each timed link.
+The driver comparison keeps the default consumer for a weak external import where Wild 0.11.0 changes binding. Add `-link-raw-wild` to reproduce that mismatch. For a build with linker selection enabled, append `-link-gust="$PWD/bin/gust"` to require a selection trace and check the original linker handles the incompatible input. The timing fixture uses only object inputs. Each gets a distinct path and runs a constructor calling 128 functions. The checker verifies the total count, execution and ELF properties after each timed link.
 
 ## 4. Avoid common mistakes
 
