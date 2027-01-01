@@ -64,12 +64,28 @@ func TestCargoCacheSelection(t *testing.T) {
 	check(options{names: "gust-fixture"}, "16", "native")
 }
 
+func TestCargoLocalReasons(t *testing.T) {
+	for _, tc := range []struct {
+		cfg  fleet.Config
+		want string
+	}{
+		{fleet.Config{Route: "local"}, "local Rust cache miss"},
+		{fleet.Config{Route: "local", Workers: []string{"gust-test"}}, "GUST_ROUTE=local"},
+		{fleet.Config{Route: "auto"}, "automatic route selected the client"},
+		{fleet.Config{Route: "remote"}, "remote worker unavailable"},
+	} {
+		if got := rustLocalReason(tc.cfg); got != tc.want {
+			t.Fatalf("route %q reported %q, want %q", tc.cfg.Route, got, tc.want)
+		}
+	}
+}
+
 func TestCargoLocalReplay(t *testing.T) {
 	rustc := os.Getenv("GUST_TEST_RUSTC")
 	if rustc == "" || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("set GUST_TEST_RUSTC to the native Linux x86-64 rustc")
 	}
-	cargo, err := exec.LookPath("cargo")
+	cargo, err := exec.LookPath(filepath.Join(filepath.Dir(rustc), "cargo"))
 	if err != nil {
 		t.Fatal(err)
 	}

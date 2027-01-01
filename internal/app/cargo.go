@@ -372,6 +372,20 @@ func (b *rustBuild) report(e event) {
 	(&build{opts: b.opts}).report(e)
 }
 
+func rustLocalReason(cfg fleet.Config) string {
+	switch cfg.Route {
+	case "local":
+		if len(cfg.Workers) == 0 {
+			return "local Rust cache miss"
+		}
+		return "GUST_ROUTE=local"
+	case "auto", "":
+		return "automatic route selected the client"
+	default:
+		return "remote worker unavailable"
+	}
+}
+
 // remember stores what the client compiled, for the next clean build.
 func (b *rustBuild) remember(a rustcompile.Action, tool rustcompile.Tool, reply rustcompile.Reply) {
 	result, err := a.Collect(b.store, reply)
@@ -471,16 +485,7 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 			return &reply
 		}
 	}
-	reason := "remote worker unavailable"
-	switch b.cfg.Route {
-	case "local":
-		reason = "GUST_ROUTE=local"
-		if len(b.cfg.Workers) == 0 {
-			reason = "local Rust cache miss"
-		}
-	case "auto", "":
-		reason = "automatic route selected the client"
-	}
+	reason := rustLocalReason(b.cfg)
 	var recorded *rustcompile.Reply
 	done, err := tools.pool.DoRust(a, func(ctx context.Context) (store.Result, error) {
 		b.report(event{Event: "local", Name: p.Name, Package: pkg, Reason: reason, Scan: scan, ScanWait: scanWait, Probe: probe})
