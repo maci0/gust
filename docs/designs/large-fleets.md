@@ -55,7 +55,11 @@ One relay handles ~1,000 workers; partition larger fleets into gateway **groups*
 
 ### Enroll by range
 
-`gust workers set gust-[1-100000]` stores ranges symbolically and expands names lazily, keeping [explicit enrollment](../architecture/trust.md) with zero auto-discovery.
+Use `gust workers set --ranges gust-01..gust-04 gust-spare` for one inclusive numeric range followed by optional literal names. Without the flag, dots [remain literal](../research/zig-and-scheduling.md#numeric-worker-suffixes). Never infer a range from an environment override or discover sessions. Encode the first entry as `[gust-01..gust-04]` in the trusted file. Older clients reject the brackets instead of silently using a different destination.
+
+Validate both endpoints and every literal before saving. Require the same nonempty prefix, decimal suffixes in increasing order and matching widths when zero-padded. Reject extra ranges, malformed input, overflow and duplicate names, including literals inside the range. Compare membership by formatting the candidate number back to the exact text. Keep the original ordering and provider rules.
+
+Native compiler pools compute a name from its index only when reserving it. Cache maintenance requires a single exact member. Avoid implicitly requesting billions of local graph jobs. For ranges above 256 entries, use the declaration count for the automatic job estimate, summarize the range in listings and require explicit names for bulk operations that materialize the whole list, including `workers check`, distcc and Rebrew. Existing explicit lists and native worker connections retain their existing behavior. Multiple ranges and groups remain future work.
 
 ## What more machines cannot do
 
