@@ -11,6 +11,16 @@ Read 2026-12-31. **Tested** = local experiment.
 
 ## Zig
 
+### Timing a delegated action
+
+Checked 2027-01-01 against the [Zig build system guide](https://ziglang.org/learn/build-system/) and the installed release sources, [0.16.0 build runner](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/compiler/build_runner.zig) and [0.17.1 Maker](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker.zig).
+
+Gust [reports a pass](../../internal/app/trace.go) before the shim executes Zig. On the [Capstone graph](https://github.com/allyourcodebase/capstone/blob/d4e27853155e7b52605100aa4b63ad7865cceffc/build.zig) with dynamic linking, the `cstool` pass reported zero milliseconds. Zig's `--summary all` reported 108 ms for that executable. The [Gifsicle graph](https://github.com/allyourcodebase/gifsicle/blob/76e9f4c4ecbc37bc1d42be91be6d2e571249ade9/build.zig) exposed a different cause, an unsupported versioned shared object argument.
+
+Both runners truncate successful step durations to whole units from nanoseconds through minutes. Treat 108 ms as at least 108 ms and less than 109 ms. A reused dependency can appear repeatedly in the tree. Only a unique timed compile line can be attributed to a named pass. Step times can overlap and include any work before delegation.
+
+The compiler clocks in [0.16.0](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/std/Build/Step.zig) and [0.17.1](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker/Step.zig) start at the compiler update after prerequisites. A `diffoscope` comparison of two clean plain Capstone builds found identical shared libraries but different 32-hex cache IDs in the ELF `DT_RUNPATH` for `cstool`, even with one job and a fixed `SOURCE_DATE_EPOCH`.
+
 ### Archive paths
 
 Checked 2027-01-01 with Zig 0.16.0 and 0.17.1. The [GNU ar manual](https://sourceware.org/binutils/docs/binutils/ar-cmdline.html) describes member paths and the archive index. Inspecting the generated static library with `ar tv` showed a relative `.zig-cache/o/…` member in a local build. On simulated workers Zig wrote the absolute per-job cache path into the archive when that cache was outside the compile directory. This changes both the member name and the index offset. The worker must keep its private library cache inside the staged tree and separate from every staged input.
@@ -45,6 +55,10 @@ The [GNU Make maintainer's jobserver description](https://make.mad-scientist.net
 | [FASTBuild](https://www.fastbuild.org/docs/options.html) | Starts the most expensive jobs first. Idle local cores also race remote jobs | Start large jobs first. Race only when nothing else is waiting |
 
 ## Copying files
+
+Checked 2027-01-01 against [Go's copy contract](https://pkg.go.dev/io#CopyBuffer) and the installed Go 1.27.5 source. An [os.File](https://pkg.go.dev/os#File.WriteTo) source can bypass the buffer supplied to `io.CopyBuffer`. A [limited reader](https://pkg.go.dev/io#LimitReader) exposes only reads and can cap verification at the expected size plus one byte, detecting both short and oversized inputs. Go's default copy loop otherwise allocates up to 32 KiB per limited copy.
+
+On the 0.10.0 [output benchmark](../../internal/store/restore_test.go), copy plus hash of 12.6 MB allocated 34,670 bytes per iteration. Sampling allocations with `go tool pprof -alloc_space` also showed two maps on settled hits, one for decoding the note and one to rebuild it even when no file needed hashing.
 
 - [ioctl_ficlonerange](https://man7.org/linux/man-pages/man2/ioctl_ficlonerange.2.html) is atomic vs writers (supported on Btrfs/XFS/some NFS, not ext4): try clone → hash clone → rename; fall back to copy on error.
 - Go 1.27.5 uses `copy_file_range` only on direct copies (not while hashing).

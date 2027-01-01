@@ -42,7 +42,7 @@ func execZig(args []string) int {
 // An unsupported invocation, a broken socket or a compiler error therefore
 // resumes ordinary Zig, including its original diagnostics and exit behavior.
 func Shim(args []string) int {
-	if !zig.IsCompile(args) || args[len(args)-1] != "--listen=-" {
+	if len(args) == 0 || (!zig.IsCompile(args) && args[0] != "translate-c") || args[len(args)-1] != "--listen=-" {
 		return execZig(args)
 	}
 	dir, err := os.Getwd()

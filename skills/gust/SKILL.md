@@ -53,6 +53,10 @@ Check `remote` events to confirm distribution. Local CPUs run first, so small bu
 
 For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms`, `receive_ms`, `queue_ms`, and `tool_setup_ms`; inspect `wire_sent_bytes` / `wire_received_bytes` for compressed traffic and `tool_sent_bytes` to check whether the worker already held the compiler runtime.
 
+Zig workers can compile stripped release-mode C objects for explicit x86-64 and AArch64 Linux musl targets. Host C dependencies, custom search paths and complex preprocessing remain local. With a built source checkout, use `scripts/headless.sh go run ./scripts/fleetcheck --c-objects` to verify the route offline.
+
+For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.
+
 ## Use Sortie workers
 
 Inspect enrolled workers first, or enroll explicitly allocated `gust-*` sessions:
@@ -69,6 +73,10 @@ gust workers set gust-1 gust-2
 - Cargo opens up to four Sortie connections per worker (sharing cache and compile capacity), closing at build end.
 - Use only user-allocated `gust-*` sessions; never start, stop, or release machines during builds.
 - Workers receive source inputs and return executable outputs run locally—enroll trusted machines only; use `gust --local` to keep source local.
+
+## Check worker storage
+
+Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview a budget with `gust cache prune --worker gust-1 --max-size 10G --dry-run --json`. Check `worker`, `dry_run` and `removed_bytes`. Only omit `--dry-run` for an authorized eviction. After an interrupted request, inspect usage before retrying. `clear` and `verify` apply only to the client.
 
 ## When something goes wrong
 

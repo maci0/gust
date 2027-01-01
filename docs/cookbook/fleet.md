@@ -47,6 +47,27 @@ Compare 1 vs 4 streams on one worker (fresh keys, verified placement/outputs; ti
 scripts/headless.sh go run ./scripts/fleetcheck --live --workers=gust-1 --compare-slots=4
 ```
 
+## Verify C objects in Zig builds
+
+The normal fleet check also runs the [C object fixture](../../scripts/fleetcheck/cobjects.go). To run only that fixture against simulated workers, build Gust and run the following commands.
+
+```sh
+make build
+scripts/headless.sh go run ./scripts/fleetcheck --c-objects
+```
+
+The generated project builds stripped AArch64 Linux musl objects at four-way concurrency. It mixes Zig and C, includes a bundled header and a project header, and uses a numeric macro. Every object must match plain Zig byte for byte. Each selected worker must serve at least one initial action. A clean client rebuild must hit every action, then editing the header must invalidate only its consumer. A direct x86-64 musl compile checks a second client gets a worker hit with no source upload. An explicit include directory stays local, and removing a required header must reproduce Zig's diagnostic. No foreign output runs.
+
+For live placement use the [enrolled sessions](#check-enrolled-sortie-workers) above. To compare with the previous client-only route, install Gust 0.10.0 into an isolated directory and pass its path with `--baseline`.
+
+```sh
+baseline=$(mktemp -d)
+BINDIR="$baseline" scripts/headless.sh scripts/release-install.sh v0.10.0
+scripts/headless.sh go run ./scripts/fleetcheck --live --c-objects --baseline "$baseline/gust"
+```
+
+Set `GUST_ZIG=zig16` for Zig 0.16.0. The checker reports worker assignments, worker hits, transfer bytes, elapsed time, client CPU, largest process RSS and block I/O. Simulated workers contribute to client accounting. Existing live worker caches can answer even the first request.
+
 ## Check other providers
 
 Run offline suite via a [custom provider](providers.md) or real throwaway Docker containers:
@@ -54,6 +75,26 @@ Run offline suite via a [custom provider](providers.md) or real throwaway Docker
 ```sh
 scripts/headless.sh go run ./scripts/fleetcheck --custom-provider
 make containercheck
+```
+
+## Check worker cache care
+
+On Linux x86-64, verify an actual Gust executable in disposable worker homes behind a simulated gateway. The [test](../../internal/app/cache_worker_test.go) previews cleanup, prunes, compares accounting and checks that neither the client nor the second worker lost data.
+
+```sh
+scripts/headless.sh go test ./internal/app -run '^TestWorkerCacheCLI$' -count=1
+```
+
+For an enrolled live worker, replace `gust-1` with its name. Run this sequence while builds are idle. Expect the same action, blob and byte counts before and after the preview. Recent blobs have a grace period.
+
+```sh
+(
+    set -eu
+    before=$(bin/gust cache stats --worker gust-1 --json)
+    bin/gust cache prune --worker gust-1 --max-size 0 --dry-run --json
+    after=$(bin/gust cache stats --worker gust-1 --json)
+    test "$before" = "$after"
+)
 ```
 
 ## Read the result

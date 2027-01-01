@@ -35,10 +35,11 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.9.1:** [Worker job budgets](../designs/worker-slots.md), verified [Linux kernel placement](../reports/wire.md#live-kernel-placement), faster transfers and [Rebrew delegation](../cookbook/traditional.md#rebrew). Stock Rebrew worker support remains open.
 - **0.10.0** covers [larger Zig projects](../reports/project-coverage.md) on both Zig versions and four live Sortie workers. The trace now identifies named pass-throughs. Worker library archives no longer contain the temporary job path.
 - **After 0.10.0, Zig first.** Prepare the next independent changes as tested pull requests. Five subagents are authorized for this batch only. The four-worker allocation is unchanged.
-  1. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
-  2. Distribute explicit-target Zig C-code builds.
-  3. Cache Zig 0.17 `translate-c` steps.
-  4. Add worker cache limits.
+  1. [Four further public projects](../reports/zig-survey.md) exposed shared-library link arguments and a false header probe after the [first four packages](../reports/zig-c-code.md#what-the-public-packages-revealed).
+  2. Extend [stripped Linux-musl objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) on workers to more C preprocessing cases. [Four-worker results](../reports/zig-c-code.md#explicit-target-objects-on-sortie) cover both Zig versions.
+  3. Eligible Zig 0.17.1 [header translations](../reports/zig-c-code.md#header-translation) cache locally on Linux.
+  4. [Worker cache limits](../designs/worker-cache.md) support one-time pruning and preview on enrolled machines.
+  5. [Verified cache hits and restores](../reports/outputs.md#verification-allocations-after-0100) reuse bounded verification buffers.
 
 ### Risks
 
@@ -61,9 +62,11 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [x] **Zig first**. Intercept `gust zig build`, direct compile, test, and run on Zig 0.17.1 and 0.16.0 with local build runner and [verification checks](../cookbook/verification.md).
 - [x] **Verified input and output cache**. Key compiler, target, flags, imports, and embeds; verify outputs, reject concurrent edits, pass through unsupported work ([build.md](../architecture/build.md), [fleet.md](../cookbook/fleet.md)).
 - [x] **Project coverage**. [`make projectcheck`](../cookbook/verification.md#generated-zig-projects) compares a deterministic mixed graph with plain Zig through edits, failures, concurrency and foreign targets. [Regression checks](../../scripts/projectcheck/coverage_test.go) enforce cache keys, per-artifact pass-throughs and placement. [Measured](../reports/project-coverage.md) on Zig 0.16.0 and 0.17.1 with four live workers. The computed embed and `-rpath` remain uncached.
-- [ ] **Public Zig project survey**. Follow the [coverage design](../designs/project-coverage.md) to rank remaining fallback time on public projects, separately from the synthetic graph.
-- [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go)). **Next:** explicit-target [workers](../designs/zig-workers.md#2-c-sources-and-cimport), `translate-c`, and macOS clients.
+- [x] **Public Zig project survey**. [Measurements](../reports/zig-survey.md) and [timing tests](../../scripts/zigsurvey/timing_test.go) cover per-artifact fallback attribution separately from the generated project.
+- [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go), [translation checks](../cookbook/verification.md#zig-translation)). [Portable C objects](../cookbook/fleet.md#verify-c-objects-in-zig-builds) work on Zig workers. Remaining work includes additional search paths, macro includes, linked programs and macOS clients.
+  - **Next under Zig with C sources, 0.10.0 follow-up.** Distinguish ordinary string constants from possible includes in [header scanning](../../internal/zig/foreign.go). Reproduce the libffi case with a harmless fixture, prove real macro includes and shadowing still invalidate the result, and pass through ambiguous directives. Recheck with the [survey](../cookbook/verification.md#survey-public-zig-projects).
 - [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md): client-only system-lib caching verified by [ccodecheck](../../scripts/ccodecheck/main.go) and [foreign_test.go](../../internal/zig/foreign_test.go) (search paths, linker scripts, negative paths).
+- [x] **Zig 0.17.1 translation**. The [Linux client cache](../designs/zig-c-code.md#translate-c-headers) has [byte, invalidation and fallback checks](../../internal/app/translate_test.go), including optional headers probed between comparisons and macros supplied on the command line. [Measurements](../reports/zig-c-code.md#header-translation) show faster hits and more expensive edits.
 
 ### 2. Sortie distribution
 
@@ -88,7 +91,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 - [ ] **Go 1.27**. [go-1.27.md](../research/go-1.27.md) reviewed; pin, SIMD, and leak checks done. **Remaining:** open items in [go.md](go.md).
 - [ ] **Zig startup**. [Design](../designs/hot-path.md). **Done:** parallel CPU query (11.4→8.6 ms warm obj, [native.md](../reports/native.md)), Linux startup memoization + parallel toolchain walk (3.9 ms obj / 8.9 ms graph, [startup.md](../reports/startup.md), [startup_test.go](../../internal/zig/startup_test.go)). **Next:** macOS key.
-- [ ] **Hot cache**. [Design](../designs/hot-path.md). **Done:** skip unchanged outputs ([restore.go](../../internal/store/restore.go), [restore_test.go](../../internal/store/restore_test.go)) and Linux reflinks (no hard links into cache). **Next:** re-profile with resource report.
+- [x] **Hot cache**. [Design](../designs/hot-path.md). Skip unchanged outputs ([restore.go](../../internal/store/restore.go), [restore_test.go](../../internal/store/restore_test.go)), clone files with Linux reflinks and [reuse bounded verification buffers](../../internal/store/verification_test.go). [Resource measurements against 0.10.0](../reports/outputs.md#verification-allocations-after-0100) include slower cold and restore samples. Broader performance targets remain under **Resource evidence**.
 - [x] **SIMD**. ~42× faster AVX2 Zig source scanner with table fallback ([ADR 0004](../decisions/0004-simd-scanner.md), [scanner.md](../reports/scanner.md), [scan_test.go](../../internal/zig/scan_test.go)).
 - [ ] **Coordinator overhead**. [Design](../designs/hot-path.md). **Done:** per-build [shared source table](../../internal/zig/shared.go) + [shared_test.go](../../internal/zig/shared_test.go). **Next:** count remaining processes and syscalls.
 - [ ] **Resource evidence**. Paired baseline/plain/candidate runs across cold, warm, edit, and distributed builds measuring wall/CPU time, peak RSS, disk I/O, allocs, and wire bytes (sanitized with hardware, versions, sample counts, limits).
@@ -145,12 +148,13 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Install and update**. [Design](../designs/install.md), [update.md](../cookbook/update.md). **Remaining:** live release update test, automated README install script per release, `gust uninstall`.
 - [x] **Diagnostics**. Offline [`gust doctor`](../contracts/cli.md#installation-check) with JSON and fixes ([commands_test.go](../../internal/app/commands_test.go)).
 - [x] **Cache care**. [`gust cache`](../contracts/cli.md#cache-maintenance) stats/verify/prune/clear ([maintain_test.go](../../internal/store/maintain_test.go)).
-- [ ] **Worker cache care**. Inspect and prune worker caches (automatic client cap only if zero build delay).
+- [x] **Worker cache care**. [Inspect or prune one enrolled worker](../designs/worker-cache.md). [Isolated end-to-end tests](../../internal/app/cache_worker_test.go) cover saved routes, preview, eviction and client isolation. [Protocol tests](../../internal/worker/cache_test.go) check requests and failures. [Measurements](../reports/worker-cache.md) include a live read-only check. No automatic client cap or cleanup during a build.
 - [x] **Shell completion**. Unified Bash/Zsh/Fish [completion](../contracts/cli.md#shell-completion) ([commands_test.go](../../internal/app/commands_test.go)).
 - [ ] **Self-describing command line**. [Design](../designs/cli.md), [commands_test.go](../../internal/app/commands_test.go). **Remaining:** trim agent skill and test against CLI Spec checker.
 - [ ] **Reproducible releases**. [Design](../designs/cli.md#implementation-steps): clean cross-directory byte-parity builds and release component list.
 - [ ] **Human and agent experience**. README, [troubleshooting](../cookbook/troubleshooting.md), and [SKILL](../../skills/gust/SKILL.md) in place. **Remaining:** automated clean-`$HOME` walkthrough following README/skill verbatim.
 - [ ] **Release checks**. Clean tagged checkout testing native behavior, foreign binary inspection, checksums, provenance, staging, live checks, upload verification, and install/update; document hosted CI blockers.
+  - [Coverage review](../designs/change-coverage.md) runs in PR checks and via [`make coverage`](../cookbook/verification.md#review-test-coverage). It reports untested Go blocks alongside the existing handbook tests.
 
 ### 6. Real projects and reproducible builds
 

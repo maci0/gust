@@ -211,3 +211,48 @@ func TestInspectCrossOnly(t *testing.T) {
 		t.Fatal("accepted wrong architecture or object type")
 	}
 }
+
+func TestCGraphRoutes(t *testing.T) {
+	s := suite{cfg: fleet.Config{Workers: []string{"gust-1", "gust-2"}}, out: new(bytes.Buffer)}
+	remote := func(worker, key string) event {
+		return event{Event: "remote", Worker: worker, Key: key, Command: "build-obj", Received: 80}
+	}
+	hit := func(key string) event { return event{Event: "hit", Command: "build-obj", Key: key, Cached: true} }
+	graph := func(first, second event) trace {
+		return trace{Actions: map[string]event{"unit0": first, "unit1": second}}
+	}
+	a, b := remote("gust-1", "key0"), remote("gust-2", "key1")
+	cold := graph(a, b)
+	for _, tc := range []struct {
+		phase string
+		tr    trace
+		ok    bool
+	}{
+		{"cold", cold, true},
+		{"warm", graph(hit(a.Key), hit(b.Key)), true},
+		{"edit", graph(remote("gust-1", "edited"), hit(b.Key)), true},
+		{"cold", trace{}, false},
+		{"cold", graph(a, event{}), false},
+		{"cold", graph(a, remote("gust-1", "key1")), false},
+		{"cold", graph(a, remote("other", "key1")), false},
+		{"warm", graph(hit("stale"), hit(b.Key)), false},
+		{"edit", graph(a, hit(b.Key)), false},
+	} {
+		ref := cold
+		if tc.phase == "cold" {
+			ref = trace{}
+		}
+		err := s.checkCGraph(tc.phase, 2, tc.tr, ref)
+		if (err == nil) != tc.ok {
+			t.Fatalf("phase %s: expected ok=%v, got %v", tc.phase, tc.ok, err)
+		}
+	}
+}
+
+func TestCGraphOptions(t *testing.T) {
+	for _, args := range [][]string{{"--baseline", "true"}, {"--c-objects", "--baseline", "/missing/command"}, {"--c-objects", "--compare-slots=2", "--workers=gust-1"}} {
+		if run(append([]string{"--gust", "true"}, args...), new(bytes.Buffer)) == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+}

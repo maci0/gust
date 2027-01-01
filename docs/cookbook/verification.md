@@ -30,6 +30,23 @@ scripts/headless.sh go run ./scripts/ccodecheck --target x86_64-linux-musl
 
 Always check traces—correct outputs alone do not prove cache hits or remote placement.
 
+## Zig translation
+
+On Linux, `GUST_TEST_ZIG=zig make check` runs the [translation fixture](../../internal/app/translate_test.go) with Zig 0.17.1 and the Go fallback shim. To check the embedded shim, point the same fixture at the built binary. It compares generated Zig bytes with plain builds, including header edits, a new shadowing file, an optional header, macros, target changes, unsupported options and compiler errors.
+
+```sh
+make build
+scripts/headless.sh env GUST_TEST_ZIG=zig go test ./internal/app -run '^TestTranslationGraph$' -count=1 -translate-gust="$PWD/bin/gust"
+```
+
+For a paired benchmark, install the verified 0.10.0 binary in a temporary directory. The fixture adds 2,048 declarations and measures unchanged builds, clean rebuilds and header edits. It checks output bytes and the candidate route outside the timer.
+
+```sh
+baseline=$(mktemp -d)
+scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.0
+scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test ./internal/app -run '^$' -bench '^BenchmarkTranslation$' -benchtime=12x -count=3 -translate-gust="$PWD/bin/gust" -translate-baseline="$baseline/gust"
+```
+
 ## Generated Zig projects
 
 On Linux x86-64, run the [mixed graph](../designs/project-coverage.md) with plain Zig, local Gust and four simulated workers. The default is eight programs, seed 1 and four jobs. The checker fetches a generated local archive and runs the real worker protocol offline. It shares Zig's global tool cache and gives each run fresh project, Gust and simulated worker directories.
@@ -64,6 +81,36 @@ Read the **clean** row for the client hit share after deleting Zig's outputs and
 
 Each row gives wall and CPU milliseconds, peak single-process RSS and block reads and writes in KiB on the client. These include local simulator processes and exclude live VM resource use. Times are informational. Run with `--keep` to inspect the generated files, `--local` to omit workers, `--gust` to select the binary or `--timeout` to change the 20-minute bound. Update the [phase expectations](../../scripts/projectcheck/phases.go) and [route checks](../../scripts/projectcheck/coverage.go) alongside intentional changes to coverage.
 
+## Survey public Zig projects
+
+On Linux x86-64 use Bubblewrap with user namespaces, GNU time at `/usr/bin/time`, and the Zig 0.17.1 distribution. The default checks the local example offline.
+
+```sh
+make zigsurvey
+```
+
+To reproduce the [public measurements](../reports/zig-survey.md), install Zig 0.16.0 as `zig16` alongside `zig`, plus `curl` and GNU tar. This opt-in command downloads four [pinned projects](../../scripts/zigsurvey/public.go), checks SHA-256 and Zig package hashes, then runs their builds without network access. It fails if a pin changes.
+
+```sh
+make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3"
+```
+
+After building Gust, use `--project` for a trusted source directory with dependencies already in `zig-pkg`. Build arguments go after `--`. The project must install files under `zig-out` and support read-only inputs. Top-level symlinks are refused. Keep secrets out of the source tree. The runner omits `.git`, `.scratch`, existing Zig outputs and host worker settings.
+
+```sh
+scripts/headless.sh go run ./scripts/zigsurvey --project examples/zig --zig zig16 --jobs 2 -- -Doptimize=ReleaseSmall
+```
+
+Use `--gust`, `--zig`, `--zig16` and `--timeout` to select executables and change the 15-minute limit. Each sample compares plain Zig, a new local Gust cache and a clean rebuild retaining only that Gust cache and Zig's global tool cache. A preliminary plain build provides an independent reference. Source files remain untouched. The checker compares installed file names, bytes, executable bits and link targets. The only exception is a [witnessed RUNPATH difference](../designs/project-coverage.md#public-project-survey) on specific public consumers.
+
+Read `TIMED/TOTAL` to see which pass-throughs could be associated with a unique compiler duration. A dash means no attributable timing. The bounds sum Zig's reported steps across samples, which can overlap. The wall column measures each entire build. A local recompile appears separately. Tool failure, invalid trace or artifact mismatch exits nonzero. No timing threshold affects the result.
+
+To measure the survey tool's own statement coverage, combine its offline tests and one instrumented public run. Use an unprivileged account for permission tests and a C compiler for the ELF and malformed symlink cases.
+
+```sh
+make zigsurvey-public-coverage
+```
+
 ## Compare two Gust revisions
 
 [scripts/compare-builds.py](../../scripts/compare-builds.py) (stdlib-only via `uv`) alternates baseline and candidate builds in isolated homes/caches across the 4-target example and a direct object, failing on unexpected misses/fallbacks (`--zig zig16` for 0.16.0; `--out FILE` for nanosecond timings; use [engines.md](../reports/engines.md) for per-role comparisons):
@@ -89,6 +136,30 @@ Reproduce [C/C++](../reports/cpp-preprocessing.md) and [Rust](../reports/rust-in
 ```sh
 make input-check
 ```
+
+## Review test coverage
+
+Run the Go suite and [handbook checks](../docs_test.go) with instrumentation. The [change report](../../scripts/changecheck/main.go) compares tracked files to the merge base with `origin/main`. Fetch the base first and stage new files so Git includes them. PR checks use the base commit from GitHub.
+
+```sh
+make coverage
+```
+
+To compare against a specific release instead, select its tag.
+
+```sh
+make coverage BASE=v0.10.0
+```
+
+To require every changed Go block to have run, check the fresh profile from the same checkout. A missing profile for a changed file also fails this command.
+
+```sh
+scripts/headless.sh go run ./scripts/changecheck --require-full .scratch/coverage.out
+```
+
+Each count includes all statements in a Go coverage block touching an added or modified line. A block crossing several hunks counts once. When `-coverpkg` emits the same block for several test binaries, a hit in any binary covers the block. A file outside the current build may have no profile. Test files and deleted lines are excluded. The complete function report is in `.scratch/coverage-functions.txt`.
+
+An exercised block can still have untested conditions. Separate commands such as Zig smoke tests do not contribute to this profile. Verify the relevant compiler, worker and failure cases independently.
 
 ## Adding a check
 

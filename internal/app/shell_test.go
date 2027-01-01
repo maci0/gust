@@ -36,7 +36,7 @@ func gustBinary(t *testing.T) string {
 			return
 		}
 		builtGust = filepath.Join(dir, "gust")
-		cmd := exec.Command("go", "build", "-o", builtGust, "../../cmd/gust")
+		cmd := exec.Command("go", "build", "-trimpath", "-o", builtGust, "../../cmd/gust")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = &exec.Error{Name: string(out), Err: err}
 		}

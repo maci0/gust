@@ -24,15 +24,27 @@ Because C inputs are discovered [from the compiler after compilation](../researc
 1. **Request key:** args, Zig sources, project path, full Zig library, native system/CPU, and the `CC` Zig queries for libc.
 2. **Notes:** `(path, sha256)` for every read file plus negative paths where nothing existed; a hit requires all hashes and absences to hold.
 
+Version 2 of the C request key invalidates notes made before the [compound condition regression test](../../internal/app/translate_test.go). Collect the literal operand of each header probe independently. Comparison operators surrounding `__has_include("optional.h")` must never be interpreted as a single angle-bracket header in place of that operand.
+
 Notes capture: C sources/headers (compiler report), CLI objects/libs, linker-reported system libs/startfiles (including linker-script refs), negative header search paths (every `#include`/`__has_include` name across all search dirs, including macro-expanded names), and negative library search paths (conservative superset—false misses only, never stale hits).
 
 ### What stays with Zig
 
 Uncached (compiled locally without storing): `__DATE__`/`__TIME__`/`__TIMESTAMP__`, `.incbin`/`.include`, macro `__has_include` outside system headers, unknown compiler flags (e.g., `-include`, plugins), non-Linux clients, and C-toolchain env vars other than `CC`.
 
-### Local only
+### Client and worker boundary
 
-Client-only so host headers/libraries never leak to workers (explicit-target C using Zig's bundled libc can later distribute per [zig-workers.md](zig-workers.md#2-c-sources-and-cimport)).
+Host headers and libraries stay on the client. [Selected explicit-target C objects](zig-workers.md#first-worker-route-for-zig-c-objects) use a complete portable input manifest instead of the two-step client lookup.
+
+### Translate C headers
+
+On Linux, let the two shims forward Zig 0.17.1 Maker's one-shot `translate-c` requests to the coordinator. Leave direct invocations and worker eligibility unchanged. Accept a single C source or header, ordinary include directories, defines, target, optimization, libc and known language modes. Pass other commands through unchanged.
+
+Use the existing local C request key and dependency notes. Keep the source spelling, argument order, working directory, toolchain and native environment in the key. Include the actual target and compiler-reported header dependencies. Check negative include probes as well as the files read. Never cache unverifiable translations.
+
+On a miss, give the compiler a fresh private local cache to avoid [stale header selection](../research/zig-c-inputs.md#zig-0171-translation). Accept only a successful, diagnostic-free translation with the root source among its reported inputs, a final digest and exactly the expected generated Zig file. Publish verified bytes through the usual store and return the compiler reply. Keep the ordinary compiler protocol strict about its final error bundle.
+
+Test plain versus Gust output, clean replay, header and macro edits, changed include precedence, unsupported flags, invalid headers and both shims. Compare clean, warm and edited build times against the previous Gust binary. Report CPU and memory alongside wall time.
 
 ## Settings
 
@@ -59,4 +71,4 @@ Compare plain Zig vs Gust on clean-checkout and warm C-containing Zig builds.
 
 ## Out of scope
 
-Standalone `zig cc` for other build systems, `translate-c`, Objective-C.
+Standalone `zig cc` for other build systems, direct `zig translate-c`, Objective-C.
