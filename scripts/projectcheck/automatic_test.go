@@ -22,7 +22,7 @@ import (
 
 var studyRoot = flag.String("automatic-study", "", "private directory containing both binary trees and experiment logs")
 var pilotsOnly = flag.Bool("automatic-pilots", false, "only run the two-arm distribution gate")
-var jsonSizes = []int{48, 96, 192, 384}
+var jsonSizes = []int{48, 96, 192, 384, 768, 1024}
 var studySizes = slices.Concat([]int{64, 128, 256, 512}, jsonSizes)
 var arms = []string{"baseline", "candidate"}
 

@@ -10,7 +10,7 @@ const fields = ('Trial Seed Phase ClientHits WorkerHits RemoteCompiles LocalComp
   'WallUS CPUUS PeakKiB InBlocks OutBlocks').split(' ');
 
 const arms = ['baseline', 'candidate'];
-const jsonSizes = [48, 96, 192, 384];
+const jsonSizes = [48, 96, 192, 384, 768, 1024];
 const sizes = [64, 128, 256, 512, ...jsonSizes];
 const automaticFields = ['Arm','Mode','Programs','Pilot','Compiles','Hits'];
 const count = n => Number.isSafeInteger(n) && n >= 0;

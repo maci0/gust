@@ -15,7 +15,7 @@ function observations(arm,size,pilot,n=pilot?2:10) {
       const first=phase==='first', fresh=phase==='fresh';
       const automatic={Arm:arm,Mode:'default',Programs:size,Pilot:pilot,
         Compiles:first?[1,0,0,2]:[0,0,0,0],Hits:fresh?[1,0,0,1]:[0,0,0,0]};
-      if([48,96,192,384].includes(size))automatic.Workload='json';
+      if([48,96,192,384,768,1024].includes(size))automatic.Workload='json';
       rows.push({...original,Trial:trial,Seed:seed,Phase:phase,automatic,workers_requested:4,
         ClientHits:phase==='warm'?size+6:0,WorkerHits:fresh?2:0,RemoteCompiles:first?3:0,
         LocalCompiles:size+6-(first?3:fresh?2:phase==='warm'?size+6:0),
@@ -94,7 +94,7 @@ test('a JSON workload cannot replace, skip, or be mixed with earlier pilots',()=
   const files=new Map();
   const fail=rows=>rows.forEach(local);
   for(const size of [64,128,256,512])pair(files,size,true,fail);
-  for(const size of [48,96,192,384]) {
+  for(const size of [48,96,192,384,768,1024]) {
     const matched=pair(pair(new Map(files),size,true),size,false);
     const study=naturalStudy(matched);
     assert.equal(study.pilots.at(-1).size,size);
