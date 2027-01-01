@@ -55,6 +55,12 @@ scripts/headless.sh go run ./scripts/fleetcheck --live --workers=gust-1 --compar
 GOMAXPROCS=4 scripts/headless.sh go test -run='^$' -bench='^BenchmarkWorkerSetup$' -count=5 -benchtime=500x ./internal/fleet
 ```
 
+For the cold client cache, use a packaged Linux amd64 executable. The benchmark removes only its temporary copy between iterations and checks its digest outside the timer.
+
+```sh
+GOMAXPROCS=4 GUST_WORKER_BIN="$PWD/bin/gust" scripts/headless.sh go test -run='^$' -bench='^BenchmarkBootstrapCache$' -count=5 -benchtime=12x ./internal/fleet
+```
+
 ## Verify C objects in Zig builds
 
 The normal fleet check also runs the [C object fixture](../../scripts/fleetcheck/cobjects.go). To run only that fixture against simulated workers, build Gust and run the following commands.

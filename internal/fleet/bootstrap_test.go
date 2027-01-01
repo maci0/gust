@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,6 +19,39 @@ import (
 	"gust/internal/store"
 	"gust/internal/worker"
 )
+
+func BenchmarkBootstrapCache(b *testing.B) {
+	if os.Getenv("GUST_WORKER_BIN") == "" {
+		b.Skip("set GUST_WORKER_BIN to a packaged Linux amd64 Gust executable")
+	}
+	b.Setenv("GUST_CACHE_DIR", b.TempDir())
+	bin, err := loadBinary()
+	if err != nil {
+		b.Fatal(err)
+	}
+	path := filepath.Join(bin.cacheDir, "bootstrap", bin.id)
+	for _, n := range []int{1, 4} {
+		b.Run(fmt.Sprintf("workers=%d", n), func(b *testing.B) {
+			b.SetBytes(bin.size)
+			b.ReportAllocs()
+			for b.Loop() {
+				var wg sync.WaitGroup
+				for range n {
+					wg.Go(func() { cacheBootstrapBinary(bin.cacheDir, bin) })
+				}
+				wg.Wait()
+				b.StopTimer()
+				if got, err := store.Describe(path, "gust"); err != nil || got.Hash != bin.id || got.Size != bin.size {
+					b.Fatalf("bad worker copy: %v %v", got, err)
+				}
+				if err := os.Remove(path); err != nil {
+					b.Fatal(err)
+				}
+				b.StartTimer()
+			}
+		})
+	}
+}
 
 func TestRejectOversizedSlotGreetingBeforeOpen(t *testing.T) {
 	h := worker.Hello{Version: strings.Repeat("\x00", store.MaxRecord/6+1)}
