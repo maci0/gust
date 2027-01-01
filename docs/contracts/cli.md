@@ -17,6 +17,10 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust zig version`, `env`, `fmt` and other commands | Pass directly to Zig |
 | `gust make`, `gust ninja` | Intercept C and C++ compiler names resolved on the build's search path and [use enrolled workers](../cookbook/traditional.md#workers-for-c-and-c) |
 | `gust makepkg` | [Build an Arch Linux package](../cookbook/traditional.md#arch-linux-packages) with the same compilers |
+| `gust autoreconf`, `gust ./configure` | [Generate and configure locally](../cookbook/traditional.md#autotools) before `gust make`. Any explicit path ending in `/configure` is accepted |
+| `gust meson` | Wrap [Meson](../cookbook/traditional.md#meson) compiler commands during `compile`. Delegate other operations locally |
+| `gust scons` | Wrap eligible [SCons](../cookbook/traditional.md#scons) object actions when no site is configured |
+| `gust bitbake` | Delegate to [BitBake](../cookbook/traditional.md#bitbake) with its own task environment |
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
@@ -72,7 +76,7 @@ Each JSON trace line has an `event` field (filter stderr for lines starting with
 | `retry` | Worker failed; retrying locally |
 | `script` | `build.zig` compiled locally (or restored if `cached: true`); excluded from totals |
 | `unavailable` | Auto route could not open `worker` (`reason` explains); build continues (`worker: "the relay"` means fallback to per-worker SSH) |
-| `pass` | Delegated to original compiler. Check `reason` and, for named Zig build steps, the artifact `name` in JSON |
+| `pass` | Delegated to original compiler or build tool. Check `command`, `reason` and, for named Zig build steps, the artifact `name` in JSON |
 | `cache` | Cache entry discarded or not saved (`reason` explains) |
 | `summary` | Build totals (client hits, local compiles, remote submissions, pass-throughs) |
 

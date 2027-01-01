@@ -2,7 +2,7 @@
 kind: design
 topic: preserving compiler selection in Autotools, Meson, SCons and BitBake
 audience: contributors
-status: planned
+status: in progress
 ---
 
 # Prefix more build commands with Gust

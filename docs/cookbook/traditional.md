@@ -53,6 +53,50 @@ All six driver names also work directly after `gust`:
 printf 'int answer(void) { return 42; }\n' | gust --trace cc -x c -c -o /dev/null -
 ```
 
+## Autotools
+
+Generate the build files first when working from an unconfigured checkout.
+
+```sh
+gust autoreconf -fi
+```
+
+Configure normally, then prefix Make to wrap the compiler commands in the generated files.
+
+```sh
+gust ./configure CC=gcc CXX=g++
+gust --trace make -j4
+```
+
+An explicit path such as `gust ../src/configure` works for out-of-tree builds. Configuration and probes stay local with the original compiler and flags. A bare `configure` never searches the checkout. Keep the project's usual `--host` and compiler selections. The [worker restrictions](#workers-for-c-and-c) still apply.
+
+## Meson
+
+```sh
+gust meson setup build
+gust --trace meson compile -C build -j4
+```
+
+Gust leaves setup, machine files, tests and installation to Meson. The `compile` subcommand wraps named compiler calls as for Ninja. Existing configured trees work too. Absolute compiler paths bypass the aliases. Meson's own compiler launchers retain control.
+
+## SCons
+
+```sh
+gust --trace scons -j4
+```
+
+SCons 4.4 and later can run a private environment hook for C and C++ object actions. It exposes one alias for a bare driver only when the action and launcher resolve it to the same compiler. It uses the existing native worker route or plain ccache. The hook leaves the project's construction variables, flags and search paths intact. It never copies the full launcher environment into a clean action.
+
+Existing `site_scons` directories, `SCONSFLAGS`, site or upward-search options and unrecognized options keep SCons in control. Ordinary targets, assignments, `-j`, `-Q`, `-s`, `-k` and one `-C` are supported. Absolute or compound driver commands, custom action environments selecting a different compiler, and projects replacing the environment hook can bypass Gust.
+
+## BitBake
+
+```sh
+gust --trace bitbake --version
+```
+
+The outer command delegates to BitBake. BitBake filters the environment of each task, so a host alias cannot reliably wrap its compilers. Keep that filtering enabled.
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):

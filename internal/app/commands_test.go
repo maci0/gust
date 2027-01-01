@@ -15,6 +15,7 @@ import (
 
 	"gust/internal/report"
 	"gust/internal/store"
+	"gust/internal/traditional"
 	"gust/internal/upgrade"
 )
 
@@ -190,7 +191,7 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s needs a unique name and a plain description", c.name)
 		}
 		seen[c.name] = true
-		if c.name != "help" && !strings.Contains(string(source), `"`+c.first()+`"`) {
+		if c.name != "help" && !traditional.BuildFrontend(c.name) && !strings.Contains(string(source), `"`+c.first()+`"`) {
 			t.Errorf("%s has no handler", c.name)
 		}
 		if !strings.Contains(help, c.first()) {
