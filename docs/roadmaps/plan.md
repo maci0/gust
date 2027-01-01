@@ -34,7 +34,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 - **0.9.0 (done):** GCC C/C++ workers ([cpp-workers.md](../reports/cpp-workers.md)), Cosmopolitan caching, delta wire transfers ([wire.md](../reports/wire.md)), CI reproducibility checks, stale-cache audit fixes + tests.
 - **0.9.1:** [Worker job budgets](../designs/worker-slots.md), verified [Linux kernel placement](../reports/wire.md#live-kernel-placement), faster transfers and [Rebrew delegation](../cookbook/traditional.md#rebrew). Stock Rebrew worker support remains open.
 - **0.10.0 (next, Zig first):**
-  1. Implement the [generated project](../designs/project-coverage.md) end to end from current main in a separate worktree. Include an actionable cache gap report, automated regression checks and `make projectcheck`. Verify offline and on the four allocated `gust-` Sortie VMs.
+  1. [Generated project](../cookbook/verification.md#generated-zig-projects) implemented in a separate worktree from 0.9.1. Verify both compilers on the four allocated `gust-` Sortie VMs and publish measurements.
   2. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
   3. Distribute explicit-target Zig C-code builds.
   4. Cache Zig 0.17 `translate-c` steps.
@@ -60,7 +60,7 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 - [x] **Language split**. Universal Zig shim + Go coordinator/worker in one binary (with Go fallback); see [ADR 0001](../decisions/0001-compiler-boundary.md), [ADR 0002](../decisions/0002-implementation.md), and [engines.md](../reports/engines.md).
 - [x] **Zig first**. Intercept `gust zig build`, direct compile, test, and run on Zig 0.17.1 and 0.16.0 with local build runner and [verification checks](../cookbook/verification.md).
 - [x] **Verified input and output cache**. Key compiler, target, flags, imports, and embeds; verify outputs, reject concurrent edits, pass through unsupported work ([build.md](../architecture/build.md), [fleet.md](../cookbook/fleet.md)).
-- [ ] **Project coverage**. [Design](../designs/project-coverage.md). The [generator](../../scripts/projectcheck/generate.go) builds a mixed graph with [deterministic inputs](../../scripts/projectcheck/generate_test.go). [Named pass-throughs](../../internal/app/trace_test.go) identify the affected artifacts. Compare plain vs Gust through edits, failures, concurrency and foreign targets with fixed coverage counts.
+- [ ] **Project coverage**. [Design](../designs/project-coverage.md). [`make projectcheck`](../cookbook/verification.md#generated-zig-projects) compares a deterministic mixed graph with plain Zig through edits, failures, concurrency and foreign targets. [Regression checks](../../scripts/projectcheck/coverage_test.go) enforce cache keys, per-artifact pass-throughs and placement. Publish measurements and finish live verification.
 - [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go)). **Next:** explicit-target [workers](../designs/zig-workers.md#2-c-sources-and-cimport), `translate-c`, and macOS clients.
 - [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md): client-only system-lib caching verified by [ccodecheck](../../scripts/ccodecheck/main.go) and [foreign_test.go](../../internal/zig/foreign_test.go) (search paths, linker scripts, negative paths).
 

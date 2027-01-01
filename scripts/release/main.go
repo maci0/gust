@@ -324,7 +324,7 @@ func (c candidate) build(dir string) error {
 	if err := execute(nil, "scripts/traditional-smoke.sh", "--require-shim", exe); err != nil {
 		return err
 	}
-	for _, check := range []string{"./scripts/fleetcheck", "./scripts/ccodecheck"} {
+	for _, check := range []string{"./scripts/fleetcheck", "./scripts/ccodecheck", "./scripts/projectcheck"} {
 		if err := execute(env, "scripts/headless.sh", "go", "run", check, "--gust", exe); err != nil {
 			return err
 		}

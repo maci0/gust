@@ -57,7 +57,9 @@ Offline tests detect drift across `go.mod`, CI, and release tooling. Release bui
 
 ## Rehearse locally
 
-Requires Linux x86-64 with Go (selects pinned 1.27.5), Git, Make, Bash, `file`, `gzip`, `sha256sum`, Zig 0.17.1, C/C++ compilers, CMake 3.17+, Ninja, Cargo, and `rustc`. [scripts/release/main.go](scripts/release/main.go) runs fmt, vet, race, and Zig checks, builds all targets, checks build records, tests the native shim's socket protocol and compiler aliases, and runs the packaged Linux x86-64 binary through [zig-smoke.sh](scripts/zig-smoke.sh), [traditional-smoke.sh](scripts/traditional-smoke.sh), and the [offline fleet check](docs/cookbook/fleet.md#check-offline-first) (local processes only; no live Sortie sessions). Other binaries are inspected as files.
+Requires Linux x86-64 with Go (selects pinned 1.27.5), Git, Make, Bash, `file`, `gzip`, `sha256sum`, Zig 0.17.1, C/C++ compilers, CMake 3.17+, Ninja, Cargo, and `rustc`. [scripts/release/main.go](scripts/release/main.go) runs fmt, vet, race, and Zig checks, builds all targets, checks build records and tests the native shim's socket protocol and compiler aliases.
+
+The packaged Linux x86-64 binary runs [zig-smoke.sh](scripts/zig-smoke.sh), [traditional-smoke.sh](scripts/traditional-smoke.sh), [offline fleet checks](docs/cookbook/fleet.md#check-offline-first), C source checks and the [generated Zig graph](docs/cookbook/verification.md#generated-zig-projects). Other binaries are inspected as files. The separate `release-check.sh` repeats the graph for each requested compiler, using enrolled Sortie workers only with `--live`.
 
 Use a fresh directory; rehearsals include local edits, record working tree state in the manifest, and leave Git refs and releases untouched:
 

@@ -64,6 +64,7 @@ if ((installed)); then
 fi
 for compiler in "${zigs[@]}"; do
     GUST_ZIG="$compiler" scripts/headless.sh go run ./scripts/fleetcheck "${live[@]}" --gust "$gust"
+    GUST_ZIG="$compiler" scripts/headless.sh go run ./scripts/projectcheck "${live[@]}" --gust "$gust"
 done
 if ((distcc)); then
     scripts/headless.sh go run ./scripts/distcccheck "${live[@]}" "${lib[@]}" --gust "$gust"

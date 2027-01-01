@@ -30,6 +30,40 @@ scripts/headless.sh go run ./scripts/ccodecheck --target x86_64-linux-musl
 
 Always check traces—correct outputs alone do not prove cache hits or remote placement.
 
+## Generated Zig projects
+
+On Linux x86-64, run the [mixed graph](../designs/project-coverage.md) with plain Zig, local Gust and four simulated workers. The default is eight programs, seed 1 and four jobs. The checker fetches a generated local archive and runs the real worker protocol offline. It shares Zig's global tool cache and gives each run fresh project, Gust and simulated worker directories.
+
+```sh
+make projectcheck
+```
+
+Increase the number of programs and change concurrency to check larger builds. The two fixed pass-throughs account for a smaller share as you add programs.
+
+```sh
+make projectcheck PROJECTCHECK_FLAGS="--size 256 --jobs 16"
+```
+
+After building Gust, run both supported compilers at the two concurrency settings used for verification.
+
+```sh
+for compiler in zig zig16; do
+    for jobs in 1 16; do
+        scripts/headless.sh go run ./scripts/projectcheck --zig "$compiler" --jobs "$jobs" || exit 1
+    done
+done
+```
+
+To compare with trusted [enrolled Sortie workers](fleet.md#check-enrolled-sortie-workers), replace the simulated workers with the live fleet. Use `--workers` to select a comma-separated subset of one to four sessions. The check never starts or releases VMs.
+
+```sh
+scripts/headless.sh go run ./scripts/projectcheck --live --size 64 --seed 42 --jobs 16
+```
+
+Read the **clean** row for the client hit share after deleting Zig's outputs and cache. **PASS** in the table counts actions delegated to Zig. Below that row each affected artifact appears with its actual trace reason. **REMOTE** includes worker cache hits, marked with an asterisk in the placement list. A retry, a missing action or an unexpected route fails the check even if the programs still work.
+
+Each row gives wall and CPU milliseconds, peak single-process RSS and block reads and writes in KiB on the client. These include local simulator processes and exclude live VM resource use. Times are informational. Run with `--keep` to inspect the generated files, `--local` to omit workers, `--gust` to select the binary or `--timeout` to change the 20-minute bound. Update the [phase expectations](../../scripts/projectcheck/phases.go) and [route checks](../../scripts/projectcheck/coverage.go) alongside intentional changes to coverage.
+
 ## Compare two Gust revisions
 
 [scripts/compare-builds.py](../../scripts/compare-builds.py) (stdlib-only via `uv`) alternates baseline and candidate builds in isolated homes/caches across the 4-target example and a direct object, failing on unexpected misses/fallbacks (`--zig zig16` for 0.16.0; `--out FILE` for nanosecond timings; use [engines.md](../reports/engines.md) for per-role comparisons):

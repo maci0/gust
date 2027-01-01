@@ -31,11 +31,11 @@ Maintain an exact table of expected `hit`/`local`/`remote`/`pass` counts + reaso
 
 ### Targets & output comparison
 
-Cross-build Linux, macOS, Windows, and WebAssembly; inspect foreign outputs with Go ELF/Mach-O/PE/Wasm readers (never execute). Compare byte-for-byte after running two plain Zig builds at the same path to exclude upstream nondeterminism; compare cross-directory builds on non-debug sections, symbols, and behavior.
+The [object check](../../scripts/projectcheck/cross.go) inspects relocatable AArch64 Linux ELF, AArch64 macOS Mach-O, x86-64 Windows COFF and WebAssembly without running them. It checks the exported symbol, deletes each object and verifies a byte-identical restore. The native graph uses stripped small builds, an explicit Linux x86-64 target for the two libraries and a relative loader search path for their consumer. Two plain builds at the same path must agree. Compare every installed byte, including the archive index and member names, across local and worker builds. Run every native program and check the expected result after each edit.
 
 ## Settings
 
-No user settings. CLI flags: `--size`, `--seed`, `--jobs`, `--live`, `--gust`, `--keep`.
+No Gust settings are needed. See the [verification guide](../cookbook/verification.md#generated-zig-projects) for checker options.
 
 ## Failure handling
 

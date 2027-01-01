@@ -37,14 +37,18 @@ pub fn build(b: *std.Build) void {
     c.addCSourceFile(.{ .file = b.path("helper.c") });
     c.linkSystemLibrary("m", .{ .use_pkg_config = .no });
     b.installArtifact(b.addExecutable(.{ .name = "capp", .root_module = c }));
+    const lib_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
     inline for (.{ "fixed", "dynamic" }, .{ .static, .dynamic }) |name, linkage| {
         const lib = b.addLibrary(.{
             .name = name,
             .linkage = linkage,
-            .root_module = b.createModule(.{ .root_source_file = b.path(name ++ ".zig"), .target = host, .optimize = opt, .strip = true }),
+            .root_module = b.createModule(.{ .root_source_file = b.path(name ++ ".zig"), .target = lib_target, .optimize = opt, .strip = true }),
         });
         b.installArtifact(lib);
-        consumer.linkLibrary(lib);
+        if (linkage == .dynamic) {
+            consumer.addObjectFile(lib.getEmittedBin());
+            consumer.addRPathSpecial("$ORIGIN/../lib");
+        } else consumer.linkLibrary(lib);
     }
     b.installArtifact(b.addExecutable(.{ .name = "consumer", .root_module = consumer }));
     const gap = b.createModule(.{ .root_source_file = b.path("computed.zig"), .target = host, .optimize = opt, .strip = true });

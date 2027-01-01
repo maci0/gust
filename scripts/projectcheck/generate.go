@@ -53,15 +53,16 @@ func archive() (string, error) {
 }
 
 func value(n int) string { return fmt.Sprintf("pub const value: u8 = %d;\n", n) }
+
 func part(n int, seed uint64, extra bool) string {
-	expr := fmt.Sprintf("@import(\"shared\").value + %d", (seed+uint64(n))%97)
+	expr := fmt.Sprintf("@import(\"shared\").value + @as(u8, @intCast((seed +%% %d) %% 97))", n)
 	if n == 0 {
 		expr += ` + @import("options").value + @import("generated").value + @import("local").value + @import("fetched").value`
 		if extra {
 			expr += ` + @import("extra").value`
 		}
 	}
-	return "pub fn main() u8 { return " + expr + "; }\n"
+	return fmt.Sprintf("const seed: u64 = %d;\npub fn main() u8 { return %s; }\n", seed, expr)
 }
 
 func sources(size int, seed uint64) (map[string]string, error) {
