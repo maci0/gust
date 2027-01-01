@@ -101,6 +101,110 @@ gcc main.o -o app -Wl,-v
 	}
 }
 
+func TestNativeArchiveOrder(t *testing.T) {
+	if _, err := exec.LookPath("ar"); err != nil {
+		t.Skip(err)
+	}
+	for _, cc := range []string{"gcc", "clang"} {
+		t.Run(cc, func(t *testing.T) {
+			driver, err := exec.LookPath(cc)
+			if err != nil {
+				t.Skip(err)
+			}
+			f := setup(t)
+			f.env = append(f.env, "PATH="+os.Getenv("PATH"), "CCACHE_DISABLE=1", "LC_ALL=C")
+			t.Setenv("GUST_CACHE_DIR", filepath.Join(f.dir, "cache"))
+			if _, err := linker.Probe(t.Context(), driver, "lld"); err != nil {
+				t.Skip(err)
+			}
+			for name, text := range map[string]string{
+				"first.c":  "int value(void){return 1;}",
+				"second.c": "int value(void){return 2;}",
+				"wrap.c":   "int value(void); int wrap(void){return value();}",
+				"main.c":   "int value(void); int main(void){return value();}",
+				"use.c":    "int wrap(void); int main(void){return wrap();}",
+				"libs.rsp": "use.o -lfirst -lwrap -l:libsecond.a -L.",
+			} {
+				if err := os.WriteFile(filepath.Join(f.dir, name), []byte(text), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := func(tool string, args ...string) (int, string) {
+				t.Helper()
+				cmd := exec.CommandContext(t.Context(), tool, args...)
+				cmd.Dir, cmd.Env = f.dir, f.env
+				out, err := cmd.CombinedOutput()
+				if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() < 0 {
+					t.Fatalf("%s %v: %v %s", tool, args, err, out)
+				}
+				return cmd.ProcessState.ExitCode(), string(out)
+			}
+			if code, msg := run(driver, "-c", "first.c", "second.c", "wrap.c", "main.c", "use.c"); code != 0 {
+				t.Fatal(msg)
+			}
+			for _, lib := range []string{"first", "second", "wrap"} {
+				if code, msg := run("ar", "rcs", "lib"+lib+".a", lib+".o"); code != 0 {
+					t.Fatal(msg)
+				}
+			}
+			for _, tc := range []struct {
+				args string
+				fast bool
+			}{
+				{"libfirst.a main.o libsecond.a", false},
+				{"libfirst.a main.o", false},
+				{"@libs.rsp", false},
+				{"main.o libsecond.a", true},
+				{"-Wl,--whole-archive libfirst.a -Wl,--no-whole-archive main.o", true},
+			} {
+				t.Run(tc.args, func(t *testing.T) {
+					args := append(strings.Fields(tc.args), "-o", "app")
+					code, msg := run(driver, args...)
+					executable := filepath.Join(f.dir, "app")
+					var want int
+					if code == 0 {
+						want, _ = run(executable)
+						if err := os.Remove(executable); err != nil {
+							t.Fatal(err)
+						}
+					} else if tc.args != "libfirst.a main.o" || !strings.Contains(msg, "value") {
+						t.Fatalf("unexpected driver failure: %s", msg)
+					}
+					settings := []string{"auto", "lld", "mold", "wild"}
+					decision := "default   preserve archive order"
+					if tc.fast {
+						settings = []string{"lld"}
+						decision = "lld   selected"
+					}
+					for _, setting := range settings {
+						probe := *f
+						probe.t = t
+						probe.env = append(slices.Clone(f.env), "GUST_LINKER="+setting, "TRACE=1")
+						_, trace := probe.run(code, append([]string{cc}, args...)...)
+						if code == 0 {
+							got, _ := run(executable)
+							if got != want {
+								t.Fatalf("%s: got %d, plain driver returned %d", setting, got, want)
+							}
+							if err := os.Remove(executable); err != nil {
+								t.Fatal(err)
+							}
+						} else {
+							probe.env = append(probe.env, "TRACE=0")
+							if _, diag := probe.run(code, append([]string{cc}, args...)...); diag != msg {
+								t.Fatalf("%s changed diagnostics: %q vs %q", setting, diag, msg)
+							}
+						}
+						if !strings.Contains(trace, decision) || strings.Contains(trace, "retry after") {
+							t.Fatalf("%s: %s", setting, trace)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestCMakeLinkChoices(t *testing.T) {
 	t.Setenv("GUST_LINKER", "auto")
 	dir := t.TempDir()
