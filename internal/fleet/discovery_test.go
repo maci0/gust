@@ -114,6 +114,53 @@ func seedResult(t *testing.T, name string, plan zig.Plan) {
 	}
 }
 
+func TestResultArrivalBatches(t *testing.T) {
+	const a, b = "gust-read-a", "gust-read-b"
+	for _, split := range []bool{false, true} {
+		t.Run(fmt.Sprintf("separate=%v", split), func(t *testing.T) {
+			p := fakePool(t, b, a)
+			t.Setenv("XDG_CACHE_HOME", t.TempDir())
+			add, mul := fixturePlan(), fixturePlan()
+			mul.Args = append(mul.Args, "-Osmall")
+			seed := func(name string, plans ...zig.Plan) {
+				t.Helper()
+				for _, plan := range plans {
+					seedResult(t, name, plan)
+					if err := p.recordResult(p.ctx, plan.Key(), name); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			seed(a, add)
+			seed(b, add, mul)
+			q := next(t, p)
+			aj := &resultJob{key: add.Key(), action: add.Action, done: make(chan struct{})}
+			mj := &resultJob{key: mul.Key(), action: mul.Action, done: make(chan struct{})}
+			run := func(batch ...*resultJob) {
+				q.lookupBatchKeys(batch)
+				for _, j := range batch {
+					if !j.result.Cached || !j.result.Discovered || j.result.Sent != 0 {
+						t.Fatal(j.result)
+					}
+					q.RememberResult(j.key, j.result)
+				}
+			}
+			wantAdd, requests := a, int64(3)
+			if split {
+				run(aj)
+				run(mj)
+				wantAdd, requests = b, 4
+			} else {
+				run(aj, mj)
+			}
+			stats := q.DiscoveryStats()
+			if aj.result.Worker != wantAdd || mj.result.Worker != b || stats.DirectoryRequests != requests || stats.ResultHits != 2 || stats.ResultFetches != 2 || stats.ResultMisses != 0 {
+				t.Fatalf("add=%s mul=%s stats=%+v", aj.result.Worker, mj.result.Worker, stats)
+			}
+		})
+	}
+}
+
 func TestDiscoverAfterOutage(t *testing.T) {
 	for _, via := range []bool{false, true} {
 		t.Run(fmt.Sprint(via), func(t *testing.T) {
