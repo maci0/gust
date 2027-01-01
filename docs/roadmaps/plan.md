@@ -60,6 +60,10 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 [Combined cold measurements](../reports/cold-builds.md) include both [fresh compiler caches](../research/zig-and-scheduling.md#what-a-cold-graph-measures) and a populated global cache. A first native object improved up to 14×. The eight-program graph with a fresh global cache took 2.8% longer. Isolate Zig's first build runner setup and repeat the comparisons before claiming a graph speedup.
 
+### Bazel and Buck2
+
+Verify [native client delegation](../designs/providers.md#bazel-and-buck2) with isolated C actions, native cache reuse, edits and errors. A compatible Gust execution service remains open.
+
 ### Risks
 
 | Risk | Mitigation |

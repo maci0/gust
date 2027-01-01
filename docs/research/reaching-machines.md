@@ -35,6 +35,8 @@ The [execution service](https://github.com/bazelbuild/remote-apis/blob/main/buil
 
 Local Linux x86-64 checks used the [Bazel 8.4.2 checksum](https://releases.bazel.build/8.4.2/release/bazel-8.4.2-linux-x86_64.sha256) and the [Buck2 2027-01-01 release](https://github.com/facebook/buck2/releases/tag/2027-01-01) asset digest. The latter executable reports `2026-12-31-54f31e110b1148b4b6494e076cf0fa49b7851db5`. Its help confirms that `--isolation-dir` separates project daemons and affects output paths.
 
+An offline test in a private network namespace built a C object locally with [Bazel 7.6.1](https://releases.bazel.build/7.6.1/release/bazel-7.6.1-linux-x86_64.sha256) using `--noenable_bzlmod` and a genrule. With Bazel 8.4.2 the same isolated test needed external `rules_cc` in WORKSPACE mode or `platforms` from a registry in module mode. Neither was available offline. Buck2 built a custom Starlark action using `--local-only` without fetching a prelude. Buck2's daemon stayed inside its own namespace.
+
 ## Worker greetings
 
 Read 2027-01-01. [RFC 9113 §3.4](https://www.rfc-editor.org/rfc/rfc9113.html#section-3.4) describes how HTTP/2 clients can send frames before receiving a peer's preface while still respecting its subsequent settings. Gust has its own framing. The relevant question is when the receiver owns a window and which data can precede verification.
