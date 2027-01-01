@@ -104,6 +104,26 @@ func TestFingerprintEncoding(t *testing.T) {
 	}
 }
 
+// A reader can return no bytes without an error. The next read must
+// still use the half opposite the last successful handoff.
+type pausedReader struct {
+	in    io.Reader
+	last  *byte
+	pause bool
+}
+
+func (r *pausedReader) Read(p []byte) (int, error) {
+	if &p[0] == r.last {
+		return 0, errors.New("reused a buffer before the next handoff")
+	}
+	if r.pause {
+		r.pause = false
+		return 0, nil
+	}
+	r.pause, r.last = true, &p[0]
+	return r.in.Read(p)
+}
+
 func TestCompilerReadAhead(t *testing.T) {
 	data := strings.Repeat("abcdefg", 177)
 	want := sha256.Sum256([]byte(data))
@@ -113,7 +133,7 @@ func TestCompilerReadAhead(t *testing.T) {
 			in = io.MultiReader(in, iotest.ErrReader(fail))
 		}
 		h := sha256.New()
-		n, err := readCompiler(h, iotest.DataErrReader(in), make([]byte, 32))
+		n, err := readCompiler(h, &pausedReader{in: iotest.DataErrReader(in)}, make([]byte, 32))
 		if n != int64(len(data)) || err != fail || !bytes.Equal(h.Sum(nil), want[:]) {
 			t.Fatalf("got %d bytes, %x, %v; want %d, %x, %v", n, h.Sum(nil), err, len(data), want, fail)
 		}

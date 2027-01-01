@@ -285,6 +285,7 @@ func readCompiler(h hash.Hash, in io.Reader, buf []byte) (int64, error) {
 			n, err := in.Read(a)
 			if n > 0 {
 				chunks <- a[:n]
+				a, b = b, a
 			}
 			if err != nil {
 				if err != io.EOF {
@@ -292,7 +293,6 @@ func readCompiler(h hash.Hash, in io.Reader, buf []byte) (int64, error) {
 				}
 				return
 			}
-			a, b = b, a
 		}
 	}()
 	var total int64
