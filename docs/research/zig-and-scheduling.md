@@ -11,6 +11,12 @@ Read 2026-12-31. **Tested** = local experiment.
 
 ## Zig
 
+### Concatenated embed paths
+
+Checked 2027-01-01 in both installed language references, [Zig 0.16.0](https://ziglang.org/documentation/0.16.0/#embedFile) and [Zig 0.17.1](https://ziglang.org/documentation/0.17.1/#embedFile). `@embedFile` takes a compile-time byte slice and resolves relative paths from the containing source. Both releases document `++` as array concatenation when both lengths are known at compile time. [Zig string literals](https://ziglang.org/documentation/0.17.1/#String-Literals-and-Unicode-Code-Point-Literals) contain UTF-8 bytes. Joining the contents of plain, unescaped quoted strings preserves those exact bytes.
+
+The [generated graph](../../scripts/projectcheck/generate.go) reads the same file with a literal and with `@embedFile("café " ++ "data.txt")`. The [scanner](../../internal/zig/source.go) previously stopped at the first operator. Neither variable resolution nor Zig escape evaluation is needed for this case. The [worker](../../internal/worker/server.go) reconstructs a plan from staged inputs and compares keys before compilation.
+
 ### Cold toolchain identity
 
 Checked 2027-01-01 against installed Go 1.27.5, Zig 0.17.1 and the [0.10.1 fingerprint](https://github.com/ywy50/gust/blob/v0.10.1/internal/zig/fingerprint.go). The compiler accounts for 185,530,576 of the [225,942,955 pure Zig bytes](../reports/toolchain.md). The full library has 19,516 files totaling 187,863,160 bytes. A cold mixed build streams the compiler twice, once before each library. Both streams begin with the same framed executable bytes. The two metadata keys use different version strings.
