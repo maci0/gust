@@ -2,7 +2,7 @@
 kind: design
 topic: sustained distributed Zig compilation
 audience: users, operators, contributors
-status: planned
+status: in progress
 ---
 
 # Can one build keep the client and four workers compiling together?
@@ -25,6 +25,14 @@ The [earlier study](../reports/worker-cache-discovery.md#where-the-work-ran) com
 ## Settings
 
 Use the same [baseline](https://github.com/ywy50/gust/commit/e84b9606fcc71e968751a863264f1da10906c3da) and [discovery build](https://github.com/ywy50/gust/commit/4b3a39732bab0bec256472e16266194f8c478abd) as before, with embedded shims, Go 1.27.5, Zig 0.17.1 and small optimization. Use normal slots, parallelism, session lifetime and automatic placement. No client throttling, artificial delays, preloading or cache clearing. Isolate checkout, client result cache and runtime. Keep the Zig global cache and real worker stores. Pair distinct input seeds 97 apart as in the earlier study, from a separate range starting at 600,000,000. Give each command a timeout, at most 12 GiB and 3,500 tasks.
+
+Follow the [binary preparation instructions](../reports/worker-cache-discovery.md#compare-the-same-work) in a new private study directory. Set `GUST_CONFIG` to the absolute path of the four-VM gateway configuration. The [runner](../../scripts/projectcheck/sustained_test.go) checks versions, default capacity and enrollment. Each size uses seeds 600,000,000 + 211 × the zero-based step and 97 above that, in execution order. The diagnostic is step 4. Run the screen with a fresh output file.
+
+```sh
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 2h -count=1 -v -run '^TestSustainedPilot$' ./scripts/projectcheck -args -sustained-pilot="$PWD/.scratch/cache-study"
+```
+
+`sustained.jsonl` records one verified build per line. Each position in `Placement` corresponds to a program, starting at `part0`. The letter L denotes the client and digits 1 through 4 identify anonymous worker positions. `LocalOvertakes` counts numbered local completions whose trace explicitly says they finished before a worker. The other counters cover the entire graph. A successful test means that the evidence is complete for the screen, even if every build falls short. This command cannot start the 100 pairs.
 
 ## Failure handling
 

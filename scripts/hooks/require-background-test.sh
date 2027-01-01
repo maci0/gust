@@ -22,6 +22,7 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'make projectcheck' 'scripts/headless.sh go run ./scripts/projectcheck --size 256' \
     'go test -run TestCacheComparison ./scripts/projectcheck' 'scripts/headless.sh bash scripts/fleetcheck/discovery-live.sh --live' \
     'go test -run TestAutomaticDistribution ./scripts/projectcheck -args -automatic-study=work' \
+    'go test -run TestSustainedPilot ./scripts/projectcheck -args -sustained-pilot=work' \
     'make rustcheck' 'scripts/headless.sh go test ./scripts/rustcheck -args -rust-gust=bin/gust' \
     'make jvmcheck' 'scripts/headless.sh go test -v ./scripts/jvmcheck' 'scripts/headless.sh go test -count=1 -v ./scripts/gocheck' \
     'make portagecheck' 'scripts/headless.sh bash scripts/portage/check.sh bin/gust' \

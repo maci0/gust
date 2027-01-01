@@ -102,6 +102,12 @@ func (o observation) checkAutomatic(arm string, size, trial int, phase string, p
 	if e == nil || e.Arm != arm || e.Mode != "default" || e.Programs != size || e.Workload != workload || e.Pilot != pilot || o.Trial != trial || o.Phase != phase || o.Seed != automaticSeed(size, trial, arm, pilot) {
 		return fmt.Errorf("invalid automatic evidence at %s trial %d %s", arm, trial, phase)
 	}
+	return o.checkCounts()
+}
+
+func (o observation) checkCounts() error {
+	e := o.Automatic
+	arm, size, phase, trial := e.Arm, e.Programs, o.Phase, o.Trial
 	var hits, compiled, workers int
 	for i, c := range e.Compiles {
 		if c < 0 || e.Hits[i] < 0 || c > size+6 || e.Hits[i] > size+6 {
@@ -323,29 +329,13 @@ func nextStudyBlock(root string, pilotOnly bool) (studyBlock, error) {
 	return done, nil
 }
 
-func TestAutomaticDistribution(t *testing.T) {
-	if *studyRoot == "" {
-		if *pilotsOnly {
-			t.Fatal("-automatic-pilots requires -automatic-study")
-		}
-		t.Skip("opt in with -automatic-study")
-	}
-	if *measureBin != "" || *measureRemote || *measureLive || *measureSmall || *measureLog != "" || *measureSide != "" || *measureFirst != 1 || *measureLast != 100 || os.Getenv("GUST_CONFIG") == "" {
-		t.Fatal("use only -automatic-study with a private four-worker configuration")
-	}
+func studyTools(t *testing.T, root string) func(string) string {
+	t.Helper()
 	for _, entry := range os.Environ() {
 		if routingOverride(entry) && !strings.HasPrefix(entry, "GUST_KEEPALIVE=") {
 			key, _, _ := strings.Cut(entry, "=")
 			t.Fatalf("unset %s before measuring", key)
 		}
-	}
-	cfg, err := zigcheck.Configuration(true, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	root, err := filepath.Abs(*studyRoot)
-	if err != nil {
-		t.Fatal(err)
 	}
 	bin := func(arm string) string { return filepath.Join(root, arm, "bin", "gust") }
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
@@ -356,6 +346,28 @@ func TestAutomaticDistribution(t *testing.T) {
 			t.Fatalf("expected %s, got %q (%v)", pair[2], out, err)
 		}
 	}
+	return bin
+}
+
+func TestAutomaticDistribution(t *testing.T) {
+	if *studyRoot == "" {
+		if *pilotsOnly {
+			t.Fatal("-automatic-pilots requires -automatic-study")
+		}
+		t.Skip("opt in with -automatic-study")
+	}
+	if *measureBin != "" || *measureRemote || *measureLive || *measureSmall || *measureLog != "" || *measureSide != "" || *measureFirst != 1 || *measureLast != 100 || os.Getenv("GUST_CONFIG") == "" {
+		t.Fatal("use only -automatic-study with a private four-worker configuration")
+	}
+	cfg, err := zigcheck.Configuration(true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.Abs(*studyRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := studyTools(t, root)
 	for {
 		b, err := nextStudyBlock(root, *pilotsOnly)
 		if err != nil {
