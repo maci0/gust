@@ -64,6 +64,16 @@ For [verified file copies and hashes](../research/zig-and-scheduling.md#copying-
 
 ## Transfers
 
+### Cold worker setup
+
+Use the [existing receive window](../research/reaching-machines.md#worker-greetings) to send one greeting immediately after a stream's open frame. On the gateway stream send the worker relay greeting. On each job stream send the compiler identity. Both fit one data frame, count against ordinary stream credit and precede the corresponding `opened` reply. Encode fixed greetings once and avoid allocating a full transfer buffer just to frame a short identity.
+
+Keep both acknowledgments. A fresh worker still proves binary identity or discards its first greeting and receives another after upload. A reused worker reads the greeting directly. Validate relay and toolchain replies before submitting work. Leave provider selection, idle leases, cancellation, retries and stream budgets unchanged. Preserve the relay and compiler protocols. Sending an action before toolchain verification would cross the trust boundary.
+
+Prove ordering by withholding the open acknowledgment until the greeting arrives. Test refusal, cancellation, reuse, credit, binary miss, wrong identity and lost links. Compare startup allocations and wire frames, then run the four-object fixture on empty client stores, clean rebuilds and edits against plain Zig and 0.10.1. Keep offline fresh worker homes separate from already populated live caches.
+
+### File transfers
+
 Reuse at most two transfer buffers per process for reads and delta reconstruction, each capped at 16 MiB. Read the entire expected file and check EOF on every use. The pool owns only spare capacity and conveys no trust in previous bytes. Return buffers only after all readers, including background digest checks, finish.
 
 Measure the [full round trip](../reports/wire.md#sender-and-receiver-together) on real Zig outputs. Overlap independent checks on large buffers. Join every check before sending a frame or publishing a file. Limit extra work to one additional goroutine per direction and measure one-core and multicore results separately.
@@ -79,7 +89,7 @@ A debug object can be ten times larger than the source that produced it, so the 
 1. Avoid the transfer by [compiling where it finishes first](scheduling.md).
 2. Announce output hashes first. The client then requests only the files it lacks.
 3. Send several small files without waiting for each reply.
-4. Verify the toolchain of a reused session together with the first action. This saves one round trip of 0.24 seconds.
+4. Verify the toolchain while opening the job stream, before sending the first action.
 5. Compare compression levels on real outputs and links with the [transfer benchmark](../reports/codecs.md).
 
 ## Settings
