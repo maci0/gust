@@ -172,7 +172,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
    <h3>Did workers actually compile code?</h3>
    <p class="intro" id="participation"></p>
    <div class="scroll" tabindex="0" role="region" aria-label="Work completed on each VM"><table id="machines"></table></div>
-   <p class="note">A compilation counts when a worker returns a newly built result. A hit returns an existing result. Opening a connection counts as neither. VM numbers follow the order in the worker configuration.</p>
+   <p class="note">The table counts results the build accepted. A compilation produced a new result. A hit reused an existing result. If the client and a worker raced to compile the same code, only the winning result counts. A reservation alone counts as neither. VM numbers follow the order in the worker configuration.</p>
   </section>
   <aside class="panel details" id="restart" hidden></aside>
   <div id="distribution"></div>

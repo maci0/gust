@@ -83,10 +83,12 @@ function finding(phase,a,b){
   const elapsed=after.median('WallUS')/before.median('WallUS')-1;
   const slower=b.filter((r,i)=>r.WallUS>a[i].WallUS).length;
   const work=saved===0?'The number of compilations was unchanged.':
-    'The build ran '+fmt(Math.abs(saved))+(saved>0?' fewer':' more')+' compilations across these trials.';
+    'The build needed '+fmt(Math.abs(saved))+(saved>0?' fewer':' more')+' newly compiled results across these trials.';
   const clock='Median elapsed time '+(elapsed===0?'was unchanged':(elapsed>0?'rose ':'fell ')+percent(Math.abs(elapsed)))+
     '. The candidate took longer in '+slower+' of '+n+' pairs.';
-  return '<p><b>'+work+'</b> '+clock+' Timing also reflects machine load and network conditions.</p>'+
+  const wire=s=>s.total('WireSent')+s.total('WireReceived');
+  const traffic=wire(before)||wire(after)?' Worker action traffic went from '+fmt(wire(before))+' to '+fmt(wire(after))+' bytes.':'';
+  return '<p><b>'+work+'</b>'+traffic+' '+clock+' Timing also reflects machine load and network conditions.</p>'+
     '<p style="margin-top:10px"><b>'+metric+' · '+n+' matched trials'+(n<100?' so far':'')+'.</b> '+
     'The hit rate rose in '+wins+', stayed the same in '+ties+' and fell in '+losses+'. '+
     'Median change '+fmt(quantile(deltas,.5))+' percentage points, ranging from '+fmt(Math.min(...deltas))+' to '+fmt(Math.max(...deltas))+'. '+
