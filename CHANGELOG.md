@@ -8,6 +8,7 @@
 - On Linux, Zig C builds now detect when two headers become links to one file or separate copies, even when their bytes match. Gust verifies leading `../` in header names and leaves ambiguous parent paths uncached. Existing Linux C, translation and system-library cache entries rebuild once.
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
 - Cancelling a queued job just after worker assignment now releases the unused slot and clears its active count.
+- Automatic routing stops starting connections when the entire pool lacks a usable worker binary, local provider or gateway login. Individual worker failures still try another machine.
 - `gust workers list` distinguishes same-named workers on different provider commands, including those behind a shared SSH gateway.
 - Before first use, local cache verification and cleanup now report zero damage or removable bytes. Previews retain `dry_run: true` and leave the directory absent.
 - Opt-in C and C++ linking preserves the project linker when [archive order](docs/reports/linkers.md#archive-order) could change which definition runs or hide an undefined reference.
@@ -28,6 +29,7 @@
 
 ### Added
 
+- `gust workers set --ranges gust-01..gust-04` enrolls a numeric interval without discovering sessions. Native worker pools resolve names on demand. Existing names with dots stay literal.
 - Eligible stripped Zig C objects can use [project-local `-I` directories](docs/designs/zig-workers.md#project-include-directories) on workers. Gust verifies header selection again before restoring a hit or publishing a new object.
 
 - Gust can cache and distribute Zig compilations with [plain strings joined by `++` in `@embedFile`](docs/designs/zig-workers.md#concatenated-embed-paths). Other computed paths stay with Zig. Existing action keys are unchanged.
