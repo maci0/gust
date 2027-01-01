@@ -102,6 +102,8 @@ Corrupt/missing memoized data counts as absent; wrong values trigger existing mi
 
 ## Checks
 
+Use [routebench](../../scripts/routebench/main.go) with `--fresh-global` to include Zig's one-time setup. Each measured round already has its own temporary project and Gust store. Give plain Zig and Gust separate sibling global caches in those directories, drop inherited local cache overrides and keep the isolated global cache through the replay phases. Leave the default environment and all worker caches unchanged. Use the same rotated routes, output checks and trace requirements in both modes.
+
 Mid-build shared-source edit (same size, restored mtime); single-factor invalidation (compiler, lib file, `ZIG_*`, cwd, CPU features, deleted Zig runner); output content/mode/symlink/delete changes; mutating restored outputs leaves cache intact (clone + non-clone FS); identical keys/outputs on both supported Zig versions.
 
 ## Measurement
