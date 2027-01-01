@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -lt 2 || $# -gt 3 || ( $1 != --offline && $1 != --live ) || ( $1 == --live && $# != 2 ) ]]; then
+    echo 'Usage: scripts/headless.sh bash scripts/cppcheck/clang.sh --offline|--live bin/gust [previous-gust]' >&2
+    exit 2
+fi
+mode=$1
+gust=$(realpath "$2")
+previous=
+if [[ $# == 3 ]]; then previous=$(realpath "$3"); fi
+unset GUST_WORKERS GUST_PROVIDER GUST_VIA GUST_SORTIE GUST_WORKER_BIN MAKEFLAGS MFLAGS GNUMAKEFLAGS MAKELEVEL
+if [[ $mode == --offline ]]; then
+    root=$(mktemp -d)
+    export GUST_CONFIG="$root/workers.json" FIXTURE_ROOT="$root"
+    install -m700 "$(dirname "$0")/standin.sh" "$root/sortie"
+    jq -n --arg path "$root/sortie" '{workers:["gust-gcc-fixture"], sortie:$path}' >"$GUST_CONFIG"
+else
+    root=$(mktemp -d /tmp/gust-clang.XXXXXXXX)
+    GUST_CONFIG=$(realpath "${GUST_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/gust/workers.json}")
+    export GUST_CONFIG
+fi
+trap 'rm -rf "$root"' EXIT
+workers=$(jq -ce '.workers | select(length > 0 and length <= 4 and (unique | length) == length and all(.[]; test("^gust-[a-zA-Z0-9_.-]+$")))' "$GUST_CONFIG")
+cd "$root"
+export GUST_CACHE_DIR="$root/cache" GUST_ROUTE=remote GUST_KEEPALIVE=off
+export GUST_LOCAL_JOBS=1 GUST_WORKER_SLOTS=1 CCACHE_DISABLE=1 LC_ALL=C
+mkdir -p src sdk/usr/include
+for i in {1..8}; do
+    printf '#include "scale.h"\n#include <stdint.h>\nuint32_t c%d(void) { return SCALE+%d; }\n' "$i" "$i" >"src/c$i.c"
+    printf '#include "scale.h"\n#include <map>\n#include <string>\nint cpp%d(std::map<std::string,int> v) { return SCALE+v.at("key"); }\n' "$i" >"src/cpp$i.cc"
+done
+printf '#include "scale.h"\n.text\n.globl unit\nunit: mov $SCALE, %%eax\nret\n' >src/unit.S
+for ext in c cc; do
+    printf '#include "scale.h"\n#include <target.h>\nint cross(void) { return SCALE+TARGET; }\n' >"src/arm$ext.$ext"
+done
+printf '#define TARGET 55\n' >sdk/usr/include/target.h
+cat >Makefile <<'EOF'
+all: $(patsubst src/%.c,out/%.o,$(wildcard src/*.c)) $(patsubst src/%.cc,out/%.o,$(wildcard src/*.cc)) out/unit.o
+out/armc.o out/armcc.o: target := --target=aarch64-linux-gnu --sysroot=sdk
+out/%.o: src/%.c
+	@clang $(target) -g -O2 -MD -c $< -o $@
+out/%.o: src/%.cc
+	@clang++ $(target) -g -O2 -MMD -c $< -o $@
+out/unit.o: src/unit.S
+	@clang -Wp,-MMD,out/unit.d -c $< -o $@
+diagnose:
+	@clang -Wall -fcolor-diagnostics $(FLAGS) -c diagnostic.c -o diagnostic.o
+EOF
+find src -type f -printf '%f\n' | sort >sources
+reset_outputs() {
+    rm -rf out
+    mkdir out
+}
+timed() {
+    local phase=$1
+    shift
+    /usr/bin/time -f "$phase wall=%e user=%U system=%S rss_kib=%M" -o timing timeout 240 "$@"
+    cat timing
+}
+compare() {
+    local phase=$1 route=$2 program=$3
+    reset_outputs
+    timed "$phase" "$program" --trace=json make -j4 2>"$phase.log" || { tail "$phase.log" >&2; return 1; }
+    sha256sum out/* | diff -u expected -
+    jq -Rc 'fromjson? | select(.command == "clang" or .command == "gcc")' "$phase.log" >events
+    if [[ $route == local ]]; then
+        # Previous Gust did not name an input after rejecting --target.
+        [[ $(wc -l <events) == $(wc -l <sources) ]]
+    else
+        jq -r .name events | sort | diff -u sources -
+    fi
+    jq -es --arg route "$route" --argjson workers "$workers" '
+        all(.[]; .event == $route and ($route == "local" or .command == "clang")) and
+        ($route != "remote" or ((map(.worker) | unique) == ($workers | sort) and
+          all(.[]; .cached == false and .input_bytes > 0 and .output_bytes > 0)))' events >/dev/null ||
+        { cat events >&2; return 1; }
+    jq -rs '[length, (group_by(.worker) | map(length) | join(",")),
+        (map((.wire_sent_bytes // 0)+(.wire_received_bytes // 0)) | add),
+        (map(.tool_wire_sent_bytes // 0) | add)] | @tsv' events
+}
+for step in initial edited; do
+    value=3
+    if [[ $step == edited ]]; then value=4; fi
+    printf '#define SCALE %d\n' "$value" >src/scale.h
+    reset_outputs
+    timed "plain-$step" make -j4
+    [[ $(find out -type f | wc -l) == $(($(wc -l <sources) * 2)) ]]
+    for object in out/arm*.o; do
+        header=$(readelf -h "$object")
+        grep -q 'Machine:.*AArch64' <<<"$header"
+    done
+    sha256sum out/* >expected
+    if [[ $step == edited ]]; then
+        ! cmp -s original expected || exit 1
+    fi
+    if [[ -n $previous ]]; then
+        GUST_CACHE_DIR="$root/baseline" compare "baseline-$step" local "$previous"
+    fi
+    compare "$step" remote "$gust"
+    if [[ $step == initial ]]; then
+        cp expected original
+        if [[ -n $previous ]]; then
+            GUST_CACHE_DIR="$root/baseline" compare baseline-replay local "$previous"
+        fi
+        compare replay hit "$gust"
+    fi
+done
+if [[ $mode == --offline ]]; then
+    diagnose() {
+        local phase=$1 route=$2 status=$3 plain=0 actual=0
+        rm -f diagnostic.o
+        make diagnose 2>plain.log || plain=$?
+        [[ $plain == "$status" ]]
+        if [[ $plain == 0 ]]; then mv diagnostic.o plain.o; fi
+        timeout 60 "$gust" --trace=json make diagnose 2>gust.log || actual=$?
+        [[ $plain == "$actual" ]]
+        sed '/^{"event":/d' gust.log | diff -u plain.log -
+        if [[ $plain == 0 ]]; then cmp plain.o diagnostic.o; fi
+        jq -R 'fromjson? | select(.command == "clang" and .name == "diagnostic.c")' gust.log |
+            jq -es --arg route "$route" 'length == 1 and .[0].event == $route' >/dev/null ||
+            { cat gust.log >&2; return 1; }
+        echo "PASS $phase"
+    }
+    printf 'int f(void) { int unused; return 1; }\n' >diagnostic.c
+    diagnose warning remote 0
+    diagnose replay hit 0
+    FLAGS=-march=native diagnose cpu local 0
+    printf 'int f(void) { return broken; }\n' >diagnostic.c
+    diagnose error local 2
+    printf '#include "missing.h"\n' >diagnostic.c
+    diagnose missing local 2
+    touch down
+    printf 'int f(void) { return 3; }\n' >diagnostic.c
+    diagnose outage local 0
+fi

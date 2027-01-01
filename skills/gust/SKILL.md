@@ -59,6 +59,8 @@ Zig workers can compile stripped release-mode C objects for explicit x86-64 and 
 
 For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.
 
+For Clang and Clang++ in Make, CMake or Ninja, check `command` equal to `clang`. Confirm `remote` and the worker name. Native CPU flags and driver configuration files keep jobs local. [Clang verification](../../docs/cookbook/traditional.md#clang-workers) compares native and AArch64 objects without executing foreign code.
+
 ## Use Sortie workers
 
 Inspect enrolled workers first, or enroll explicitly allocated `gust-*` sessions:

@@ -1,11 +1,16 @@
 package cppcompile
 
 import (
+	"bytes"
+	"context"
+	"debug/elf"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gust/internal/store"
 )
@@ -24,7 +29,8 @@ func TestClangAdmission(t *testing.T) {
 		"-target", "--target=", "-target aarch64-linux-gnu --target=x86_64-linux-gnu", "--target=aarch64-apple-darwin",
 		"-fno-integrated-as", "-ftime-trace", "-fplugin=foo", "-fpass-plugin=foo", "-fmodule-mapper=mapper",
 		"-fmodules", "-fmodules-cache-path=cache", "-fprofile-instr-generate", "-fdiagnostics-log-file=log",
-		"--config=flags", "-Xclang -load", "-include-pch h.pch", "-gen-reproducer", "-mllvm", "-object-file-name=x"} {
+		"--config=flags", "-Xclang -load", "-include-pch h.pch", "-gen-reproducer", "-mllvm", "-object-file-name=x",
+		"-o -", "-o-", "-MD -MF -", "-Wp,-MMD,-"} {
 		a.Args = append([]string{"-c", "unit.cc"}, strings.Fields(flags)...)
 		if _, err := a.Validate(b); err == nil {
 			t.Errorf("worker accepted %s", flags)
@@ -42,9 +48,210 @@ func TestClangAdmission(t *testing.T) {
 		t.Fatal("explicit target reached GCC")
 	}
 	var p Invocation
+	if err := p.ConfigureClang([]string{"CLANG_FLAGS=--target=x86_64-linux-gnu", "LLVM_IAS=1"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"CCC_OVERRIDE_OPTIONS", "CLANG_CONFIG_FILE_SYSTEM_DIR", "LLVM_PROFILE_FILE", "SDKROOT"} {
 		if p.ConfigureClang([]string{name + "=override"}, nil) == nil {
 			t.Errorf("accepted %s", name)
+		}
+	}
+}
+
+func TestClangProbeFailures(t *testing.T) {
+	dir := fixture(t, map[string]string{
+		"unit.c": "int value;\n",
+		"driver": `#!/bin/sh
+case "$1" in
+-E) echo 'Using built-in specs.' >&2 ;;
+-print-file-name=specs) echo /etc/extra-specs ;;
+*)
+  case "$*" in
+    *-###*) echo '"-cc1" "-triple" "x86_64-pc-linux-gnu" "-emit-obj"' >&2 ;;
+    *)
+      echo 'gust-inputs: unit.c'
+      echo "Selected GCC installation: $PWD/missing" >&2
+      echo '#include <...> search starts here:' >&2
+      echo 'End of search list.' >&2
+      ;;
+  esac ;;
+esac
+`})
+	exe := filepath.Join(dir, "driver")
+	makeExecutable(t, exe)
+	tool := &Tool{Bundle: Bundle{Exe: exe}}
+	if _, err := tool.inspectGCC(t.Context(), "c"); err == nil || !strings.Contains(err.Error(), "external GCC specs") {
+		t.Fatal("external specs", err)
+	}
+	tool.Clang = true
+	args := []string{"-c", "unit.c"}
+	p, err := Parse(dir, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := new(Planner).Plan(t.Context(), tool, dir, args, nil, p); err == nil || !strings.Contains(err.Error(), "crtbegin.o") {
+		t.Fatal("unavailable GCC marker", err)
+	}
+	if err := p.verifyClang(exec.Command(exe), nil, store.Sum(nil)); err == nil || !strings.Contains(err.Error(), "differs") {
+		t.Fatal("mismatched driver plan", err)
+	}
+	tool.Exe = filepath.Join(dir, "absent")
+	if _, err := tool.inspectGCC(t.Context(), "c"); err == nil || !strings.Contains(err.Error(), "unverified GCC specs") {
+		t.Fatal("missing specs", err)
+	}
+	if _, _, err := new(Planner).Plan(t.Context(), tool, dir, args, nil, p); err == nil || !strings.Contains(err.Error(), "discovery") {
+		t.Fatal("missing Clang", err)
+	}
+}
+
+func TestClangSandboxFailure(t *testing.T) {
+	dir := fixture(t, map[string]string{"unit.c": "int value;\n"})
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(dir, "unit.c")
+	f, err := store.Describe(source, source[1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Import(f, source); err != nil {
+		t.Fatal(err)
+	}
+	b := Bundle{Clang: true, Exe: "/bin/clang", Frontend: "/usr/bin/clang"}
+	a := Action{Dir: dir, ToolID: b.Key(), ClangPlan: store.Sum(nil), Args: []string{"-c", "unit.c"},
+		Files: []store.File{f}, Links: []Link{{"/bin", "/bin"}}}
+	compile := func(reason string) {
+		t.Helper()
+		if _, err := a.Compile(t.Context(), b, t.TempDir(), s, new(time.Duration)); err == nil || !strings.Contains(err.Error(), reason) {
+			t.Fatal("expected", reason, "got", err)
+		}
+	}
+	compile("too many symbolic links")
+	a.Links = nil
+	compile("discovery failed")
+}
+
+func TestClangSandbox(t *testing.T) {
+	if os.Getenv("GUST_TEST_CLANG") == "" {
+		t.Skip("set GUST_TEST_CLANG=1 to stage Clang and run Bubblewrap")
+	}
+	dir := fixture(t, map[string]string{
+		"unit.cc":                 "#include <value.h>\nstatic_assert(VALUE==1); int f(){return VALUE;}\n",
+		"sdk/usr/include/value.h": "#define VALUE 1\n",
+	})
+	tool, err := Inspect(t.Context(), "/usr/bin/clang++", "c++")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--target=aarch64-linux-gnu", "--sysroot=sdk", "-c", "-g", "-MD", "unit.cc"}
+	p, err := Parse(dir, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, check, err := new(Planner).Plan(t.Context(), tool, dir, args, nil, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range slices.Concat(tool.Files, a.Files) {
+		if err := s.Import(f, "/"+f.Path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	staged := filepath.Join(t.TempDir(), "compiler")
+	if err := s.Stage(tool.Files, staged); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.Compile(t.Context(), tool.Bundle, staged, s, new(time.Duration))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := compilerCommand(t.Context(), tool.Exe, args...)
+	cmd.Dir = dir
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("plain compile: %v %s", err, data)
+	}
+	for _, f := range result.Files {
+		data, err := os.ReadFile("/" + f.Path)
+		if err != nil || store.Sum(data) != f.Hash {
+			t.Fatal("plain output mismatch", f.Path, err)
+		}
+		if strings.HasSuffix(f.Path, ".o") {
+			obj, err := elf.NewFile(bytes.NewReader(data))
+			if err != nil || obj.Machine != elf.EM_AARCH64 || obj.Type != elf.ET_REL {
+				t.Fatal("wrong cross object", err)
+			}
+		}
+	}
+}
+
+func TestClangDriverDigest(t *testing.T) {
+	const command = `"/usr/bin/clang-20" "-cc1" "-triple" "x86_64-pc-linux-gnu" `
+	p := Invocation{Language: "c"}
+	for _, text := range []string{
+		"Configuration file: /opt/compiler.cfg\n" + command + `"-emit-obj"`,
+		command + `"-include-pch" "foo.pch" "-emit-obj"`, command + `"-S"`,
+		`"-cc1" "-triple" "aarch64-unknown-linux-gnu" "-emit-obj"`,
+		`"-cc1" "-triple" "x86_64-w64-windows-gnu" "-emit-obj"`,
+	} {
+		if _, err := p.driverDigest(text); err == nil {
+			t.Error("accepted", text)
+		}
+	}
+	p.Language = "assembler-with-cpp"
+	const stages = command + `"-o" "/tmp/f-abc123.s" "-x" "assembler-with-cpp"
+ "/usr/bin/clang-20" "-cc1as" "/tmp/f-abc123.s"`
+	digest, err := p.driverDigest(stages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, alternate := range []string{"/other/tmp/f-def456.s", "/tmp/f-000000.s"} {
+		if _, err := p.driverDigest(strings.Replace(stages, "/tmp/f-abc123.s", alternate, 1)); err == nil {
+			t.Error("accepted stages with different temporary files")
+		}
+		if d, err := p.driverDigest(strings.ReplaceAll(stages, "/tmp/f-abc123.s", alternate)); err != nil || d != digest {
+			t.Fatal("temporary file changed digest", err)
+		}
+	}
+	if _, err := p.clangDryRun(exec.Command(filepath.Join(t.TempDir(), "missing"))); err == nil {
+		t.Fatal("missing driver")
+	}
+}
+
+func TestClangManifest(t *testing.T) {
+	if _, err := Inspect(t.Context(), "/tmp/clang", "c"); err == nil {
+		t.Fatal("accepted non-system compiler")
+	}
+	b := Bundle{Exe: "/usr/bin/clang", Clang: true}
+	if b.Check() == nil {
+		t.Fatal("accepted empty toolchain")
+	}
+	b.Loader = loader
+	b.Files = []store.File{{Path: "usr/bin/clang", Hash: store.Sum(nil), Exec: true}}
+	if b.Check() == nil {
+		t.Fatal("accepted unverified frontend")
+	}
+	fake := &Tool{Bundle: b}
+	if _, err := fake.inspectPrograms(t.Context()); err == nil {
+		t.Fatal("accepted empty program path")
+	}
+	fake.Exe = "/missing/clang"
+	if _, err := fake.inspectClang(t.Context()); err == nil {
+		t.Fatal("accepted missing compiler")
+	}
+	if _, err := os.Stat("/usr/bin/clang"); err == nil {
+		cancelled, cancel := context.WithCancel(t.Context())
+		cancel()
+		fake.Exe = "/usr/bin/clang"
+		if _, err := fake.inspectClang(cancelled); err == nil {
+			t.Fatal("accepted failed version probe")
 		}
 	}
 }
@@ -109,5 +316,27 @@ func TestInstalledClang(t *testing.T) {
 	change("options", "-c unit.c")
 	if _, _, err := plan(); err == nil {
 		t.Fatal("accepted missing header")
+	}
+	change("unit.c", "#include \"one.h\"\n#include \"two.h\"\n")
+	for _, name := range []string{"one.h", "two.h"} {
+		change(name, "#pragma once\n")
+	}
+	if _, _, err := plan(); err == nil || !strings.Contains(err.Error(), "#pragma once") {
+		t.Fatal("ambiguous header identity", err)
+	}
+	change("two.h", "int x;\n")
+	change("one.h.gch", "")
+	if _, _, err := plan(); err == nil || !strings.Contains(err.Error(), "precompiled") {
+		t.Fatal("precompiled header", err)
+	}
+	p := Invocation{raw: []string{"-c", "unit.c", "-DCHANGED=1"}}
+	if _, err := p.clangPlan(t.Context(), tool.Exe, Action{Dir: dir, Args: []string{"-c", "unit.c"}}); err == nil {
+		t.Fatal("accepted changed response file")
+	}
+	if _, _, err := plan("-march=native"); err == nil {
+		t.Fatal("accepted native option")
+	}
+	if _, _, err := plan("-std=wrong"); err == nil {
+		t.Fatal("invalid driver option")
 	}
 }

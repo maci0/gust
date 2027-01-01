@@ -201,6 +201,11 @@ func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 	if t.Objcopy, err = program("objcopy", t.binutil); err != nil {
 		return nil, err
 	}
+	return t.inspectGCC(ctx, language)
+}
+
+func (t *Tool) inspectGCC(ctx context.Context, language string) (*Tool, error) {
+	exe := t.Exe
 	probe := compilerCommand(ctx, exe, "-E", "-v", "-x", language, "/dev/null")
 	var diagnostic strings.Builder
 	probe.Stderr = &diagnostic
@@ -265,6 +270,9 @@ func (t *Tool) inspectPrograms(ctx context.Context) (*Tool, error) {
 			return nil, err
 		}
 		t.Files = append(t.Files, f)
+	}
+	if t.Clang {
+		t.state[t.Exe] = t.state[t.Frontend]
 	}
 	if _, err := os.Stat("/etc/ld.so.preload"); !os.IsNotExist(err) {
 		return nil, errors.New("system dynamic loader preload")
