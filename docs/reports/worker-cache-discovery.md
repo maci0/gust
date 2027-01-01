@@ -11,7 +11,21 @@ date: 2027-01-01
 
 ## Compare the same work
 
-Use the same compiler, target, flags, source sizes, job limits, worker slots and starting cache contents. Build a plain Zig reference. Record exact revisions, allocation, sample count and whether the worker processes run on the test host or on separate machines. Keep private paths, hostnames, credentials and raw traces out of Git.
+### Primary comparison
+
+Run 100 numbered trials on the old binary and the same 100 trial numbers on the candidate. Each trial uses the [generated Zig project](../cookbook/verification.md#generated-zig-projects), Zig 0.17.1, eight numbered programs, eight build jobs, four client Go threads and the same four enrolled live workers. Leave automatic routing in control. Do not pin objects, manipulate worker contents, force remote compilation or discard local-only runs. Treat a trial as one observation. Individual actions share inputs and are correlated.
+
+Measure the first checkout, a rebuild retaining the client store, a fresh checkout with a separate client store and a normal source edit. The primary metric is the fraction of eligible compiler actions restored from either cache in the **fresh-client** phase. Report the other phases separately. Check installed bytes against plain Zig and validate program exit values. Run an independent host control separately. The four live workers remain the same four even if each runs multiple jobs.
+
+Use reproducible seeds. For each pair, vary the generator's numeric seed by 97, alternating which arm gets the higher value. The [generator](../../scripts/projectcheck/generate.go) computes values modulo 97, so paired programs have the same expected behavior and size of source text. This prevents the second version from inheriting the first version's exact numbered program keys. The remaining shared inputs and any pre-existing worker cache state can persist. Record actual initial hits. Keep the compiled baseline at `e84b960`, before the index code, and run it before the candidate. A sequential comparison remains vulnerable to changes in host load and cache history.
+
+### Statistical interpretation
+
+For each paired trial subtract the old hit rate from the new one. Show the distribution, median, range and wins, ties and losses. For a two-sided [exact sign test](https://itl.nist.gov/div898/software/dataplot/refman1/auxillar/signtest.htm), remove ties and double the smaller binomial tail under equal win probability, capped at one. With 100 non-tied independent pairs, at least 61 wins are needed at the 5% level. At a true win probability of 65%, power is about 83%. Ties reduce the effective sample. Always report their count. With no differences, report no evidence of a change. Shared machines, changing traffic and run order limit independence. This test is descriptive when those assumptions are uncertain. Do not generalize to all Gust users.
+
+### Controlled diagnostics
+
+Use the same compiler, target, flags, source sizes, job limits, worker slots and starting cache contents. Build a plain Zig reference. Record exact revisions, allocation, sample count and whether the worker processes run on the test host or on separate machines. Keep private paths, hostnames, credentials and raw traces out of Git. These diagnostic cases deliberately place particular results. Do not pool them with the primary sample.
 
 | Case | Setup | What to count |
 | --- | --- | --- |
