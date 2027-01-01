@@ -148,6 +148,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 #### Fil-C workers
 
 - [x] **Fil-C toolchain isolation**. The [manifest and admission tests](../../internal/cppcompile/filc_test.go) check the executable digest, driver layout, ABI library changes, cache separation, unsupported targets and header edits. The [offline fixture](../cookbook/traditional.md#verify-fil-c) compares all four driver aliases, warnings, errors, replay, invalidation and worker loss.
+- [x] **Fil-C public project**. [zlib 1.4](../reports/filc.md#zlib-14-on-an-offline-worker) compiled 19 objects on a local stand-in worker and passed both upstream suites. All 24 artifacts matched on replay. Independent plain builds varied, so the report separates symbol and behavior comparisons from byte parity.
 
 ### 6. Cargo and Rust
 
