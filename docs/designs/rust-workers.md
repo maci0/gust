@@ -70,6 +70,10 @@ Stage the verified subset privately for the stream. Reuse the read-only mount on
 
 Compare clean plain and accelerated builds of a generated offline workspace, including a procedural macro, its consumer and independent siblings. Assert cache and placement events, artifact bytes after edits, Cargo diagnostics and status on failure, recovery with a worker down, and both high and low job counts. Separate cold, runtime-warm and client cache traffic. Keep eight-worker tests offline within the current allocation.
 
+### Concurrent ThinLTO
+
+Request two independent native binaries sharing a generated library graph, with two Cargo jobs and two streams to one isolated offline worker. Compare clean [ThinLTO](../research/rust.md#concurrent-link-memory) outputs, behavior and remote placement with plain Cargo. Follow only the launched process tree and sample proportional resident memory for each actual linking rustc and its descendants. Exclude compiler probes, ordinary compilation, Cargo and worker setup. Report the largest sampled sum and observed concurrent links. The [slot test](../../internal/worker/rust_test.go) checks admission deterministically. Memory and wall time are observations only.
+
 ## Out of scope
 
 Remote execution of build scripts or built binaries.

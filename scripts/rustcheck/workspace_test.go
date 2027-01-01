@@ -52,6 +52,10 @@ func TestCargoWorkspace(t *testing.T) {
 	if *workspaceGust == "" {
 		t.Skip("pass -rust-gust to compare the real Cargo workspace")
 	}
+	if *workspaceLTO {
+		checkConcurrentLinks(t)
+		return
+	}
 	if *workspaceLive && os.Getenv("GUST_WORKERS") != "" {
 		t.Fatal("live checks require saved enrollment")
 	}
