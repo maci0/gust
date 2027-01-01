@@ -129,6 +129,15 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 - [x] **Parallel worker streams**. Implement the [worker slots design](../designs/worker-slots.md). The race checks cover lazy streams, upload recovery, capacity and placement. The [live checker](../cookbook/fleet.md#check-enrolled-sortie-workers) compares one stream with several and verifies the outputs.
 - [ ] **Operational path**. `gust workers list`, `check`, `disconnect` and `gust doctor` report the pool, with JSON for agents. [Offline regressions](../reports/sessions.md#provider-changes-and-unused-caches) verify provider changes on direct and relayed sessions and complete reports before first cache use. **Remaining:** verify a new installation end to end with the same commands users run, and explain a worker's state after a failed build. Never provision or release infrastructure as a side effect of a build.
 
+#### Discover verified Zig results
+
+**Planned under efficient transfers and routing.** [Directory design](../designs/result-index.md) · [Scheduling design](../designs/scheduling.md#discover-verified-zig-results) · [Directory research](../research/result-index.md) · [Worker protocol research](../research/zig-and-scheduling.md#finding-exact-worker-results).
+
+1. Register verified remote results automatically. Check scope across providers, gateways and separate client stores. Confirm a local hit and explicit local mode make no network requests.
+2. Warm only B. From a new checkout and empty client store, select A first and B second. Require two verified worker hits on B. Then give A a copy of `add.o`. Submit both jobs together, including `add` first. Require A to return `add.o` and B to return `mul.o`. Compare every object with plain Zig and assert no compilation, retries or source upload.
+3. Exercise a changed input, an evicted record, missing or damaged output bytes, a removed worker, transport failure, cancellation and simultaneous replacement of a stale entry. Try another valid copy before compiling. Verify unadvertised results remain discoverable through normal worker use.
+4. Measure cold, client-hit, worker-hit and edited builds separately. Record workers contacted, elapsed time, directory and action traffic and verified output bytes. Simulate 10,000 and 100,000 or more names, including compact ranges and nonadjacent holders. Bound work by the requested keys and reported locations. Keep timing outside correctness gates.
+
 #### Worker reservations and enrollment
 
 The [handoff regression](../../internal/fleet/route_test.go) left one busy stream after cancellation in five of five runs before the fix. With the [slot returned before submission](../../internal/fleet/route.go), 100 race-enabled repetitions passed alongside queue and greeting cancellation.
