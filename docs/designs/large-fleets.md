@@ -19,7 +19,7 @@ Serve 4, 100,000, or 1,000,000,000 workers with identical commands and no fleet-
 | `sortie exec` | ~3.5 s vs ~0.2 s SSH | Paid [once per worker](#one-process-per-machine) |
 | Worker selection | ~6 µs/job at 100k and 1M workers | [Solved](#choose-without-looking-at-everyone) |
 | Shared source upload | Once per worker from client | Client upload bottleneck (open) |
-| Enrollment | Explicit list of names | [One scan per pool](../reports/worker-setup.md#worker-command-preparation). Ranges remain open. |
+| Enrollment | Explicit list or one [numeric interval](#enroll-by-range) plus literal names | [One scan per pool](../reports/worker-setup.md#worker-command-preparation). [Numeric intervals](../reports/worker-setup.md#numeric-worker-enrollment) take constant space per interval. |
 
 ## Design
 
@@ -80,7 +80,7 @@ Single-worker failures fail over and aggregate in summary; relay failures requeu
 3. ~~Gateway relay + kept single SSH connection.~~ Done.
 4. ~~Multi-job single worker process.~~ Done.
 5. Relay content-addressed blob cache.
-6. Ranges and groups.
+6. One numeric range implemented. Multiple ranges and groups remain open.
 7. Relay-to-relay chaining.
 
 (Coordinate steps 4–5 with Rust worker protocol changes.)

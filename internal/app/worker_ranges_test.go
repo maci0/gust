@@ -81,4 +81,12 @@ func TestWorkerRangesManagement(t *testing.T) {
 	if r := workerList(c, nil); r.Workers[0].Status != "range" {
 		t.Fatal(r)
 	}
+	t.Setenv("GUST_CACHE_DIR", t.TempDir())
+	if err := os.WriteFile(os.Getenv("GUST_CONFIG"), []byte(`{"workers":["[node-1..other-3]"]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b := build{ctx: t.Context()}
+	if code, err := b.start("unused", []string{"build"}); code != 2 || err != nil {
+		t.Fatal("invalid saved range reached the compiler", code, err)
+	}
 }

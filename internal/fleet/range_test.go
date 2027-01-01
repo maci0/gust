@@ -36,6 +36,13 @@ func TestRangeEnrollment(t *testing.T) {
 	if err := c.Save(); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("GUST_WORKER_BIN", "/missing-compiler")
+	if _, err := Cache(t.Context(), "gust-9", worker.CacheRequest{}); err == nil || !strings.Contains(err.Error(), "not enrolled") {
+		t.Fatal("unselected name reached cache transport", err)
+	}
+	if _, err := Cache(t.Context(), "gust-09", worker.CacheRequest{}); err == nil || !strings.Contains(err.Error(), "missing-compiler") {
+		t.Fatal("selected member failed cache membership", err)
+	}
 	c.LocalJobs = 1
 	if c.BuildCapacity(100) != 6 {
 		t.Fatal("incorrect job estimate")
