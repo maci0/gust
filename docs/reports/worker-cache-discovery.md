@@ -82,7 +82,7 @@ The [primary client](cache-discovery/fleet-baseline.jsonl) used an AMD Ryzen 9 7
 
 ## Publish each batch
 
-Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). Keep previous observations. The [Pages workflow](../../.github/workflows/pages.yml) checks the data and builds one self-contained page when report inputs land on main. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
+Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). The [Pages workflow](../../.github/workflows/pages.yml) rejects removal or replacement of prior observations and revision IDs. It [checks the pilot sequence, trial order, per-worker totals and actual distribution](../../scripts/cache-report.mjs) before building one self-contained page when report inputs land on main. Upload both arms in matching blocks of ten. The site keeps pilot data separate and labels fewer than 100 pairs as incomplete. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
 
 Use [the two-worker view](https://ywy50.github.io/gust/#placement) to follow both object files back to the client. The [scale view](https://ywy50.github.io/gust/#scale) reads the numeric range measurements from the [scheduler report](routing.md#matching-with-simulated-enrollment). Neither view contributes a trial to the ordinary hit rate.
 
