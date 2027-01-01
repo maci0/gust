@@ -41,6 +41,7 @@ type observation struct {
 	Found                                                                           int64 `json:"result_hits"`
 	Requested                                                                       int64 `json:"workers_requested"`
 	WallUS, CPUUS, PeakKiB, InBlocks, OutBlocks                                     int64
+	Automatic                                                                       *automaticEvidence `json:"automatic,omitempty"`
 }
 
 func trialSeed(i int, candidate bool) uint64 {
@@ -73,8 +74,19 @@ func (o *observation) count(raw []byte, names []string) error {
 		if a.Event != "remote" {
 			continue
 		}
-		if !slices.Contains(names, a.Worker) {
+		position := slices.Index(names, a.Worker)
+		if position < 0 {
 			return fmt.Errorf("unregistered worker result")
+		}
+		if o.Automatic != nil {
+			if position >= len(o.Automatic.Compiles) {
+				return fmt.Errorf("unexpected fifth VM")
+			}
+			if a.Cached {
+				o.Automatic.Hits[position]++
+			} else {
+				o.Automatic.Compiles[position]++
+			}
 		}
 		workers[a.Worker] = true
 		if a.Cached {
@@ -111,37 +123,52 @@ func TestCacheComparison(t *testing.T) {
 	if *measureLog == "" || (*measureSide != "baseline" && *measureSide != "candidate") || *measureFirst < 1 || *measureLast > 100 || *measureFirst > *measureLast {
 		t.Fatal("invalid measurement request")
 	}
+	measureTrials(t, *measureBin, *measureLog, *measureSide, *measureFirst, *measureLast, 8, *measureLive, *measureRemote, false, false)
+}
+
+func measureTrials(t *testing.T, binary, log, side string, first, last, size int, live, remote, automatic, pilot bool) {
+	t.Helper()
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	cfg, err := zigcheck.Configuration(*measureLive, "")
+	cfg, err := zigcheck.Configuration(live, "")
 	must(err)
-	if *measureLive && (len(cfg.Workers) != 4 || cfg.Provider != "" && cfg.Provider != "sortie") {
+	if live && (len(cfg.Workers) != 4 || cfg.Provider != "" && cfg.Provider != "sortie") {
 		t.Fatal("select exactly four Sortie workers")
+	}
+	if automatic && (!live || remote || cfg.WorkerSlots != 0 || cfg.LocalJobs != 0 || cfg.Via == "" || cfg.Route != "") {
+		t.Fatal("automatic distribution requires a live gateway with default routing and slots")
 	}
 	zig, err := absolute("zig")
 	must(err)
-	bin, err := absolute(*measureBin)
+	bin, err := absolute(binary)
 	must(err)
 	root := t.TempDir()
 	must(zigcheck.Setup(root, zig))
 	runtime, err := os.MkdirTemp("", "gc-")
 	must(err)
 	defer os.RemoveAll(runtime)
-	env, err := zigcheck.Environment(root, zig, runtime, "store", cfg, *measureLive, false)
+	env, err := zigcheck.Environment(root, zig, runtime, "store", cfg, live, false)
 	must(err)
 	route := "auto"
-	if *measureRemote {
-		if !*measureLive {
+	if remote {
+		if !live {
 			t.Fatal("the distributed sample requires the live fleet")
 		}
 		route = "remote"
 	}
-	env = append(env, "GUST_ROUTE="+route, "GOMAXPROCS=4", "GUST_KEEPALIVE=1m")
-	s := suite{options: options{size: 8, jobs: 8, zig: zig, gust: bin}, root: root, env: env, out: io.Discard}
+	args := []string{"build", "-j8", "-Doptimize=small"}
+	if automatic {
+		env = defaultEnvironment(env)
+		args = []string{"build", "-Doptimize=small"}
+		must(checkDefaults(env, args))
+	} else {
+		env = append(env, "GUST_ROUTE="+route, "GOMAXPROCS=4", "GUST_KEEPALIVE=1m")
+	}
+	s := suite{options: options{size: size, zig: zig, gust: bin}, root: root, env: env, out: io.Discard}
 	defer func() {
 		s.dir, s.env = root, env
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -150,13 +177,16 @@ func TestCacheComparison(t *testing.T) {
 			t.Errorf("closing private sessions: %v %s", err, out)
 		}
 	}()
-	file, err := os.OpenFile(*measureLog, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	file, err := os.OpenFile(log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	must(err)
 	defer file.Close()
 	enc := json.NewEncoder(file)
-	for i := *measureFirst; i <= *measureLast; i++ {
-		s.seed = trialSeed(i, *measureSide == "candidate")
-		if *measureRemote {
+	for i := first; i <= last; i++ {
+		s.seed = trialSeed(i, side == "candidate")
+		if automatic {
+			s.seed = automaticSeed(size, i, side, pilot)
+		}
+		if remote {
 			s.seed += 9700000
 		}
 		trial := filepath.Join(root, fmt.Sprint(i))
@@ -175,10 +205,10 @@ func TestCacheComparison(t *testing.T) {
 				must(write(s.dir, "number.txt", "8"))
 				p.first = 5
 			}
-			cmd := s.command(ctx, bin, "--trace=json", "zig", "build", "-j8", "-Doptimize=small")
+			cmd := s.command(ctx, bin, append([]string{"--trace=json", "zig"}, args...)...)
 			plain := name == "plain" || name == "plain-edit"
 			if plain {
-				cmd = s.command(ctx, zig, "build", "-j8", "-Doptimize=small")
+				cmd = s.command(ctx, zig, args...)
 			}
 			start := time.Now()
 			raw, err := cmd.CombinedOutput()
@@ -207,6 +237,9 @@ func TestCacheComparison(t *testing.T) {
 			if !maps.Equal(files, want) {
 				t.Fatalf("trial %d %s differs from plain Zig", i, name)
 			}
+			if automatic {
+				o.Automatic = &automaticEvidence{Arm: side, Programs: size, Pilot: pilot, Mode: "default"}
+			}
 			must(o.count(raw, cfg.Workers))
 			if o.ClientHits+o.WorkerHits+o.LocalCompiles+o.RemoteCompiles+o.Passes != s.size+6 {
 				t.Fatalf("incomplete trace for trial %d %s: %+v", i, name, o)
@@ -214,5 +247,11 @@ func TestCacheComparison(t *testing.T) {
 			must(enc.Encode(o))
 		}
 		must(os.RemoveAll(trial))
+		if automatic {
+			t.Logf("%s programs=%d pilot=%v trial=%d verified", side, size, pilot, i)
+			if !pilot && i == 5 {
+				must(checkFirstFive(log, side, size))
+			}
+		}
 	}
 }
