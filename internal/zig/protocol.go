@@ -30,6 +30,12 @@ type Report struct {
 // Parse accepts only complete, successful, one-shot compiler conversations.
 // A zero process exit status can still carry an error bundle.
 func Parse(data []byte, version string) (Report, error) {
+	return parse(data, version, false)
+}
+
+// A successful Zig 0.17.1 translation ends at the digest. Only local
+// translation plans may use this ending. Worker replies always use Parse.
+func parse(data []byte, version string, translation bool) (Report, error) {
 	var r Report
 	fail := func(s string) (Report, error) { return Report{}, errors.New(s) }
 	seenVersion := false
@@ -57,6 +63,12 @@ func Parse(data []byte, version string) (Report, error) {
 			r.Digest = hex.EncodeToString(body[1:])
 			r.flagOffset = pos
 			r.Hit = body[0] == 1
+			if translation {
+				if !seenVersion || len(r.Inputs) == 0 || pos+n != len(data) {
+					return fail("incomplete Zig translation")
+				}
+				return r, nil
+			}
 		case inputsTag:
 			for path := range bytes.SplitSeq(body, []byte{0}) {
 				if len(path) < 2 || path[0] < 1 || path[0] > 5 {
