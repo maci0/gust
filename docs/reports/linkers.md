@@ -7,7 +7,7 @@ date: 2027-01-01
 
 # Linking native Linux programs
 
-On the largest GCC debug workload the quickest eligible link through Gust was **6.1× faster** than the default driver. The same choice changed program behavior on two different inputs. Keep the project linker by default and restrict any [opt-in selection](../designs/linking.md) to compatible links.
+On the largest GCC debug workload, the fastest eligible link through Gust was **5.47× faster** than the default driver with [implicit LTO checks](#after-implicit-lto-checks), compared with 6.1× in the earlier run. The same choice changed program behavior on two other inputs. Keep the project linker by default and restrict [opt-in selection](../designs/linking.md) to compatible links.
 
 ## Reproduce the checks
 
@@ -47,6 +47,19 @@ Linux x86-64, Ryzen 9 5950X, Btrfs, GCC 16.2.1, Clang 23.1.7, GNU ld 2.47, LLD 2
 The small Clang++ links regressed with mold through Gust. The measurements exclude object compilation and first-time driver probes. Extra inputs are distinct names for identical relocatables with 128 referenced local functions each. The test removes the executable between links and checks every constructor ran. Real source diversity, cold disk reads, project-specific libraries and initial setup can change the ranking.
 
 On the 512-object G++ debug case the default consumed 212.8 ms CPU and peaked at 79,322 KiB. LLD through Gust consumed 232.7 ms CPU and peaked at 135,542 KiB. Output sizes were 18,069,688 bytes for GNU ld and 18,614,968 to 18,627,472 bytes for the alternatives. Process accounting misses detached work, especially for mold and Wild. The reported CPU and peak RSS are therefore insufficient to establish whole-build resource savings. These runs do not establish a 10,000× speedup or 99% resource reduction.
+
+## After implicit LTO checks
+
+After adding object and archive inspection in `ddc5648`, four rotating rounds on the same Linux x86-64 host gave these median times for a native C++ link with 512 extra debug objects. The baseline ran the driver directly with GNU ld 2.47. Accelerated runs included Gust. The fixture verified ELF metadata, symbols, execution and the constructor count.
+
+| Driver | Plain | LLD 23.1.7 | mold 3.0.0 | Wild 0.11.0 |
+| --- | ---: | ---: | ---: | ---: |
+| G++ 16.2.1 | 204.0 ms | 68.4 ms | 58.8 ms | 37.3 ms |
+| Clang++ 23.1.7 | 206.6 ms | 86.8 ms | 81.8 ms | 56.8 ms |
+
+The best ratio was 5.47×. Recorded G++ peak RSS fell from 79,688 to 15,778 KiB with Wild, about 80%. The counters can miss detached linker work. These results establish neither a 10,000× speedup nor a 99% resource reduction. A fresh compilation still runs the real compiler. Cache hits still validate inputs and restore verified outputs.
+
+The [native Rust fixture](rust-links.md) used LLD by default and saw no gain from explicit selection. The [diagnostic checks](../contracts/cli.md#installation-check) test compatibility independently of the timings.
 
 ## Rejected substitutions
 

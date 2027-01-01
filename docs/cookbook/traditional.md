@@ -182,14 +182,7 @@ Explicit linker selections, driver wrappers, cross targets, LTO, linker scripts,
 
 If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
 
-After the LTO checks in `ddc5648`, four rotating rounds on Linux x86-64 gave these median times for a native C++ link with 512 extra debug objects. The baseline ran the driver directly with GNU ld 2.47. Accelerated runs included Gust. The fixture verified ELF metadata, symbols, execution and the constructor count.
-
-| Driver | Plain | LLD 23.1.7 | mold 3.0.0 | Wild 0.11.0 |
-| --- | ---: | ---: | ---: | ---: |
-| G++ 16.2.1 | 204.0 ms | 68.4 ms | 58.8 ms | 37.3 ms |
-| Clang++ 23.1.7 | 206.6 ms | 86.8 ms | 81.8 ms | 56.8 ms |
-
-The largest speedup was 5.47×. The measured G++ peak RSS fell from 79,688 to 15,778 KiB with Wild, but [process accounting can miss detached linker work](../reports/linkers.md). These measurements cover links of precompiled objects. They do not establish a 10,000× speedup or a 99% resource saving for whole builds.
+Use [`gust doctor`](../contracts/cli.md#installation-check) with the same setting to probe installed drivers independently of saved results. Compare the [measured native links](../reports/linkers.md#after-implicit-lto-checks) before adopting a preference. [Rust selection](#local-rust-linker-selection) uses a different order.
 
 ## Shells
 
