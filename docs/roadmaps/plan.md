@@ -48,6 +48,10 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 [Combined cold measurements](../reports/cold-builds.md) include both [fresh compiler caches](../research/zig-and-scheduling.md#what-a-cold-graph-measures) and a populated global cache. A first native object improved up to 14×. The eight-program graph with a fresh global cache took 2.8% longer. Isolate Zig's first build runner setup and repeat the comparisons before claiming a graph speedup.
 
+### First Zig graph
+
+Measure and optimize [initial Maker setup](../designs/hot-path.md#first-maker-compilation) independently of the project. Check both Zig releases, stock fallback, runner invalidation, project flags, cold and warm outputs and resource use.
+
 ### Risks
 
 | Risk | Mitigation |

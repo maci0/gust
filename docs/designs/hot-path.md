@@ -46,6 +46,14 @@ On a discovery miss, ask the selected direct compiler for its native target as u
 
 Preserve the executable check against `zig env`, the exact target match, and the existing startup and action keys. If the early query cannot compile or run, use the original probe after discovery, including explicit library and global cache paths. A compiler reached through a launcher uses that original route. Keep the runtime probe for other platforms. Require byte equality on both supported releases, including explicit CPU feature additions and subtractions. Measure the first object end to end with empty Zig and Gust caches, then time a second object invocation and check the trace and output bytes.
 
+#### First Maker compilation
+
+The [first graph probe](../research/zig-and-scheduling.md#first-graph-on-an-empty-zig-installation-cache) spends almost a minute compiling Zig 0.17.1's Maker. On a direct, memoizable Linux x86-64 installation with its own library, try compiling that exact source with the selected Zig, its self-hosted backend, native target, safety checks and stripping. Restrict this to a fresh global object cache, allowing for the concurrent CPU probe. Always honor explicit runner, library and debug choices. Preserve stock discovery on populated installations, other platforms, unknown versions and Zig 0.16 builds.
+
+Use Zig's one-shot compiler protocol, require a successful reply naming the installed Maker input, and run the existing unknown-option probe before launching the graph. Any failed bootstrap falls back to Zig discovery. A changed toolchain invalidates preflight. Never retry an executed graph. Keep bootstrap flags private and pass the same compiler shim, library, global cache, random seed and project arguments to Maker.
+
+Reuse only under the existing discovery and toolchain identities. A recently written runner requires content verification until its metadata settles. Recheck after removal, replacement, compiler or library edits and setting changes. Test real builds on both versions, including edits, diagnostics, explicit selections and cold versus warm routes. Report the isolated probe and full graph separately, with CPU, memory and disk costs.
+
 ### 3. Check the toolchain faster
 
 **Implemented.** Parallelizes metadata walks across up to 8 dirs (2.6→1.3 ms). Must always walk (dir mtime does not catch nested file edits).
