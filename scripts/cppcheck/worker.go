@@ -146,7 +146,7 @@ func checkGenerator(ctx context.Context, gust, generator string) error {
 	// Gust leaves a header that changed during its scan to the next build.
 	time.Sleep(50 * time.Millisecond)
 
-	remote := []string{"main.c", "native.c", "noisy.c", "object.cpp", "plain.c", "precompiled.cpp", "split.c"}
+	remote := []string{"main.c", "native.c", "noisy.c", "object.cpp", "plain.c", "split.c"}
 	expect := func(step string, want map[string]string, fail string) error {
 		plain, messages, _, err := c.build(false, fail)
 		if err != nil {
@@ -180,7 +180,7 @@ func checkGenerator(ctx context.Context, gust, generator string) error {
 		return nil
 	}
 	all := func(event string, other ...string) map[string]string {
-		m := make(map[string]string)
+		m := map[string]string{"precompiled.cpp": "local"}
 		for _, name := range remote {
 			m[name] = event
 		}

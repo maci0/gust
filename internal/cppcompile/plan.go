@@ -436,6 +436,10 @@ func parseSearch(log string) (search, error) {
 	return s, errors.New("unrecognized GCC include search")
 }
 
+// GCC -H marks usable PCH files with ! and rejected candidates with x.
+// A rejected candidate can change diagnostics or fail with -Werror=invalid-pch.
+var gccPCH = regexp.MustCompile(`(?m)^\.*[!x] `)
+
 // Plan lists all command inputs via local -M plus separate __has_include resolution.
 func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []string, p Invocation) (Action, func() error, error) {
 	if err := p.checkTarget(t.Bundle, args); err != nil {
@@ -477,7 +481,11 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	}
 	dated := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SOURCE_DATE_EPOCH=") })
 	mode := []string{"-M"}
-	if t.Clang && !dated {
+	if !t.Clang && p.Language != "assembler-with-cpp" {
+		// Plain -M skips the PCH search, including files shadowing a header
+		// in another directory. Trace the compiler's own search privately.
+		mode = append(mode, "-fpch-preprocess", "-H")
+	} else if t.Clang && !dated {
 		// -M suppresses warnings. Check the exit code even for pasted clock
 		// names or when the user's diagnostics omit the warning option.
 		mode = []string{"-E", "-MD", "-o", os.DevNull, "-Wno-error", "-Werror=date-time", "-Wsystem-headers"}
@@ -487,6 +495,9 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	cmd.Stdout, cmd.Stderr = &output, &log
 	if err := cmd.Run(); err != nil {
 		return a, nil, fmt.Errorf("%s dependency scan failed", t.compilerName())
+	}
+	if !t.Clang && gccPCH.Match(log.Bytes()) {
+		return a, nil, errors.New("GCC precompiled headers stay local")
 	}
 	text, ok := strings.CutPrefix(output.String(), "gust-inputs:")
 	if !ok {
@@ -557,9 +568,7 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	var read []origin
 	for _, path := range append(inputs, p.Extra...) {
 		if strings.HasSuffix(path, ".gch") {
-			// Worker compiles header text; client GCC uses the PCH even if older.
-			a.Precompiled = true
-			continue
+			return a, nil, fmt.Errorf("%s precompiled headers stay local", t.compilerName())
 		}
 		f, err := add(path)
 		if err != nil {
@@ -575,9 +584,8 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		}
 		read = append(read, origin{filepath.Dir(at(path)), f})
 	}
-	a.Precompiled = a.Precompiled || precompiled(at, dirs, slices.Concat(inputs, p.Extra))
-	if t.Clang && a.Precompiled {
-		return a, nil, errors.New("Clang precompiled headers stay local")
+	if t.Clang && precompiled(at, dirs, slices.Concat(inputs, p.Extra)) {
+		return a, nil, fmt.Errorf("%s precompiled headers stay local", t.compilerName())
 	}
 	if slices.ContainsFunc(read, func(o origin) bool { return o.mtime || o.clock && !dated }) &&
 		(slices.ContainsFunc(read, func(o origin) bool { return o.hidden }) || readsClock(preprocess, args, dated)) {
@@ -638,7 +646,7 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	return a, check, nil
 }
 
-// precompiled finds sibling or search-dir .gch files (omitted by GCC -M).
+// precompiled finds sibling or search-dir .gch files for Clang.
 func precompiled(at func(string) string, dirs, headers []string) bool {
 	exists := func(path string) bool { _, err := os.Stat(path + ".gch"); return err == nil }
 	var own []string // Nobody puts one into the system's directories.

@@ -5,6 +5,7 @@
 ### Fixed
 
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
+- GCC and G++ precompiled header consumers now run locally before cache lookup. A worker could previously compile the header text and return different object and dependency bytes. Gust ignores older GCC cache entries.
 
 ### Changed
 

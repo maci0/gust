@@ -13,7 +13,8 @@ import (
 	"gust/internal/cppcompile"
 )
 
-func TestGCCPrecompiledHeader(t *testing.T) {
+func gccFixture(t *testing.T) string {
+	t.Helper()
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("GCC workers require Linux amd64")
 	}
@@ -23,11 +24,27 @@ func TestGCCPrecompiledHeader(t *testing.T) {
 	if exec.CommandContext(t.Context(), "/usr/bin/bwrap", "--unshare-all", "--ro-bind", "/", "/", "/bin/true").Run() != nil {
 		t.Skip("Bubblewrap user namespaces unavailable")
 	}
-	root := t.TempDir()
-	gust := filepath.Join(root, "gust")
+	gust := filepath.Join(t.TempDir(), "gust")
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", gust, "../../cmd/gust").CombinedOutput(); err != nil {
 		t.Fatalf("build Gust: %v\n%s", err, out)
 	}
+	return gust
+}
+
+func TestGCCPrecompiledCMake(t *testing.T) {
+	for _, name := range []string{"cmake", "ninja", "g++"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skip(name, "is unavailable")
+		}
+	}
+	if err := checkGenerator(t.Context(), gccFixture(t), "Ninja"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGCCPrecompiledHeader(t *testing.T) {
+	gust := gccFixture(t)
+	root := t.TempDir()
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
