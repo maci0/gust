@@ -59,6 +59,9 @@ func TestEligibility(t *testing.T) {
 	if eligible(nil) == "" {
 		t.Fatal("no inputs")
 	}
+	if reason := eligible([]string{"main.c", "-Wl,--dependency-file=link.d"}); reason != "preserve linker dependency file" {
+		t.Fatal(reason)
+	}
 	for _, flag := range []string{"-Wl,libbase.so", "-Wl,@driver.rsp", "-Xlinker", "-Wl,one.o", "-Wl,--unknown", "--foo"} {
 		if eligible([]string{"main.c", flag}) == "" {
 			t.Fatal("admitted opaque forwarded flag", flag)

@@ -39,6 +39,9 @@ func eligible(args []string) string {
 		default:
 			switch {
 			case strings.HasPrefix(arg, "-Wl,"):
+				if strings.Contains(arg, ",--dependency-file") {
+					return "preserve linker dependency file"
+				}
 				if !linkOptions(arg[4:]) {
 					return "unsupported linker options"
 				}
