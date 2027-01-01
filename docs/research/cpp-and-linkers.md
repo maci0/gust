@@ -46,3 +46,7 @@ Read 2026-12-31. **Tested** = local experiment with GCC 16.2.1, Clang 23.1.7, or
 ## Not verified
 
 - `zig cc` `-M` and prefix-map parity with Clang; single-core GNU `ld` claim; local mold/Wild runs (not installed).
+
+## AArch64 GCC for Kbuild
+
+Checked 2027-01-01. [Kbuild](https://docs.kernel.org/kbuild/kbuild.html#cross-compile) uses `ARCH` for the target architecture and `CROSS_COMPILE` for the tool prefix. Linux 6.19's Makefile invokes `$(CROSS_COMPILE)gcc` for the target and `gcc` for host programs. [GCC's developer options](https://gcc.gnu.org/onlinedocs/gcc/Developer-Options.html) expose the target and subprogram paths. On the x86-64 client, GCC 16.2.0 reports `aarch64-linux-gnu`, resolves the frontend under `/usr/lib/gcc` and uses binutils from `/usr/aarch64-linux-gnu/bin`. The compile-only Make probe produced an AArch64 ELF object before any changes to Gust's worker route.

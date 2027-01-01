@@ -25,6 +25,12 @@ The Linux 6.19 x86 headers mention assembler directives in explanatory comments.
 
 Reuse the Zig worker's connection, cache and safety checks. Add an adapter that understands C compiler commands.
 
+### AArch64 GCC on x86-64 workers
+
+Wrap the bare `aarch64-linux-gnu-gcc` driver when native C workers are active. Keep the build driver's original arguments, variable precedence and host tools. GCC's reported target must match the driver, and the driver, frontend, assembler and objcopy must remain x86-64 executables with the supported loader. Permit only the corresponding system cross-binutils tree in addition to the existing executable roots. Keep native-CPU flags local for the cross driver. Hash the verified tool bundle and the headers read from the target sysroot through the existing action planner. Keep links local.
+
+Verify remote AArch64 object placement and byte parity on the same-path Linux `defconfig` comparison. Use an absolute host compiler path so host objects cannot satisfy the placement check. See [the cross-toolchain probe](../research/cpp-and-linkers.md#aarch64-gcc-for-kbuild).
+
 ### Eligible commands
 
 Accept single-source `-c` compiles whose expanded `@file` args all belong to known option families:
