@@ -39,6 +39,7 @@ make check
 | `internal/shim` | The universal Zig shim, its embedding and socket protocol |
 | `internal/upgrade` | Verified self-update |
 | `internal/report` | Structured errors, hints, exit codes |
+| `internal/resultindex` | Worker result locations, paging and conditional removal of stale publications |
 | `scripts` | Release tooling, benchmarks, end-to-end checks |
 | `skills/gust` | Agent usage instructions |
 

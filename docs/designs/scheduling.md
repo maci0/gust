@@ -52,16 +52,16 @@ Workers never block scheduling: they join once connected, abandoned if the build
 
 ### Discover verified Zig results
 
-**Planned.** On a client miss, locate existing objects before scheduling a new compile. Use the [result directory](result-index.md) to find workers that previously returned the exact portable action key. This key covers the compiler, target, options and inputs. It never assigns a machine. [Protocol research](../research/zig-and-scheduling.md#finding-exact-worker-results) explains why ordinary submissions cannot safely probe caches.
+On a client miss, the [Zig scheduler](../../internal/fleet/discovery.go) checks for existing objects before scheduling a new compile. The [result directory](result-index.md) lists workers that previously returned the exact portable action key. This key covers the compiler, target, options and inputs. It never assigns a machine. [Protocol research](../research/zig-and-scheduling.md#finding-exact-worker-results) explains why ordinary submissions cannot safely probe caches.
 
 #### When to look
 
 1. A verified local hit ends the search. Skip discovery for local-only actions, explicit local mode, disabled caching and empty enrollment.
 2. A direct provider can consult a private local directory even when the client has a free compiler slot. A known result can avoid that compile. Automatic routing keeps the [cold gateway window](#short-zig-queues-on-a-cold-gateway) and uses available local slots without starting SSH just to search. When remote work is needed, query the gateway directory over the existing relay. Forced remote mode checks before requesting a worker compile.
-3. Group concurrently ready misses in a short, bounded window. Deduplicate exact keys and query up to 256 at a time. Share a successful transfer among requests for the same key. Never hold the pool lock during directory I/O, connection setup or result transfer. Bound waits and cancel them with the build.
+3. Group concurrently ready misses for 4 ms. Deduplicate exact keys and query up to 256 at a time. Share a successful transfer among requests for the same key. Never hold the pool lock during directory I/O, connection setup or result transfer. Cancel pending work with the build.
 4. Scope each answer to the current provider and gateway. Accept only names in the validated enrollment. Index explicit names once per pool. Resolve numeric ranges arithmetically and allocate scheduling state only for machines touched. A directory cannot introduce a new destination.
 
-Read up to 16 locations per key initially. When a page has no usable copy, continue with the next page for that key while other requests proceed. Stop when a copy succeeds, the directory is exhausted or the request times out or is cancelled. Release the cursor when the batch finishes. Page size bounds the response, never the number of copies that can be found. A popular object may need multiple lookups if many of its holders have left the enrollment.
+Read up to 16 locations per key initially. Before matching competing requests, read up to 16 additional pages across the batch, one per affected key in turn. This can reveal an alternative to a busy or contested holder or an enrolled copy behind a page of removed workers. A better assignment deeper in the directory can be missed. The limit applies only to advance planning. If no copy succeeds, keep reading pages for that key while other requests proceed. Stop on success, exhaustion, timeout or cancellation. Release the cursor when the batch finishes.
 
 #### When jobs compete
 
@@ -76,7 +76,9 @@ Match each batch against free holders. Start with jobs having the fewest choices
 
 #### Fetch and recover
 
-Open a cache-only stream over the selected trusted worker connection. Send the action digest, with no source data or command to execute. The worker checks the record and referenced blobs. A miss ends the request without starting Zig or asking for inputs. Reuse the existing output transfer and hash verification. Validate the Zig reply against the original plan on the client, recheck current inputs, restore verified files and refresh the directory only on success. Count an accepted copy as `remote` with `cached=true` and zero input bytes. Never record a failed or overtaken result.
+Open a [cache-only stream](../../internal/worker/result.go) over the selected trusted worker connection. Send the action digest, with no source data or command to execute. The worker checks the record and referenced blobs. A miss ends the request without starting Zig or asking for inputs. Reuse the existing output transfer and hash verification. Validate the Zig reply against the original plan on the client, recheck current inputs, restore verified files and refresh the directory only on success. Count an accepted copy as `remote` with `cached=true`, `discovered=true` and zero input bytes. Never record a failed or overtaken result.
+
+Each worker serves one cache-only transfer at a time alongside ordinary compiler slots. Each attempt has a 15-second context within a 45-second batch budget. These deadlines limit discovery waits, including contention for that worker. A slow or large transfer can exhaust its budget.
 
 A stale record cannot authorize a compile. Invalidate a confirmed missing or damaged copy only if its directory version still matches. A timeout, disconnect or permission error leaves the advertisement intact. Try other enrolled holders. If no usable copy remains, return to ordinary local and remote scheduling with its existing retry and cancellation rules.
 

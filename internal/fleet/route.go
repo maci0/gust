@@ -141,6 +141,7 @@ func (l *limit) withdraw(ready chan struct{}) {
 type Done struct {
 	worker.Outcome
 	Worker, Overtook string
+	Discovered       bool
 }
 
 // Do schedules an action locally or remotely, racing idle local slots against

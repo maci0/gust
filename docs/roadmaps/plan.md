@@ -133,7 +133,9 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Discover verified Zig results
 
-**Planned under efficient transfers and routing.** [Directory design](../designs/result-index.md) · [Scheduling design](../designs/scheduling.md#discover-verified-zig-results) · [Directory research](../research/result-index.md) · [Worker protocol research](../research/zig-and-scheduling.md#finding-exact-worker-results).
+**Implemented for portable Zig, controlled checks passed.** [Directory design](../designs/result-index.md) · [Scheduling design](../designs/scheduling.md#discover-verified-zig-results) · [Directory research](../research/result-index.md) · [Worker protocol research](../research/zig-and-scheduling.md#finding-exact-worker-results).
+
+The [read-only worker tests](../../internal/worker/result_test.go) distinguish corrupt contents from I/O failure. [Scheduling checks](../../internal/fleet/discovery_test.go) cover competing jobs, cold gateways, interruption, outages, late pages and sparse enrollment. [Two isolated workers](../reports/routing.md#discovering-zig-results) verified object bytes, placement and compiler starts. Keep the [automatic comparison](../reports/worker-cache-discovery.md) separate.
 
 1. Register verified remote results automatically. Check scope across providers, gateways and separate client stores. Confirm a local hit and explicit local mode make no network requests.
 2. Warm only B. From a new checkout and empty client store, select A first and B second. Require two verified worker hits on B. Then give A a copy of `add.o`. Submit both jobs together, including `add` first. Require A to return `add.o` and B to return `mul.o`. Compare every object with plain Zig and assert no compilation, retries or source upload.

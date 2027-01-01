@@ -49,6 +49,13 @@ func TestWorkerPeer(t *testing.T) {
 func serveFixture(name string, in io.Reader) int {
 	err := relay.Serve(context.Background(), in, os.Stdout, func(relay.Request) (*relay.Command, error) {
 		return relay.Conversation(context.Background(), func(ctx context.Context, in io.Reader, out io.Writer) error {
+			if strings.HasPrefix(name, "gust-read-") {
+				s, err := store.Open(filepath.Join(os.Getenv("HOME"), "reads", name))
+				if err != nil {
+					return err
+				}
+				return worker.Serve(ctx, s, in, out)
+			}
 			return fixtureWorker(ctx, name, in, out)
 		}), nil
 	})

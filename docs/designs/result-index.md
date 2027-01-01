@@ -2,12 +2,12 @@
 kind: design
 topic: automatically finding verified worker results
 audience: users, operators, contributors
-status: planned
+status: implemented
 ---
 
 # Find the worker that already has the result
 
-**Planned for portable Zig compilations.** When a build needs an object, Gust should find an actual verified copy before paying for another compilation. A worker can hold any number of different results. Several workers can hold the same one. Nobody maintains an assignment list.
+**Implemented for portable Zig compilations.** When Gust needs a worker, it looks for a verified copy before paying for another compilation. A worker can hold many different results. Several workers can hold the same one. Nobody maintains an assignment list. [Automatic routing](#freshness-and-recovery) can still finish entirely on the client.
 
 ## Goal
 
@@ -21,7 +21,7 @@ One `gust zig build` builds the [calculator](../../examples/zig-objects). Suppos
 
 **Expected result: two worker hits, no source uploads and no new object compilations.** If B alone has both objects, fetch both from B, one after the other if necessary. If nobody has multiplication, reuse addition and compile only multiplication through the normal scheduler.
 
-## Current behavior
+## Before discovery
 
 At `e86ac3d`, [Gust checks the client first](../../internal/app/app.go). On a client miss that needs a worker, it chooses one by availability, load and known input bytes. Only the selected worker [checks its result](../../internal/worker/server.go). Another machine may already have the exact output. Repeatable placement alone cannot detect that. [Research and discarded alternative](../research/result-index.md).
 
@@ -47,6 +47,10 @@ The lookup key describes **the compilation**, including the verified compiler, t
 Partition by a digest of the route identity, including the effective provider command, Sortie executable when relevant and gateway. Keep enrollment order out of the namespace. Validate the current enrollment independently on every use. Different providers can use the same worker name. Keep separate routes separate. Never interpret a returned name as a command.
 
 Store only the action digest, holder identity and a unique publication version under the route. No project source, command line, credentials, compiler output or environment belongs in this directory. Treat records as private metadata. The bytes remain in each machine's normal cache. A lookup alone cannot grant trust in a worker.
+
+The [local store](../../internal/resultindex/index.go) uses `gust/result-locations-v1` under the operating system's per-user cache directory. The route digest, two-character key prefix and full action digest select a directory. Each holder has one file named by its digest. A per-key file lock serializes writers, and atomic replacement publishes a fresh token. Losing the directory costs future hits. Deleted and unvisited results can leave stale files or empty directories on disk. There is no periodic sweep. Budget for file and directory overhead as well as the record bytes.
+
+The [gateway exchange](../../internal/fleet/directory.go) carries the same operations on a dedicated relay stream. It needs no worker process or compiler slot. Clients close the stream when done with the pages. A failed exchange leaves normal compilation available. [Direct and relay tests](../../internal/fleet/directory_test.go) exercise the same concurrent writes, scans, stale removals and provider changes on both paths.
 
 ### Freshness and recovery
 
@@ -87,11 +91,9 @@ No manual assignments or per-project settings. Preserve existing worker enrollme
 
 The [recovery table](#freshness-and-recovery) is part of the contract. A directory lookup is optional for correctness. A cache-only miss and an unreachable worker are distinct outcomes. Neither is a successful hit. User-visible errors, compiler arguments, tests, outputs and fallback behavior must agree with an ordinary build.
 
-## Implementation steps
+## Implementation and review
 
-1. Implement the route-scoped directory, conditional updates, paging and relay transport. Verify concurrent refresh, bounded reads, isolation and recovery.
-2. Add the read-only worker operation and batch matching for eligible Zig requests. Keep direct compilation available on failure.
-3. Run the [acceptance checks](../roadmaps/plan.md#discover-verified-zig-results). Have an independent reviewer challenge the implementation and evidence before opening a standalone PR. Review its final diff again before merging.
+The [directory tests](../../internal/resultindex/index_test.go) cover updates and paging. The [scheduler](../../internal/fleet/discovery.go) matches verified candidates and the [two-worker checks](../reports/routing.md#two-isolated-workers) measure actual reuse. The [acceptance checks](../roadmaps/plan.md#discover-verified-zig-results) include an independent adversarial review before opening a standalone PR and a second review of the final diff before merge.
 
 ## Checks
 

@@ -18,20 +18,19 @@ The two object files hold machine code. Neither runs by itself. Zig manages thei
 
 ### Will the next build go back to worker A?
 
-**There is no permanent assignment.** After A compiles `add.zig`, A keeps the result and your machine saves a verified copy. The cache key includes the compiler, target, flags and inputs. Another build using the same filename with different code needs a different result.
+**Only if Gust needs a worker and A holds a usable copy.** After A compiles `add.zig`, A keeps the result and your machine saves a verified copy. Gust also records where it found the result. The cache key includes the compiler, target, flags and inputs. Another build using the same filename with different code needs a different result.
 
 | Next build | Where `add.o` comes from | Trace |
 | --- | --- | --- |
 | Your machine has a matching result | Gust restores it without contacting a worker. | `hit` |
-| Your machine misses and has a free local slot in automatic mode | Zig compiles it on your machine. | `local` |
-| Gust chooses A and A still has the result | A returns the verified object without running Zig. | `remote` with `cached=true` |
-| Gust chooses B and B has no result | B requests missing inputs and compiles it, even if A has a copy. | `remote` with `cached=false` |
+| Your machine misses and the directory lists a valid copy on A | A returns the verified object without running Zig or receiving sources. | `remote` with `cached=true` and `discovered=true` |
+| A lost its copy and B also reported one | Gust asks B for the object and verifies it. | `remote` with `cached=true` and `discovered=true` |
+| Gust finds no verified copy and your machine has a free local slot in automatic mode | Zig compiles it locally. A free local slot can also avoid starting a cold SSH gateway solely to search. | `local` |
+| Gust assigns a normal compilation to B | B checks its own cache, then requests missing inputs and compiles only on a miss. | `remote` with `cached=true` for reuse or `cached=false` for a compile |
 
-The [scheduler](../../internal/fleet/schedule.go) chooses a worker **before** that [worker checks its cache](../../internal/worker/server.go). Availability and load come first. Among equally loaded candidates, Gust [prefers more known input bytes](../../internal/fleet/pool_test.go). It tracks file hashes seen during this build. It has no fleet-wide list of finished objects and does not ask every worker about each job.
+**When both objects are needed**, suppose A and B have `add.o` and only B has `mul.o`. Gust [matches requests ready together](../designs/scheduling.md#discover-verified-zig-results) so free worker A returns `add.o` and B returns `mul.o`, even if addition arrived first. If only B has both, B can return both without compiling. There is no permanent assignment.
 
-**Planned change.** Gust will [look up which workers have returned a matching result](../designs/scheduling.md#discover-verified-zig-results) and ask those workers for a verified copy. If A and B have `add.o` and only B has `mul.o`, two requests ready together can use A for `add.o` and B for `mul.o`. If only B holds both, B can return both without compiling. No object belongs permanently to a worker.
-
-The [directory](../designs/result-index.md) will learn from successful transfers. A copy that has never been reported can still be missed. A worker that lost a file will decline the request so Gust can try another copy before compiling. A local hit will still require no worker connection. In automatic mode a free client slot can avoid opening a cold SSH gateway solely to search.
+The [directory](../designs/result-index.md#where-the-directory-lives) follows the provider and gateway. A fresh checkout and an empty client artifact cache can still use it. Direct connections share records for the same user on the client machine. Gateway connections share records through the same gateway account. An unreported copy can be missed until a normal worker request finds it. Gust never polls every worker.
 
 ## In your project
 

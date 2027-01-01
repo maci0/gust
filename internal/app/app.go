@@ -599,7 +599,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 	case p.Local():
 		done, err = b.pool.Local(local)
 	default:
-		done, err = b.pool.Do(p, local, retry)
+		done, err = b.pool.DoZig(key, p, local, retry)
 	}
 	for {
 		if err != nil {
@@ -635,6 +635,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		}
 		if remote {
 			kind = "remote"
+			b.pool.RememberResult(key, done)
 		}
 		if done.Overtook != "" {
 			reason = "finished before " + done.Overtook

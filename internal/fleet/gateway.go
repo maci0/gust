@@ -17,13 +17,38 @@ import (
 	"gust/internal/worker"
 )
 
+// A handshake holds this lock over I/O. Other requests can abandon
+// their wait without cancelling the handshake that owns the connection.
+type dialLock struct {
+	once  sync.Once
+	token chan struct{}
+}
+
+func (l *dialLock) acquire(ctx context.Context) error {
+	l.once.Do(func() { l.token = make(chan struct{}, 1) })
+	select {
+	case l.token <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			l.Unlock()
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (l *dialLock) Lock()   { _ = l.acquire(context.Background()) }
+func (l *dialLock) Unlock() { <-l.token }
+
 // gateway holds one shared SSH relay connection for all worker streams.
 type gateway struct {
-	mu     sync.Mutex
-	t      *transport
-	client *relay.Client
-	opened int
-	failed error
+	mu        dialLock
+	connected atomic.Bool
+	t         *transport
+	client    *relay.Client
+	opened    int
+	failed    error
 }
 
 // errLogin marks an SSH gateway auth/reachability failure (blocks all workers behind it).
@@ -37,20 +62,32 @@ func sharedSetupFailure(err error) bool {
 }
 
 // relay lazily opens the shared gateway connection (nil if direct; reconnects once on loss).
-func (p *Pool) relay(bin binary) (*relay.Client, error) {
+func (p *Pool) relay(ctx context.Context, bin binary) (*relay.Client, error) {
+	if p.config.Via == "" {
+		return nil, nil
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(p.spare, cancel)
+	defer func() { stop(); cancel() }()
 	g := &p.gateway
 	if p.rustLinks != nil {
 		g = &p.rustLinks.gateway
 	}
-	g.mu.Lock()
+	if err := g.mu.acquire(ctx); err != nil {
+		return nil, err
+	}
 	defer g.mu.Unlock()
+	if err := p.spare.Err(); err != nil {
+		return nil, err
+	}
 	if g.client != nil && g.client.Err() == nil {
 		return g.client, nil
 	}
+	g.connected.Store(false)
 	if sharedSetupFailure(g.failed) {
 		return nil, g.failed
 	}
-	if p.config.Via == "" || g.failed != nil || g.opened == 2 || p.spare.Err() != nil {
+	if g.failed != nil || g.opened == 2 {
 		return nil, nil
 	}
 	if g.t != nil {
@@ -58,10 +95,16 @@ func (p *Pool) relay(bin binary) (*relay.Client, error) {
 		g.t, g.client = nil, nil
 	}
 	var err error
-	g.t, g.client, err = p.config.openRelay(p.spare, bin)
+	g.t, g.client, err = p.config.openRelay(ctx, bin)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if p.spare.Err() != nil {
-			return nil, nil
+			return nil, p.spare.Err()
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
 		}
 		g.failed = err
 		if sharedSetupFailure(err) {
@@ -71,6 +114,7 @@ func (p *Pool) relay(bin binary) (*relay.Client, error) {
 		return nil, nil
 	}
 	g.opened++
+	g.connected.Store(true)
 	return g.client, nil
 }
 
@@ -101,7 +145,7 @@ func (c Config) openRelay(ctx context.Context, bin binary) (*transport, *relay.C
 
 // machine holds the connection to one worker process carrying all jobs on that host.
 type machine struct {
-	mu          sync.Mutex
+	mu          dialLock
 	t           *transport
 	client      *relay.Client
 	openError   error
@@ -293,7 +337,9 @@ func (p *Pool) open(ctx context.Context, h *host, m *machine) (*relay.Client, er
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errPoolSetup, err)
 	}
-	m.mu.Lock()
+	if err := m.mu.acquire(ctx); err != nil {
+		return nil, err
+	}
 	defer m.mu.Unlock()
 	if m.client != nil {
 		return m.client, m.client.Err()
@@ -305,7 +351,7 @@ func (p *Pool) open(ctx context.Context, h *host, m *machine) (*relay.Client, er
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errPoolSetup, err)
 	}
-	r, err := p.relay(bin)
+	r, err := p.relay(ctx, bin)
 	switch {
 	case err != nil:
 	case r != nil:
@@ -315,10 +361,16 @@ func (p *Pool) open(ctx context.Context, h *host, m *machine) (*relay.Client, er
 			return d.exec(ctx, bootstrap(bin, len(relay.Hello()), "__worker"))
 		})
 	}
-	if p.rustLinks != nil {
+	if p.rustLinks != nil || failedOpen(ctx, err) {
 		m.openError = err
 	}
 	return m.client, err
+}
+
+// A short discovery budget can expire while a normal compilation would
+// still connect. Remember provider failures, never a caller's deadline.
+func failedOpen(ctx context.Context, err error) bool {
+	return err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 }
 
 // close leaves a healthy machine open for the next build.
@@ -423,6 +475,7 @@ func (c Config) dial(ctx context.Context, bin binary, command func(context.Conte
 		}
 		select {
 		case <-t.done: // Read the exit status before cancel changes it.
+		case <-ctx.Done():
 		case <-time.After(500 * time.Millisecond):
 		}
 		t.cancel()
@@ -475,6 +528,9 @@ func (t *transport) greet(ctx context.Context, bin binary, running bool) (client
 // Relay serves one client on a gateway using commands from user config.
 func Relay(ctx context.Context, in io.Reader, out io.Writer) error {
 	return relay.Serve(ctx, in, out, func(r relay.Request) (*relay.Command, error) {
+		if r.Name == directoryStream && r.Fresh && len(r.Args) == 0 && r.Key == "" && r.Idle == 0 {
+			return relay.Conversation(ctx, serveDirectory), nil
+		}
 		cmd, err := command(ctx, r.Args)
 		if err != nil {
 			return nil, err
