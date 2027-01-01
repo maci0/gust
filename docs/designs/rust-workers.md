@@ -13,7 +13,7 @@ Compile Cargo jobs on enrolled Sortie workers using the client's selected `rustc
 
 ## Current behavior
 
-Supports Linux x86-64 libraries, compatible proc macros/consumers, and executables/build scripts with supported native links. Cargo runs locally; without workers, uses installed wrappers; explicit wrappers take precedence.
+Supports Linux x86-64 libraries, compatible proc macros/consumers, and executables/build scripts with supported native links. Cargo runs locally. Explicit wrappers take precedence, followed by installed sccache for local builds and Gust's local library cache.
 
 ## Design
 
@@ -29,7 +29,7 @@ Locally compiled libraries also cache under the same action key after verifying 
 
 ## Settings
 
-Checks client cache first, then uses the Zig [scheduler](scheduling.md) (`auto` default: local slots first, overflow remote; [rust-routing.md](../reports/rust-routing.md)). Idle clients overtake remote jobs held >1 min (no racing since Cargo writes outputs in place). Because Cargo defaults `-j` to CPU count, higher `-j` is required to trigger workers (otherwise `sccache` runs; Gust does not raise `-j` automatically because that alters `NUM_JOBS` and compiler threads).
+Checks client cache first, then uses the Zig [scheduler](scheduling.md) (`auto` default, local slots first, overflow remote, [routing measurements](../reports/rust-routing.md)). Idle clients overtake remote jobs held >1 min. Racing would risk concurrent writes to Cargo's outputs. Gust preserves Cargo's job count because raising it would alter `NUM_JOBS` and compiler threads.
 
 Sortie Cargo builds open up to 4 on-demand sessions per worker (sharing store, upload/compile locks, and gateway relay), retained for [subsequent Cargo or Zig builds](sessions.md) (keeper holds 1 session/machine; relay holds all). See [configuration.md](../contracts/configuration.md) for scan/local limits and package overrides.
 

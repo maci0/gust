@@ -200,7 +200,7 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 		}
 		o.CargoRustc = rustc
 	}
-	if opts.local || opts.bypass || len(cfg.Workers) == 0 || !traditional.CargoAllowsWrapper(args) {
+	if opts.local || opts.bypass || !traditional.CargoAllowsWrapper(args) {
 		return native()
 	}
 	localJobs := cfg.Slots()
@@ -211,9 +211,11 @@ func runCargo(ctx context.Context, opts options, args []string) int {
 			return 2
 		}
 	}
-	if (cfg.Route == "" || cfg.Route == "auto") && traditional.CargoJobs(args, runtime.GOMAXPROCS(0)) <= localJobs {
-		// Local CPUs cover Cargo's -j; keep sccache route since workers would get nothing.
-		return native()
+	if len(cfg.Workers) == 0 || (cfg.Route == "" || cfg.Route == "auto") && traditional.CargoJobs(args, runtime.GOMAXPROCS(0)) <= localJobs {
+		if !traditional.CargoLocalCache(o) {
+			return native()
+		}
+		cfg.Workers, cfg.Route = nil, "local"
 	}
 	// A narrower default would hold back a build with many small crates.
 	scanJobs, err := strconv.Atoi(getenv("GUST_RUST_SCAN_JOBS", strconv.Itoa(localJobs)))
@@ -417,6 +419,9 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	if removed && b.parentEnv["CARGO_INCREMENTAL"] == "1" {
 		return local(fmt.Errorf("explicit CARGO_INCREMENTAL=1"))
 	}
+	if len(b.cfg.Workers) == 0 && (removed || !p.LocalCacheable()) {
+		return local(errors.New("incremental compilation, macro or link needs local rustc"))
+	}
 	value, _ := b.tools.LoadOrStore(req.Compiler, sync.OnceValues(func() (*rustPool, error) {
 		tool, err := rustcompile.Inspect(b.Context, req.Compiler)
 		if err != nil {
@@ -470,6 +475,9 @@ func (b *rustBuild) compile(req rustRequest, executeLocal func(context.Context) 
 	switch b.cfg.Route {
 	case "local":
 		reason = "GUST_ROUTE=local"
+		if len(b.cfg.Workers) == 0 {
+			reason = "local Rust cache miss"
+		}
 	case "auto", "":
 		reason = "automatic route selected the client"
 	}
