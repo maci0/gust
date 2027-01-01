@@ -36,6 +36,7 @@ audience: users, operators, contributors
 | SSH, container, or pod workers | [Other providers](cookbook/providers.md) |
 | C/C++ cache misses over Sortie | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
+| Worker cache cleanup and space accounting | [Cache measurements](reports/worker-cache.md) |
 | Test changes and cache hits | [Verification](cookbook/verification.md) |
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |

@@ -67,9 +67,13 @@ scripts/headless.sh go test ./internal/app -run '^TestWorkerCacheCLI$' -count=1
 For an enrolled live worker, replace `gust-1` with its name. Run this sequence while builds are idle. Expect the same action, blob and byte counts before and after the preview. Recent blobs have a grace period.
 
 ```sh
-bin/gust cache stats --worker gust-1 --json
-bin/gust cache prune --worker gust-1 --max-size 0 --dry-run --json
-bin/gust cache stats --worker gust-1 --json
+(
+    set -eu
+    before=$(bin/gust cache stats --worker gust-1 --json)
+    bin/gust cache prune --worker gust-1 --max-size 0 --dry-run --json
+    after=$(bin/gust cache stats --worker gust-1 --json)
+    test "$before" = "$after"
+)
 ```
 
 ## Read the result
