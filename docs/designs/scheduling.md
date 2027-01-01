@@ -50,6 +50,36 @@ flowchart TD
 
 Workers never block scheduling: they join once connected, abandoned if the build finishes first, and failed opens log `unavailable` once and skip for the build. Routing never alters action keys or validation.
 
+### Discover verified Zig results
+
+**Planned.** On a client miss, locate existing objects before scheduling a new compile. Use the [result directory](result-index.md) to find workers that previously returned the exact portable action key. This key covers the compiler, target, options and inputs. It never assigns a machine. [Protocol research](../research/zig-and-scheduling.md#finding-exact-worker-results) explains why ordinary submissions cannot safely probe caches.
+
+#### When to look
+
+1. A verified local hit ends the search. Skip discovery for local-only actions, explicit local mode, disabled caching and empty enrollment.
+2. A direct provider can consult a private local directory even when the client has a free compiler slot. A known result can avoid that compile. Automatic routing keeps the [cold gateway window](#short-zig-queues-on-a-cold-gateway) and uses available local slots without starting SSH just to search. When remote work is needed, query the gateway directory over the existing relay. Forced remote mode checks before requesting a worker compile.
+3. Group concurrently ready misses in a short, bounded window. Deduplicate exact keys and query up to 256 at a time. Never hold the pool lock during directory I/O, connection setup or result transfer. Bound waits and cancel them with the build.
+4. Scope each answer to the current provider and gateway. Accept only names in the validated enrollment. Index explicit names once per pool. Resolve numeric ranges arithmetically and allocate scheduling state only for machines touched. A directory cannot introduce a new destination.
+
+#### When jobs compete
+
+| Known copies | Two ready requests | Placement |
+| --- | --- | --- |
+| A and B hold `add.o`. Only B holds `mul.o`. | `add` first, then `mul`, or the reverse | A returns `add.o`. B returns `mul.o`. |
+| Only B holds both results | `add` and `mul` | B returns both, in sequence if needed. A compiles neither. |
+| A and B hold both results | `add` and `mul` | Use both when free. Prefer less busy holders. |
+| A lost its copy. B still holds it. | `add` | Try B before authorizing any compile. |
+
+Match each batch against free holders. Start with jobs having the fewest choices. Reassign a flexible job within the batch when that frees a needed worker. Break equivalent choices by current load and enrollment order. A job whose only copies are busy waits for a transfer instead of compiling on an idle nonholder. Never preempt a transfer already sent or wait for a future job to appear. Independent builds and later batches can observe different loads.
+
+#### Fetch and recover
+
+Open a cache-only stream over the selected trusted worker connection. Send the action digest, with no source data or command to execute. The worker checks the record and referenced blobs. A miss ends the request without starting Zig or asking for inputs. Reuse the existing output transfer and hash verification. Validate the Zig reply against the original plan on the client, recheck current inputs, restore verified files and refresh the directory only on success. Count an accepted copy as `remote` with `cached=true` and zero input bytes. Never record a failed or overtaken result.
+
+A stale record cannot authorize a compile. Invalidate a confirmed missing or damaged copy only if its directory version still matches. A timeout, disconnect or permission error leaves the advertisement intact. Try other enrolled holders. If no usable copy remains, return to ordinary local and remote scheduling with its existing retry and cancellation rules.
+
+An empty directory cannot discover a cache populated before registration, outside this route or by a different user of a direct provider. Normal submissions can still hit such a cache and register it. Never broadcast a miss or require manual worker inventory. See [acceptance checks](../roadmaps/plan.md#discover-verified-zig-results).
+
 ### Short Zig queues on a cold gateway
 
 In automatic Zig builds over an SSH gateway, defer the first connection for up to [one second after first overflow](../research/zig-and-scheduling.md#short-queues-on-a-cold-gateway) while the queue fits one more batch of local work, capped at two waiting jobs. A longer queue starts workers immediately. This protects bursts of independent compilations even on a many-core client. The trade-off is up to one second later startup for a few long jobs.
