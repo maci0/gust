@@ -164,16 +164,20 @@ scripts/headless.sh bash scripts/kernelwire/check.sh --verify "$RUN/tree" "$RUN/
 
 ### Live kernel placement
 
-With jq and one to four enrolled, trusted Sortie workers, use the same archive and plain reference. Run in the background. This separate check uses two slots per worker, two client slots and `GUST_ROUTE=remote`. Gust supplies the Make job count. The check compares every object and the four final artifacts, requires all enrolled workers, and rejects local C actions, retries, client hits and unavailable workers. It allows worker cache hits and reports them separately. Only the isolated cold check above measures complete stream traffic.
+On 2027-01-01 four Sortie workers handled **2,974 actions** on Linux 6.19 x86-64 `defconfig` with GCC 16.2.1 and binutils 2.47. They handled 755, 740, 737 and 742 actions respectively, with zero cache hits, retries or local actions named for C sources. All 3,043 objects, the kernel, linked object, symbol map and configuration matched plain Make. The linked kernel digest matched the cold check above.
+
+The first comparison used a reference in another directory. Debug paths differed in 42 real-mode and objtool objects. Rebuilding the reference at the same path made all 42 byte-identical without stripping or excluding anything.
+
+With jq and one to four enrolled, trusted Sortie workers, run the following in the background. The script builds its own plain reference in the same directory because debug information embeds build paths. It then uses two slots per worker, two client slots and `GUST_ROUTE=remote`. Gust supplies the Make job count. The check compares every object and the four final artifacts, requires all enrolled workers, and rejects local C actions, retries, client hits and unavailable workers. It allows worker cache hits and reports them separately. Only the isolated cold check above measures complete stream traffic.
 
 ```sh
-scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust "$KERNEL_ARCHIVE" "$RUN/ref"
+scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust "$KERNEL_ARCHIVE"
 ```
 
 To repeat the audit without contacting workers, set `LIVE` to the live run directory and `GUST_CONFIG` to the enrollment file used for that run.
 
 ```sh
-scripts/headless.sh bash scripts/kernelwire/live.sh --verify "$LIVE" "$GUST_CONFIG" "$RUN/ref"
+scripts/headless.sh bash scripts/kernelwire/live.sh --verify "$LIVE" "$GUST_CONFIG"
 ```
 
 ## What changed on the wire

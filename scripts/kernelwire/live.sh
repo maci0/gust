@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 4 || ( $1 != --live && $1 != --verify ) ]]; then
-    echo 'Usage: scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust ARCHIVE REFERENCE_DIR' >&2
-    echo '       scripts/headless.sh bash scripts/kernelwire/live.sh --verify LIVE_DIR WORKERS_JSON REFERENCE_DIR' >&2
+if [[ $# != 3 || ( $1 != --live && $1 != --verify ) ]]; then
+    echo 'Usage: scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust ARCHIVE' >&2
+    echo '       scripts/headless.sh bash scripts/kernelwire/live.sh --verify LIVE_DIR WORKERS_JSON' >&2
     exit 2
 fi
-ref=$(realpath "$4")
 if [[ $1 == --live ]]; then
     gust=$(realpath "$2")
     archive=$(realpath "$3")
@@ -15,7 +14,6 @@ else
     config=$(realpath "$3")
 fi
 workers=$(jq -ce '.workers | select(length > 0 and length <= 4 and (unique | length) == length and all(.[]; test("^gust-[a-zA-Z0-9_.-]+$")))' "$config")
-test -s "$ref/objects.sha256"
 build() {
     env -i HOME="$root/home" PATH="$PATH" LC_ALL=C.UTF-8 CCACHE_DISABLE=1 \
         SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" GUST_CONFIG="$config" GUST_CACHE_DIR="$root/cache" \
@@ -25,17 +23,15 @@ build() {
         timeout 60m "$@" >>"$root/build.log" 2>>"$root/trace.log"
 }
 if [[ $1 == --live ]]; then
-    mkdir -p .scratch
-    root=$(mktemp -d "$PWD/.scratch/kernel-live.XXXXXX")
-    echo "Build logs and artifacts in $root" >&2
-    mkdir "$root"/{tree,home}
-    tar -xf "$archive" -C "$root/tree" --strip-components=1
+    # Kconfig, real-mode and objtool objects may embed the build path.
+    root=$(bash "$(dirname "$0")/check.sh" --prepare "$archive")
     cd "$root/tree"
-    build make defconfig
     build "$gust" --trace=json make vmlinux
 else
     cd "$root/tree"
 fi
+ref=$root/ref
+test -s "$ref/objects.sha256"
 for artifact in vmlinux vmlinux.o System.map .config; do
     cmp "$ref/$artifact" "$artifact"
 done

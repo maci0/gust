@@ -10,6 +10,11 @@ if [[ ${1:-} == --verify ]]; then
     ref=$3
     cold=$4
 else
+    prepare=false
+    if [[ ${1:-} == --prepare ]]; then
+        prepare=true
+        shift
+    fi
     [[ -f ${1:-} ]] || { echo "Set KERNEL_ARCHIVE to a trusted Linux source tarball" >&2; exit 2; }
     mkdir -p .scratch
     root=$(mktemp -d "$PWD/.scratch/kernel-wire.XXXXXX")
@@ -33,6 +38,10 @@ else
     # Linux clean removes the Kconfig host objects left by defconfig.
     # Give both vmlinux builds the same starting inventory.
     plain defconfig
+    if $prepare; then
+        printf '%s\n' "$root"
+        exit 0
+    fi
     go run ./scripts/kernelwire -tree "$tree" -reference "$ref" -out "$cold" >"$root/cold.json"
 fi
 

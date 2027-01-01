@@ -32,7 +32,7 @@ func TestKernelCheckRestoresConfigObjects(t *testing.T) {
 	echo config > .config
 	echo host > conf.o
 vmlinux:
-	echo kernel > vmlinux
+	pwd > vmlinux
 	cp vmlinux vmlinux.o
 	cp vmlinux System.map
 clean:
@@ -56,6 +56,27 @@ make -C "$4" vmlinux
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("inventory mismatch: %v\n%s", err, out)
 	}
+	t.Run("same-path live reference", func(t *testing.T) {
+		if _, err := exec.LookPath("jq"); err != nil {
+			t.Skip("live audit requires jq")
+		}
+		write("workers.json", `{"workers":["gust-fixture"]}`)
+		write("gust", `#!/bin/sh
+set -eu
+test "$*" = "--trace=json make vmlinux"
+test ! -e vmlinux
+test -e conf.o
+make vmlinux
+awk 'BEGIN {for(i=0;i<1000;i++) print "{\"event\":\"remote\",\"command\":\"gcc\",\"worker\":\"gust-fixture\",\"input_bytes\":1,\"output_bytes\":1}"}' >&2
+`)
+		live := filepath.Join(filepath.Dir(script), "live.sh")
+		cmd := exec.CommandContext(t.Context(), "bash", live, "--live", "./gust", "fixture.tar")
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GUST_CONFIG="+root+"/workers.json")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("live comparison: %v\n%s", err, out)
+		}
+	})
 }
 
 func TestLiveKernelAudit(t *testing.T) {
@@ -88,7 +109,7 @@ func TestLiveKernelAudit(t *testing.T) {
 	check := func(trace string, pass bool) {
 		t.Helper()
 		write("trace.log", trace)
-		cmd := exec.CommandContext(t.Context(), "bash", "live.sh", "--verify", root, root+"/workers.json", root+"/ref")
+		cmd := exec.CommandContext(t.Context(), "bash", "live.sh", "--verify", root, root+"/workers.json")
 		if out, err := cmd.CombinedOutput(); (err == nil) != pass {
 			t.Fatalf("expected pass=%t, got %v: %s", pass, err, out)
 		}

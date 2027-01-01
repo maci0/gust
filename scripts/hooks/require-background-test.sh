@@ -18,7 +18,7 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh go test -race ./internal/zig' 'go test ./...' 'timeout 90 make check 2>&1 | tail' \
     'scripts/headless.sh env A=b go test -run X -bench Y ./internal/zig' '( scripts/traditional-smoke.sh )' \
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
-    'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar ref' \
+    'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar' \
     'scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' \
     'make kernelwire' 'scripts/headless.sh bash scripts/kernelwire/check.sh linux.tar' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \

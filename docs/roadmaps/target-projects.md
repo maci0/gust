@@ -27,7 +27,7 @@ Partial evidence is available for three flagships.
 
 - **Zig.** The [bootstrap probe](../reports/cpp-workers.md#zig-compiler-bootstrap-probe) matched two worker objects against direct GCC compiles with both loopback and live Sortie transport. The LLVM header scanner, generated C and the direct stage-three compiler invocation still limit coverage.
 - **LLVM, Clang and LLD.** The [CMake report](../reports/cpp-workers.md#cmake-projects) records worker execution and 200 matching sampled objects. The flagship configuration also requires MLIR and full artifact checks.
-- **Linux.** The [kernel transfer check](https://github.com/ywy50/gust/pull/14) records 2,974 accepted simulated worker actions and a matching full object inventory for a stock x86-64 `defconfig` kernel. The `allyesconfig` and live worker checks are still open.
+- **Linux.** The [cold fixture](../reports/wire.md#kernel-build) and [four live Sortie workers](../reports/wire.md#live-kernel-placement) each handled 2,974 actions on the stock x86-64 `defconfig` kernel. All 3,043 objects matched the plain build. The `allyesconfig` check remains open.
 
 | # | Project | Languages | Build system | Compilation bottleneck / Gust stress test |
 | --- | --- | --- | --- | --- |
