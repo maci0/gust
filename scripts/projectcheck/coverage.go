@@ -83,7 +83,6 @@ func (s *suite) invoke(ctx context.Context, p phase, args []string) (result, err
 }
 
 const computed = "computed import or embedded file"
-const rpath = `unsupported argument "-rpath"`
 
 func (s *suite) coverage(p phase, tr zigcheck.Trace) error {
 	if len(tr.Retries) > 0 {
@@ -102,8 +101,8 @@ func (s *suite) coverage(p phase, tr zigcheck.Trace) error {
 		}
 		reasons[e.Name] = e.Reason
 	}
-	names := append(programs(s.size), "generator", "fixed", "dynamic", "capp")
-	want := map[string]string{"computed": computed, "consumer": rpath}
+	names := append(programs(s.size), "generator", "fixed", "dynamic", "capp", "consumer")
+	want := map[string]string{"computed": computed}
 	switch {
 	case p.name == "syntax":
 		names = nil
@@ -126,7 +125,7 @@ func (s *suite) coverage(p phase, tr zigcheck.Trace) error {
 		route := "hit"
 		if slices.Contains(p.misses, name) {
 			route = "local"
-			if s.route == "worker" && name != "capp" {
+			if s.route == "worker" && name != "capp" && name != "consumer" {
 				route = "remote"
 			}
 		}
@@ -160,8 +159,8 @@ func (s *suite) coverage(p phase, tr zigcheck.Trace) error {
 			key = "extra"
 		}
 		if route == "hit" {
-			// The C action has a separate lookup key after dependency discovery.
-			if name == "capp" && p.name == "warm" {
+			// Client links have separate lookup keys after dependency discovery.
+			if name == "capp" && p.name == "warm" || name == "consumer" && (p.name == "warm" || p.name == "relinked") {
 				s.keys[key] = a.Key
 			}
 			if a.Key != s.keys[key] {

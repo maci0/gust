@@ -7,6 +7,14 @@ date: 2027-01-01
 
 # What Gust still delegates to Zig
 
+## After caching shared library consumers
+
+On 2027-01-01 the [generated graph](../cookbook/verification.md#generated-zig-projects) restored **13 of 14** compiler actions (92.86%) on Zig 0.16.0 and 0.17.1, with eight programs, seed 1 and three jobs on Linux x86-64. Only the computed embed passed through. Both local builds and builds with four simulated workers matched every installed byte and program exit value from plain Zig. No live workers participated in this comparison.
+
+The first worker build compiled 11 actions remotely and two on the client. Editing `dynamic.zig` sent the library back to a worker. The client relinked its consumer, which returned 16 instead of 15. The next build restored both from the client cache. The [route checker](../../scripts/projectcheck/coverage.go) verifies each action. The earlier counts and live results below predate this change.
+
+## Original 0.10.0 results
+
 **Two compiler actions passed through on every clean rebuild.** The trace identified `computed`, which constructs an `@embedFile` path, and `consumer`, which sets `-rpath` for the shared library. The C source and system library in `capp` compiled on the client and hit on rebuild.
 
 | Numbered programs | Client hits | Pass-throughs | Share restored |

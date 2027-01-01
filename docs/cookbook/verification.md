@@ -47,6 +47,10 @@ scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.0
 scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test ./internal/app -run '^$' -bench '^BenchmarkTranslation$' -benchtime=12x -count=3 -translate-gust="$PWD/bin/gust" -translate-baseline="$baseline/gust"
 ```
 
+## Shared library consumers
+
+On Linux x86-64 the [generated project](#generated-zig-projects) links a program with `$ORIGIN/../lib`. The `library` phase edits the shared library. The consumer must relink locally, return the new value and hit in the `relinked` phase. Only the computed embed still passes through on a clean rebuild. The [planner tests](../../internal/zig/shared_object_test.go) also replace a versioned library under Zig's cache at the same size and modification time, remove it, restore it and check path order and unsafe inputs.
+
 ## Generated Zig projects
 
 On Linux x86-64, run the [mixed graph](../designs/project-coverage.md) with plain Zig, local Gust and four simulated workers. The default is eight programs, seed 1 and four jobs. The checker fetches a generated local archive and runs the real worker protocol offline. It shares Zig's global tool cache and gives each run fresh project, Gust and simulated worker directories.
