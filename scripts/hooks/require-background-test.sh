@@ -24,6 +24,8 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar' \
     'scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' \
     'make kernelwire' 'scripts/headless.sh bash scripts/kernelwire/check.sh linux.tar' \
+    'make nativeclientscheck' 'scripts/headless.sh bash scripts/nativeclients/check.sh --pinned' \
+    'bash scripts/nativeclients/fixture.sh' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
     'make rebrew-stock-check' 'scripts/headless.sh uv run --offline --no-project scripts/rebrew-stock-check.py' \

@@ -13,6 +13,7 @@
 
 ### Added
 
+- `gust bazel` and `gust buck2` preserve native executor and cache settings. [Verify offline C builds](docs/cookbook/traditional.md#bazel-and-buck2). Gust workers do not yet serve these clients' Remote Execution API.
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
 

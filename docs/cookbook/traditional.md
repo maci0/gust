@@ -8,6 +8,36 @@ audience: users, operators, contributors
 
 Gust runs Make, Ninja, CMake, and Cargo locally: Go selects the backend once, and the embedded Zig shim handles compiler calls, restores `PATH`, and `exec`s the chosen tool (requires native C/C++/Rust compilers, no Zig install for release binaries). Installed tools keep their caches and settings. See [fleet.md](fleet.md) for Zig, [workers below](#workers-for-c-and-c), [distcc.md](distcc.md), and [delegation.md](../reports/delegation.md) for measurements.
 
+## Bazel and Buck2
+
+Use either client with the same startup flags, workspace, toolchain and target you would select directly. For Bazel, build the workspace's default targets with tracing.
+
+```sh
+gust --trace bazel build //...
+```
+
+For Buck2, let its own execution platform select the route.
+
+```sh
+gust --trace=json buck2 build //...
+```
+
+**Gust workers do not serve the Remote Execution API.** Both tools receive the original command and keep their own cache and execution policy. The trace records a single `pass` for the client. It omits arguments and endpoints. Check native logs to see which actions ran locally or remotely. Gust's `--local` and `--no-cache` leave the client's settings intact. Use native settings to constrain execution or downloads. [Protocol details](../research/reaching-machines.md#bazel-and-buck2-as-clients).
+
+For a reproducible local check on Linux x86-64, install Bubblewrap with user namespaces, GCC, GNU time, jq, curl and zstd. This command fetches Bazel 7.6.1 and Buck2's 2027-01-01 Linux release into a temporary directory and checks their SHA-256 digests.
+
+```sh
+make nativeclientscheck NATIVECLIENTS_FLAGS=--pinned
+```
+
+If those binaries are already on `PATH`, run offline.
+
+```sh
+make nativeclientscheck
+```
+
+The [fixture](../../scripts/nativeclients/fixture.sh) runs plain and prefixed builds in an isolated network namespace with separate native output trees. It compares objects against direct GCC, checks unchanged output identity and header edits, and requires the same failure status and diagnostic from both routes. The Bazel fixture uses WORKSPACE mode without fetching repositories. Newer Bazel versions can require additional external rules.
+
 ## Rebrew
 
 Prefix an installed Rebrew command with Gust.

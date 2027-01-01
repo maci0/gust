@@ -50,6 +50,10 @@ plan:
 go-latest:
 	curl -qfsSL --max-time 30 --proto '=https' 'https://go.dev/dl/?mode=json' | scripts/headless.sh $(GO) run ./scripts/release check-go
 
+.PHONY: nativeclientscheck
+nativeclientscheck: build
+	scripts/headless.sh bash scripts/nativeclients/check.sh $(NATIVECLIENTS_FLAGS)
+
 .PHONY: smoke
 smoke: build
 	scripts/zig-smoke.sh

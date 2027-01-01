@@ -52,6 +52,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make coverage` | Run the Go suite and handbook checks and [show untested changes](verification.md#review-test-coverage) |
 | `make check` | Check formatting, modules, vet, race tests and documentation |
 | `make smoke` | Build the Zig example end to end |
+| `make nativeclientscheck` | [Verify Bazel and Buck2](traditional.md#bazel-and-buck2) with isolated, offline C actions using installed tools. Add `NATIVECLIENTS_FLAGS=--pinned` to fetch verified binaries |
 | `make projectcheck` | [Compare generated Zig graphs](verification.md#generated-zig-projects), cache coverage and worker placement |
 | `make zigsurvey` | [Rank uncached Zig steps](verification.md#survey-public-zig-projects) in the local example, a prepared project or pinned public packages |
 | `make zigsurvey-public-coverage` | Combine offline tests and the instrumented public survey to measure Go statement coverage. Downloads the pinned packages |

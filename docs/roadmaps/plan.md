@@ -62,7 +62,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ### Bazel and Buck2
 
-Verify [native client delegation](../designs/providers.md#bazel-and-buck2) with isolated C actions, native cache reuse, edits and errors. A compatible Gust execution service remains open.
+[Native client delegation](../designs/providers.md#bazel-and-buck2) preserves the selected cache and executor. [Linux verification](../reports/native-clients.md) covers byte-equivalent C actions, native reuse, edits and failures. A compatible Gust execution service remains open.
 
 ### Risks
 
@@ -151,7 +151,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Zig, Cargo, Make, CMake, Ninja | In use for the languages listed in the [wrapper guide](../cookbook/traditional.md) |
   | Autotools, Meson, SCons | Compiler names on `PATH` or in `CC` and `CXX`, as for Make. SCons starts with a clean environment and needs its own setting |
   | Go | A tool wrapper, see **Go builds** |
-  | Bazel, Buck2 | Both have their own remote execution protocol. Offer Gust workers as a service for it instead of wrapping compilers |
+  | Bazel, Buck2 | [Native delegation](../cookbook/traditional.md#bazel-and-buck2) verified. To offer Gust workers, implement an authenticated Remote Execution API service with action isolation |
   | BitBake | Provide the compiler wrapper as a package it can use in its isolated build environment |
   | [Nix (`nix build`)](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build) | Provide the wrapper as a declared build input. Keep the sandbox enabled and preserve store paths, dependency references and substituter behavior. Verify a forced source build with substitutions disabled for the tested output |
   | [Gentoo Portage (`emerge`)](https://devmanual.gentoo.org/eclass-reference/make.conf/index.html) | Wrap eligible source compilation within the ebuild environment. Preserve Portage's sandbox, USE flags, compiler flags and merge phases. Compare packages from the same pinned repository and profile with binary package reuse disabled for the tested build |
