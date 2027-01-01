@@ -77,7 +77,7 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 
 #### Linux shared library consumers
 
-- [ ] **Cache Zig shared library consumers**. [Planner tests](../../internal/zig/shared_object_test.go), [loader tag checks](../../internal/app/shared_object_test.go) and [generated library edits](../reports/project-coverage.md#after-caching-shared-library-consumers) cover the [Linux client cache](../designs/project-coverage.md#cache-linux-shared-library-consumers). Require the five named consumer hits in the public survey.
+- [x] **Cache Zig shared library consumers**. [Planner tests](../../internal/zig/shared_object_test.go), [loader tag checks](../../internal/app/shared_object_test.go) and [generated library edits](../reports/project-coverage.md#after-caching-shared-library-consumers) cover the [Linux client cache](../designs/project-coverage.md#cache-linux-shared-library-consumers). The [public survey](../reports/zig-survey.md#linux-shared-library-consumers) restored all five linked executables.
 
 ### 2. Sortie distribution
 

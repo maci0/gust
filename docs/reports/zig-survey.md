@@ -5,7 +5,13 @@ audience: users, contributors
 date: 2027-01-01
 ---
 
-# Shared library links account for all 15 measured passes
+# Which Zig links Gust can restore
+
+## Linux shared library consumers
+
+One clean [public survey](../cookbook/verification.md#survey-public-zig-projects) sample on Linux x86-64 with Zig 0.16.0 restored all eight actions across Capstone, Gifsicle and Expat. This included the five consumers that previously passed through. The existing checker verified the installed files and the library reached through each RUNPATH. The [additional check](../../scripts/zigsurvey/shared.go) requires the same loader path across cold and clean Gust builds and verifies all eight named trace events.
+
+## Shared library links account for all 15 original passes
 
 Four public Zig graphs produced five passes per clean rebuild. All were executables linked against a shared library. Twelve of the 15 passes across three samples came from `-rpath`. The other three came from a versioned shared object argument. These are purposefully selected dynamic builds. Their hit rates cannot predict all Zig projects.
 
