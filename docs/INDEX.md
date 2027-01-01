@@ -117,6 +117,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
+| [Clang driver discovery](research/clang-workers.md) | What controls the target and header search in an isolated filesystem? |
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Fil-C](research/filc.md) | How can Gust distinguish Fil-C and ordinary Clang? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
