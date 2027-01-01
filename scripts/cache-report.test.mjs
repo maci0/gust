@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {build,trialRows} from './cache-report.mjs';
+import {build,trialRows,placement,scaleTable} from './cache-report.mjs';
 import study from './cache-study.js';
 
 const sample=readFileSync('docs/reports/cache-discovery/fleet-baseline.jsonl','utf8')
@@ -33,15 +33,31 @@ test('sign test drops ties and uses both tails',()=>{
   assert.equal(study.quantile([3,2,8,1],.5),2.5);
   assert.equal(study.rate({...hit,Passes:4}),.1);
 });
+test('only complete measured placements and consistent scale rows reach the page',()=>{
+  const cases=JSON.parse(readFileSync('docs/reports/cache-discovery/after.json','utf8'));
+  assert.deepEqual(placement(cases).scarce.map(o=>o.worker),['A','B']);
+  assert.deepEqual(placement(cases)['only-B'].map(o=>o.worker),['B','B']);
+  cases.find(c=>c.phase==='scarce').objects[0].worker='other';
+  assert.throws(()=>placement(cases));
+  const report=readFileSync('docs/reports/routing.md','utf8');
+  assert.equal(scaleTable(report).length,7);
+  assert.throws(()=>scaleTable(report.replace('427.9, 417.6, 411.6','1, 2, 3')));
+});
 test('offline report runs on all phases and routes without an external script',()=>{
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);
   const elements=Object.fromEntries([...html.matchAll(/id="([\w-]+)"/g)].map(m=>[m[1],{}]));
   const buttons=['fleet','control','remote'].map(route=>({dataset:{route},setAttribute(){}}));
-  const document={getElementById:id=>elements[id],querySelectorAll:()=>buttons};
+  const scenarios=['scarce','only-B'].map(name=>({dataset:{case:name},setAttribute(){}}));
+  const document={getElementById:id=>elements[id],querySelectorAll:q=>q==='[data-case]'?scenarios:buttons};
   elements.phase.value='fresh';
   runInNewContext(html.split('<script>')[1].split('</script>')[0],{document},{timeout:3000});
   assert.match(elements.cards.innerHTML,/actions reused/);
+  assert.match(elements.paths.innerHTML,/Multiplication object/);
+  assert.match(elements.traffic.textContent,/2,772 more/);
+  scenarios[1].onclick();
+  assert.match(elements.traffic.textContent,/3,951 fewer/);
+  assert.match(elements.scales.innerHTML,/1,000,000,000/);
   for(const button of buttons){
     button.onclick();
     for(const phase of ['first','warm','fresh','edit']){
