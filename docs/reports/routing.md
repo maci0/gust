@@ -69,6 +69,10 @@ The traced candidate started zero object compilers on all three fresh-client cas
 
 The separate late-page test registered 1,025 copies and enrolled only the final location. Only that worker was contacted. [Worker read tests](../../internal/worker/result_test.go) distinguish a lost copy from a read error. The outage tests keep both reports after a connection failure while fetching the surviving copy through direct and gateway transports.
 
+### Compatibility checks
+
+On 2027-01-02 the discovery worktree passed `GUST_TEST_ZIG=zig make check`, including race tests and the SIMD suite. The headless wrapper's resource-limit self-test reported no systemd user session and skipped the cgroup check. [Smoke tests](../cookbook/verification.md) passed with Zig 0.17.1 and 0.16.0. The [offline fleet](../cookbook/fleet.md#check-offline-first) passed on four stand-ins with 0.17.1 and two with 0.16.0, including session reuse, cross-compilation, local retry, changed inputs and header invalidation. The calculator discovery and portable include-order tests also passed under the race detector with Zig 0.16.0.
+
 ## Short queues after 0.10.1
 
 On 2027-01-01, four debug programs with two local slots took **1.52 s instead of 2.63 s** with the [initial gateway delay](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway). Fresh builds improved 1.73× across medians and won all three pairs, still 1.4% slower than local Gust and 20.6% slower than plain Zig.
