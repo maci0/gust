@@ -72,6 +72,10 @@ Linux [FICLONE](https://man7.org/linux/man-pages/man2/ioctl_ficlone.2.html) take
 
 [CreateTemp](https://go.dev/src/os/tempfile.go) creates an exclusive read/write file with permissions 0600 before umask. [Rename](https://man7.org/linux/man-pages/man2/rename.2.html) can atomically replace a blob between directories on one mount. Different mounts require staging beside the destination. Gust's [cache maintenance](../../internal/store/maintain.go) already recognizes interrupted `.gust-*` writes in two-digit shards.
 
+### Reusing sparse outputs
+
+Checked 2027-01-01. Linux [inode(7)](https://man7.org/linux/man-pages/man7/inode.7.html) reports allocated blocks in 512-byte units. A smaller allocation than logical size suggests holes. It is only a performance hint. The actual Zig fixture on Btrfs reported 17,480 blocks for 10,465,122 bytes and `filefrag` counted 147 extents. A [clean rebuild regression](../reports/capture.md#complete-zig-builds) prompted a probe on that original file. Two batches of 50 verified installs from a reflinked blob averaged 8.89 and 8.76 ms each. A sequentially copied blob took 6.50 and 6.13 ms. Rewriting the bytes sequentially before capture misses the compiler's file layout. Other filesystems and layouts may behave differently.
+
 ## Not verified
 
 Cross-host Zig byte determinism; whether cleaning Zig's cache removes the 0.17 runner; icecream's 70% threshold in source (README only).
