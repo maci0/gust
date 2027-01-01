@@ -77,7 +77,7 @@ gust meson setup build
 gust --trace meson compile -C build -j4
 ```
 
-Gust leaves setup, machine files, tests and installation to Meson. The `compile` subcommand wraps named compiler calls as for Ninja. Existing configured trees work too. Absolute compiler paths bypass the aliases. Meson's own compiler launchers retain control.
+Gust leaves setup, machine files, tests and installation to Meson. Before `compile`, a bounded Ninja dry run checks whether the manifest needs regeneration. If so, Gust delegates the invocation with the original PATH so `find_program` can save durable paths. Explicit `reconfigure`, a custom `NINJA`, backend arguments and an inconclusive probe also delegate. In a current Ninja tree, named compiler calls can use Gust. Absolute paths bypass the aliases. Meson's own compiler launchers retain control.
 
 ## SCons
 
@@ -85,7 +85,7 @@ Gust leaves setup, machine files, tests and installation to Meson. The `compile`
 gust --trace scons -j4
 ```
 
-SCons 4.4 and later can run a private environment hook for C and C++ object actions. It exposes one alias for a bare driver only when the action and launcher resolve it to the same compiler. It uses the existing native worker route or plain ccache. The hook leaves the project's construction variables, flags and search paths intact. It never copies the full launcher environment into a clean action.
+SCons 4.4 and later can run a private environment hook for stock C and C++ object actions. It exposes one alias for a bare driver only when the action and launcher resolve it to the same compiler. It uses the existing native worker route or plain ccache. The hook leaves the project's construction variables, flags and search paths intact. It never copies the full launcher environment into a clean action. Custom builders, `env.Command` and objects with extra actions bypass the hook.
 
 Existing `site_scons` directories, `SCONSFLAGS`, site or upward-search options and unrecognized options keep SCons in control. Ordinary targets, assignments, `-j`, `-Q`, `-s`, `-k` and one `-C` are supported. Absolute or compound driver commands, prefixed launchers and private driver directories keep their original route. Inspect `pass` reasons with `--trace=json`. Projects replacing the environment hook can bypass Gust entirely.
 

@@ -45,6 +45,10 @@ func TestFrontendCalls(t *testing.T) {
 
 func TestShellMeson(t *testing.T) {
 	f := newShellFixture(t)
+	if err := os.WriteFile(filepath.Join(f.root, "build.ninja"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.tool("ninja", `test "$*" = "-n build.ninja"; echo "ninja: no work to do."`)
 	f.tool("meson", `test "$1" = compile; gcc -c "$2"`)
 	f.tool("gcc", `printf 'gcc %s\n' "$*"`)
 	f.tool("ccache", `printf 'ccache '; exec "$@"`)

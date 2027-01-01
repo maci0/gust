@@ -3,7 +3,7 @@ def _gust_site():
     import os
     import shutil
     import sys
-    from SCons.Defaults import ConstructionEnvironment
+    from SCons import Defaults
 
     prefix = 'GUST_INTERNAL_TRAD_'
     root = os.environ[prefix + 'DIR']
@@ -57,6 +57,17 @@ def _gust_site():
         if not socket and not matches('ccache', path, os.environ[prefix + 'C']):
             return delegate(shell_env, 'ccache unavailable on action PATH')
         shared = str(target[0]).endswith('.os')
+        builder = env.get('BUILDERS', {}).get('SharedObject' if shared else 'Object')
+        action = getattr(builder, 'action', None)
+        suffixes = getattr(action, 'generator', None)
+        stock = (Defaults.ShCAction if shared else Defaults.CAction) if var == 'CC' else (
+            Defaults.ShCXXAction if shared else Defaults.CXXAction)
+        if (not isinstance(suffixes, dict) or suffixes.get(os.path.splitext(name)[1]) is not stock
+                or getattr(getattr(target[0], 'builder', None), 'action', None) is not action):
+            return delegate(shell_env, 'custom object builder')
+        actions = target[0].get_executor().get_action_list()
+        if len(actions) != 1 or actions[0] is not action:
+            return delegate(shell_env, 'custom object actions')
         compiler = 'SH' + var if shared else var
         command = env.get(compiler + 'COM')
         if not isinstance(command, str) or not command.startswith('$' + compiler + ' '):
@@ -79,7 +90,7 @@ def _gust_site():
         shell_env['PATH'] = alias + os.pathsep + path
         return shell_env
 
-    ConstructionEnvironment.setdefault('SHELL_ENV_GENERATORS', [_gust_action])
+    Defaults.ConstructionEnvironment.setdefault('SHELL_ENV_GENERATORS', [_gust_action])
 
 
 _gust_site()

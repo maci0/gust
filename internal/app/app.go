@@ -170,7 +170,11 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		}
 	}
 	if extra {
-		if reason := traditional.DelegateReason(name, args); reason != "" {
+		reason := traditional.DelegateReason(name, args)
+		if name == "meson" && reason == "" && !opts.bypass && !traditional.MesonReady(ctx, args[1:]) {
+			reason = "Meson may regenerate build files"
+		}
+		if reason != "" {
 			outerCPP()
 			(&build{opts: opts}).report(event{Event: "pass", Command: filepath.Base(name), Reason: reason})
 			return traditional.Run(ctx, name, args, traditional.Options{NoCache: true}), true

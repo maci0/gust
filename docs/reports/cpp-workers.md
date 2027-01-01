@@ -25,6 +25,8 @@ On 2027-01-01 the [offline check](../../scripts/cppcheck/frontends_test.go) ran 
 
 Each tool compiled both sources on the worker, restored both after deleting the outputs, and compiled only the affected C source remotely after a header edit. A second edit with the worker offline compiled locally. All objects and programs matched plain builds byte for byte. No-op builds invoked no GCC actions. Invalid C produced the original diagnostic marker and exit code. A private SCons driver ran without the host environment or worker socket. The embedded Zig shim passed the same comparisons. A follow-up SCons check verified that explicit project launchers received no worker socket and produced a delegation trace.
 
+The [follow-up tests](../../scripts/cppcheck/frontends_test.go) reproduced two failures during review. A Meson manifest saved an expired GCC alias during regeneration. After the fix a plain build compiled the newly added target. A custom SCons `env.Command` action saw a worker socket. It now runs the project's launcher without the socket or any Gust alias.
+
 One sample per phase, excluding configuration. Wall and CPU columns are milliseconds. RSS is Linux's reported command peak in KiB, not summed process memory. The first distributed build had empty client and worker caches. Replay retained the client cache. Reproduce with [the wrapper checks](../cookbook/traditional.md#verify-the-integration) and `GUST_BUILD_SHIM=off make buildtoolcheck`.
 
 | Tool | Plain wall | Cold wall | Replay wall | Replay speedup | CPU plain → replay | RSS plain → replay |

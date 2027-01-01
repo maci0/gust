@@ -1,6 +1,7 @@
 package traditional
 
 import (
+	"context"
 	_ "embed"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // BuildFrontend accepts an explicit configure path, never a PATH lookup for
@@ -35,6 +37,43 @@ func DelegateReason(tool string, args []string) string {
 		return "Autotools configuration stays local before gust make"
 	}
 	return ""
+}
+
+// MesonReady asks Ninja whether it would regenerate the manifest. Meson
+// can otherwise persist temporary find_program paths in the new build.
+func MesonReady(ctx context.Context, args []string) bool {
+	dir := "."
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "-C":
+			i++
+			if i >= len(args) {
+				return false
+			}
+			dir = args[i]
+		case strings.HasPrefix(arg, "-C"):
+			dir = arg[2:]
+		case arg == "-v" || arg == "--verbose", strings.HasPrefix(arg, "-j"), strings.HasPrefix(arg, "-l"),
+			arg == "--jobs" || strings.HasPrefix(arg, "--jobs="), arg == "--load-average" || strings.HasPrefix(arg, "--load-average="):
+			continue
+		case strings.HasPrefix(arg, "-"), arg == "reconfigure":
+			return false
+		}
+	}
+	if os.Getenv("NINJA") != "" || dir == "" || optional("meson") == "" {
+		return false
+	}
+	manifest, err := os.Stat(filepath.Join(dir, "build.ninja"))
+	if err != nil || !manifest.Mode().IsRegular() {
+		return false
+	}
+	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(probe, optional("ninja"), "-n", "build.ninja")
+	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, buildEnv(), time.Second
+	out, err := cmd.Output()
+	return err == nil && string(out) == "ninja: no work to do.\n"
 }
 
 // --site-dir replaces every normal SCons site. Only inject a site when

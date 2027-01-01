@@ -32,6 +32,38 @@ func TestBuildFrontend(t *testing.T) {
 	}
 }
 
+func TestMesonReady(t *testing.T) {
+	f := setup(t)
+	t.Chdir(f.dir)
+	t.Setenv("NINJA", "")
+	t.Setenv("PATH", f.bin)
+	f.toolchain("meson")
+	for _, args := range []string{"-C", "-Cmissing", "reconfigure", "--ninja-args=reconfigure", "--clean"} {
+		if MesonReady(t.Context(), strings.Fields(args)) {
+			t.Errorf("unsafe options %s", args)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(f.tmp, "build.ninja"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-j2", "-C", f.tmp}
+	if MesonReady(t.Context(), args) {
+		t.Error("missing Ninja")
+	}
+	f.script("ninja", `echo 'Regenerating build files'`)
+	if MesonReady(t.Context(), args) {
+		t.Error("pending regeneration")
+	}
+	f.script("ninja", `test -f build.ninja; test "$*" = "-n build.ninja"; echo 'ninja: no work to do.'`)
+	if !MesonReady(t.Context(), args) || !MesonReady(t.Context(), []string{"-C" + f.tmp, "target"}) {
+		t.Error("current manifest")
+	}
+	t.Setenv("NINJA", "custom")
+	if MesonReady(t.Context(), args) {
+		t.Error("custom Ninja")
+	}
+}
+
 func TestSiteSelection(t *testing.T) {
 	home := t.TempDir()
 	t.Chdir(home)

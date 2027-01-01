@@ -103,6 +103,7 @@ int main() { return sum<16>(value()); }
 				}
 				log, _ := run(phase, tc.build, false)
 				if (phase == "launcher" && !strings.Contains(log, "custom compiler command")) ||
+					(phase == "builder" && !strings.Contains(log, "custom object builder")) ||
 					(phase == "custom" && !strings.Contains(log, "project compiler search path")) {
 					t.Fatalf("missing SCons delegation reason: %s", log)
 				}
@@ -160,14 +161,34 @@ int main() { return sum<16>(value()); }
 					t.Fatalf("unchanged build invoked GCC: %s", log)
 				}
 			}
+			if tc.name == "Meson" {
+				write("meson.build", `project('fixture', 'c', 'cpp')
+executable('example', 'value.c', 'main.cpp')
+custom_target('probe', input: 'value.c', output: 'saved.o',
+  command: [find_program('gcc'), '-c', '@INPUT@', '-o', '@OUTPUT@'])
+`)
+				log, _ := run("regenerate", tc.build, false)
+				run("plain", append(slices.Clone(tc.build), "probe"), false)
+				if !strings.Contains(log, "regenerat") || !strings.Contains(log, `"event":"pass"`) {
+					t.Fatalf("expected local Ninja regeneration: %s", log)
+				}
+			}
 			if tc.name == "SCons" {
-				write("launcher", "#!/bin/sh\nset -eu\ntest -z \"${GUST_INTERNAL_CPP_SOCKET-}\"\nexec \"$@\"\n")
+				write("launcher", "#!/bin/sh\nset -eu\ntest -z \"${GUST_INTERNAL_CPP_SOCKET-}\"\ncase $PATH in *gust-cc-*) exit 77;; esac\nexec \"$@\"\n")
 				if err := os.Chmod(filepath.Join(project, "launcher"), 0700); err != nil {
 					t.Fatal(err)
 				}
 				write("SConstruct", "env = Environment()\nfor key in ['CCCOM', 'CXXCOM']:\n    env[key] = './launcher ' + env[key]\nenv.Program('example', ['value.c', 'main.cpp'])\n")
 				if got := build("launcher"); !maps.EqualFunc(plain, got, bytes.Equal) {
 					t.Fatal("explicit launcher changed outputs")
+				}
+				write("SConstruct", `env = Environment()
+env.Command('value.o', 'value.c', './launcher gcc -c $SOURCE -o $TARGET')
+env.Command('main.o', 'main.cpp', './launcher g++ -c $SOURCE -o $TARGET')
+env.Program('example', ['value.o', 'main.o'], LINK='g++')
+`)
+				if got := build("builder"); !maps.EqualFunc(plain, got, bytes.Equal) {
+					t.Fatal("custom command changed outputs")
 				}
 				// Use the same bare name on a project-private search path.
 				// A host alias here would silently bypass the chosen compiler.
