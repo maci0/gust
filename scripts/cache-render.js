@@ -13,7 +13,8 @@ const routes={
   remote:['Distributed comparison','Four Sortie VMs receive portable work on the remote route. Local-only actions stay on the client.'],
   control:['Independent host control','Four worker processes share one X570 host. These are local stand-ins for the fleet.']
 };
-let route='fleet';
+const requested=new URLSearchParams(location.search).get('route');
+let route=Object.hasOwn(routes,requested)?requested:'fleet';
 const buttons=[...document.querySelectorAll('[data-route]')];
 for(const b of buttons) b.onclick=()=>{route=b.dataset.route;render()};
 byId('phase').onchange=render;

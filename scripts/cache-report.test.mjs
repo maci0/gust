@@ -51,7 +51,15 @@ test('offline report runs on all phases and routes without an external script',(
   const scenarios=['scarce','only-B'].map(name=>({dataset:{case:name},setAttribute(){}}));
   const document={getElementById:id=>elements[id],querySelectorAll:q=>q==='[data-case]'?scenarios:buttons};
   elements.phase.value='fresh';
-  runInNewContext(html.split('<script>')[1].split('</script>')[0],{document},{timeout:3000});
+  const execute=search=>runInNewContext(html.split('<script>')[1].split('</script>')[0],
+    {document,location:{search},URLSearchParams},{timeout:3000});
+  execute('?route=control');
+  assert.match(elements.tag.textContent,/Independent host control/);
+  execute('?route=remote');
+  assert.match(elements.tag.textContent,/Distributed comparison/);
+  execute('?route=__proto__');
+  assert.match(elements.tag.textContent,/Automatic scheduling/);
+  execute('');
   assert.match(elements.cards.innerHTML,/actions reused/);
   assert.match(elements.routesTable.innerHTML,/Fresh client/);
   elements.scope.value='all';
