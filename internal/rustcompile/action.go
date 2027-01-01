@@ -237,7 +237,11 @@ func (p Invocation) isNativeLink() bool {
 // LocalCacheable excludes obvious private inputs before running a dependency
 // scan. Action.Local checks the complete dependency set after the scan.
 func (p Invocation) LocalCacheable() bool {
-	return !p.isNativeLink() && !slices.ContainsFunc(p.externs, func(path string) bool { return strings.HasSuffix(path, ".so") })
+	return !p.isNativeLink() && !p.hasSharedExtern()
+}
+
+func (p Invocation) hasSharedExtern() bool {
+	return slices.ContainsFunc(p.externs, func(path string) bool { return strings.HasSuffix(path, ".so") })
 }
 
 func (p Invocation) WorkerSlots() int {
@@ -316,6 +320,10 @@ type Action struct {
 
 func (a Action) Key() string {
 	b, _ := json.Marshal(a)
+	if len(a.PackageFiles) != 0 {
+		// Macro consumers must not replay entries from before explicit opt-in.
+		return store.Sum(append([]byte("gust-rust-macro-v7\x00"), b...))
+	}
 	return store.Sum(append([]byte("gust-rust-v6\x00"), b...))
 }
 

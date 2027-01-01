@@ -374,6 +374,7 @@ func (c workerCheck) build(distributed, succeed bool) (map[string]string, []comp
 			env = append(env, "GUST_WORKERS=gust-rust-fixture")
 		}
 		env = append(env, "GUST_SORTIE="+filepath.Join(c.root, "sortie"),
+			"GUST_RUST_HERMETIC_PACKAGES=sample",
 			"GUST_CONFIG="+filepath.Join(c.root, "workers.json"), "GUST_CACHE_DIR="+filepath.Join(c.root, "cache"),
 			"FIXTURE_ROOT="+c.root, "GUST_ROUTE=remote", "GUST_KEEPALIVE=off")
 	} else {

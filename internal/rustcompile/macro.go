@@ -14,7 +14,24 @@ import (
 	"time"
 )
 
-func (t Tool) checkMacroLibraries(paths []string) error {
+var errMacroInputs = errors.New("procedural macro inputs require local rustc")
+
+// The coordinator owns the opt-in. Neither a crate nor a build script can
+// grant permission by changing the environment of a compiler request.
+func hermeticConsumer(parent map[string]string, pkg string) bool {
+	for name := range strings.SplitSeq(parent["GUST_RUST_HERMETIC_PACKAGES"], ",") {
+		if pkg != "" && pkg != "*" && strings.TrimSpace(name) == pkg {
+			return true
+		}
+	}
+	return false
+}
+
+func (t Tool) checkMacroLibraries(paths []string, allowed bool) error {
+	// Dependency scans can discover a library absent from --extern.
+	if !allowed {
+		return errMacroInputs
+	}
 	slices.Sort(paths)
 	for _, path := range slices.Compact(paths) {
 		f, err := elf.Open(path)
