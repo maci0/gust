@@ -60,7 +60,7 @@ int plain(void) { return printf("%s", __FILE__) + USED + GENERATED + LATER; }
 	"noisy.c":         "int noisy(int x) { int unused; return x; }\n",
 	"assembly.S":      "#include \"used.h\"\n.globl assembly\nassembly: mov $USED, %eax\n ret\n.section .note.GNU-stack,\"\",@progbits\n",
 	"precompiled.cpp": "std::vector<int> precompiled() { return {1, 2}; }\n",
-	"main.c":          "int plain(void);\nint main(void) { return plain() == 0; }\n",
+	"main.c":          "int plain(void); int assembly(void);\nint main(void) { return plain() == assembly(); }\n",
 }
 
 type workerCheck struct {
@@ -70,7 +70,27 @@ type workerCheck struct {
 	settings   []string
 }
 
-type compilerEvent struct{ Event, Command, Name, Reason string }
+type compilerEvent struct{ Event, Command, Name, Reason, Worker string }
+
+func checkCompilerEvents(step string, events []compilerEvent, want map[string]string) error {
+	seen := make(map[string]string)
+	for _, e := range events {
+		if e.Name == "cmake_pch.hxx.cxx" || e.Name == "" || e.Event == "unavailable" {
+			continue // Precompiled headers and links are local.
+		}
+		if e.Event == "remote" && e.Worker != "gust-gcc-fixture" {
+			return fmt.Errorf("%s: unexpected worker for %s: %q", step, e.Name, e.Worker)
+		}
+		if _, duplicate := seen[e.Name]; duplicate {
+			return fmt.Errorf("%s: duplicate action for %s: %v", step, e.Name, events)
+		}
+		seen[e.Name] = e.Event
+	}
+	if !maps.Equal(seen, want) {
+		return fmt.Errorf("%s: actions %v, want %v\n%v", step, seen, want, events)
+	}
+	return nil
+}
 
 func checkWorkers(ctx context.Context, gust, part string, out io.Writer) error {
 	gust, err := filepath.Abs(gust)
@@ -146,7 +166,7 @@ func checkGenerator(ctx context.Context, gust, generator string) error {
 	// Gust leaves a header that changed during its scan to the next build.
 	time.Sleep(50 * time.Millisecond)
 
-	remote := []string{"main.c", "native.c", "noisy.c", "object.cpp", "plain.c", "split.c"}
+	remote := []string{"assembly.S", "main.c", "native.c", "noisy.c", "object.cpp", "plain.c", "split.c"}
 	expect := func(step string, want map[string]string, fail string) error {
 		plain, messages, _, err := c.build(false, fail)
 		if err != nil {
@@ -167,15 +187,8 @@ func checkGenerator(ctx context.Context, gust, generator string) error {
 		if messages != gustMessages {
 			return fmt.Errorf("%s: messages differ\nplain:\n%s\ngust:\n%s", step, messages, gustMessages)
 		}
-		seen := make(map[string]string)
-		for _, e := range events {
-			if e.Name == "cmake_pch.hxx.cxx" || e.Name == "assembly.S" || e.Name == "" || e.Event == "unavailable" {
-				continue // Precompiled headers and links are local.
-			}
-			seen[e.Name] = e.Event
-		}
-		if want != nil && !maps.Equal(seen, want) {
-			return fmt.Errorf("%s: actions %v, want %v\n%v", step, seen, want, events)
+		if want != nil {
+			return checkCompilerEvents(step, events, want)
 		}
 		return nil
 	}
@@ -211,7 +224,11 @@ func checkGenerator(ctx context.Context, gust, generator string) error {
 			return err
 		}
 		time.Sleep(50 * time.Millisecond)
-		if err := expect(edit.step, all("hit", "plain.c", "remote"), ""); err != nil {
+		want := all("hit", "plain.c", "remote")
+		if edit.name == "headers/used.h" {
+			want["assembly.S"] = "remote"
+		}
+		if err := expect(edit.step, want, ""); err != nil {
 			return err
 		}
 	}

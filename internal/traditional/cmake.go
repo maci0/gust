@@ -42,9 +42,11 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 
 	env := cmd.Environ()
 	var generator, source string
+	asm := cmakeASM{skip: opts.CPPLauncher == ""}
 	skip := map[string]bool{}
 	for _, entry := range env {
 		key, value, _ := strings.Cut(entry, "=")
+		asm.observe(key)
 		switch key {
 		case cmakeC, cmakeCXX, cmakeLinkC, cmakeLinkCXX:
 			skip[key] = true // Even an empty value is explicit.
@@ -68,7 +70,7 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 		switch {
 		case strings.HasPrefix(arg, "--help"), strings.HasPrefix(arg, "-P"), strings.HasPrefix(arg, "-U"):
 			return
-		case strings.HasPrefix(arg, "-D"), strings.HasPrefix(arg, "-G"), strings.HasPrefix(arg, "-S"):
+		case strings.HasPrefix(arg, "-D"), strings.HasPrefix(arg, "-G"), strings.HasPrefix(arg, "-S"), strings.HasPrefix(arg, "-B"):
 			value := arg[2:]
 			if value == "" {
 				i++
@@ -81,14 +83,21 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 			case "-D":
 				key, _, _ := strings.Cut(value, "=")
 				key, _, _ = strings.Cut(key, ":")
+				asm.observe(key)
 				skip[key] = true
+			case "-B":
+				asm.build = value
 			case "-G":
 				generator = value
 			case "-S":
 				source = value
 			}
-		case arg == "-B" || arg == "-A" || arg == "-T" || arg == "-C" || arg == "--toolchain" ||
-			arg == "--install-prefix" || arg == "--preset" || arg == "--presets-file" || arg == "-LR":
+		case strings.HasPrefix(arg, "-C"), name == "--toolchain", name == "--preset", name == "--presets-file":
+			asm.skip = true
+			if arg == "-C" || arg == "--toolchain" || arg == "--preset" || arg == "--presets-file" {
+				i++
+			}
+		case arg == "-A" || arg == "-T" || arg == "--install-prefix" || arg == "-LR":
 			i++ // A parameter to a configure option, never a source directory.
 		case !strings.HasPrefix(arg, "-") && source == "":
 			source = arg
@@ -102,10 +111,14 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 		source = filepath.Join(cmd.Dir, source)
 	}
 	project := map[string]bool{}
-	if cmakeProjectChoices(source, project) || opts.CPPLauncher == "" {
+	scanned := cmakeProjectChoices(source, project, &asm)
+	if scanned || opts.CPPLauncher == "" {
 		for key := range project {
 			skip[key] = true
 		}
+	}
+	if scanned && opts.CPPLauncher != "" {
+		asm.configure(cmd, generator, launcher, opts)
 	}
 
 	// Env defaults let CMake presets, cache entries, and target properties take precedence (unlike -D).
@@ -124,14 +137,14 @@ var localInclude = regexp.MustCompile(`(?im)^[ \t]*include\s*\(\s*(?:"([^"\r\n]+
 // Scan bounded literal local files for set(... CACHE ...) launcher defaults that
 // project() would shadow; skip plain set() (overrides anyway) and return false on
 // ambiguity, unreadable files, or limit overflow.
-func cmakeProjectChoices(source string, skip map[string]bool) bool {
+func cmakeProjectChoices(source string, skip map[string]bool, asm *cmakeASM) bool {
 	root, err := os.OpenRoot(filepath.Clean(source))
 	if os.IsNotExist(err) {
 		return true
 	}
 	if err == nil {
 		defer root.Close()
-		if scanCMakeFiles(root, skip) {
+		if scanCMakeFiles(root, skip, asm) {
 			return true
 		}
 	}
@@ -142,7 +155,7 @@ func cmakeProjectChoices(source string, skip map[string]bool) bool {
 
 var cachedLauncher = regexp.MustCompile(`(?i)\bset\s*\(\s*CMAKE_([^\s()]+)_(COMPILER|LINKER)_LAUNCHER\s[^)]*\bCACHE\b`)
 
-func scanCMakeFiles(root *os.Root, skip map[string]bool) bool {
+func scanCMakeFiles(root *os.Root, skip map[string]bool, asm *cmakeASM) bool {
 	const fileLimit = 64
 	remaining := int64(1 << 20)
 	queue := []string{"CMakeLists.txt"}
@@ -168,6 +181,10 @@ func scanCMakeFiles(root *os.Root, skip map[string]bool) bool {
 			return false
 		}
 		text := string(data)
+		asm.observe(text)
+		if path == "CMakeLists.txt" && !asm.skip {
+			asm.project(text)
+		}
 		for _, m := range cachedLauncher.FindAllStringSubmatch(text, -1) {
 			switch m[1] {
 			case "C", "CXX":
