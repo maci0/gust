@@ -282,7 +282,7 @@ func TestRebrewUpstreamOffer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exchange := func(offer rebrewcompile.Offer) rebrewcompile.OfferResult {
+	exchange := func(offer any) rebrewcompile.OfferResult {
 		t.Helper()
 		client, server := net.Pipe()
 		defer client.Close()
@@ -304,6 +304,16 @@ func TestRebrewUpstreamOffer(t *testing.T) {
 	}
 
 	preparePeer(reply)
+	extended := struct {
+		rebrewcompile.Offer
+		ExtraInputs []string `json:"extra_inputs"`
+	}{offer, []string{"generated.h"}}
+	if exchange(extended).Decision != "local" {
+		t.Fatal("unknown action fields must leave compilation with Rebrew")
+	}
+	if _, err := os.Stat(requestLog); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unsupported action reached worker: %v", err)
+	}
 	got := exchange(offer)
 	if got.Validate(offer) != nil || got.Stdout != reply.Stdout || got.Stderr != reply.Stderr {
 		t.Fatalf("valid worker result lost: %+v", got)

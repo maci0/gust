@@ -176,7 +176,8 @@ func (w *rebrewWorkers) serveOffer(ctx context.Context, conn net.Conn, raw json.
 	local := rebrewcompile.OfferResult{Version: 1, Decision: "local"}
 	result := local
 	var offer rebrewcompile.Offer
-	if len(raw) < rebrewcompile.MaxOffer && json.Unmarshal(raw, &offer) == nil &&
+	if len(raw) < rebrewcompile.MaxOffer &&
+		rebrewcompile.ReadFrame(bytes.NewReader(append(raw, '\n')), &offer, rebrewcompile.MaxOffer) == nil &&
 		offer.TimeoutMS > 0 && offer.TimeoutMS <= 3_600_000 {
 		_ = conn.SetReadDeadline(time.Time{})
 		ctx, cancel := context.WithTimeout(ctx, time.Duration(offer.TimeoutMS)*time.Millisecond)
