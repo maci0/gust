@@ -76,14 +76,20 @@ function render(){
   const phase=byId('phase').value;
   for(const b of buttons) b.setAttribute('aria-pressed',b.dataset.route===route);
   const rows=armNames.map(k=>(data[route][k]||[]).filter(r=>r.Phase===phase));
+  const published=rows[0].length;
+  if(rows[1].length) rows[0]=rows[0].slice(0,rows[1].length);
   const stats=rows.map(r=>r.length?summary(r):null);
   byId('tag').textContent=routes[route][0]+' · '+(route==='fleet'&&phase==='fresh'?'Primary outcome':'Additional view');
   byId('heading').textContent=phases[phase][0];
-  byId('setup').textContent=phases[phase][1]+' '+routes[route][1];
+  byId('setup').textContent=phases[phase][1]+' '+routes[route][1]+(rows[0].length<published?
+    ' Showing the first '+rows[0].length+' matched trials. The CSV includes all '+published+' baseline trials.':'');
   byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');
   byId('finding').innerHTML=finding(phase,...rows);
   const distribution=new Map();
-  for(const value of paired(...rows).deltas) distribution.set(value,(distribution.get(value)||0)+1);
+  for(const delta of paired(...rows).deltas){
+    const value=Number(delta.toFixed(8));
+    distribution.set(value,(distribution.get(value)||0)+1);
+  }
   byId('distribution').innerHTML=distribution.size?
     '<b>Hit-rate changes</b> '+[...distribution].sort(([a],[b])=>a-b).map(([value,n])=>
       '<span>'+fmt(value)+' points · '+n+' '+(n===1?'pair':'pairs')+'</span>').join(''):'';

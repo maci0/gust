@@ -53,6 +53,9 @@ test('offline report runs on all phases and routes without an external script',(
   elements.phase.value='fresh';
   runInNewContext(html.split('<script>')[1].split('</script>')[0],{document},{timeout:3000});
   assert.match(elements.cards.innerHTML,/actions reused/);
+  const matched=JSON.parse(html.match(/const data=(.*);/)[1]).fleet.candidate.length/4;
+  assert.equal(elements.cards.innerHTML.split('>'+matched+' / 100 trials').length-1,2);
+  assert.match(elements.finding.innerHTML,new RegExp(matched+' matched trials'));
   assert.match(elements.paths.innerHTML,/Multiplication object/);
   assert.match(elements.traffic.textContent,/2,772 more/);
   scenarios[1].onclick();
