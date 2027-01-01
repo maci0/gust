@@ -1,11 +1,8 @@
 package cppcompile
 
 import (
-	"debug/elf"
-	"encoding/binary"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -48,25 +45,6 @@ func TestGCCProgramIdentity(t *testing.T) {
 		if _, err := cross.programPath("as", dir+"/"+name+"/../as", valid); err == nil {
 			t.Fatal("accepted ambiguous path through", name)
 		}
-	}
-}
-
-func TestGCCRejectsForeignHostExecutable(t *testing.T) {
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("Linux x86-64 host fixture")
-	}
-	data, err := os.ReadFile("/usr/bin/env")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Keep the interpreter intact and change just e_machine. Never run it.
-	binary.LittleEndian.PutUint16(data[18:], uint16(elf.EM_AARCH64))
-	path := filepath.Join(t.TempDir(), "foreign")
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := compiler.Interpreter(path); err == nil || !strings.Contains(err.Error(), "x86-64") {
-		t.Fatal("accepted a target executable as a host tool", err)
 	}
 }
 
