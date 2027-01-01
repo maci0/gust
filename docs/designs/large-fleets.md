@@ -43,6 +43,12 @@ Open workers lazily one waiting job at a time (50 waiting jobs in a 100k fleet o
 
 **Implemented** ([schedule.go](../../internal/fleet/schedule.go)). Unused workers allocate no state; active workers bucket by load with one wait queue, comparing ≤16 tied workers for input affinity and failing over on open errors. [scale_test.go](../../internal/fleet/scale_test.go) (20k jobs, Ryzen 9 7950X): 5.8 µs/job at both 1k and 1M workers (was 60 µs at 10k).
 
+### Validate the selected worker
+
+The [setup probe](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) includes command preparation, which the scheduler benchmark excludes. Copy the ordered worker names into the pool at construction. Validate the entire private configuration once before the first connection, sharing the result across concurrent opens. Keep provider, gateway, name, duplicate and slot checks. An invalid unused name must reject the pool before any connection.
+
+Resolve each reservation by comparing its name and position with the validated list. Reject invalid positions and mismatches before starting a direct or relay session. Standalone commands still validate their own configuration and membership. Test both routes, concurrent selection and caller mutation. Compare first and subsequent selections separately. Copying and validating an explicit list still costs time and memory proportional to enrollment size.
+
 ### Several gateways
 
 One relay handles ~1,000 workers; partition larger fleets into gateway **groups** (1 connection/group), and chain relays hierarchically using the same protocol (1,000 fan-out → 10⁶ at 2 levels, 10⁹ at 3).

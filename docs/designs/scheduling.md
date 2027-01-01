@@ -52,6 +52,10 @@ Rule 3 eliminates tail latency from slow workers or large downloads without pred
 
 `GUST_ROUTE` (`auto` default, `remote`, `local`), `GUST_LOCAL_JOBS` (positive integer), and `--local`. Overtaken `local` trace events record the reason (e.g., `finished before gust-2`).
 
+### Cancellation after dispatch
+
+The [queued handoff](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) transfers ownership when the scheduler delivers a reserved slot. If the receive wins and cancellation is visible before submission, return the unused slot exactly once, without retiring its connection. A failed selection can carry the last failed slot for diagnostics. It grants no reservation. Keep local slot handling independent. Test cancellation on either side of dispatch and verify stream, host and pool counts after shutdown.
+
 ## Failure handling
 
 Lost workers retry locally within local slot limits; cancellation stops waiters/compilers and drops mid-message sessions; low memory reduces local slots (min 1) while workers absorb overflow.
