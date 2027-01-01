@@ -26,6 +26,31 @@ func TestRetainedPilotControls(t *testing.T) {
 	}
 }
 
+func TestStudyDirectSortie(t *testing.T) {
+	t.Setenv("FLEET_ROOT", "")
+	cfg := fleet.Config{Workers: []string{"gust-one", "gust-two", "gust-three", "gust-four"}, Sortie: "/opt/bin/sortie"}
+	if err := checkStudyRoute(cfg, true, false, 80); err != nil {
+		t.Fatal(err)
+	}
+	if checkStudyRoute(cfg, true, false, 768) == nil || checkStudyRoute(cfg, false, false, 80) == nil || checkStudyRoute(cfg, true, true, 80) == nil {
+		t.Fatal("direct settings accepted for an incompatible study")
+	}
+	for _, bad := range []fleet.Config{
+		{Via: "gateway", Workers: cfg.Workers, Sortie: cfg.Sortie},
+		{Workers: cfg.Workers, Sortie: "sortie"},
+		{Workers: cfg.Workers, Sortie: cfg.Sortie, LocalJobs: 2},
+		{Workers: cfg.Workers, Sortie: cfg.Sortie, Provider: "ssh"},
+	} {
+		if checkStudyRoute(bad, true, false, 80) == nil {
+			t.Fatal("accepted a direct override")
+		}
+	}
+	t.Setenv("FLEET_ROOT", t.TempDir())
+	if checkStudyRoute(cfg, true, false, 80) == nil {
+		t.Fatal("accepted the simulation environment")
+	}
+}
+
 func TestStudyDefaults(t *testing.T) {
 	cfg := fleet.Config{Workers: []string{"gust-a", "gust-b", "gust-c", "gust-d"}, Via: "gateway"}
 	if err := checkStudyFleet(cfg, true, false); err != nil {

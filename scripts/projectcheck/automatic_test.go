@@ -23,7 +23,8 @@ import (
 var studyRoot = flag.String("automatic-study", "", "private directory containing both binary trees and experiment logs")
 var pilotsOnly = flag.Bool("automatic-pilots", false, "only run the two-arm distribution gate")
 var jsonSizes = []int{48, 96, 192, 384, 768, 1024}
-var studySizes = slices.Concat([]int{64, 128, 256, 512}, jsonSizes)
+var directSizes = []int{80, 160, 320, 640, 960}
+var studySizes = slices.Concat([]int{64, 128, 256, 512}, jsonSizes, directSizes)
 var arms = []string{"baseline", "candidate"}
 
 type automaticEvidence struct {
@@ -34,11 +35,32 @@ type automaticEvidence struct {
 	Workload       string `json:",omitempty"`
 }
 
-func jsonWorkload(size int) bool { return slices.Contains(jsonSizes, size) }
+func workloadName(size int) string {
+	if slices.Contains(directSizes, size) {
+		return "json-direct"
+	}
+	if slices.Contains(jsonSizes, size) {
+		return "json"
+	}
+	return ""
+}
+
+func jsonWorkload(size int) bool { return workloadName(size) != "" }
 
 func checkStudyFleet(cfg fleet.Config, live, remote bool) error {
 	if !live || remote || len(cfg.Workers) != 4 || cfg.Provider != "" && cfg.Provider != "sortie" || cfg.WorkerSlots != 0 || cfg.LocalJobs != 0 || cfg.Via == "" || cfg.Route != "" {
 		return fmt.Errorf("automatic distribution requires four live Sortie workers via a gateway with default routing and slots")
+	}
+	return cfg.Validate()
+}
+
+func checkStudyRoute(cfg fleet.Config, live, remote bool, size int) error {
+	if !slices.Contains(directSizes, size) {
+		return checkStudyFleet(cfg, live, remote)
+	}
+	if !live || remote || len(cfg.Workers) != 4 || cfg.Via != "" || cfg.WorkerSlots != 0 || cfg.LocalJobs != 0 || cfg.Route != "" ||
+		(cfg.Provider != "" && cfg.Provider != "sortie") || !filepath.IsAbs(cfg.Sortie) || filepath.Base(cfg.Sortie) != "sortie" || os.Getenv("FLEET_ROOT") != "" {
+		return fmt.Errorf("direct study requires the absolute installed Sortie path, four VMs, default slots and no gateway")
 	}
 	return cfg.Validate()
 }
@@ -76,10 +98,7 @@ func automaticSeed(size, trial int, arm string, pilot bool) uint64 {
 
 func (o observation) checkAutomatic(arm string, size, trial int, phase string, pilot bool) error {
 	e := o.Automatic
-	workload := ""
-	if jsonWorkload(size) {
-		workload = "json"
-	}
+	workload := workloadName(size)
 	if e == nil || e.Arm != arm || e.Mode != "default" || e.Programs != size || e.Workload != workload || e.Pilot != pilot || o.Trial != trial || o.Phase != phase || o.Seed != automaticSeed(size, trial, arm, pilot) {
 		return fmt.Errorf("invalid automatic evidence at %s trial %d %s", arm, trial, phase)
 	}
@@ -324,9 +343,6 @@ func TestAutomaticDistribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkStudyFleet(cfg, true, false); err != nil {
-		t.Fatal(err)
-	}
 	root, err := filepath.Abs(*studyRoot)
 	if err != nil {
 		t.Fatal(err)
@@ -347,6 +363,9 @@ func TestAutomaticDistribution(t *testing.T) {
 		}
 		if b.path == "" {
 			return
+		}
+		if err := checkStudyRoute(cfg, true, false, b.size); err != nil {
+			t.Fatalf("next workload (%d programs): %v", b.size, err)
 		}
 		measureTrials(t, bin(b.arm), b.path, b.arm, b.first, b.last, b.size, true, false, true, b.pilot)
 		d, err := readStudy(b.path, b.arm, b.size, b.pilot)

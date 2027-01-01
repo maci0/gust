@@ -190,7 +190,7 @@ func measureTrials(t *testing.T, binary, log, side string, first, last, size int
 		t.Fatal("select exactly four Sortie workers")
 	}
 	if automatic {
-		must(checkStudyFleet(cfg, live, remote))
+		must(checkStudyRoute(cfg, live, remote, size))
 	}
 	zig, err := absolute("zig")
 	must(err)
@@ -292,9 +292,7 @@ func measureTrials(t *testing.T, binary, log, side string, first, last, size int
 			}
 			if automatic {
 				o.Automatic = &automaticEvidence{Arm: side, Programs: size, Pilot: pilot, Mode: "default"}
-				if jsonWorkload(size) {
-					o.Automatic.Workload = "json"
-				}
+				o.Automatic.Workload = workloadName(size)
 			}
 			must(o.count(raw, cfg.Workers))
 			if o.ClientHits+o.WorkerHits+o.LocalCompiles+o.RemoteCompiles+o.Passes != s.size+6 {
