@@ -42,6 +42,8 @@ type actionMeta struct {
 
 func extractActionMeta(action any) actionMeta {
 	switch a := action.(type) {
+	case resultRequest:
+		return extractZigMeta(a.action)
 	case zig.Action:
 		return extractZigMeta(a)
 	case rustcompile.Action:

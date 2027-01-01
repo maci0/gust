@@ -31,6 +31,8 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 		return c.serveC3(ctx, s, h)
 	case "cache":
 		return c.serveCache(s, h)
+	case "zig-result":
+		return c.serveZigResults(s, h)
 	case "go":
 		return c.serveGo(ctx, s, h)
 	case "gcc":
@@ -141,33 +143,50 @@ func libraryCache(dir string) (string, error) {
 // Keep verified bytes only until the fetch for this action. A damaged file
 // invalidates the entire hit, including any snapshots already collected.
 func verifyOutputs(s *store.Store, files []store.File) (map[string][]byte, bool) {
+	data, err := checkedOutputs(s, files)
+	return data, err == nil
+}
+
+func checkedOutputs(s *store.Store, files []store.File) (map[string][]byte, error) {
 	remaining := int64(16 << 20)
 	var snapshots map[string][]byte
 	for _, f := range files {
 		if data, ok := snapshots[f.Hash]; ok {
 			if int64(len(data)) != f.Size {
-				return nil, false
+				return nil, store.ErrContent
 			}
 			continue
+		}
+		path := s.Blob(f.Hash)
+		info, err := os.Lstat(path)
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() || info.Size() != f.Size {
+			return nil, store.ErrContent
 		}
 		if f.Size <= 0 || f.Size > remaining {
-			if !validBlob(s, f) {
-				return nil, false
+			got, err := store.Describe(path, f.Path)
+			if err != nil {
+				return nil, err
+			}
+			if got.Hash != f.Hash || got.Size != f.Size {
+				return nil, store.ErrContent
 			}
 			continue
 		}
-		if !s.Has(f) {
-			return nil, false
-		}
-		in, err := os.Open(s.Blob(f.Hash))
+		in, err := os.Open(path)
 		if err != nil {
-			return nil, false
+			return nil, err
 		}
 		data := make([]byte, f.Size+1)
 		n, err := io.ReadFull(in, data)
 		in.Close()
-		if err != io.ErrUnexpectedEOF || int64(n) != f.Size || store.Sum(data[:n]) != f.Hash {
-			return nil, false
+		if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+			return nil, err
+		}
+		if int64(n) != f.Size || store.Sum(data[:n]) != f.Hash {
+			return nil, store.ErrContent
 		}
 		if snapshots == nil {
 			snapshots = make(map[string][]byte)
@@ -175,16 +194,20 @@ func verifyOutputs(s *store.Store, files []store.File) (map[string][]byte, bool)
 		snapshots[f.Hash] = data[:n:n]
 		remaining -= f.Size
 	}
-	return snapshots, true
+	return snapshots, nil
 }
 
 func (c *Conn) sendResult(s *store.Store, reply answer, snapshots map[string][]byte) error {
+	return c.writeResult(s, reply, snapshots, true)
+}
+
+func (c *Conn) writeResult(s *store.Store, reply answer, snapshots map[string][]byte, rememberReply bool) error {
 	var replyFile store.File
 	replyData := reply.Result.Reply
 	if len(reply.Result.Reply) > inlineReplyCap {
 		replyHash := store.Sum(reply.Result.Reply)
 		replyFile = store.File{Path: "reply" + replyBasisExt, Hash: replyHash, Size: int64(len(reply.Result.Reply))}
-		if !validBlob(s, replyFile) {
+		if rememberReply && !validBlob(s, replyFile) {
 			if err := s.Put(replyFile, bytes.NewReader(reply.Result.Reply)); err != nil {
 				return c.send(answer{Error: err.Error()})
 			}
