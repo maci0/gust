@@ -61,7 +61,7 @@ On a client miss, the [Zig scheduler](../../internal/fleet/discovery.go) checks 
 3. Group concurrently ready misses for 4 ms. Deduplicate exact keys and query up to 256 at a time. Share a successful transfer among requests for the same key. Never hold the pool lock during directory I/O, connection setup or result transfer. Cancel pending work with the build.
 4. Scope each answer to the current provider and gateway. Accept only names in the validated enrollment. Index explicit names once per pool. Resolve numeric ranges arithmetically and allocate scheduling state only for machines touched. A directory cannot introduce a new destination.
 
-Read up to 16 locations per key initially. When a page has no usable copy, continue with the next page for that key while other requests proceed. Stop when a copy succeeds, the directory is exhausted or the request times out or is cancelled. Release the cursor when the batch finishes. Page size bounds the response, never the number of copies that can be found. A popular object may need multiple lookups if many of its holders have left the enrollment.
+Read up to 16 locations per key initially. Before matching competing requests, read up to 16 additional pages across the batch, one per affected key in turn. This can reveal an alternative to a busy or contested holder or an enrolled copy behind a page of removed workers. A better assignment deeper in the directory can be missed. The limit applies only to advance planning. If no copy succeeds, keep reading pages for that key while other requests proceed. Stop on success, exhaustion, timeout or cancellation. Release the cursor when the batch finishes.
 
 #### When jobs compete
 

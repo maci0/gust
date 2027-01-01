@@ -189,6 +189,58 @@ func TestDiscoverLaterPage(t *testing.T) {
 	contacts(t, name)
 }
 
+func TestCompetingResultsBeyondFirstPage(t *testing.T) {
+	for _, hidden := range []string{"alternative", "only"} {
+		t.Run(hidden, func(t *testing.T) {
+			p := fakePool(t, "gust-read-0")
+			t.Setenv("XDG_CACHE_HOME", t.TempDir())
+			add, mul := fixturePlan(), fixturePlan()
+			mul.Args = append(mul.Args, "-Osmall")
+			for i := range resultindex.PageSize + 1 {
+				if err := p.recordResult(p.ctx, add.Key(), fmt.Sprintf("gust-read-%d", i)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pages, err := p.lookupResults(p.ctx, []string{add.Key()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			last, err := pages.More(p.ctx, add.Key())
+			pages.Close()
+			if err != nil || len(last) != 1 || len(pages.First[add.Key()]) != resultindex.PageSize {
+				t.Fatal(last, err)
+			}
+			b, a := pages.First[add.Key()][0].Name, last[0].Name
+			p.config.Workers = []string{b, a}
+			if hidden == "only" {
+				// Only the second page identifies an enrolled addition worker.
+				b = "gust-read-extra"
+				p.config.Workers = []string{a, b}
+			}
+			q := next(t, p)
+			seedResult(t, a, add)
+			seedResult(t, b, mul)
+			if err := q.recordResult(q.ctx, mul.Key(), b); err != nil {
+				t.Fatal(err)
+			}
+			if hidden == "only" {
+				seedResult(t, a, mul)
+				if err := q.recordResult(q.ctx, mul.Key(), a); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				seedResult(t, b, add)
+			}
+			aj := &resultJob{key: add.Key(), action: add.Action, done: make(chan struct{})}
+			mj := &resultJob{key: mul.Key(), action: mul.Action, done: make(chan struct{})}
+			q.lookupBatchKeys([]*resultJob{aj, mj})
+			if aj.result.Worker != a || mj.result.Worker != b || q.DiscoveryStats().ResultFetches != 2 {
+				t.Fatalf("add %s mul %s, want %s and %s", aj.result.Worker, mj.result.Worker, a, b)
+			}
+		})
+	}
+}
+
 func TestManyResultsOneFailedProvider(t *testing.T) {
 	p := fakePool(t, "gust-down", "gust-read-ok")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())

@@ -51,6 +51,7 @@ type resultJob struct {
 	result   Done
 	holders  []holder
 	assigned *host
+	more     bool
 }
 
 type holder struct {
@@ -154,7 +155,8 @@ func (p *Pool) lookupBatchKeys(batch []*resultJob) {
 	for _, j := range batch {
 		page := pages.First[j.key]
 		j.holders = p.holders(page)
-		if len(j.holders) == 0 && len(page) < resultindex.PageSize {
+		j.more = len(page) == resultindex.PageSize
+		if len(j.holders) == 0 && !j.more {
 			p.finishRead(j, Done{})
 			continue
 		}
@@ -163,12 +165,67 @@ func (p *Pool) lookupBatchKeys(batch []*resultJob) {
 	if len(jobs) == 0 {
 		return
 	}
+	p.expandContested(ctx, pages, jobs)
 	p.match(jobs)
 	var reads sync.WaitGroup
 	for _, j := range jobs {
 		reads.Go(func() { p.finishRead(j, p.retrieve(ctx, pages, j)) })
 	}
 	reads.Wait()
+}
+
+func (p *Pool) nextHolders(ctx context.Context, pages *resultPages, j *resultJob) {
+	page, err := pages.More(ctx, j.key)
+	j.more = err == nil && len(page) == resultindex.PageSize
+	if err == nil {
+		j.holders = append(j.holders, p.holders(page)...)
+	}
+}
+
+// A page can hide the only alternative to a contested worker. Read
+// another page for each affected job in turn, with a shared batch limit.
+// Retrieval can still continue beyond that limit on misses.
+func (p *Pool) expandContested(ctx context.Context, pages *resultPages, jobs []*resultJob) {
+	if len(jobs) < 2 || !slices.ContainsFunc(jobs, func(j *resultJob) bool { return j.more }) {
+		return
+	}
+	for budget := 16; budget > 0 && ctx.Err() == nil; {
+		claims := make(map[int]int)
+		for _, j := range jobs {
+			for _, h := range j.holders {
+				claims[h.order]++
+			}
+		}
+		var need []*resultJob
+		p.mu.Lock()
+		for _, j := range jobs {
+			if !j.more {
+				continue
+			}
+			free := 0
+			private := false
+			for _, h := range j.holders {
+				if p.readLoad(h.order) == 0 {
+					free++
+					if claims[h.order] == 1 {
+						private = true
+						break
+					}
+				}
+			}
+			if !private && free < len(jobs) {
+				need = append(need, j)
+			}
+		}
+		p.mu.Unlock()
+		if len(need) == 0 {
+			return
+		}
+		for _, j := range need[:min(budget, len(need))] {
+			p.nextHolders(ctx, pages, j)
+			budget--
+		}
+	}
 }
 
 // Resolve returned identities only through this pool's private enrollment.
@@ -274,14 +331,10 @@ func (p *Pool) reserveRead(order int) *host {
 func (p *Pool) retrieve(ctx context.Context, pages *resultPages, j *resultJob) Done {
 	for {
 		for len(j.holders) == 0 {
-			if ctx.Err() != nil {
+			if !j.more || ctx.Err() != nil {
 				return Done{}
 			}
-			page, err := pages.More(ctx, j.key)
-			if err != nil || len(page) == 0 {
-				return Done{}
-			}
-			j.holders = p.holders(page)
+			p.nextHolders(ctx, pages, j)
 		}
 		h := j.assigned
 		if h == nil {
