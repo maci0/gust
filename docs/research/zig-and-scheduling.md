@@ -17,6 +17,8 @@ Checked 2027-01-01 against installed Go 1.27.5, Zig 0.17.1 and the [0.10.1 finge
 
 [Go's hash.Cloner](https://pkg.go.dev/hash#Cloner) copies an independent state. It can be unavailable or return an error. State can contain input bytes, so keep it in memory. [os.ReadDir](https://pkg.go.dev/os#ReadDir) sorts each directory by name. Visiting children in those slots gives [WalkDir order](https://pkg.go.dev/io/fs#WalkDir) without a global sort. [DirEntry.Info](https://pkg.go.dev/io/fs#DirEntry) can describe a symlink or an earlier observation, so check regular files and compare a fresh walk before publishing.
 
+The [Go memory model](https://go.dev/ref/mem#Channel_communication) orders an unbuffered receive before the matching send completes. With two alternating buffers, sending the second waits until the consumer finishes hashing the first. In a local probe on 2027-01-01, three runs of eight fresh pure fingerprints each gave median times of 124 ms sequential and 98 ms with two 256 KiB buffers. Doubling them again saved less than 1 ms. CPU cost varied. These are component timings on a shared Ryzen 9 7950X, with the Zig files already in the OS page cache.
+
 ### Timing a delegated action
 
 Checked 2027-01-01 against the [Zig build system guide](https://ziglang.org/learn/build-system/) and the installed release sources, [0.16.0 build runner](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/compiler/build_runner.zig) and [0.17.1 Maker](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker.zig).
