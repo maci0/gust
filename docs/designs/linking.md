@@ -27,6 +27,8 @@ Use the [driver's own selection mechanism](../research/cpp-and-linkers.md#native
 
 Native Linux ELF program/shared-lib links via GCC or Clang (link-only or compile+link) with: no `-fuse-ld`, `--ld-path`, `-B`, `-T`, `-Wl,-T`, `-specs`, `-r`, `-static-pie`, or linker plugin flags (after `@file` expansion); no linker-script inputs; no LTO; no linker env vars.
 
+Check native objects and regular static archive members for [implicit LTO](../research/cpp-and-linkers.md#implicit-link-time-optimization). Include project archives found through explicit library search paths. Decline inputs whose format cannot be checked.
+
 Exception: recognize `rustc`'s own default `-fuse-ld=lld` / bundled `-B` so a second `-Clink-arg=-fuse-ld=…` detects user choice. Cross, macOS, Windows, and `zig build` links keep their original linker.
 
 ### Applying the choice

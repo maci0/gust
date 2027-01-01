@@ -59,6 +59,10 @@ Two exclusions emerged in local checks on 2027-01-01. Wild 0.11.0 weakened a str
 
 Another Wild 0.11.0 difference affects repeated object paths. Linking the same constructor object twice by name executed its constructor once. GNU BFD, LLD and mold ran it twice. Two different names for the same inode also ran it twice with Wild. Check paths after response file expansion.
 
+### Implicit link-time optimization
+
+Checked 2027-01-01 with GCC 16.2.1, Clang 23.1.7, GNU `ar` and `readelf -SW`. Both drivers wrote native ELF relocatables with `-flto -ffat-lto-objects` and ordinary archive members retained the extra sections. [GCC's LTO layout](https://gcc.gnu.org/onlinedocs/gccint/LTO-object-file-layout.html) uses `.gnu.lto_` names and [LLVM FatLTO](https://llvm.org/docs/FatLTO.html) uses `.llvm.lto`. A native ELF header and the absence of `-flto` on the final driver command do not rule out LTO. Inspect section names, including inside [ordinary ar records](https://github.com/bminor/glibc/blob/master/misc/ar.h). Leave thin archives and unknown members with the project linker.
+
 ## AArch64 GCC for Kbuild
 
 Checked 2027-01-01. [Kbuild](https://docs.kernel.org/kbuild/kbuild.html#cross-compile) uses `ARCH` for the target architecture and `CROSS_COMPILE` for the tool prefix. Linux 6.19's Makefile invokes `$(CROSS_COMPILE)gcc` for the target and `gcc` for host programs. [GCC's developer options](https://gcc.gnu.org/onlinedocs/gcc/Developer-Options.html) expose the target and subprogram paths. On the x86-64 client, GCC 16.2.0 reports `aarch64-linux-gnu`, resolves the frontend under `/usr/lib/gcc` and uses binutils from `/usr/aarch64-linux-gnu/bin`. The compile-only Make probe produced an AArch64 ELF object before any changes to Gust's worker route.
