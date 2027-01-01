@@ -2,7 +2,7 @@
 kind: design
 topic: Go package workers
 audience: contributors
-status: planned
+status: implemented
 ---
 
 # Distribute Go packages
@@ -19,7 +19,7 @@ Prefix a normal `go build` with `gust`. Go still owns its graph, cache, configur
 
 ## Checks
 
-Compare archives and linked binaries from a real module using package imports, embedded data and assembly. Check placement on a simulated worker, warm Go cache reuse, source and data invalidation, failure diagnostics and worker loss. Use the same checker on explicitly assigned workers. Measure plain and wrapped builds separately, including cache state, wire traffic and the gap to the [performance targets](../brief.md#performance).
+The [Go module check](../../scripts/gocheck/go_test.go) compares archives and linked binaries from a real module using package imports, embedded data and assembly. It tests placement, warm Go cache reuse, source and data invalidation, failure diagnostics and worker loss. Use the [same checker](../cookbook/development.md#go-package-workers) on explicitly assigned workers.
 
 ## Scope
 

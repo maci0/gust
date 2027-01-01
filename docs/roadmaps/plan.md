@@ -120,7 +120,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 ### 5. More compilers
 - [ ] **Stock Rebrew workers**. Preserve the existing Rebrew project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) covers both commands with a synthetic frontend and proves that Wine's shared prefix lock serializes CMake dispatch. Find an execution boundary that preserves native fallback and allows concurrent dispatch, then qualify real worker placement before a full Guild comparison.
 
-- [ ] **Go builds**. [Package worker design](../designs/go-builds.md) for 0.14.0. Distribute `compile` and `asm` through `-toolexec`, including sources, exports, embedded files and assembly headers. Preserve the local Go cache, `GOCACHEPROG`, cgo and links. Compare archives and binaries. Evaluate a Gust cache program separately.
+- [ ] **Go builds**. [Package workers](../designs/go-builds.md) for 0.14.0 distribute Go 1.27 `compile` and `asm` with `-trimpath` on Linux amd64. [Offline fixture](../../scripts/gocheck/go_test.go) verifies archive and binary parity, exports, embeds, header changes, cache reuse, errors and worker loss. Go owns `GOCACHEPROG`, cgo and links. Remaining work includes live validation and a separate evaluation of a Gust cache program.
 - [ ] **C3 builds**. Whole-program caching by sources/libs/project/compiler, then evaluate `compile-only --emit-only` distribution.
 - [ ] **Fil-C builds**. After Clang workers, ship Fil-C compiler/headers/runtime by hash (strictly isolated from Clang objects).
 - [ ] **Hare builds**. Investigate tool variables for wrapping `harec`/`qbe`/`as` with module sources and typedefs.

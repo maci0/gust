@@ -31,7 +31,7 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 | `GUST_SORTIE` | `sortie` | Path of the Sortie executable, on the gateway if there is one |
 | `GUST_WORKER_BIN` | this executable | Linux x86-64 Gust binary to install on workers. Required when the client runs another platform |
 | `GUST_ROUTE` | `auto` | Where cache misses compile with workers enrolled. `auto` fills client slots first and sends overflow to workers. `remote` offers eligible misses to workers first. `local` uses the client |
-| `GUST_LOCAL_JOBS` | calculated | How many Zig, C, C++ or Rust compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
+| `GUST_LOCAL_JOBS` | calculated | How many Zig, C, C++, eligible Go package or Rust compilers run on the client at once while workers are enrolled, from 1 to 1024. The default is the CPU count, at most one per GiB of available memory and never less than one |
 | `GUST_KEEPALIVE` | `10m` | How long an unused worker session stays open for the next build, from `1s` to `24h`. `off` closes sessions with each build |
 | `GUST_WORKER_SLOTS` | `0` | Jobs that one worker may hold at the same time. Zero uses twice the worker's effective CPU count once connected. A positive count also contributes to the automatic job budget for `gust zig build`, ordinary top-level `gust make`, and supported `gust cmake --build` commands that leave parallelism at its default |
 | `GUST_CONFIG` | see [files](#files) | Location of the worker file |

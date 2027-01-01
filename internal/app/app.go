@@ -35,6 +35,7 @@ USAGE
   gust [options] ninja [arguments...]
   gust [options] makepkg [arguments...]
   gust [options] cargo [arguments...]
+  gust [options] go [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
@@ -56,6 +57,7 @@ TOOLS
   ninja          Wrap C and C++ drivers found on PATH
   makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
+  go             Distribute eligible Go package builds with -trimpath
   rebrew         Run installed Rebrew with its own compiler and isolation
   compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
@@ -112,6 +114,7 @@ EXAMPLES
   gust ninja -C build                Run Ninja in a build directory
   gust makepkg -s                    Build an Arch Linux package
   gust cargo build --release         Build a release with Cargo
+  gust go build -trimpath ./...      Compile Go packages on workers
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust doctor                        Check this installation
@@ -156,6 +159,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		}
 	}
 	switch name {
+	case "go":
+		return runGo(ctx, opts, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":
@@ -180,6 +185,9 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 }
 
 func Main(ctx context.Context, args []string, version, revision string) int {
+	if len(args) >= 2 && args[0] == "__go-tool" {
+		return compilerShim(args[1:], goSocket)
+	}
 	if len(args) == 2 && args[0] == "__keep" {
 		if fleet.Keep(args[1]) != nil {
 			return 1
