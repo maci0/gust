@@ -27,7 +27,13 @@ Read [the plan and acceptance checks](docs/roadmaps/plan.md), [decision 0002](do
 
 ## Background work
 
-Clean up stale Gust build caches and worktrees on each authorized build host. Check worktree status, ancestry and active use first. Preserve uncommitted work, useful source archives and verification evidence. Scope remote builds to temporary directories, keep credentials on the client and remove disposable output when checks finish.
+### Finish each slice of work
+
+1. Collect the checks and stop task-owned processes on every authorized host. **Commit and push the evidence to Git before cleanup.** Keep the reproducible test or command, inputs, versions, baseline, results, limitations and any remaining failures in the appropriate test, report or research page. Link that evidence from the plan. A local log, PR comment or expiring CI artifact alone is insufficient. Remove personal details, private paths, credentials and session data before committing.
+2. **Clean up at the end of each slice**, including delegated work. Remove its temporary files, build outputs, private caches, disposable downloads and remote staging directories as soon as their last consumer finishes. Keep credentials on the client. Preserve unrelated work, active shared caches and source archives still needed by another task. Remove the temporary copies of evidence once its push is confirmed.
+3. **Remove the local linked worktree immediately after its PR merges.** From another checkout, verify the merged commit, clean status, ignored contents and absence of active users. Use `git worktree remove`, then verify `git worktree list` and `git worktree prune --dry-run`. Never force removal or remove the primary checkout. Preserve uncommitted or unmerged work. If another task still depends on the tree, name that dependency and finish cleanup as soon as it ends.
+
+### Run slow commands in the background
 
 **Every command that can exceed 30 seconds MUST run as a background task** (test suites, smoke/fleet checks, benchmarks, fuzzing, live worker runs, release steps). Start it, continue working or reply, and collect results when done; never block in the foreground while the owner waits.
 
