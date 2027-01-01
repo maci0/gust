@@ -177,7 +177,7 @@ To compare a cross-built kernel, install the [supported AArch64 GCC layout](../c
 KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"
 ```
 
-The checker keeps host tools local with an absolute host compiler and uses identical paths and fixed build metadata. It compares every `.o` and `.ko`, the configuration, kernel, symbol map and module order after a cold build and an unchanged rebuild. The [audit](../../scripts/kernelwire/kbuild.go) verifies the kernel and module ELF identities, matches C and assembly names and counts from Kbuild's saved commands to cold worker events and checks the second build for recompiled objects. Host `objtool` objects require the expected host compiler. On x86-64, `rmpiggy.S` remains local because it embeds two files invisible to the compiler dependency scan.
+The checker keeps host tools local with an absolute host compiler and uses identical paths and fixed build metadata. It compares every `.o` and `.ko`, the configuration, kernel, symbol map and module order after a cold build and an unchanged rebuild. The [audit](../../scripts/kernelwire/kbuild.go) verifies the kernel and module ELF identities, matches C and assembly names and counts from Kbuild's saved commands to cold worker events and checks the second build for recompiled objects. Host `objtool` objects require the expected host compiler. The [assembly files embedding other outputs](../research/cpp-and-linkers.md#cross-gcc-and-separate-kbuild-output) stay local, `rmpiggy.S` on x86-64 and `vdso-wrap.S` on AArch64.
 
 Set `RUN` to the printed directory to repeat the artifact, placement and no-op checks without rebuilding.
 

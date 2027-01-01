@@ -70,10 +70,10 @@ type report struct {
 }
 
 func summarize(trace io.Reader, dir string) (report, error) {
-	return summarizeFor(trace, dir, "")
+	return summarizeFor(trace, dir, "", "")
 }
 
-func summarizeFor(trace io.Reader, dir, compiler string) (report, error) {
+func summarizeFor(trace io.Reader, dir, compiler, embedded string) (report, error) {
 	r := report{sources: make(map[string]int)}
 	keys := make(map[string]bool)
 	driver := compiler
@@ -104,7 +104,7 @@ func summarizeFor(trace io.Reader, dir, compiler string) (report, error) {
 				if compiler == "clang" {
 					tool = "Clang"
 				}
-				if e.Command != compiler || e.Name != "rmpiggy.S" || e.Reason != "rmpiggy.S reads files that "+tool+" does not report" {
+				if e.Command != compiler || e.Name != embedded || e.Reason != embedded+" reads files that "+tool+" does not report" {
 					return r, fmt.Errorf("unexpected local compilation of %s: %s", e.Name, e.Reason)
 				}
 				r.LocalAsm++

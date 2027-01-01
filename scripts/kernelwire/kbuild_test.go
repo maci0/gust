@@ -223,7 +223,11 @@ func TestKbuildPlacement(t *testing.T) {
 	runAudit("driver")
 	saved("lib/test_bitmap.o", "src/test_bitmap.c", "aarch64-linux-gnu-gcc")
 	saved("entry.o", "entry.S", "aarch64-linux-gnu-gcc")
-	write("build.log", strings.Replace(log, "  AS  realmode.o\n", "", 1))
-	write("build.trace", strings.ReplaceAll(strings.TrimSuffix(trace, embed), "clang", "gcc"))
+	saved("vdso-wrap.o", "vdso-wrap.S", "aarch64-linux-gnu-gcc")
+	write("build.log", strings.Replace(log, "realmode.o", "vdso-wrap.o", 1))
+	arm := strings.NewReplacer("clang", "gcc", "Clang", "GCC").Replace(trace)
+	write("build.trace", arm)
+	runAudit("unexpected local")
+	write("build.trace", strings.ReplaceAll(arm, "rmpiggy.S", "vdso-wrap.S"))
 	runAudit("")
 }
