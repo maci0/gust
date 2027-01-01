@@ -47,7 +47,7 @@ Run at a fixed revision in a clean Linux x86-64 worktree. An absolute Go command
 
 The [workflow](../../.github/workflows/release.yml) runs the main-push engine, fleet, Zig C, project and reproducibility checks in one serial Make invocation. One build prerequisite replaces three. A separate smoke build keeps its original environment. [Tests](../../scripts/release/main_test.go) verify the target group, prerequisite count and tag exclusions. [Shim checks](../../scripts/shimcache/main_test.go) cover direct parity, import edits, corrupted records and outputs, inaccessible paths, compiler errors and wrappers. The atomic Go test profile plus an instrumented helper invocation and a failed invocation covered all 44 changed statements against `d266d59`.
 
-The Linux amd64 [self-reproduction check](../cookbook/reproducible-builds.md#verify-reproducible-builds), `make reprocheck`, `make shimcheck`, ShellCheck and actionlint passed.
+The Linux amd64 [self-reproduction check](../cookbook/reproducible-builds.md#verify-reproducible-builds), `GUST_TEST_ZIG=zig make check`, `make smoke`, `make reprocheck`, `make shimcheck`, ShellCheck and actionlint passed.
 
 PRs and main pushes reuse compiled Go packages and expire all restored test results. Tags and publication use fresh caches. In one isolated local sample, the release syntax test with an empty Go cache took 10.57 s and 21.02 CPU seconds. A repeat reported a cached test. Expiring tests before a third run produced fresh execution in 0.53 s and 0.33 CPU seconds. This excludes cache transfer and cleanup. Reproduce in a disposable Go cache.
 
