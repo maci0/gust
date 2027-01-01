@@ -19,6 +19,28 @@ On 2027-01-01 the [live check](../../scripts/cppcheck/live.sh) ran with Gust at 
 | Delete outputs and rebuild | 0, 0, 0, 0 | 24 | 0 |
 | Change the shared header and run Make inside Gust's Bash shell | 7, 7, 4, 6 | 0 | 0 |
 
+## Autotools, Meson and SCons
+
+On 2027-01-01 the [offline check](../../scripts/cppcheck/frontends_test.go) ran a C object and a C++ object with 16 map template instantiations on Linux x86-64. Gust `8375ba3` used Go 1.27.5 with the shell shim fallback, GCC/G++ 16.2.1, Autoconf 2.73, Automake 1.20, Make 4.4.1, Meson 1.13.0, Ninja 1.13.2 and SCons 4.11.1. One local stand-in worker used Bubblewrap 0.13.1, two slots and forced remote routing.
+
+Each tool compiled both sources on the worker, restored both after deleting the outputs, and compiled only the affected C source remotely after a header edit. A second edit with the worker offline compiled locally. All objects and programs matched plain builds byte for byte. No-op builds invoked no GCC actions. Invalid C produced the original diagnostic marker and exit code. A private SCons driver ran without the host environment or worker socket. The embedded Zig shim passed the same comparisons. A follow-up SCons check verified that explicit project launchers received no worker socket and produced a delegation trace.
+
+The [follow-up tests](../../scripts/cppcheck/frontends_test.go) reproduced two failures during review. A Meson manifest saved an expired GCC alias during regeneration. After the fix a plain build compiled the newly added target. A custom SCons `env.Command` action saw a worker socket. It now runs the project's launcher without the socket or any Gust alias.
+
+One sample per phase, excluding configuration. Wall and CPU columns are milliseconds. RSS is Linux's reported command peak in KiB, not summed process memory. The first distributed build had empty client and worker caches. Replay retained the client cache. Reproduce with [the wrapper checks](../cookbook/traditional.md#verify-the-integration) and `GUST_BUILD_SHIM=off make buildtoolcheck`.
+
+| Tool | Plain wall | Cold wall | Replay wall | Replay speedup | CPU plain → replay | RSS plain → replay |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Autotools | 730 | 2,381 | 269 | 2.71× | 723 → 339 | 130,156 → 21,860 |
+| Meson | 1,210 | 2,724 | 429 | 2.82× | 1,210 → 492 | 167,972 → 45,720 |
+| SCons | 705 | 2,354 | 376 | 1.88× | 681 → 446 | 127,896 → 28,352 |
+
+Cold runs lost time to worker setup. In a smaller probe with a single map instantiation, replay was also slower than plain across all three tools (287 vs 189, 516 vs 421 and 454 vs 278 ms). New compiles still run the real compiler. Hits still check inputs and restore verified outputs. Neither the 10,000× speed goal nor the 99% resource goal was reached. These checks measure the local protocol, with no live network claim.
+
+## BitBake native dependency
+
+The [standalone recipe check](../cookbook/traditional.md#bitbake) passed on 2027-01-01 with [BitBake 2.16.0](https://github.com/openembedded/bitbake/tree/713fbbdb9ecc195ceb2216a2345e0d79dbee2135), GCC 16.2.1 and the embedded Zig shim. The outer command delegated both times. The compile task ran the staged Gust binary, compiled `value.c` on the offline worker and restored a client hit after deletion. Both objects matched plain Make. The task rejected a leaked launcher variable and used its own worker selection while the launcher disabled workers.
+
 ## CMake projects
 
 Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:

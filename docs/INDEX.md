@@ -103,6 +103,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
+| [Prefix more build commands with Gust](designs/build-tools.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
@@ -123,6 +124,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
+| [Build tool compiler selection](research/build-tools.md) | Where can Gust safely intercept Autotools, Meson, SCons and BitBake? |
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [C3](research/c3.md) | Which outputs and host inputs does a C3 action have? |

@@ -34,6 +34,11 @@ USAGE
   gust [options] cmake [arguments...]
   gust [options] ninja [arguments...]
   gust [options] makepkg [arguments...]
+  gust [options] autoreconf [arguments...]
+  gust [options] ./configure [arguments...]
+  gust [options] meson [arguments...]
+  gust [options] scons [arguments...]
+  gust [options] bitbake [arguments...]
   gust [options] cargo [arguments...]
   gust [options] go [arguments...]
   gust [options] rebrew [arguments...]
@@ -58,6 +63,11 @@ TOOLS
   cmake          Configure compiler launchers or build an existing tree
   ninja          Wrap C and C++ drivers found on PATH
   makepkg        Build an Arch Linux package with wrapped compilers
+  autoreconf     Generate Autotools files locally
+  ./configure    Run local probes before building with gust make
+  meson          Wrap named C and C++ drivers during meson compile
+  scons          Wrap eligible C and C++ object actions
+  bitbake        Let BitBake manage its isolated task environment
   cargo          Use enrolled Rust workers or select installed sccache
   go             Distribute eligible Go package builds with -trimpath
   rebrew         Run installed Rebrew with its own compiler and isolation
@@ -117,6 +127,9 @@ EXAMPLES
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
   gust makepkg -s                    Build an Arch Linux package
+  gust ./configure CC=gcc            Select GCC for a later gust make
+  gust meson compile -C build        Build a configured Meson project
+  gust scons -j4                     Build four SCons jobs in parallel
   gust cargo build --release         Build a release with Cargo
   gust go build -trimpath ./...      Compile Go packages on workers
   gust hare build                    Build with the installed Hare driver
@@ -158,11 +171,24 @@ func getenv(key, def string) string {
 
 // runTool runs a build tool or compiler. It reports false for any other name.
 func runTool(ctx context.Context, opts options, name string, args []string) (int, bool) {
-	if slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
+	extra := traditional.BuildFrontend(name)
+	if extra || slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
 		if err := traditional.Enter(name); err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 126, true
 		}
+	}
+	if extra {
+		reason := traditional.DelegateReason(name, args)
+		if name == "meson" && reason == "" && !opts.bypass && !traditional.MesonReady(ctx, args[1:]) {
+			reason = "Meson may regenerate build files"
+		}
+		if reason != "" {
+			outerCPP()
+			(&build{opts: opts}).report(event{Event: "pass", Command: filepath.Base(name), Reason: reason})
+			return traditional.Run(ctx, name, args, traditional.Options{NoCache: true}), true
+		}
+		return runCPP(ctx, opts, name, args), true
 	}
 	switch name {
 	case "go":

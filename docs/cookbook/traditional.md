@@ -89,6 +89,58 @@ All six driver names also work directly after `gust`:
 printf 'int answer(void) { return 42; }\n' | gust --trace cc -x c -c -o /dev/null -
 ```
 
+## Autotools
+
+Generate the build files first when working from an unconfigured checkout.
+
+```sh
+gust autoreconf -fi
+```
+
+Configure normally, then prefix Make to wrap the compiler commands in the generated files.
+
+```sh
+gust ./configure CC=gcc CXX=g++
+gust --trace make -j4
+```
+
+An explicit path such as `gust ../src/configure` works for out-of-tree builds. Configuration and probes stay local with the original compiler and flags. A bare `configure` never searches the checkout. Keep the project's usual `--host` and compiler selections. The [worker restrictions](#workers-for-c-and-c) still apply.
+
+## Meson
+
+```sh
+gust meson setup build
+gust --trace meson compile -C build -j4
+```
+
+Gust leaves setup, machine files, tests and installation to Meson. Before `compile`, a bounded Ninja dry run checks whether the manifest needs regeneration. If so, Gust delegates the invocation with the original PATH so `find_program` can save durable paths. Explicit `reconfigure`, a custom `NINJA`, backend arguments and an inconclusive probe also delegate. In a current Ninja tree, named compiler calls can use Gust. Absolute paths bypass the aliases. Meson's own compiler launchers retain control.
+
+## SCons
+
+```sh
+gust --trace scons -j4
+```
+
+SCons 4.4 and later can run a private environment hook for stock C and C++ object actions. It exposes one alias for a bare driver only when the action and launcher resolve it to the same compiler. It uses the existing native worker route or plain ccache. The hook leaves the project's construction variables, flags and search paths intact. It never copies the full launcher environment into a clean action. Custom builders, `env.Command` and objects with extra actions bypass the hook.
+
+Existing `site_scons` directories, `SCONSFLAGS`, site or upward-search options and unrecognized options keep SCons in control. Ordinary targets, assignments, `-j`, `-Q`, `-s`, `-k` and one `-C` are supported. Absolute or compound driver commands, prefixed launchers and private driver directories keep their original route. Inspect `pass` reasons with `--trace=json`. Projects replacing the environment hook can bypass Gust entirely.
+
+## BitBake
+
+```sh
+gust --trace bitbake --version
+```
+
+The outer command delegates to BitBake. BitBake filters the environment of each task, so a host alias cannot reliably wrap its compilers. Keep that filtering enabled.
+
+The [standalone native recipe](../../examples/bitbake/recipes/gust-native.bb) stages a supplied Gust executable with a declared file checksum. The [class](../../examples/bitbake/classes/gust.bbclass) makes the compile task depend on that stage and provides `gust_runmake`. The [example recipe](../../examples/bitbake/recipes/example.bb) calls the helper explicitly and supplies an offline worker through task metadata. It always runs the compile task so BitBake stamps cannot mask a Gust cache miss. Keep the fixture's worker settings and stamp policy confined to the test.
+
+With BitBake 2.16.0 on PATH, the `en_US.UTF-8` locale, GNU Make, GCC and Bubblewrap on Linux x86-64, verify a worker compile and a subsequent cache hit against plain Make. This tests a standalone BitBake build. OpenEmbedded layers, SDKs and target sysroots remain unverified.
+
+```sh
+make bitbakecheck
+```
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):
@@ -261,6 +313,12 @@ gust --no-cache cargo build
 ```
 
 ## Verify the integration
+
+On Linux x86-64 with Bubblewrap, GCC, G++, Autoconf, Automake, Make, Meson, Ninja and SCons 4.4+, run the [offline compiler fixture](../../scripts/cppcheck/frontends_test.go). It compares C and C++ objects and the linked program byte for byte, checks worker placement, replay, edits, no-op builds, worker loss, compiler failures and a private SCons compiler path.
+
+```sh
+make buildtoolcheck
+```
 
 Offline recording-wrapper smoke tests (requires Make, Ninja, CMake, C/C++, Cargo, `rustc`; fails if any project invokes external `zig`):
 
