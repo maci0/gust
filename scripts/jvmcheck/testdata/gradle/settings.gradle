@@ -1,0 +1,9 @@
+rootProject.name = 'answer'
+buildCache {
+    local { enabled = false }
+    remote(HttpBuildCache) {
+        url = System.getenv('FIXTURE_CACHE')
+        allowInsecureProtocol = true
+        push = true
+    }
+}

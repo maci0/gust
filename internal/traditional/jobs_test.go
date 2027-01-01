@@ -17,6 +17,7 @@ func TestBuildJobs(t *testing.T) {
 		{"make", "MAKEFLAGS=-j30", 30, true}, {"make -j2", "MAKEFLAGS=-j30", 2, true},
 		{"cmake -S . -B out", "", 0, false}, {"cmake --build out", "", 10, true}, {"cmake --build out --parallel 64", "", 64, true},
 		{"cmake --build out", "CMAKE_BUILD_PARALLEL_LEVEL=50", 50, true}, {"cc -c a.c", "", 1, true}, {"makepkg -sf", "", math.MaxInt, true},
+		{"turbo run build --concurrency=1 -- -j1", "", math.MaxInt, true},
 	} {
 		t.Setenv("MAKEFLAGS", "")
 		t.Setenv("CMAKE_BUILD_PARALLEL_LEVEL", "")

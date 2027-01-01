@@ -18,10 +18,15 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh go test -race ./internal/zig' 'go test ./...' 'timeout 90 make check 2>&1 | tail' \
     'scripts/headless.sh env A=b go test -run X -bench Y ./internal/zig' '( scripts/traditional-smoke.sh )' \
     'make coverage BASE=v0.10.0' 'scripts/headless.sh go run ./scripts/changecheck .scratch/coverage.out' \
+    'scripts/headless.sh env GUST_TEST_SWIFT=/usr/bin/swift go test ./internal/app -run TestInstalledSwiftPM' \
     'make projectcheck' 'scripts/headless.sh go run ./scripts/projectcheck --size 256' \
     'make rustcheck' 'scripts/headless.sh go test ./scripts/rustcheck -args -rust-gust=bin/gust' \
+    'make jvmcheck' 'scripts/headless.sh go test -v ./scripts/jvmcheck' \
+    'make portagecheck' 'scripts/headless.sh bash scripts/portage/check.sh bin/gust' \
     'make zigsurvey' 'make zigsurvey-public-coverage' 'scripts/headless.sh go run ./scripts/zigsurvey --public' \
     'make buildtoolcheck' 'make bitbakecheck' \
+    'make nixcheck' 'scripts/headless.sh bash scripts/nix-check.sh bin/gust' \
+    'make turbocheck' 'scripts/headless.sh bash scripts/cppcheck/turbo.sh' \
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
     'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar' \
     'scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' \
@@ -33,6 +38,8 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'make harecheck' 'scripts/headless.sh bash scripts/harecheck/check.sh bin/gust' \
     'scripts/headless.sh bash scripts/harecheck/coverage.sh bin/gust .scratch/coverage.out' \
     'make c3check' 'scripts/headless.sh bash scripts/c3check.sh bin/gust' \
+    'make nativeclientscheck' 'scripts/headless.sh bash scripts/nativeclients/check.sh --pinned' \
+    'bash scripts/nativeclients/fixture.sh' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
     'make rebrew-stock-check' 'scripts/headless.sh uv run --offline --no-project scripts/rebrew-stock-check.py' \

@@ -19,6 +19,13 @@
 - `gust c3c` caches eligible [C3 freestanding programs and objects](docs/cookbook/traditional.md#c3). Portable compile-only actions can run on Bubblewrap workers.
 - On Linux, Gust caches Zig executable links to project shared objects, including `-rpath` and versioned filenames. [Verification](docs/cookbook/verification.md#shared-library-consumers) covers loader paths, library edits and clean rebuilds.
 - `gust upgrade` is an alias for [`gust update`](docs/cookbook/update.md).
+- `gust bazel` and `gust buck2` preserve native executor and cache settings. [Verify offline C builds](docs/cookbook/traditional.md#bazel-and-buck2). Gust workers do not yet serve these clients' Remote Execution API.
+- `gust swift` and `gust xcodebuild` run installed tools locally with original project arguments and SDK settings. [SwiftPM and Xcode](docs/cookbook/traditional.md#swift-package-manager-and-xcode).
+- Prefix Gradle, Maven, sbt and their project launchers with Gust. A trace explains why these tools keep control of compilation and caching.
+- `gust dotnet build`, `gust dotnet msbuild` and `gust msbuild` support eligible GCC actions from [Unix MSBuild tasks](docs/cookbook/traditional.md#msbuild). Managed compilation remains local.
+- Run [Gentoo Portage](docs/cookbook/traditional.md#gentoo-portage) with `gust emerge`. Set `GUST_PORTAGE=ccache` to request Portage's native compiler aliases for one build.
+- `gust turbo run` can cache eligible GCC compilations in [native Node tasks](docs/cookbook/traditional.md#turborepo) on Linux x86-64 and distribute them to enrolled workers. Turborepo retains its own task cache and strict environment.
+- [`gust nix build`](docs/cookbook/traditional.md#nix) preserves Nix store and substitution policy. Use the declared Zig wrapper to reuse verified objects within one sandboxed build.
 - [`gust hare build`](docs/cookbook/traditional.md#hare) caches eligible Hare 0.26.3 module and QBE outputs on Linux x86-64 and can send misses to workers. Assembly and linking stay local.
 - Prefix [Autotools, Meson and SCons](docs/cookbook/traditional.md#autotools) with Gust. Configuration stays local. Named compiler actions can use existing wrappers and workers. `gust bitbake` delegates to BitBake. A [standalone native recipe](docs/cookbook/traditional.md#bitbake) makes Gust available inside a task.
 - The experimental [Rebrew worker route](docs/cookbook/traditional.md#rebrew) can dispatch fixed-clock stock 6.195.0 unshare compiles from Verify and CMake to compatible action workers. [Synthetic checks](docs/reports/rebrew.md#stock-unshare-loopback) cover parallel compilation and native fallback.

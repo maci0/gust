@@ -46,9 +46,17 @@ clean:
 plan:
 	@awk '/^##+ / { section = $$0 } /^- \[ \] / { if (last != section) { print "\n" section; last = section } print; remaining++ } END { print "\nOpen tasks:", 0 + remaining }' docs/roadmaps/plan.md
 
+.PHONY: nixcheck
+nixcheck: build
+	scripts/headless.sh bash scripts/nix-check.sh bin/gust
+
 .PHONY: go-latest
 go-latest:
 	curl -qfsSL --max-time 30 --proto '=https' 'https://go.dev/dl/?mode=json' | scripts/headless.sh $(GO) run ./scripts/release check-go
+
+.PHONY: nativeclientscheck
+nativeclientscheck: build
+	scripts/headless.sh bash scripts/nativeclients/check.sh $(NATIVECLIENTS_FLAGS)
 
 .PHONY: smoke
 smoke: build
@@ -80,6 +88,10 @@ zigsurvey-public-coverage: build
 
 wirecheck: build
 	scripts/headless.sh $(GO) run ./scripts/wirebench
+
+.PHONY: turbocheck
+turbocheck: build
+	scripts/headless.sh bash scripts/cppcheck/turbo.sh
 
 .PHONY: kernelwire
 kernelwire: build
@@ -153,6 +165,10 @@ enginecheck: engines
 enginebench: engines
 	scripts/headless.sh bin/enginebench --jobs 32 --slots 4 --samples 24
 
+.PHONY: portagecheck
+portagecheck: build
+	scripts/headless.sh bash scripts/portage/check.sh bin/gust
+
 .PHONY: input-check reprocheck
 input-check:
 	scripts/headless.sh $(GO) run ./scripts/cppcheck
@@ -161,6 +177,10 @@ input-check:
 .PHONY: links
 links:
 	scripts/check-links.sh
+
+.PHONY: jvmcheck
+jvmcheck: build
+	GUST_TEST_JVM="$(CURDIR)/bin/gust" scripts/headless.sh $(GO) test -timeout 15m -count=1 -v ./scripts/jvmcheck
 
 reprocheck: build
 	scripts/headless.sh $(GO) run ./scripts/reprocheck

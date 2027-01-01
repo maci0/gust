@@ -23,16 +23,23 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust meson` | Wrap [Meson](../cookbook/traditional.md#meson) compiler commands during `compile`. Delegate other operations locally |
 | `gust scons` | Wrap eligible [SCons](../cookbook/traditional.md#scons) object actions when no site is configured |
 | `gust bitbake` | Delegate to [BitBake](../cookbook/traditional.md#bitbake) with its own task environment |
+| `gust dotnet build`, `gust dotnet msbuild`, `gust msbuild` | [Route GCC work from MSBuild](../cookbook/traditional.md#msbuild). Other `dotnet` verbs, managed compilers and links stay local |
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md). With enrolled workers and `GUST_ROUTE=remote`, offer eligible compiles to [C and C++ workers](../cookbook/traditional.md#workers-for-c-and-c). |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
 | `gust go` | [Distribute supported Go builds](../cookbook/traditional.md#go-packages) with an existing `-trimpath`. Pass other commands to Go |
 | `gust cargo`, `gust rustc` | [Use installed sccache, Gust's local Cargo library cache or enrolled workers](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings. [Optional native linker selection](../cookbook/traditional.md#local-rust-linker-selection) keeps eligible binaries local |
 | `gust filcc`, `gust fil++` | Use the selected [Fil-C driver](../cookbook/traditional.md#fil-c) for C or C++ |
+| `gust bazel`, `gust buck2` | [Delegate to the installed client](../designs/providers.md#bazel-and-buck2). Preserve native caches, execution platforms, startup flags and target arguments. Gust workers do not serve the Remote Execution API |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
 | `gust c3c` | [Cache supported C3 programs and objects](../cookbook/traditional.md#c3) and offer portable objects to enrolled workers with `GUST_ROUTE=remote` |
+| `gust swift`, `gust xcodebuild` | [Run the installed tool locally](../cookbook/traditional.md#swift-package-manager-and-xcode). A `pass` event reports which tool owns compiler selection. |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
+| `gust gradle`, `gust mvn`, `gust sbt` | [Run the selected JVM build tool](../cookbook/traditional.md#jvm-builds) with its own caches and compiler settings. Explicit `gust ./gradlew`, `gust ./mvnw` and `gust ./sbt` run the project launcher |
+| `gust turbo run`, `gust turbo build` | [Cache native GCC objects](../cookbook/traditional.md#turborepo) in eligible Linux x86-64 tasks. Other Turbo commands pass through unchanged. |
+| `gust nix` | [Run installed Nix](../cookbook/traditional.md#nix) with the original arguments and store policy. Tracing emits `pass` with command `nix`. Compiler integration requires a declared build input |
+| `gust emerge` | Run [Gentoo Portage](../cookbook/traditional.md#gentoo-portage) with its own sandbox and compiler selection. A `pass` trace reports the wrapper request or delegation reason |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |
 | `gust workers set`, `list`, `check`, `disconnect`, `clear` | Manage trusted workers: [Sortie sessions](../cookbook/sortie.md) or [other machines](../cookbook/providers.md). `set` accepts `--rustc=/absolute/path/to/rustc`. `list` and `check` show the saved compiler and accept `--json` |
 | `gust cache` | [Manage the local cache or inspect and prune one enrolled worker](#cache-maintenance) |
@@ -103,6 +110,8 @@ For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when
 Tested on Zig 0.17.1 and 0.16.0. `hit` = cache restore; `local` = Gust-driven local compile; `pass` = delegated to Zig with `reason`.
 
 For `gust zig build` on Linux x86-64, a direct Zig 0.17.1 installation can [bootstrap Maker](../designs/hot-path.md#first-maker-compilation) with its self-hosted backend on first use. Project backend, optimization and target choices stay unchanged. Explicit runner, library and debug selections keep their usual paths. A failed bootstrap returns to Zig discovery before the graph starts.
+
+For Bazel and Buck2, `pass` describes delegation of the whole invocation and `command` identifies the client. Gust's `--local` and `--no-cache` cannot disable a client's own executor or cache. Use native logs to determine where actions ran.
 
 Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinks, out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 
@@ -212,6 +221,6 @@ Delegates completion after a wrapped tool name where the shell supports it.
 
 ## Direct outputs
 
-Gust's wrapper recursion limit also applies to indirect `go`, `hare` and `c3c` launchers. When a tool repeatedly routes back into Gust, the command exits 126 and suggests correcting PATH.
+Gust's wrapper recursion limit also applies to indirect Go, Hare, C3 and build tool launchers. When a tool repeatedly routes back into Gust, the command exits 126 and suggests correcting PATH.
 
 Direct compiles restore primary outputs and companions together (e.g., Windows `.pdb` and DLL `.lib`: `-femit-bin=out/renamed.dll` from `demo.zig` restores `out/renamed.dll`, `out/renamed.pdb`, `out/demo.lib`). Intermediate objects stay in Zig's cache. Unfamiliar output sets, out-of-project paths, symlinks, and special files defer to Zig.

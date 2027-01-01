@@ -47,6 +47,14 @@ Extend [large-fleet gateway groups](large-fleets.md#several-gateways) with a per
 
 Providers come strictly from user config (never projects). Sortie keeps the `gust-` prefix; other providers accept safe single-arg names not starting with `-`. Every worker still verifies its compiler before receiving source.
 
+### Bazel and Buck2
+
+Run `gust bazel` and `gust buck2` as direct handoffs to the [native clients](../research/reaching-machines.md#bazel-and-buck2-as-clients). Resolve the installed command using Gust's recursion checks. Remove enclosing Gust compiler shims and replace the launcher process, preserving the caller's flags, environment choices, streams, signals and exit status. Use a single `pass` event naming the tool and explaining the missing Gust execution service. Exclude arguments, credentials, paths and endpoints from that event.
+
+Keep the client's configuration, daemon, sandbox, action cache and execution platform authoritative. Never select an endpoint or alter the client's own cache or executor flags, including under Gust's `--local` and `--no-cache`. Do not contact Gust workers, open a listener or rerun an unsuccessful native invocation. A service for these clients requires authenticated execution, content storage, operation handling and isolated action validation. It remains separate from the planned Gust client for existing services.
+
+Compare native and prefixed offline C object builds for cold, unchanged, edited-header and compiler-error cases. Require byte parity, independent native cache evidence, status parity and a delegation trace. Verify flags, environment, terminal status and redaction with independent executable fixtures.
+
 ### Later
 
 - **Remote Execution API** ([reaching-machines.md](../research/reaching-machines.md#the-remote-execution-api)): separate provider type (single endpoint with many slots) if a lightweight non-gRPC client proves practical.

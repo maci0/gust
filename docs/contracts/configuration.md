@@ -50,6 +50,7 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 | `GUST_REBREW_SOCKET` | unset | Private compiler socket set by Gust for the Rebrew subprocess or the CMake build and its children |
 | `REBREW_ACTION_SOCKET` | unset | Upstream Rebrew's private action socket. Gust preserves inherited sockets for nested builds. Local, bypass and worker-off invocations clear both Rebrew sockets before launching tools or shells |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
+| `GUST_PORTAGE` | unset | `ccache` requests [Portage's native compiler aliases](../cookbook/traditional.md#gentoo-portage) in the child environment for `gust emerge` |
 
 Gust respects wrapped-tool settings (`DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRAPPER`, `ZIG_GLOBAL_CACHE_DIR`; see [traditional.md](../cookbook/traditional.md)). Never set `GUST_INTERNAL_*` variables. See [development.md](../cookbook/development.md#test-settings) for build/test variables.
 

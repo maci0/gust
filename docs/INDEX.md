@@ -37,10 +37,14 @@ audience: users, operators, contributors
 | C/C++ cache misses over Sortie | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
 | Worker cache cleanup and space accounting | [Cache measurements](reports/worker-cache.md) |
+| Gentoo package contents and compiler cache hits | [Portage comparison](reports/portage.md) |
+| Force a sandboxed Nix source build | [Declared Zig wrapper and object comparison](reports/nix.md) |
 | Test changes and cache hits | [Verification](cookbook/verification.md) |
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
+| Native Bazel and Buck2 actions | [Client verification](reports/native-clients.md) |
+| Native and managed MSBuild output parity | [MSBuild measurements](reports/msbuild.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Fil-C compiler placement, replay and runtime isolation | [Fil-C measurements](reports/filc.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
@@ -108,12 +112,17 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Prefix more build commands with Gust](designs/build-tools.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Fil-C objects with the selected driver](designs/filc.md) | Implemented |
+| [Let Portage cache sandboxed builds](designs/portage.md) | Implemented |
+| [Declare Gust as a Nix build input](designs/nix.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Distribute Go packages](designs/go-builds.md) | Implemented |
 | [Cache C3 programs and distribute selected objects](designs/c3.md) | In progress |
 | [Opt into faster native Rust links](designs/rust-linking.md) | In progress |
+| [Preserve JVM build tool decisions](designs/jvm-builds.md) | Implemented |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 | [Hare compiler stages](designs/hare.md) | Implemented |
+| [Swift Package Manager and Xcode](designs/swift.md) | Implemented |
+| [Native C and C++ from MSBuild](designs/msbuild.md) | Implemented |
 
 ## Research
 
@@ -125,6 +134,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Go builds](research/go-builds.md) | Which compiler files and processes can move to a worker? |
 | [Reaching machines](research/reaching-machines.md) | How do distcc, icecream, sccache and Remote Execution connect to their machines? |
 | [Worker cache maintenance](research/worker-cache.md) | Where should cache cleanup and its safeguards run? |
+| [Nix build inputs](research/nix.md) | How can a derivation include Gust without changing launcher policy? |
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
@@ -132,17 +142,22 @@ Primary-source notes with dates and takeaways for Gust.
 | [Clang driver discovery](research/clang-workers.md) | What controls the target and header search in an isolated filesystem? |
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Fil-C](research/filc.md) | How can Gust distinguish Fil-C and ordinary Clang? |
+| [Gentoo Portage](research/portage.md) | Which compiler routes preserve the ebuild sandbox? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [C3](research/c3.md) | Which outputs and host inputs does a C3 action have? |
+| [JVM builds](research/jvm-builds.md) | Which shared outputs do Gradle, Maven and sbt already restore? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
 | [Hare](research/hare.md) | How do tool timestamps, imports and source paths affect a module build? |
+| [Swift Package Manager and Clang](research/swift.md) | Which compiler does SwiftPM select and what does it generate? |
+| [MSBuild](research/msbuild.md) | Which MSBuild tasks expose a native compiler? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports
 
 - [C3 program cache and live object parity](reports/c3.md)
-
 - [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md) · [Stock unshare loopback](reports/rebrew.md#stock-unshare-loopback)
+- [Gradle, Maven and sbt cache restores](reports/jvm-builds.md)
+- [Swift Package Manager and Clang comparison](reports/swift.md)
 
 ## Templates
 

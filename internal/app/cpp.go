@@ -96,7 +96,12 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		RebrewActionSocket: actionSocket,
 		RebrewEnv:          env,
 	}
-	run := func() int { return traditional.Run(ctx, name, args, o) }
+	run := func() int {
+		if name == "turbo" {
+			return turboCommand(ctx, opts, args, o)
+		}
+		return traditional.Run(ctx, name, args, o)
+	}
 	if !opts.bypass && slices.Contains([]string{"make", "cmake", "ninja", "makepkg"}, name) && usesCosmo(args) {
 		// Cosmopolitan's compilers have their own cache beside any other route.
 		if wrapper, cleanup, err := prepareCosmoWrapper(); err == nil {
@@ -118,7 +123,8 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		return run()
 	}
 	filc := usesFilC(name)
-	if opts.local && !filc {
+	cacheLocal := filc || name == "turbo"
+	if opts.local && !cacheLocal {
 		return run()
 	}
 	for _, explicit := range []string{"CCACHE_PREFIX", "CCACHE_PREFIX_CPP", "DISTCC_HOSTS", "GUST_DISTCC"} {
@@ -140,7 +146,7 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		}
 	}
 	if len(cfg.Workers) == 0 {
-		if !filc {
+		if !cacheLocal {
 			return run()
 		}
 		cfg.Route = "local"
@@ -158,7 +164,7 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 	if jobs, build := traditional.BuildJobs(name, args, cpus); buildJobs == 0 && build && cfg.Route != "remote" && jobs <= cfg.Slots() {
 		// The client can run everything this build starts. Workers would get
 		// nothing, so keep the usual route with its ccache.
-		if !filc {
+		if !cacheLocal {
 			return run()
 		}
 		cfg.Route = "local"
@@ -376,6 +382,9 @@ func (b *cppBuild) produce(t *cppTool, p cppcompile.Invocation, a cppcompile.Act
 	switch b.config.Route {
 	case "local":
 		reason = "GUST_ROUTE=local"
+		if len(b.config.Workers) == 0 {
+			reason = "local compiler cache"
+		}
 	case "auto", "":
 		reason = "automatic route selected the client"
 	}

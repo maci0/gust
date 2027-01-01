@@ -49,6 +49,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | Target | Purpose |
 | --- | --- |
 | `make plan` | List open roadmap tasks |
+| `make nixcheck` | [Build Zig objects through Nix](traditional.md#nix) with a pinned isolated store on Linux x86-64 |
 | `make build` | Build `bin/gust` |
 | `make install` | Build and install to `BINDIR` (default `~/.local/bin`) |
 | `make install-skill` | Link agent skill into `SKILLDIR` (default `~/.agents/skills`) |
@@ -56,11 +57,13 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make coverage` | Run the Go suite and handbook checks and [show untested changes](verification.md#review-test-coverage) |
 | `make check` | Check formatting, modules, vet, race tests and documentation |
 | `make smoke` | Build the Zig example end to end |
+| `make nativeclientscheck` | [Verify Bazel and Buck2](traditional.md#bazel-and-buck2) with isolated, offline C actions using installed tools. Add `NATIVECLIENTS_FLAGS=--pinned` to fetch verified binaries |
 | `make projectcheck` | [Compare generated Zig graphs](verification.md#generated-zig-projects), cache coverage and worker placement |
 | `make zigsurvey` | [Rank uncached Zig steps](verification.md#survey-public-zig-projects) in the local example, a prepared project or pinned public packages |
 | `make zigsurvey-public-coverage` | Combine offline tests with the instrumented [public survey](verification.md#survey-public-zig-projects). Downloads pinned packages, verifies shared link hits and reports Go coverage |
 | `make fleetcheck` | Test distribution with simulated workers |
 | `make wirecheck` | Verify Protocol v9 wire byte reduction across edits, siblings, replays and upgrades |
+| `make turbocheck` | [Check a native npm workspace](traditional.md#turborepo) with a verified Turborepo download or a supplied Linux CLI |
 | `make kernelwire` | Set `KERNEL_ARCHIVE` to a trusted Linux source tarball to compare [cold Linux worker traffic](../reports/wire.md#kernel-build) and plain build artifacts on Linux x86-64 |
 | `scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"` | [Compare a kernel and module](../reports/wire.md#kernel-and-module-comparison), trace placement and verify a no-op rebuild. Also accepts `clang` and `in` |
 | `scripts/headless.sh go run ./scripts/wirebench --save-pairs .scratch/wire-pairs` | Save real Zig outputs in a new directory for [full round-trip measurements](../reports/wire.md#sender-and-receiver-together) |
@@ -71,6 +74,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make harecheck` | Compare Hare module outputs, binaries, worker placement, no-op, clean replay, edits, errors and worker outage. Set `HARE_PROJECT` to check an additional local project |
 | `make c3check` | Verify the pinned C3 release, compare the public nolibc program and check object placement with an offline worker. Set `C3_PROJECT` to an existing nolibc directory and put static 0.8.7 on `PATH` to skip downloads. |
 | `make filccheck` | Run the [Fil-C compiler and zlib checks](traditional.md#verify-fil-c) on Linux x86-64 with an isolated offline worker |
+| `make portagecheck` | Compare [Gentoo source packages](traditional.md#gentoo-portage) with and without compiler caching inside a private amd64 stage |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check stock Rebrew OCI and [parallel unshare dispatch](../reports/rebrew.md#stock-unshare-loopback) through CMake and Verify with a native cross compiler |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
@@ -85,6 +89,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make shimbench` | Time the compiler shim |
 | `make input-check` | Reproduce the C++ and Rust input experiments |
 | `make links` | Request every external link in the documentation |
+| `make jvmcheck` | Measure [JVM shared caches](#jvm-build-checks) with real Gradle, Maven and sbt. Downloads build dependencies |
 | `make go-latest` | Compare the pinned Go version with the official feed |
 | `make clean` | Remove `bin` and `dist` |
 
@@ -132,6 +137,20 @@ For a live comparison, select a single enrolled session so all three sequential 
 scripts/headless.sh go test -count=1 -v ./scripts/gocheck -args -live -workers=gust-1
 ```
 
+## MSBuild
+
+The [mixed SDK checker](../../scripts/msbuildcheck/msbuild_test.go) uses a simulated Linux amd64 worker, GCC, Bubblewrap and the installed .NET SDK. It isolates SDK homes, clears project package feeds, disables telemetry and node reuse and compares native and managed outputs. The Go suite runs it on supported hosts.
+
+```sh
+scripts/headless.sh go test -count=1 -v ./scripts/msbuildcheck
+```
+
+To verify a specific installed SDK, pass its exact version. The checker pins it inside the temporary project.
+
+```sh
+scripts/headless.sh go test -count=1 -v ./scripts/msbuildcheck -args -sdk=8.0.134
+```
+
 ## Test settings
 
 | Variable | Effect |
@@ -144,7 +163,18 @@ scripts/headless.sh go test -count=1 -v ./scripts/gocheck -args -live -workers=g
 | `GUST_TEST_SHIM` | Native shim binary under test |
 | `GUST_TEST_RUSTC` | Real `rustc` for Rust wrapper tests |
 | `GUST_TEST_FILC` | Absolute path to the Fil-C 0.687 musl `build/bin/filcc` for the installed compiler test |
+| `GUST_TEST_SWIFT` | Absolute path to the Swift driver for [SwiftPM artifact comparisons](traditional.md#swift-package-manager-and-xcode) on Linux x86-64 |
 | `GUST_TEST_UPDATE_FROM`, `GUST_TEST_UPDATE_TAG` | Release dir and tag for packaged update test |
+
+## JVM build checks
+
+Install a JDK and put `gradle`, `mvn` and `sbt` on PATH. The [fixtures](../../scripts/jvmcheck/testdata) target Java 17. Tested versions are OpenJDK 27.0.1.1, Gradle 9.9.4, Maven 3.9.16 and sbt 1.13.2. Maven and sbt download plugins and dependencies from Maven Central using temporary homes.
+
+```sh
+make jvmcheck
+```
+
+The [test](../../scripts/jvmcheck/jvm_test.go) primes dependencies, compares plain and Gust-prefixed builds with separate empty output caches, deletes outputs, restores, edits the source and checks a compiler error. Gradle and Maven use private loopback HTTP servers. sbt uses a temporary Maven repository. Inspect the log for time, CPU, peak RSS, HTTP payload bytes and sbt artifact size. A missing restore, extra compilation on a hit, changed class or JAR bytes or unexpected Gust route fails the check. Timings never determine success.
 
 ## Before you commit
 
