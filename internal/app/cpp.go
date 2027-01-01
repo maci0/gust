@@ -323,7 +323,7 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 		return local(err)
 	}
 	run := func(ctx context.Context) (*rustcompile.Reply, error) {
-		if req.Terminal != nil || action.Precompiled {
+		if req.Terminal != nil {
 			// Recording needs a pipe, which would change the messages.
 			_, err := executeLocal(ctx)
 			return nil, err

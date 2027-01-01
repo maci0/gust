@@ -230,6 +230,8 @@ Direct compiler commands and bare Make or Ninja driver calls use the same policy
 
 Explicit linker selections, driver wrappers, cross targets, LTO, linker scripts, stdin, unsupported options and non-link steps keep the project route. Gust checks direct ELF inputs and ordinary archives, including named libraries under `-L` or `LIBRARY_PATH`, for foreign objects and GCC or LLVM LTO sections. Thin archives stay with the project driver. Wild skips explicit libraries and repeated object paths. Mold skips `--gc-sections`. See [compatibility findings](../research/cpp-and-linkers.md#native-link-selection).
 
+An archive before another input can change [which definition the program uses](../reports/linkers.md#archive-order). Gust keeps the project linker for this order, including groups and response files. An earlier `-l` counts as a possible archive unless an explicit `-L` selects a verified shared object. A single trailing archive and archives enclosed by `-Wl,--whole-archive` and `-Wl,--no-whole-archive` can still qualify. An unclosed whole-archive option keeps the original route.
+
 If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
 
 Use [`gust doctor`](../contracts/cli.md#installation-check) with the same setting to probe installed drivers independently of saved results. Compare the [measured native links](../reports/linkers.md#after-implicit-lto-checks) before adopting a preference. [Rust selection](#local-rust-linker-selection) uses a different order.
@@ -337,7 +339,7 @@ Your machine compiles first and workers take the overflow. Ordinary top-level Ma
 
 Kept local (with trace reason):
 - links, archives, generated code, configure probes
-- PCH creation and Clang PCH consumers (GCC consumers compile from header text on workers)
+- precompiled header creation and consumption with GCC, G++ and Clang
 - profiling, coverage, plugins, `-save-temps`, and extra-file flags
 - `__DATE__`/`__TIME__` without `SOURCE_DATE_EPOCH`, or `__TIMESTAMP__`
 - unenumerable inputs (`.incbin`/`.include`, complex `__has_include`)
@@ -345,6 +347,8 @@ Kept local (with trace reason):
 - unverified targets, localized diagnostics and CMake assembler files
 
 Worker failures fall back locally. Project-invoked `ccache` keeps its cache while Gust compiles misses. Configured `distcc` hosts or `CCACHE_PREFIX` disable this route. If a worker CPU lacks instructions used by the client's GCC binary, Gust warns once and compiles locally.
+
+GCC can select a `.gch` file before the header text. Even a rejected candidate can affect diagnostics. Gust leaves these compiles to the client without looking up or recording an object. Expect `local` with reason `GCC precompiled headers stay local` when the scan detects a candidate. [Verify object, depfile and diagnostic parity](../reports/cpp-workers.md#gcc-precompiled-headers).
 
 ### Clang workers
 

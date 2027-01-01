@@ -5,9 +5,13 @@
 ### Fixed
 
 - Rust packages loading procedural macros now compile locally by default. This prevents silent changes when a macro uses a private input. [Self-contained consumers](docs/cookbook/traditional.md#procedural-macro-inputs) can opt in and rebuild once with fresh keys.
-
+- On Linux, Zig C builds now detect when two headers become links to one file or separate copies, even when their bytes match. Gust verifies leading `../` in header names and leaves ambiguous parent paths uncached. Existing Linux C, translation and system-library cache entries rebuild once.
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
 - Cancelling a queued job just after worker assignment now releases the unused slot and clears its active count.
+- `gust workers list` distinguishes same-named workers on different provider commands, including those behind a shared SSH gateway.
+- Before first use, local cache verification and cleanup now report zero damage or removable bytes. Previews retain `dry_run: true` and leave the directory absent.
+- Opt-in C and C++ linking preserves the project linker when [archive order](docs/reports/linkers.md#archive-order) could change which definition runs or hide an undefined reference.
+- GCC and G++ precompiled header consumers now run locally before cache lookup. A worker could previously compile the header text and return different object and dependency bytes. Gust ignores older GCC cache entries.
 
 ### Changed
 

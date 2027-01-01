@@ -13,6 +13,10 @@ gust zig build test
 
 Exit status, compiler diagnostics, and test output match the original tool; judge builds by exit status.
 
+## Distribute one program
+
+Check the [project guides](../../docs/guides/README.md) before changing another project's build. Inspect the existing compiler calls and preserve independent steps already present. A [single Zig executable](../../docs/guides/zig.md) can link separate objects built on different machines. Additional imports alone leave one compiler invocation. Compare with the plain build and test behavior. For proof of distribution, require uncached `remote` results for different parts of that program on distinct workers.
+
 ## Pick a command
 
 | Project | Command |
@@ -49,11 +53,13 @@ For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can
 
 Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
 
-Only opt into a different native linker when requested. `GUST_LINKER=auto` probes mold, LLD and Wild. In `--trace=json`, check `linker` events for `reason` equal to `selected` and verify no retry to `default` followed.
+Only opt into a different native linker when requested. `GUST_LINKER=auto` probes mold, LLD and Wild. In `--trace=json`, check `linker` events for `reason` equal to `selected` and verify no retry to `default` followed. A `preserve archive order` decision keeps the project linker. Reordering archives can change program behavior.
 
 Bazel and Buck2 emit one `pass` event under `--trace=json`. Verify placement with the native tool. Its own remote configuration still applies under Gust's `--local` and `--no-cache`.
 
 For MSBuild, the driver reports `local` for managed tools. Look for `remote` or `hit` on `gcc` actions from Unix tasks. MSVC and managed compilers have no worker route.
+
+For GCC and G++, expect `local` with reason `GCC precompiled headers stay local` when Gust detects a PCH candidate. These compiles bypass Gust's cache even with forced remote routing.
 
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 
@@ -89,7 +95,7 @@ For Rust, `procedural macro inputs require local rustc` means the consuming pack
 
 Zig workers can compile stripped release-mode C objects for explicit x86-64 and AArch64 Linux musl targets. Host C dependencies, custom search paths and complex preprocessing remain local. With a built source checkout, use `scripts/headless.sh go run ./scripts/fleetcheck --c-objects` to verify the route offline.
 
-On Linux, Zig C compilations can hit with a bare include macro that resolves to one quoted header. For repeated `local` events, inspect `reason` for a computed include, conflicting definitions or a macro in a header existence test.
+On Linux, Zig C compilations can hit with a bare include macro that resolves to one quoted header. Changing which headers identify the same file invalidates a hit even when their bytes match. For repeated `local` events, inspect `reason` for a computed include, an ambiguous parent path, conflicting definitions or a macro in a header existence test.
 
 For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.
 
@@ -110,7 +116,7 @@ gust workers set gust-1 gust-2
 ```
 
 - `gust workers check` opens sessions kept idle for 10 minutes; run `gust workers disconnect` to close them.
-- For scripts, use `gust workers list --json` / `check --json` (both include the saved `rustc` path).
+- Use `gust workers list --json` for kept sessions on the selected provider and gateway. Use `gust workers check --json` to connect. Both include the saved `rustc` path.
 - Use `gust workers set --rustc=/abs/path/to/rustc NAME...` when the host compiler uses CPU instructions workers lack; `GUST_RUSTC` overrides for one build, and explicit Cargo settings take precedence.
 - Cargo opens up to four Sortie connections per worker (sharing cache and compile capacity), closing at build end.
 - Use only user-allocated `gust-*` sessions; never start, stop, or release machines during builds.
@@ -118,7 +124,7 @@ gust workers set gust-1 gust-2
 
 ## Check worker storage
 
-Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview a budget with `gust cache prune --worker gust-1 --max-size 10G --dry-run --json`. Check `worker`, `dry_run` and `removed_bytes`. Only omit `--dry-run` for an authorized eviction. After an interrupted request, inspect usage before retrying. `clear` and `verify` apply only to the client.
+Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview a budget with `gust cache prune --worker gust-1 --max-size 10G --dry-run --json`. Check `worker`, `dry_run` and `removed_bytes`. Only omit `--dry-run` for an authorized eviction. After an interrupted request, inspect usage before retrying. `clear` and `verify` apply only to the client. An absent local cache reports zero `removed_bytes` or `damaged` without creating it.
 
 ## When something goes wrong
 

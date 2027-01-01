@@ -37,7 +37,7 @@ func TestEligibility(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
-		{"main.c"}, {"one two.o", "lib.a", "lib.so.1", "-pthread", "-Wl,-z,now,-z,relro"}, {"@object.rsp"},
+		{"main.c"}, {"one two.o", "lib.so.1", "lib.a", "-pthread", "-Wl,-z,now,-z,relro"}, {"@object.rsp"},
 		{"main.c", "-Wall", "-Wextra", "-g", "-O2", "-std=c11", "-DVALUE=1", "-lm", "-I.", "-o", "main"},
 		{"main.c", "-shared", "-fPIC", "-Wl,-soname,lib.so.1,--as-needed,--version-script=version.map,-rpath,$ORIGIN"},
 	} {
@@ -58,6 +58,36 @@ func TestEligibility(t *testing.T) {
 	}
 	if eligible(nil) == "" {
 		t.Fatal("no inputs")
+	}
+	t.Setenv("LIBRARY_PATH", "")
+	for _, args := range [][]string{
+		{"lib.a", "one two.o"}, {"lib.a", "main.c"}, {"lib.a", "lib.so.1"},
+		{"lib.a", "-lm"}, {"lib.a", "lib.a"}, {"-lm", "main.c"},
+		{"-l", ":lib.a", "main.c", "-L", "."},
+		{"-Wl,--start-group", "lib.a", "main.c", "-Wl,--end-group"},
+		{"-Wl,--whole-archive,--no-whole-archive", "lib.a", "main.c"},
+		{"-Wl,--whole-archive", "lib.a", "main.c"},
+	} {
+		if reason := eligible(args); reason != archiveOrder {
+			t.Errorf("%q: expected order guard, got %q", args, reason)
+		}
+	}
+	for _, args := range [][]string{
+		{"-l:lib.so.1", "main.c", "-L."},
+		{"-Wl,--whole-archive", "lib.a", "-l:lib.a", "-L.", "-Wl,--no-whole-archive", "main.c"},
+		{"main.c", "-L.", "-l", ":lib.a", "-o", "app"},
+	} {
+		if reason := eligible(args); reason != "" {
+			t.Errorf("%q skipped: %s", args, reason)
+		}
+	}
+	if eligible([]string{"-L=/lib", "-lm", "main.c"}) == "" || eligible([]string{"-Wl,--whole-archive=1", "lib.a", "main.c"}) == "" {
+		t.Fatal("ambiguous archive options")
+	}
+	t.Setenv("LIBRARY_PATH", ":missing")
+	if eligible([]string{"main.c", "-l:ldscript.so"}) != "unsupported project library" ||
+		eligible([]string{"-l:lib.so.1", "main.c"}) != archiveOrder {
+		t.Fatal("LIBRARY_PATH cannot establish the driver's search order")
 	}
 	if reason := eligible([]string{"main.c", "-Wl,--dependency-file=link.d"}); reason != "preserve linker dependency file" {
 		t.Fatal(reason)

@@ -6,12 +6,14 @@ audience: users, operators
 
 # Supported programming languages
 
+To check whether one executable can use several machines or adapt an existing project, start with the [project guides](../guides/README.md).
+
 Prefix your usual build command with `gust`. Your build tool still controls the build graph. Gust can reuse successful compiler outputs and send eligible compilations to [trusted workers](../cookbook/sortie.md). The compiler and flags determine which actions qualify.
 
 | Language and toolchain | Start with | Reuse and distribution |
 | --- | --- | --- |
 | Zig | `gust zig build` | Gust caches eligible program, library and test compilations. Direct workers use a matching Linux x86-64 Zig distribution. The build runner, test execution and [Zig 0.17.1 header translation](../designs/zig-c-code.md#translate-c-headers) stay on the client. See [Zig worker setup](../cookbook/sortie.md). |
-| C and C++ with GCC | `gust make`, `gust ninja`, `gust cmake` or `gust makepkg` | Gust caches eligible compilations and can run them on enrolled workers. The direct route needs Linux x86-64 on both sides and Bubblewrap on the workers. Linking stays on the client. See [GCC workers and supported flags](../cookbook/traditional.md#workers-for-c-and-c). |
+| C and C++ with GCC | `gust make`, `gust ninja`, `gust cmake` or `gust makepkg` | Gust caches eligible compilations and can run them on enrolled workers. The direct route needs Linux x86-64 on both sides and Bubblewrap on the workers. Linking and precompiled header creation and consumption stay on the client. See [GCC workers and supported flags](../cookbook/traditional.md#workers-for-c-and-c). |
 | AArch64 and little-endian MIPS Linux C and C++ | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-` or `gust make CC=mipsel-linux-gnu-gcc CXX=mipsel-linux-gnu-g++` | The GCC worker route recognizes bare `gcc` and `g++` drivers with either prefix. Cross links and native CPU selections stay local. See [cross verification](../cookbook/traditional.md#workers-for-c-and-c). |
 | C and C++ with Clang | The same build commands, or `gust clang` and `gust clang++` | Linux x86-64 builds can cache or distribute native and AArch64 Linux GNU compiles on [Clang workers](../cookbook/traditional.md#clang-workers). Direct compiler commands normally use [installed wrappers](../cookbook/traditional.md#c-and-c-backend-selection), including [configured distcc](../cookbook/distcc.md). Enrolled workers can also handle direct compiles with `GUST_ROUTE=remote`. |
 | Native GCC in MSBuild | `gust dotnet build`, `gust dotnet msbuild` or `gust msbuild` | With enrolled workers, eligible GCC calls from [Unix build tasks](../cookbook/traditional.md#msbuild) can compile remotely. Managed compilation and MSVC stay with the project. |

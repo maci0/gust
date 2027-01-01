@@ -40,6 +40,12 @@ Cold Gust took 3.66× as long as the first plain build. The worker received 79,8
 
 The second plain build matched 14 of the first 24 hashes. The independent worker build matched 12. Four plain compilations of `test/example.c` at `-O3` produced four distinct objects. `diffoscope` showed different machine instructions and section lengths. A separate `-O0 -g` worker comparison matched 24 of 24, but repeating the plain build changed `deflate.o` and dependent outputs. The checker reports these counts separately, requires byte equality on the small C and C++ fixtures, and requires every replayed artifact to match the original worker build.
 
+## One program on two workers
+
+On 2027-01-01, the [project guide](../guides/c-cpp.md#fil-c) built the two [compass sources](../../examples/c/src) as C with `filcc` and as C++17 with `fil++`. For each language two isolated local worker processes each compiled one source with Fil-C 0.687 musl on Linux x86-64. Neither worker returned a cache hit. Both links stayed on the client. All four plain and wrapped runs printed `north`.
+
+Substituting `fil++` into the separate C++ example preserved the program output but sent neither object to a worker. The trace reported that `ctime` reads files omitted from Fil-C's dependency report. The [offline check](../../scripts/cppcheck/filc.sh) verifies the two supported commands, their placement and the program output.
+
 ## Reproduction
 
 Follow the [compiler and live check instructions](../cookbook/traditional.md#verify-fil-c) with the pinned archives and explicitly allocated workers. A fresh action still runs the real compiler. A hit checks its inputs and restores verified outputs. This placement check alone makes no speed claim against the 10,000× target.

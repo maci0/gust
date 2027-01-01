@@ -11,6 +11,17 @@ trap 'rm -rf "$stage"' EXIT
 export GUST_CACHE_DIR="$stage/gust"
 export GUST_TRACE=1
 unset GUST_WORKERS GUST_VIA
+mkdir "$stage/objects"
+cp "$repo"/examples/zig-objects/*.zig "$stage/objects/"
+(
+    cd "$stage/objects"
+    optimize=small
+    if [[ "$("$gust" zig version)" == 0.16.* ]]; then
+        optimize=ReleaseSmall
+    fi
+    "$gust" --local zig build -j2 -Doptimize="$optimize"
+    test "$(zig-out/bin/calc 2>&1)" = 42
+)
 mkdir -p "$stage/project with spaces"
 cp -R "$repo"/examples/zig/{build.zig,src} "$stage/project with spaces/"
 cd "$stage/project with spaces"

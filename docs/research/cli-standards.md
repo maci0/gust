@@ -41,3 +41,10 @@ Read 2026-12-31: [cli-anything](https://github.com/maci0/cli-anything) (`6b8dcbd
 ## Not verified
 
 - CLI Spec 0.2 text; `clispec` checker compatibility (tracked in [cli.md](../designs/cli.md)).
+
+## Offline status at 0a1055b
+
+Checked on 2027-01-01 against Gust's [operator contract](../contracts/cli.md#worker-status) and Linux amd64 fixtures.
+
+- [Worker listing](../../internal/app/workers.go) matched the name and gateway alone. After parking a stand-in Sortie worker and selecting `/bin/false {name} {script}` under the same name, `workers list --json` still reported `open`. [Direct sessions](../../internal/fleet/keep.go) already key leases by command. A [gateway](../../internal/fleet/gateway.go) leases the outer SSH connection, while the [relay](../../internal/relay/server.go) keys individual workers by their provider arguments and returns only names when detaching.
+- With `GUST_CACHE_DIR` pointing to an absent directory, [local cache maintenance](../../internal/app/cache.go) returned only path and usage for stats, verification and both cleanup previews. The early return skipped the [command-specific fields](../contracts/cli.md#cache-maintenance). The directory stayed absent.

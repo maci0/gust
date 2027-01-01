@@ -151,15 +151,21 @@ func maintain(action string, limit int64, dry bool) (cacheReport, error) {
 		return r, err
 	}
 	r.Path = dir
+	r.DryRun = dry
 	// Looking at a cache that was never used must not create one.
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		switch action {
+		case "verify":
+			r.Damaged = new(int)
+		case "prune", "clear":
+			r.Removed = new(int64)
+		}
 		return r, nil
 	}
 	s, err := store.Open(dir)
 	if err != nil {
 		return r, err
 	}
-	r.DryRun = dry
 	switch action {
 	case "verify":
 		n, err := s.Verify()

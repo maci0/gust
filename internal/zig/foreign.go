@@ -32,7 +32,31 @@ const (
 type Fact struct {
 	Path  string
 	Hash  string      `json:",omitzero"`
+	Alias string      `json:",omitzero"` // first path to the same regular file
 	Stamp store.Stamp `json:",omitzero"` // zero if it proves nothing
+	id    fileID      // current stat, even for unsettled files
+}
+
+type fileID struct{ dev, ino uint64 }
+
+type inputState struct {
+	hash string
+	id   fileID
+}
+
+// Clang's #pragma once can distinguish two copies from two names for
+// one file. Record only that relationship in the key, in path order.
+type aliases map[fileID]string
+
+func (a aliases) first(f Fact) string {
+	if f.Hash == "" || f.Hash == notFile {
+		return ""
+	}
+	if path := a[f.id]; path != "" {
+		return path
+	}
+	a[f.id] = f.Path
+	return ""
 }
 
 // Notes record every file read and every negative search path for one result.
@@ -94,6 +118,9 @@ func (p *Plan) foreignArg(args []string) (int, error) {
 		return 2, nil
 	}
 	if foreignFile(arg) {
+		if parentTraversal(arg) {
+			return 0, errors.New("ambiguous foreign input path")
+		}
 		f.Inputs = append(f.Inputs, abs(p.Dir, arg))
 		return 1, nil
 	}
@@ -109,7 +136,7 @@ func (p *Plan) foreignArg(args []string) (int, error) {
 		} else {
 			continue
 		}
-		if value == "" || strings.ContainsAny(value, "\r\n") || opt == "-L" && strings.Contains(value, " ") {
+		if value == "" || parentTraversal(value) || strings.ContainsAny(value, "\r\n") || opt == "-L" && strings.Contains(value, " ") {
 			return 0, fmt.Errorf("unsupported directory for %s", opt)
 		}
 		if opt == "-L" {
@@ -261,8 +288,8 @@ func (p Plan) Key() string {
 		Host, Dir string
 		LinkCache string `json:",omitzero"`
 	}{p.Action, p.Foreign.Host, p.Foreign.Dir, p.Foreign.linkCache})
-	// v2 could miss a shadow beside the use of a macro defined elsewhere.
-	return store.Sum(append([]byte("gust-zig-foreign-v3\x00"), data...))
+	// v3 lost parent traversals and treated header aliases as copies.
+	return store.Sum(append([]byte("gust-zig-foreign-v4\x00"), data...))
 }
 
 // Local reports whether the action has to run on this machine.
@@ -320,18 +347,20 @@ func (p Plan) Recall(s *store.Store) (string, bool) {
 		if n.Result != resultKey(p.Key(), n.Facts) {
 			continue
 		}
-		stale := false // some metadata changed, but not the content
-		if !slices.ContainsFunc(n.Facts, func(f Fact) bool {
+		names := aliases{}
+		stale := false
+		match := true
+		for j, f := range n.Facts {
 			now, err := look(f.Path, &f)
+			if err != nil || now.Hash != f.Hash || names.first(now) != f.Alias {
+				match = false
+				break
+			}
 			stale = stale || now.Stamp != f.Stamp
-			return err != nil || now.Hash != f.Hash
-		}) {
+			n.Facts[j].Stamp = now.Stamp
+		}
+		if match {
 			if stale || i > 0 {
-				for j := range n.Facts {
-					if now, err := look(n.Facts[j].Path, &n.Facts[j]); err == nil && now.Hash == n.Facts[j].Hash {
-						n.Facts[j].Stamp = now.Stamp
-					}
-				}
 				// Losing this only costs time.
 				_ = p.saveNotes(s, slices.Concat([]Notes{n}, all[:i], all[i+1:]))
 			}
@@ -356,7 +385,7 @@ func resultKey(request string, facts []Fact) string {
 	var b bytes.Buffer
 	b.WriteString("result\x00" + request)
 	for _, f := range facts {
-		fmt.Fprintf(&b, "\x00%s\x00%s", f.Path, f.Hash)
+		fmt.Fprintf(&b, "\x00%s\x00%s\x00%s", f.Path, f.Hash, f.Alias)
 	}
 	return store.Sum(b.Bytes())
 }
@@ -378,9 +407,16 @@ func look(path string, known *Fact) (Fact, error) {
 		now.Hash = notFile
 		return now, nil
 	}
+	if parentTraversal(path) {
+		if real, err := filepath.EvalSymlinks(path); err != nil || real != filepath.Clean(path) {
+			return now, errors.New("ambiguous header parent path")
+		}
+	}
 	stamp := store.StampOf(info)
+	now.id = fileID{stamp.Dev, stamp.Ino}
 	if known != nil && known.Hash != "" && known.Stamp == stamp {
-		return *known, nil
+		now.Hash, now.Stamp = known.Hash, stamp
+		return now, nil
 	}
 	if hash, ok := contents.Load(stamp); ok {
 		now.Hash, now.Stamp = hash.(string), stamp
@@ -417,7 +453,7 @@ type observer struct {
 	p            Plan
 	t            Tool
 	start        time.Time
-	before       map[string]string // content of files before the compilation
+	before       map[string]inputState
 	facts        map[string]Fact
 	scanned      map[string]bool
 	names        map[string]map[string]bool // header name -> directories of files that use it
@@ -432,19 +468,19 @@ type observer struct {
 	libs         map[string]bool
 }
 
-// Before returns prior-note hashes so recently edited inputs count as known.
-func (p Plan) Before(s *store.Store) map[string]string {
-	known := map[string]string{}
+// Before captures content and identity so recently edited inputs count as known.
+func (p Plan) Before(s *store.Store) map[string]inputState {
+	known := map[string]inputState{}
 	if all := p.notes(s); len(all) > 0 {
 		for _, f := range all[0].Facts {
 			if now, err := look(f.Path, &f); err == nil {
-				known[f.Path] = now.Hash
+				known[f.Path] = inputState{now.Hash, now.id}
 			}
 		}
 	}
 	for _, path := range p.Foreign.Inputs {
 		if now, err := look(path, nil); err == nil {
-			known[path] = now.Hash
+			known[path] = inputState{now.Hash, now.id}
 		}
 	}
 	if p.Foreign.projectCache != "" && p.Foreign.projectCache != p.Cache {
@@ -454,7 +490,7 @@ func (p Plan) Before(s *store.Store) map[string]string {
 }
 
 // Observe builds result notes from Zig's verbose log, or returns a skip reason.
-func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[string]string) ([]Fact, error) {
+func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[string]inputState) ([]Fact, error) {
 	if r.Hit && p.Foreign.links {
 		return nil, errors.New("Zig took this result from its own cache")
 	}
@@ -544,6 +580,13 @@ func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[
 			}
 		}
 		for dir := range dirs {
+			if strings.HasPrefix(name, "../") {
+				// The directory must exist for the original lookup, even
+				// when Join would cancel it against the first parent.
+				if err := o.probe(dir + "/" + name); err != nil {
+					return nil, err
+				}
+			}
 			if err := o.probe(filepath.Join(dir, name)); err != nil {
 				return nil, err
 			}
@@ -554,12 +597,16 @@ func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[
 		facts = append(facts, f)
 	}
 	slices.SortFunc(facts, func(a, b Fact) int { return strings.Compare(a.Path, b.Path) })
+	names := aliases{}
+	for i, f := range facts {
+		facts[i].Alias = names.first(f)
+	}
 	return facts, nil
 }
 
 // library reports whether the request already covers a file of Zig itself.
 func (o *observer) library(path string) bool {
-	return strings.HasPrefix(path, o.t.Lib+"/")
+	return strings.HasPrefix(path, o.t.Lib+"/") && !parentTraversal(path)
 }
 
 // file notes a file that the result used.
@@ -586,7 +633,13 @@ func (o *observer) probe(path string) error {
 		return err
 	}
 	o.facts[path] = f
-	if f.Hash == "" || f.Hash == notFile || o.before[path] == f.Hash || strings.HasPrefix(path, o.p.Cache+"/") {
+	if prior, ok := o.before[path]; ok {
+		if prior != (inputState{f.Hash, f.id}) {
+			return fmt.Errorf("%s changed during compilation", filepath.Base(path))
+		}
+		return nil
+	}
+	if f.Hash == "" || f.Hash == notFile || strings.HasPrefix(path, o.p.Cache+"/") {
 		return nil // Zig names generated files after their content.
 	}
 	info, err := os.Stat(path)

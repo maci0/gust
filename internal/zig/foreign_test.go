@@ -47,6 +47,8 @@ func TestForeignArguments(t *testing.T) {
 		}
 	}
 	for _, flags := range [][]string{
+		{"sub/../test.c"}, {"-Ifoo/../include"}, {"-isystem", "../inc"}, {"-L", "sub/../lib"},
+		{"-cflags", "-iquote", "sub/../dir", "--", "a.c"},
 		{"-cflags", "-include", "x.h", "--", "a.c"}, {"-cflags", "-fplugin=x.so", "--", "a.c"}, {"-cflags", "-Wl,-T,x", "--", "a.c"},
 		{"-cflags", "-Xclang", "-load", "--", "a.c"}, {"-cflags", "-fprofile-use=x", "--", "a.c"}, {"-cflags", "-DWHEN=__DATE__", "--", "a.c"},
 		{"-cflags", "-std=c11", "a.c"}, {"-cflags", "@flags", "--", "a.c"}, {"-cflags", "-fsanitize-ignorelist=x", "--", "a.c"},
@@ -238,5 +240,74 @@ func TestNotesRefuse(t *testing.T) {
 	}
 	if _, err := p.Observe(Tool{Lib: "/zig/lib"}, Report{Inputs: []string{"\x01a.c", "\x01ok.h"}}, nil, time.Now(), nil); err == nil {
 		t.Error("trusted files written during the build")
+	}
+}
+
+func TestHeaderAliasNotes(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "main.c", "#include \"b.h\"\n#include \"a.h\"\n")
+	put(t, dir, "a.h", "#pragma once\n")
+	a, b := filepath.Join(dir, "a.h"), filepath.Join(dir, "b.h")
+	if err := os.Link(a, b); err != nil {
+		t.Fatal(err)
+	}
+	p, err := foreignPlan(t, dir, "build-obj", "main.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Foreign.Search = nil
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	remember := func() string {
+		t.Helper()
+		// A #pragma once skip may omit the other name from Zig's read list.
+		facts, err := observed(t, p, "", "main.c", "b.h")
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := resultKey(p.Key(), facts)
+		if err := p.Remember(s, facts, store.Result{Files: []store.File{{Path: "main.o", Hash: store.Sum(nil)}}}); err != nil {
+			t.Fatal(err)
+		}
+		if got, hit := p.Recall(s); !hit || got != key {
+			t.Fatalf("replay got %q, wanted %q", got, key)
+		}
+		return key
+	}
+	linked := remember()
+	before := p.Before(s)
+	if err := os.Remove(b); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "b.h", "#pragma once\n")
+	report := Report{Inputs: []string{"\x01main.c", "\x01b.h"}}
+	if _, err := p.Observe(Tool{Lib: "/zig/lib"}, report, nil, time.Now().Add(time.Hour), before); err == nil {
+		t.Fatal("accepted a link replaced by an identical copy during compilation")
+	}
+	if _, hit := p.Recall(s); hit {
+		t.Fatal("reused linked headers after copying")
+	}
+	if copies := remember(); copies == linked {
+		t.Fatal("alias relationship missing from result key")
+	}
+	if err := os.Remove(b); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a.h", b); err != nil {
+		t.Fatal(err)
+	}
+	if got, hit := p.Recall(s); !hit || got != linked {
+		t.Fatal("failed to recover the result for the original alias relationship")
+	}
+	// A stable content shortcut must retain the current identity too.
+	info, err := os.Stat(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := look(b, &Fact{Hash: store.Sum([]byte("#pragma once\n")), Stamp: store.StampOf(info)})
+	if err != nil || f.id != before[a].id {
+		t.Fatal("cached metadata lost file identity", err)
 	}
 }

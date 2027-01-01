@@ -41,6 +41,12 @@ sequenceDiagram
 
 `(Sortie command, gateway, session name, Gust executable)`: Gust upgrades open fresh sessions while old ones expire; different Zig versions share a session (re-checked per slot).
 
+### Offline worker status
+
+The [offline status check](../research/cli-standards.md#offline-status-at-0a1055b) exposed a missing provider comparison. Bind kept connections to a digest of the configured provider command, including the Sortie executable. Normalize default spellings and command whitespace. Include the digest when leasing a relay because one gateway can serve several providers and its idle inventory contains names alone.
+
+For `workers list`, ask the private keeper for matching sessions only. Match the gateway and provider before comparing worker names. Prefer an active lease over an idle duplicate. A missing keeper or a keeper without provider identity reports no matching sessions. Never launch a provider to inspect status or expose command arguments in the result.
+
 ### Failure rules
 
 - If cancellation or a timeout wins while the reply to a greeting is already buffered, the dial must discard the client together with its transport. Only a successful exchange may publish a reusable client.

@@ -19,6 +19,7 @@ Docs ship with the change so any fresh session can resume from them alone.
 | Feature design | `docs/designs/` ([template](../templates/design.md)) |
 | Architectural choice | `docs/decisions/` ([template](../templates/decision.md)) |
 | Repeatable procedure | `docs/cookbook/` ([template](../templates/cookbook.md)) |
+| Adapting another project's code and build for distribution | [Project guide](../templates/guide.md) |
 | User-facing behavior | [cli.md](../contracts/cli.md) or [configuration.md](../contracts/configuration.md) |
 | Running code map | [architecture/build.md](../architecture/build.md) |
 | Measurement | `docs/reports/` ([template](../templates/report.md)) |
@@ -76,7 +77,7 @@ On Linux, use an installed Mermaid CLI (`mmdc`), its headless Chromium and Bubbl
 )
 ```
 
-Expect two numbered SVGs per theme. Check that each has a title and description. Inspect the [distributed build](../../README.md#how-distributed-compilation-works) at 328 px and 830 px available width in both themes. Keep the two cache paths visible together and check that text stays legible with no clipping or overlap. Put protocol detail in the [full exchange](../architecture/build.md#one-compilation-across-the-network). Remove the generated previews after review.
+Expect two numbered SVGs per theme. Check that each has a title and description. Inspect both at 328 px and 830 px available width in both themes. Keep the reading direction consistent. Show the [distributed build](../../README.md#how-distributed-compilation-works) branching into independent compilations on different workers and joining into one executable. Keep the workers side by side and text legible with no clipping or overlap. Put protocol detail in the [full exchange](../architecture/build.md#one-compilation-across-the-network). Remove the generated previews after review.
 
 ## Publish it
 

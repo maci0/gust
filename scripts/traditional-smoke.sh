@@ -305,6 +305,22 @@ cp -R "$repo"/examples/rust/{Cargo.toml,Cargo.lock,src} "$stage/rust example/"
     fi
 )
 
+mkdir -p "$stage/calculator"/{add,mul}
+cp -R "$repo"/examples/rust-crates/{Cargo.toml,Cargo.lock,src} "$stage/calculator/"
+for library in add mul; do
+    cp -R "$repo/examples/rust-crates/$library"/{Cargo.toml,src} "$stage/calculator/$library/"
+done
+(
+    cd "$stage/calculator"
+    runlog calc.log "$gust" cargo build --release --locked --offline -j2
+    actual=$(./target/release/calc)
+    if [[ $actual != 42 ]]; then
+        printf 'expected 42 from the Rust calculator, got %s\n' "$actual" >&2
+        exit 1
+    fi
+    echo 'One Rust binary built from two library crates verified'
+)
+
 cat >Cargo.toml <<'TOML'
 [package]
 name = "gust_fixture"

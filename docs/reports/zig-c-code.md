@@ -14,7 +14,7 @@ date: 2026-12-31
 | Project | Zig | Build | Zig alone | With Gust |
 | --- | --- | --- | ---: | ---: |
 | 2 C files + libc | 0.17.1 | Clean | 827 ms | **49 ms** |
-| Same | 0.17.1 | Unchanged | 18.3 ms | **15.4 ms** |
+| 2 C files + libc | 0.17.1 | Unchanged | 18.3 ms | **15.4 ms** |
 | [lz4](https://github.com/allyourcodebase/lz4) (1 compile) | 0.17.1 | Clean | 2,191 ms | **61 ms** |
 | [zstd](https://github.com/allyourcodebase/zstd) (10 compiles) | 0.17.1 | Clean | 2,473 ms | **129 ms** |
 | [libpng](https://github.com/allyourcodebase/libpng) (2 compiles) | 0.16.0 | Clean | 1,438 ms | **993 ms** |
@@ -28,6 +28,52 @@ Three gaps found and fixed with tests:
 - C-only Zig modules without a `.zig` file fell back to Zig.
 - Module-level macros arrived outside C flags (also destabilizing downstream cache dirs until the static lib itself cached).
 - Linked static libraries appeared in Zig's read list and failed header scanning.
+
+## Header paths and file identity
+
+On 2027-01-01, [four stale replays](../research/zig-c-inputs.md#header-paths-and-file-identity) reproduced on Linux x86-64 with Zig 0.16.0 and 0.17.1 at `0a1055b`. The [regression fixture](../../internal/app/cobject_test.go) at `98dd171` matched fresh plain ReleaseSmall objects before and after each edit on both versions. Every comparison used a new Zig project cache and retained Gust's store.
+
+| Change | First result after edit | Repeat |
+| --- | --- | --- |
+| Replace a hard link or symlink with a separate identical copy | Local compile | Hit |
+| Replace an identical copy with a hard link | Local compile | Hit |
+| Create `sub` for `__has_include("sub/../optional.h")` | Local compile | Uncached |
+| Create the search directory `inc/sub` for `__has_include("../optional.h")` | Local compile | Hit |
+
+The [unit checks](../../internal/zig/foreign_test.go) also reject a link replaced during compilation and recover the original result after restoring an alias. [Parent checks](../../internal/zig/headers_test.go) reject traversal through a directory symlink that resolves to another file.
+
+The first conservative implementation at `5fca960` left Capstone's `X86Disassembler.c` uncached. After retaining verifiable leading parents, the [pinned survey](../cookbook/verification.md#survey-public-zig-projects) verified 47 installed paths and nine clean hits in one sample with two jobs and no workers. Capstone and Gifsicle each restored two actions, Expat four and libffi one. No clean compile or pass-through occurred. Five executables had the [known RUNPATH variation](zig-survey.md#linux-shared-library-consumers) between plain builds. Gust's clean and cold outputs agreed.
+
+The [verification checks](../cookbook/verification.md) passed with `GUST_TEST_ZIG=zig make check`, both Zig smoke runs, `make shimcheck` and all 61 changed statements covered. The compiler trace matched all 333 observed files on Zig 0.17.1 and 300 on 0.16.0 in ReleaseSmall. The [earlier 0.16 ReleaseFast procedure](../cookbook/verification.md) shared a 420 s limit with the 0.17.1 check and timed out after compiler selection. Only ReleaseSmall completed on 0.16.0. An initial translation test exceeded a 100 s package limit and passed in isolation and in the full suite. One Go worker binary comparison differed during concurrent commits. It passed again with the revision held fixed. The headless wrapper reported no systemd user session, so its cgroup limits were unavailable.
+
+Run the [five object checks](../cookbook/verification.md), then reproduce the survey from the checkout root.
+
+```sh
+make zigsurvey ZIGSURVEY_FLAGS="--public --samples 1 --check-shared"
+```
+
+Repeat the completed Zig 0.16 C comparison using the binary from the survey build.
+
+```sh
+scripts/headless.sh go run ./scripts/ccodecheck --zig zig16 --optimize ReleaseSmall
+```
+
+The isolated ReleaseFast rerun at `570b29c` with Zig 0.16.0 and four Go threads completed within its separate 16-minute limit. All 304 compiler observations appeared in the notes. The outputs matched plain Zig byte for byte, including the edit, undo and diagnostic checks.
+
+```sh
+GOMAXPROCS=4 scripts/headless.sh go run ./scripts/ccodecheck --gust bin/gust --zig zig16 --optimize ReleaseFast
+```
+
+### Cost of checking aliases
+
+The [existing benchmark](../../internal/zig/header_notes_bench_test.go) collects four facts with zero or 128 unrelated string constants. Medians of five alternating 300 ms samples per revision on a shared Ryzen 9 7950X, Go 1.27.5, one benchmark CPU. Time varied with other jobs. Both routes allocated 87 and 352 times per call respectively.
+
+| Constants | Time µs, baseline → fixed | Heap bytes, baseline → fixed |
+| ---: | ---: | ---: |
+| 0 | 51.24 → 54.45 | 10,877 → 11,261 |
+| 128 | 181.66 → 176.95 | 42,570 → 42,956 |
+
+These samples show a small increase in memory use and no consistent speedup. They exclude compilation and restoration. Run [the header benchmark](zig-survey.md#header-note-cost) at `0a1055b` and `98dd171` to compare.
 
 ## Explicit-target objects on Sortie
 

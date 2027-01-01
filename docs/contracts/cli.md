@@ -85,6 +85,8 @@ Each JSON trace line has an `event` field (filter stderr for lines starting with
 
 With `GUST_LINKER` enabled, `linker` events identify the compiler driver in `command`, the linker in `name` and the decision in `reason`. A `selected` event marks an attempted link. A later `default` with a retry reason means the project linker ran instead.
 
+For [native C and C++ links](../cookbook/traditional.md#native-links), `default` with reason `preserve archive order` keeps the project linker before any probe. This protects archive selection when a later input could introduce a new reference or whole-archive mode remains active.
+
 | Event | Meaning |
 | --- | --- |
 | `hit` | Restored from client cache |
@@ -113,11 +115,13 @@ For `gust zig build` on Linux x86-64, a direct Zig 0.17.1 installation can [boot
 
 For Bazel and Buck2, `pass` describes delegation of the whole invocation and `command` identifies the client. Gust's `--local` and `--no-cache` cannot disable a client's own executor or cache. Use native logs to determine where actions ran.
 
-Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinks, out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
+Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinked or out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 
 Workers also accept [selected stripped release-mode C objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) built by Zig for explicit x86-64 or AArch64 Linux musl targets. Debug and native C builds, links and system dependencies stay on the client.
 
 For local C compilation on Linux, Gust tracks [quoted include macros](../designs/zig-c-code.md#header-operands) defined in source or with `-D`. Adding a file beside the including source or in an earlier search directory invalidates a hit. A path used only as a string creates no dependency. Unresolved names, conflicting definitions and computed operands produce a `local` event with a reason and leave the result uncached.
+
+Gust [tracks header aliases](../designs/zig-c-code.md#header-paths-and-aliases) because `#pragma once` can process two identical copies differently from two names for one file. Leading parents such as `../config.h` require the actual lookup to agree with the cleaned path for each file found. Interior parents such as `sub/../config.h` leave the compilation uncached. Explicit C inputs and search directories with `..` pass through to Zig. Runtime paths such as `$ORIGIN/../lib` keep their original spelling and eligibility.
 
 On misses with C, C++ or assembly sources, Gust gives Zig a fresh local compiler cache. This prevents a [previous manifest](../research/zig-c-inputs.md#a-shadow-with-zigs-cache-retained) from hiding a new header. The global tool cache and requested output locations are unchanged.
 
@@ -153,7 +157,7 @@ Exit 1 **without** an error object means the command succeeded and found a probl
 
 ## Worker status
 
-`gust workers list` inspects state offline:
+`gust workers list` inspects the local keeper without connecting. A session must match the worker name, configured provider command and gateway. Changing the provider or `GUST_SORTIE` can leave the old session open until expiry while the new route shows `closed`.
 
 | Status | Meaning |
 | --- | --- |
@@ -179,7 +183,7 @@ gust cache prune --max-size 10G
 | `gust cache stats --worker NAME` | Inspect one enrolled worker's action records and blobs | 0 |
 | `gust cache prune --worker NAME --max-size SIZE` | Prune the selected worker to a one-time byte target | 0 |
 
-`SIZE` accepts bytes or `K`/`M`/`G`/`T`. `--json` outputs `path`, `actions`, `blobs`, `bytes` (plus `damaged` for `verify`, `removed_bytes` for `prune`/`clear`). `prune` and `clear` accept `--dry-run`. All four commands reject symlinks at the cache's `actions` or `blobs` directory. Verification, pruning and clearing check both directories before deleting anything.
+`SIZE` accepts bytes or `K`/`M`/`G`/`T`. `--json` outputs `path`, `actions`, `blobs`, `bytes` (plus `damaged` for `verify`, `removed_bytes` for `prune`/`clear`). Previews of `prune` and `clear` with `--dry-run` add `dry_run: true`. A missing local cache reports zero counts and bytes without creating the directory. All four commands reject symlinks at the cache's `actions` or `blobs` directory. Verification, pruning and clearing check both directories before deleting anything.
 
 Pruning keeps newer action records by modification time, counting shared outputs once. Local hits update usage timestamps at most daily. Worker records use write time. Evicted actions recompile. Recent blobs and interrupted writes have an hour of grace, so a worker can exceed the target until the next prune. Concurrent builds can change totals during a scan. Stats and prune reject linked action or blob directories.
 
