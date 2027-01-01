@@ -531,3 +531,31 @@ func TestUploadLinkedSystemTool(t *testing.T) {
 		t.Error("sent a compiler with other contents than its hash")
 	}
 }
+
+func TestCLibraryMismatchBeforeUpload(t *testing.T) {
+	client, server := testStore(t), testStore(t)
+	h, log := fakeTool(t, server)
+	conn := pair(t, server, h)
+	p := plan(t)
+	p.ToolID = h.ToolID
+	original := p.Args
+	p.Args = []string{"build-obj", "input.c", "-target", "aarch64-linux-musl", "-fstrip"}
+	if _, err := conn.Submit(client, p); !errors.Is(err, ErrAction) || !strings.Contains(err.Error(), "missing Zig C library") {
+		t.Fatalf("accepted C request without identity: %v", err)
+	}
+	p.CLibrary = store.Sum([]byte("wrong C library"))
+	if _, err := conn.Submit(client, p); !errors.Is(err, ErrAction) || !strings.Contains(err.Error(), "different Zig C library") {
+		t.Fatalf("expected C toolchain rejection: %v", err)
+	}
+	if server.Has(p.Files[0]) {
+		t.Fatal("worker accepted source before checking C library")
+	}
+	if _, err := os.Stat(log); !os.IsNotExist(err) {
+		t.Fatal("compiler ran on mismatch")
+	}
+	p.CLibrary = ""
+	p.Args = original
+	if _, err := conn.Submit(client, p); err != nil {
+		t.Fatalf("refusal broke the next action: %v", err)
+	}
+}

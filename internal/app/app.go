@@ -414,7 +414,7 @@ func (b *build) start(exe string, args []string) (int, error) {
 	if runner != nil {
 		return b.runGraph(runner)
 	}
-	p, err := zig.PlanCompile(b.tool, b.id, b.dir, args, false)
+	p, err := b.sources.Plan(b.tool, b.id, b.dir, args, false)
 	if err != nil {
 		return 0, err
 	}
@@ -440,6 +440,11 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		}
 	}
 	if hit, ok := b.store.Lookup(key); ok && recorded {
+		if p.CLibrary != "" {
+			if err := p.VerifySources(b.dir); err != nil {
+				return nil, "", err
+			}
+		}
 		reply, path, err := b.restore(p, hit, true, true)
 		if err == nil {
 			b.store.Touch(key)

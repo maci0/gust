@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -23,10 +24,15 @@ type Action struct {
 	Files   []store.File
 	// SourceDateEpoch is the client's validated setting, if any.
 	SourceDateEpoch string `json:",omitempty"`
+	// CLibrary identifies the full Zig distribution for portable C objects.
+	CLibrary string `json:",omitempty"`
 }
 
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
+	if a.CLibrary != "" {
+		return store.Sum(append([]byte("gust-zig-c-object-v1\x00"), data...))
+	}
 	// Previous worker archives may contain absolute, per-job member paths.
 	if len(a.Args) != 0 && a.Args[0] == "build-lib" {
 		return store.Sum(append([]byte("gust-zig-lib-v5\x00"), data...))
@@ -97,6 +103,22 @@ func PlanWorker(t Tool, a Action, dir string) (Plan, error) {
 		return Plan{}, err
 	}
 	return new(Sources).plan(t, a.ToolID, dir, append(slices.Clone(a.Args), "--listen=-"), true, a.SourceDateEpoch)
+}
+
+// PlanCObject reuses the connection's verified library, never a previous job's sources.
+func (shared *Sources) PlanCObject(t Tool, a Action, dir string) (Plan, error) {
+	if a.CLibrary == "" {
+		return Plan{}, errors.New("missing Zig C library identity")
+	}
+	if err := repro.ValidateSourceDateEpoch(a.SourceDateEpoch); err != nil {
+		return Plan{}, err
+	}
+	if err := shared.CheckCLibrary(t, a); err != nil {
+		return Plan{}, err
+	}
+	job := &Sources{Cache: shared.Cache}
+	job.full.Do(func() { job.id = a.CLibrary })
+	return job.plan(t, a.ToolID, dir, append(slices.Clone(a.Args), "--listen=-"), true, a.SourceDateEpoch)
 }
 
 func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, epoch string) (Plan, error) {
@@ -358,6 +380,9 @@ func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, 
 	}
 	if err == nil && p.Foreign != nil {
 		err = p.finishForeign(t, shared)
+		if err == nil {
+			p.tryCObject(id, src)
+		}
 	}
 	p.prepareOutput()
 	return p, err
@@ -429,7 +454,7 @@ func (a Action) CheckInputs(r Report, dir, cache string) error {
 		path := input[1:]
 		switch input[0] {
 		case 2:
-			if !inToolchain(path) {
+			if !inToolchain(path) && !(a.CLibrary != "" && fs.ValidPath(path) && strings.HasPrefix(path, "libc/include/")) {
 				return fmt.Errorf("unverified Zig library input %q", path)
 			}
 			continue

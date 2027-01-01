@@ -22,6 +22,9 @@ func (a Action) Compile(ctx context.Context, t Tool, dir, cache string, s *store
 	if err == nil {
 		err = a.CheckInputs(report, dir, cache)
 	}
+	if err == nil && a.CLibrary != "" {
+		result.Reply, err = relativeCInputs(result.Reply, dir)
+	}
 	if err != nil {
 		return store.Result{}, err
 	}
