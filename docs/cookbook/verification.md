@@ -51,6 +51,13 @@ scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test ./internal/app -r
 
 On Linux x86-64 the [generated project](#generated-zig-projects) links a program with `$ORIGIN/../lib`. The `library` phase edits the shared library. The consumer must relink locally, return the new value and hit in the `relinked` phase. Only the computed embed still passes through on a clean rebuild. The [planner tests](../../internal/zig/shared_object_test.go) also replace a versioned library under Zig's cache at the same size and modification time, remove it, restore it and check path order and unsafe inputs.
 
+Compare [direct links](../../internal/app/shared_object_test.go) with plain Zig, including a changed SONAME under the same filename, ordered RUNPATH edits and delegation of a text linker script disguised as a versioned shared object.
+
+```sh
+scripts/headless.sh env GUST_TEST_ZIG=zig go test ./internal/app -run '^TestSharedLinkELF$' -count=1
+scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/app -run '^TestSharedLinkELF$' -count=1
+```
+
 ## Generated Zig projects
 
 On Linux x86-64, run the [mixed graph](../designs/project-coverage.md) with plain Zig, local Gust and four simulated workers. The default is eight programs, seed 1 and four jobs. The checker fetches a generated local archive and runs the real worker protocol offline. It shares Zig's global tool cache and gives each run fresh project, Gust and simulated worker directories.
