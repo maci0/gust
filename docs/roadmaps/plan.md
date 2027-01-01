@@ -123,7 +123,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Go builds**. Distribute `compile`/`asm` via `-toolexec` (and `GOCACHEPROG`) using importcfg sources/embeds/exports while keeping Go cache, `cgo`, and link local; compare archives/binaries.
 - [ ] **C3 builds**. Whole-program caching by sources/libs/project/compiler, then evaluate `compile-only --emit-only` distribution.
 - [ ] **Fil-C builds**. After Clang workers, ship Fil-C compiler/headers/runtime by hash (strictly isolated from Clang objects).
-- [ ] **Hare builds**. [Driver research](../research/hare.md) and [design](../designs/hare.md). [Action tests](../../internal/harecompile/action_test.go) cover source and typedef invalidation and debug paths. [Worker tests](../../internal/worker/hare_test.go) cover isolated `harec` and QBE compilation and replay. Verify `gust hare build` including assembly and byte-for-byte plain output comparisons.
+- [ ] **Hare builds**. [Driver research](../research/hare.md) and [design](../designs/hare.md). [Action tests](../../internal/harecompile/action_test.go) cover source and typedef invalidation and debug paths. [Worker tests](../../internal/worker/hare_test.go) cover isolated `harec` and QBE compilation and replay. Verify [`gust hare build`](../cookbook/traditional.md#hare) against a public project.
 - [ ] **Build tool support**. Support or document non-applicability in [traditional.md](../cookbook/traditional.md) with public fixtures, plain comparisons, and traced local reasons:
 
   | Tools | Route |

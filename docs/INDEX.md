@@ -103,7 +103,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
-| [Hare compiler stages](designs/hare.md) | In progress |
+| [Hare compiler stages](designs/hare.md) | Implemented |
 
 ## Research
 

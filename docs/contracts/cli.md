@@ -22,6 +22,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
+| `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |
 | `gust workers set`, `list`, `check`, `disconnect`, `clear` | Manage trusted workers: [Sortie sessions](../cookbook/sortie.md) or [other machines](../cookbook/providers.md). `set` accepts `--rustc=/absolute/path/to/rustc`. `list` and `check` show the saved compiler and accept `--json` |
@@ -38,16 +39,16 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | Setting | Meaning |
 | --- | --- |
 | `--trace`, `-v`, `GUST_TRACE=1` | Report action keys, destinations, durations and totals |
-| `--trace=json` | Emit Zig and direct C, C++, Rust and Cosmopolitan action events on stderr. Zig also emits a summary. Use `--trace` for wrapper selection |
+| `--trace=json` | Emit Zig and direct C, C++, Rust, Hare and Cosmopolitan action events on stderr. Zig also emits a summary. Use `--trace` for wrapper selection |
 
 | `GUST_ZIG_SHIM` | Use the embedded shim by default. Set `go` for the Go fallback or an absolute path to a trusted test executable |
 | `--workers=NAMES`, `GUST_WORKERS` | Replace saved workers with a comma-separated list or `off`. Supply gateway and executable overrides again if needed |
 | `GUST_PROVIDER` | Reach workers with `sortie`, `ssh` or [your own command](../cookbook/providers.md) |
 | `--via=HOST`, `GUST_VIA` | SSH host that reaches the workers |
 | `GUST_SORTIE`, `GUST_WORKER_BIN` | Paths to the Sortie CLI on the gateway and a matching Linux amd64 Gust binary on the client |
-| `GUST_ROUTE` | Where Zig, C, C++ and Cargo jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
+| `GUST_ROUTE` | Where Zig, C, C++, Cargo and Hare jobs compile with workers enrolled. Use `auto`, `remote` or `local` |
 | `GUST_RUSTC` | Override the saved Rust compiler with an absolute executable path for this Cargo invocation |
-| `GUST_LOCAL_JOBS` | Client compiler slots for Zig, C, C++ and Rust with workers enrolled. `GUST_RUST_LOCAL_JOBS` overrides this for Cargo |
+| `GUST_LOCAL_JOBS` | Client compiler slots for Zig, C, C++, Rust and Hare with workers enrolled. `GUST_RUST_LOCAL_JOBS` overrides this for Cargo |
 | `GUST_KEEPALIVE` | How long an unused worker session stays open. `off` closes it with each build |
 | `GUST_WORKER_SLOTS` | Override the maximum number of concurrent streams per enrolled worker. See [configuration](configuration.md#environment-variables) |
 | `GUST_CONFIG` | Override the worker file under the user configuration directory |
@@ -60,7 +61,7 @@ See [configuration.md](configuration.md) for precedence, defaults, and file path
 | `SOURCE_DATE_EPOCH` | Validated per [reproducible-builds.org](../cookbook/reproducible-builds.md), keyed into Zig actions, forwarded to local and remote Zig compilers (malformed values pass through to the compiler), and preserved for traditional tools |
 | `BUILD_PATH_PREFIX_MAP` | Preserved verbatim for traditional build tools; never forwarded to remote Zig workers |
 
-Direct Zig, Cargo, GCC build and experimental Rebrew routes accept `--workers` and `--via`. Wrapped shells (`gust bash`, `gust zsh` and shells in `/etc/shells`) prepend a temporary shim directory for installed tools. Other commands use the original `PATH`. Shell shims forward worker selection flags only to Zig and Cargo. For Make, Ninja and CMake inside a shell, use saved enrollment or environment overrides. `--trace`, `--local` and `--no-cache` apply normally. Optional distcc uses saved enrollment or environment overrides. Lines ending in `[Zig shim]` come from the embedded binary.
+Direct Zig, Cargo, Hare, GCC build and experimental Rebrew routes accept `--workers` and `--via`. Wrapped shells (`gust bash`, `gust zsh` and shells in `/etc/shells`) prepend a temporary shim directory for installed tools. Shell shims forward worker selection flags only to Zig and Cargo. For Make, Ninja and CMake inside a shell, use saved enrollment or environment overrides. `--trace`, `--local` and `--no-cache` apply normally. Optional distcc uses saved enrollment or environment overrides. Lines ending in `[Zig shim]` come from the embedded binary.
 
 Each JSON trace line has an `event` field (filter stderr for lines starting with `{`):
 
