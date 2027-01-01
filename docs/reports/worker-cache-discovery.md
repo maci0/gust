@@ -2,7 +2,7 @@
 kind: report
 topic: worker cache discovery before and after
 audience: users, operators, contributors
-date: 2027-01-01
+date: 2027-01-02
 ---
 
 # Worker cache discovery
@@ -103,11 +103,28 @@ For each paired trial subtract the old hit rate from the new one. Show the distr
 
 ### Distributed comparison
 
-**[First 50 matched distributed pairs](cache-discovery/remote-candidate.jsonl).** On fresh clients the new route returned all 600 portable actions from cache. The previous version returned 303 and compiled 297 on workers. Both compiled 100 actions on the client. Reuse improved in every pair. Source uploads fell from 39,172 bytes to zero. The accepted action protocol used 4,658,771 bytes with discovery and the directory added 256,160 bytes, versus 5,071,326 bytes for the old route in total.
+**[100 matched distributed pairs](https://ywy50.github.io/gust/?route=remote).** All four VMs returned results in every first and fresh build. Fresh-client discovery returned all 1,200 portable actions from worker caches. The previous version restored 626 and compiled 574 on workers. Both versions compiled the remaining 200 actions on the client. The first [50 baseline trials](https://github.com/ywy50/gust/commit/2de281a) and [50 pairs](https://github.com/ywy50/gust/commit/6d58934) are unchanged.
 
-**Higher reuse did not shorten these builds.** The median fresh-client elapsed time increased from 3,997 to 4,903 ms and the 95th percentile rose from 4,991 to 7,006 ms. Median client CPU changed from 1,554 to 1,561 ms. Each build still retrieved outputs and the client still performed two local compilations. These observations cannot isolate which costs caused the difference. The remaining trials are in progress.
+| Fresh clients on the remote route | [Before](cache-discovery/remote-baseline.jsonl) | [With discovery](cache-discovery/remote-candidate.jsonl) |
+| --- | ---: | ---: |
+| Hits / all eligible actions | 626 / 1,400 (44.71%) | 1,200 / 1,400 (85.71%) |
+| Hits / completed worker actions | 626 / 1,200 (52.17%) | 1,200 / 1,200 (100%) |
+| Local / worker compilations | 200 / 574 | 200 / 0 |
+| Source bytes sent | 76,023 | 0 |
+| Output bytes received | 19,668,600 | 19,668,600 |
+| Action protocol bytes | 10,051,584 | 9,298,477 |
+| Directory payload bytes | 0 | 512,496 |
+| Directory requests / keys / verified discoveries | 0 / 0 / 0 | 1,542 / 1,200 / 1,200 |
+| Median client CPU, ms | 1,551 | 1,559 |
+| Median peak RSS, KiB | 209,686 | 209,650 |
+| Input / output blocks | 52,464 / 96 | 64 / 544 |
+| Median / 95th percentile elapsed, ms | 4,041 / 5,058 | 5,097 / 7,119 |
 
-**[All 100 distributed baseline trials](https://ywy50.github.io/gust/?route=remote).** All four VMs returned actions on every first and fresh build. In the fresh phase, ordinary worker selection restored 626 of 1,400 actions, or 44.71%. Among the 1,200 actions sent to workers, 52.17% hit. Workers compiled 574 and the client compiled 200. No retries or pass-throughs occurred. All 1,400 unchanged actions came from the client cache. [Per-phase observations](cache-discovery/remote-baseline.jsonl) include 76,023 source bytes uploaded and 10,051,584 action protocol bytes exchanged across the 100 fresh builds. The original [50 trials](https://github.com/ywy50/gust/commit/2de281a) are unchanged.
+Reuse improved in all 100 pairs. The median change was +42.86 percentage points, with a range from +21.43 to +64.29. The descriptive two-sided sign test gives p ≈ 1.58 × 10⁻³⁰. Both arms completed without retries or pass-throughs. No stale replies were observed in these runs. [Separate damage and outage tests](routing.md#two-isolated-workers) exercise those paths.
+
+**Higher reuse did not shorten these builds.** Action and directory bytes together fell 2.39%, yet the fresh-client phase took longer in 95 of 100 pairs. Its median elapsed time rose 26.15%. The process still retrieved the same amount of output and the client still compiled two actions per build. The study cannot isolate a cause from transport startup, protocol waits, transfer concurrency, filesystem state and unrelated host work. Worker CPU was not measured. Do not equate fewer compilations with a measured fleet-wide CPU saving.
+
+The first builds saw 397 → 400 worker hits, including common inputs. Warm rebuilds restored all 1,400 actions locally in both versions. The edit phase had 1,200 client hits, 100 worker hits and 100 worker compilations in each version. No forced-distribution observations enter the automatic sign test.
 
 In the first 34 complete baseline trials the client did every compilation despite four configured workers. A free client slot can beat gateway setup. Measure the cost of sending work to the fleet separately. Use the same four machines and four phases with `GUST_ROUTE=remote`, which sends portable jobs to workers and keeps local-only steps on the client. Use a separate seed range for this comparison. Do not assign objects to machines or prefill individual stores. Keep all trials including retries. Compare end-to-end times as well as hit rates against the automatic route. Each route has its own cache history. Forcing a route changes the experiment, so keep these figures outside the primary test.
 
@@ -140,6 +157,14 @@ Use the same compiler, target, flags, source sizes, job limits, worker slots and
 The [route comparison](https://ywy50.github.io/gust/#routes) keeps both versions and both live routes visible for the selected phase. The automatic and distributed experiments use separate keys for the numbered programs and run at different times. Read them as observations of two policies. Only before and after trials within the same experiment form statistical pairs. The X570 control uses different hardware and stays out of this table.
 
 For an overall view, sum hits and misses over all four phases on a single route. That gives the same weight to first builds, unchanged rebuilds, clean clients and edits. It describes this particular mix. A developer who mostly rebuilds in one checkout can see very different rates.
+
+| Equally weighted phases | Before, hits / misses | With discovery, hits / misses | Overall reuse |
+| --- | ---: | ---: | ---: |
+| Four VMs, automatic | 2,600 / 3,000 | 2,600 / 3,000 | 46.43% → 46.43% |
+| Same four VMs, remote | 3,723 / 1,877 | 4,300 / 1,300 | 66.48% → 76.79% |
+| X570 control, four processes | 2,983 / 2,617 | 3,627 / 1,973 | 53.27% → 64.77% |
+
+For the new version, the fresh-client median was 3.154 seconds on the automatic route and 5.097 seconds on the remote route. The corresponding median client CPU times were 4.315 and 1.559 seconds. Distributing work freed client CPU on this workload. Forcing remote execution to chase a higher hit rate is not a general speed recommendation.
 
 ### Two live workers
 
