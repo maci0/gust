@@ -55,6 +55,10 @@ The 80-program direct pilot failed because neither version compiled on a VM duri
 
 Both step 3 builds on both versions received worker results. Both revisions also had a local-only first build. These pilots establish that the workload can exercise the required path. They contribute **zero pairs** to the 100-pair study. The full study must demonstrate distribution again.
 
+### Participation during measurement
+
+The publication check rejected the first ten pairs as a standalone comparison. The baseline had a new worker compilation on four out of ten step 1 builds. The candidate had one on nine out of ten. Each version needed at least five. The runner retained all ten pairs, including the six baseline builds that compiled only on the client. Continuing to 100 pairs was planned in advance. Every subsequent check includes the entire prefix. No pilot or measurement was repeated to replace a local-only outcome.
+
 ## What each build starts with
 
 The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
