@@ -32,6 +32,8 @@ Use the existing wrapper, worker and trace settings. Add no mandatory project co
 
 Preserve explicit launchers and absolute compilers. Keep the original command for unsupported site options, conflicting paths, missing wrappers, disabled caching or alias setup failures. Preserve nested Gust handling and worker failure recovery. Leave cache keys and the shim protocol unchanged.
 
+Check the configured Ninja manifest with a bounded dry run before wrapping Meson. If regeneration is requested, pending or uncertain, leave the full command local so program discovery sees durable paths. For SCons, require a single stock compiler action from the object's suffix map. Leave unrelated builder commands alone even when they use a C source and an object target.
+
 ## Implementation steps
 
 1. Add command dispatch, completion, help, local delegation reasons, worker admission and the SCons hook. Test command arguments, bypass, wrapper settings, paths, existing sites, nested calls, status and missing tools.
