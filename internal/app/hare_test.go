@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
 	"gust/internal/fleet"
+	"gust/internal/rustcompile"
 	"gust/internal/store"
 )
 
@@ -68,6 +70,89 @@ func TestHareLaunchers(t *testing.T) {
 				t.Fatal("override ignored")
 			}
 		})
+	}
+}
+
+func TestHareRecovery(t *testing.T) {
+	if os.Getenv("GUST_WORKER_BIN") == "" || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("make harecheck supplies the native worker")
+	}
+	root := t.TempDir()
+	t.Setenv("GUST_CACHE_DIR", root+"/store")
+	s, err := store.Open(root + "/store")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &hareBuild{ctx: t.Context(), cache: s, paths: map[string]string{}, local: fleet.NewLocalSlots(1),
+		cfg: fleet.Config{Workers: []string{"gust-fixture"}, Route: "remote", WorkerSlots: 1,
+			Provider: "env -i HOME=" + root + "/{name} PATH=/usr/bin:/bin GOMAXPROCS=2 sh -c {script}"}}
+	defer func() {
+		if b.pool != nil {
+			b.pool.Close()
+			b.links.Close()
+		}
+	}()
+	for _, stage := range []string{"harec", "qbe"} {
+		tool, err := exec.LookPath(stage)
+		if err != nil {
+			t.Skip(err)
+		}
+		b.paths[stage] = root + "/" + stage
+		if err := os.Symlink(tool, b.paths[stage]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var local, recorded int
+	execLocal := func(context.Context) (store.Result, error) { local++; return store.Result{}, nil }
+	record := func(context.Context) (*rustcompile.Reply, error) { recorded++; return &rustcompile.Reply{}, nil }
+	run := func(stage string, args ...string) *rustcompile.Reply {
+		return b.compile(rustRequest{Compiler: b.paths[stage], Args: args}, execLocal, record)
+	}
+	run("qbe", "unknown.ssa")
+	run("harec", "-unsupported")
+	if b.err != nil || local != 2 {
+		t.Fatal("unexpected admission", b.err, local)
+	}
+	src, out := root+"/x.ha", root+"/x.ssa.tmp"
+	args := []string{"-a", "x86_64", "-M", root + "/", "-o", out, "-t", root + "/x.ssa.td.tmp", src}
+	if err := os.WriteFile(src, []byte("export fn main() void = bad;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run("harec", args...)
+	if recorded != 1 {
+		t.Fatal("compiler diagnostic did not return to the client")
+	}
+	if err := os.WriteFile(src, []byte("export fn main() void = void;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(out, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if run("harec", args...) != nil || local != 3 {
+		t.Fatal("failed install did not retry locally")
+	}
+	if err := os.Remove(out); err != nil {
+		t.Fatal(err)
+	}
+	// An unwritable record directory must not discard a verified build.
+	actions := filepath.Join(s.Dir, "actions")
+	if err := os.Remove(actions); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(actions, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if run("harec", args...) == nil {
+		t.Fatal("record write failure broke compilation")
+	}
+	if st, err := os.Stat(out); err != nil || st.Size() == 0 {
+		t.Fatal("unpublished compiler output")
+	}
+	if err := os.Remove(b.paths["qbe"]); err != nil {
+		t.Fatal(err)
+	}
+	if run("harec", args...) != nil || local != 4 {
+		t.Fatal("stale tool identity accepted")
 	}
 }
 
