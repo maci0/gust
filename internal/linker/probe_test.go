@@ -61,17 +61,26 @@ func TestProbe(t *testing.T) {
 				if next, err := Probe(t.Context(), driver, name); err != nil || next != flag {
 					t.Fatal(next, err)
 				}
+				// A broken temporary directory is invisible to the cached
+				// build path. Doctor must still try a fresh probe.
+				t.Setenv("TMPDIR", driver)
+				if err := Check(t.Context(), driver, name); err == nil {
+					t.Fatal("doctor reused a saved successful probe")
+				}
 			})
 		}
 	}
 }
 
 func TestRejectInvalidProbe(t *testing.T) {
+	if err := Check(t.Context(), "gcc", "lld"); err != errDriver {
+		t.Fatal(err)
+	}
 	ctx := t.Context()
 	if _, err := Probe(ctx, "gcc", "lld"); err != errDriver {
 		t.Fatal(err)
 	}
-	if _, err := probe(ctx, "/missing", "unknown", false); err == nil {
+	if _, err := probe(ctx, "/missing", "unknown", false, true); err == nil {
 		t.Fatal("accepted unknown linker")
 	}
 	if native(t.TempDir()) || hasBanner("lld\n/usr/bin/lld -v\nGNU ld 1.0", "lld") {
@@ -101,7 +110,7 @@ func TestRejectInvalidProbe(t *testing.T) {
 		t.Fatal("cached without user directory")
 	}
 	t.Setenv("PATH", t.TempDir())
-	if _, err := probe(ctx, file, "wild", false); err == nil {
+	if _, err := probe(ctx, file, "wild", false, true); err == nil {
 		t.Fatal("missing linker")
 	}
 }
@@ -127,14 +136,14 @@ func TestProbeIsolation(t *testing.T) {
 	if err := os.WriteFile(driver, []byte("#!/bin/sh\n/bin/cp /bin/false \"$7\"\necho LLD 1.0\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := probe(t.Context(), driver, "lld", false); err == nil || !strings.Contains(err.Error(), "run probe failed") {
+	if _, err := probe(t.Context(), driver, "lld", false, true); err == nil || !strings.Contains(err.Error(), "run probe failed") {
 		t.Fatal(err)
 	}
-	if _, err := probe(t.Context(), "/bin/true", "lld", false); err == nil || !strings.Contains(err.Error(), "link probe failed") {
+	if _, err := probe(t.Context(), "/bin/true", "lld", false, true); err == nil || !strings.Contains(err.Error(), "link probe failed") {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", driver)
-	if _, err := probe(t.Context(), driver, "lld", false); err == nil {
+	if _, err := probe(t.Context(), driver, "lld", false, true); err == nil {
 		t.Fatal("missing probe scratch directory")
 	}
 }

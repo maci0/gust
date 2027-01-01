@@ -59,6 +59,7 @@ func driverKind(ctx context.Context, path string) (bool, error) {
 		return false, errDriver
 	}
 	cmd := exec.CommandContext(ctx, path, "-v")
+	cmd.WaitDelay = time.Second
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.CombinedOutput()
 	return identifyDriver(string(out), err)
@@ -82,16 +83,26 @@ func identifyDriver(info string, err error) (bool, error) {
 // Probe returns a flag only after the requested driver has linked and run
 // both probes. A successful compiler exit alone could hide an ignored flag.
 func Probe(ctx context.Context, driver, name string) (string, error) {
+	return probeDriver(ctx, driver, name, true)
+}
+
+// Check revalidates the driver and linker without reading or writing marker files.
+func Check(ctx context.Context, driver, name string) error {
+	_, err := probeDriver(ctx, driver, name, false)
+	return err
+}
+
+func probeDriver(ctx context.Context, driver, name string, cached bool) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	clang, err := driverKind(ctx, driver)
 	if err != nil {
 		return "", err
 	}
-	return probe(ctx, driver, name, clang)
+	return probe(ctx, driver, name, clang, cached)
 }
 
-func probe(ctx context.Context, driver, name string, clang bool) (string, error) {
+func probe(ctx context.Context, driver, name string, clang, cached bool) (string, error) {
 	if !slices.Contains(Candidates, name) {
 		return "", errors.New("unknown linker")
 	}
@@ -107,9 +118,12 @@ func probe(ctx context.Context, driver, name string, clang bool) (string, error)
 	if clang {
 		flag = "--ld-path=" + path
 	}
-	marker := probeMarker(driver, path)
-	if data, err := os.ReadFile(marker); err == nil && string(data) == store.Sum([]byte(flag)) {
-		return flag, nil
+	var marker string
+	if cached {
+		marker = probeMarker(driver, path)
+		if data, err := os.ReadFile(marker); err == nil && string(data) == store.Sum([]byte(flag)) {
+			return flag, nil
+		}
 	}
 	dir, err := os.MkdirTemp("", "gust-link-")
 	if err != nil {
