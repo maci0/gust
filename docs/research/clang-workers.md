@@ -30,3 +30,7 @@ On 2027-01-01 Clang 23.1.7 accepted Linux 6.19's repeated, identical `--target=x
 ```sh
 scripts/headless.sh clang -### -c --target=x86_64-linux-gnu --target=x86_64-linux-gnu -m16 -march=i386 -x assembler-with-cpp /dev/null
 ```
+
+## Clock diagnostics
+
+On 2027-01-01, Clang 23.1.7 omitted the warning option name with `-fno-diagnostics-show-option`. Looking for `[-Wdate-time]` in messages then missed `__TIME__`. The preprocessor also accepts a clock macro through `-Wp,-D` and can construct one with token pasting. A dependency-only `-M` scan suppresses warnings. A private `-E -MD` scan with `-Werror=date-time` rejected even the pasted case by exit status. An explicit `-w` silenced that error.

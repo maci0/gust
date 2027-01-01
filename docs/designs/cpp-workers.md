@@ -46,6 +46,8 @@ Use the same Make, Ninja, CMake and package-build route for system `clang` and `
 
 [Kbuild real-mode assembly](../research/clang-workers.md#kbuild-real-mode-assembly) may repeat an identical target. Preserve both occurrences and reject conflicting ones. Admit Clang `-m16` only for preprocessed assembly with explicit `x86_64-linux-gnu` and matching `i386-unknown-linux-code16` stages. Compare the resulting i386 object without executing it.
 
+Check [clock expansion](../research/clang-workers.md#clock-diagnostics) by exit status during Clang dependency discovery without `SOURCE_DATE_EPOCH`. Keep warning suppression on the actual compile. Inspect every forwarded `-Wp,-D` macro alongside direct definitions. Reject uncertain reads before consulting the cache.
+
 ### Eligible commands
 
 Accept single-source `-c` compiles whose expanded `@file` args all belong to known option families:
