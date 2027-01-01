@@ -50,7 +50,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ### First Zig graph
 
-Measure and optimize [initial Maker setup](../designs/hot-path.md#first-maker-compilation) independently of the project. Check both Zig releases, stock fallback, runner invalidation, project flags, cold and warm outputs and resource use.
+[Initial Maker setup](../designs/hot-path.md#first-maker-compilation) uses the self-hosted backend on eligible Linux x86-64 clients. [Selection and fallback tests](../../internal/zig/maker_test.go) include byte parity with direct AArch64 cross-compiles on Zig 0.16.0 and 0.17.1. Compare [the isolated probe](../cookbook/performance.md#measure-maker-without-a-project) and rotated complete graphs with empty and populated compiler caches.
 
 ### Risks
 

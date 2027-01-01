@@ -108,6 +108,22 @@ scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.1
 scripts/headless.sh env GOMAXPROCS=4 go run ./scripts/routebench --gust "$PWD/bin/gust" --baseline "$baseline/gust" --parts 8 --routes plain-4,none-4@old,none-4 --rounds 3 --repeat 2 --fresh-global --out "$baseline/first-use.jsonl"
 ```
 
+### Measure Maker without a project
+
+On Linux x86-64 with direct Zig 0.17.1 and its bundled library, [BenchmarkFirstMaker](../../internal/zig/maker_test.go) gives each iteration a new Zig global cache. It times only compilation and probing of the installed build runner. The stock probe can take a minute. Keep the executable size alongside the timing.
+
+```sh
+scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=3 go test ./internal/zig -run '^$' -bench '^BenchmarkFirstMaker$' -benchtime=1x -timeout=5m
+```
+
+Run the [whole-graph comparison](#include-zigs-own-first-use) separately. To check compiler selection, project flags and exact output bytes, this test compares cold and repeated builds to a direct AArch64 Linux musl compile on both Zig versions. The foreign executables stay on disk.
+
+```sh
+for compiler in zig zig16; do
+    scripts/headless.sh env GUST_TEST_ZIG="$compiler" GOMAXPROCS=3 go test ./internal/zig -run '^TestRealBuildRunner$' -v -count=1 || exit 1
+done
+```
+
 ## 4. Avoid common mistakes
 
 - **Idle host:** never run concurrent benchmarks.

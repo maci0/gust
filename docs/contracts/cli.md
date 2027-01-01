@@ -86,6 +86,8 @@ For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when
 
 Tested on Zig 0.17.1 and 0.16.0. `hit` = cache restore; `local` = Gust-driven local compile; `pass` = delegated to Zig with `reason`.
 
+For `gust zig build` on Linux x86-64, a direct Zig 0.17.1 installation can [bootstrap Maker](../designs/hot-path.md#first-maker-compilation) with its self-hosted backend on first use. Project backend, optimization and target choices stay unchanged. Explicit runner, library and debug selections keep their usual paths. A failed bootstrap returns to Zig discovery before the graph starts.
+
 Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinks, out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 
 Workers also accept [selected stripped release-mode C objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) built by Zig for explicit x86-64 or AArch64 Linux musl targets. Debug and native C builds, links and system dependencies stay on the client.

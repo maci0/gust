@@ -58,6 +58,8 @@ Zig workers can compile stripped release-mode C objects for explicit x86-64 and 
 
 For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.
 
+Zig 0.17.1 can spend most of a first build compiling Maker before the first `script` event. On Linux x86-64 Gust can compile the installed Maker with Zig's self-hosted backend when the global object cache starts empty. Keep this setup separate from project action counts.
+
 ## Use Sortie workers
 
 Inspect enrolled workers first, or enroll explicitly allocated `gust-*` sessions:

@@ -52,7 +52,9 @@ The [first graph probe](../research/zig-and-scheduling.md#first-graph-on-an-empt
 
 Use Zig's one-shot compiler protocol, require a successful reply naming the installed Maker input, and run the existing unknown-option probe before launching the graph. Any failed bootstrap falls back to Zig discovery. A changed toolchain invalidates preflight. Never retry an executed graph. Keep bootstrap flags private and pass the same compiler shim, library, global cache, random seed and project arguments to Maker.
 
-Reuse only under the existing discovery and toolchain identities. A recently written runner requires content verification until its metadata settles. Recheck after removal, replacement, compiler or library edits and setting changes. Test real builds on both versions, including edits, diagnostics, explicit selections and cold versus warm routes. Report the isolated probe and full graph separately, with CPU, memory and disk costs.
+Reuse only under the existing discovery and toolchain identities. [Discovery](../../internal/zig/maker.go) inspects at most two object directory names. An absent or empty `o/` qualifies, as does one digest directory containing only the native CPU probe's files or no files yet. Zig writes `gust-maker` to its own global object cache. Regular `zig build` can still incur its own first setup cost.
+
+The [startup record](../../internal/zig/startup.go) checks the executable stamp and a SHA-256 digest for recent writes through the first settled read. [Tests](../../internal/zig/maker_test.go) cover selection, invalidation, failed probes and compile-only output parity on both Zig versions. [Measure](../cookbook/performance.md#measure-maker-without-a-project) the isolated probe and complete graph separately.
 
 ### 3. Check the toolchain faster
 
