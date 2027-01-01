@@ -28,7 +28,7 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ### Readiness review
 
-The owner authorized five reviewers for this check of the merged roadmap. Check Zig, scheduling and fleet operations, native linking and Rust, C and C++ targets, and the remaining languages and build tools. Cover installation, release and full-project requirements across these reviews. Record the verified scope, the open checks and the next dependency for each milestone.
+The owner authorized five reviewers for this check of the merged roadmap. The [verification record](../reports/readiness.md) distinguishes merged work from published releases. Correct the [reproduced output differences](../reports/readiness.md#priority-findings) before widening compiler eligibility. Confirm release readiness with the final candidate.
 
 ### Next steps
 
