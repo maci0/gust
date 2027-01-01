@@ -186,14 +186,25 @@ On 2027-01-01, Linux 6.19 `defconfig` cross-built for `aarch64-linux-gnu` with G
 
 The first phase recorded 3,224 remote actions before the Sortie relays closed and 119 C actions fell back locally. Kbuild resumed in place after both workers reconnected and recorded another 1,090 remote actions. Two late kallsyms assembly actions fell back when a relay closed again. The artifact comparison passed and the strict placement check rejected the transport fallback.
 
-The [cross-toolchain fixture](../cookbook/traditional.md#workers-for-c-and-c) separately matched 12 worker-built AArch64 objects and their depfiles against plain Make, restored 12 client hits, and verified remote recompilation and byte parity after a header edit.
+The [cross-toolchain fixture](../cookbook/traditional.md#workers-for-c-and-c) separately matched 12 worker-built AArch64 objects and their depfiles against plain Make, restored 12 client hits, and verified remote placement and byte parity after a header edit.
 
-Run the comparison in the background with the x86-64 kernel prerequisites, `aarch64-linux-gnu-gcc`, cross binutils, jq and a trusted kernel archive. The launcher keeps the build home private and uses Sortie's existing local state and SSH key lookup. An absolute host compiler keeps host actions outside the cross-compiler placement count. The verifier checks parity first, then reconciles Kbuild's `CC` object count with the trace. It permits `configs.c` to embed `kernel/config_data.gz` locally because GCC's dependency scan omits the `.incbin` input.
+During review on 2027-01-01 the same fixture ran with GCC 16.2.0, binutils 2.47 and four enrolled workers. It checked the machine type of every cross object. The workers handled 3, 4, 3 and 2 actions initially and three each after the header edit. Replay restored all 12 on the client. The native C and C++ control restored all 24 and used all four workers for the first and edited builds. The worker stores were retained, so remote placement can include worker hits.
+
+Run the comparison in the background with the x86-64 kernel prerequisites, `aarch64-linux-gnu-gcc`, cross binutils, GNU readelf, jq and a trusted kernel archive. The launcher keeps the build home private and uses Sortie's existing local state and SSH key lookup. An absolute host compiler keeps host actions outside the cross-compiler placement count. The verifier checks the reference ELF machine, compares artifacts, then reconciles a positive Kbuild `CC` object count with the trace. It permits one local `configs.c` action with the exact diagnostic for the embedded `kernel/config_data.gz` because GCC's dependency scan omits the `.incbin` input.
 
 ```sh
 GUST_WORKER_SLOTS=4 KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- \
   scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust "$KERNEL_ARCHIVE"
 ```
+
+To separate the plain reference from the worker run, prepare it once. The preparation records the target in `ref/target`. The comparison restores the compiler prefix and refuses to overwrite an existing trace.
+
+```sh
+LIVE=$(KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- scripts/headless.sh bash scripts/kernelwire/check.sh --prepare "$KERNEL_ARCHIVE")
+scripts/headless.sh bash scripts/kernelwire/live.sh --compare bin/gust "$LIVE"
+```
+
+The [offline audit](#live-kernel-placement) needs no cross environment. Older references without target metadata use the machine in `ref/vmlinux`. Conflicting metadata or explicit settings fail. [Regression fixtures](../../scripts/kernelwire/main_test.go) reject empty C inventories, wrong architectures, missing actions and repeated configuration exceptions. The full kernel figures above come from the original run. The review repeated the live Make fixtures and the saved-run logic on synthetic kernels.
 
 ## What changed on the wire
 

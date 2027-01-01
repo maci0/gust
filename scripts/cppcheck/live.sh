@@ -44,7 +44,11 @@ plain() {
     make -j4
     [[ $(find out -type f | wc -l) == $(($(wc -l <sources) * 2)) ]]
     if [[ -n ${CROSS_COMPILE:-} ]]; then
-        readelf -h out/c1.o | grep -q 'Machine:.*AArch64'
+        local header object
+        for object in out/*.o; do
+            header=$(readelf -h "$object")
+            grep -q 'Machine:.*AArch64' <<<"$header"
+        done
     fi
     sha256sum out/* >expected
 }
