@@ -2,14 +2,21 @@
 
 ## Unreleased
 
+## 0.10.0 - 2027-01-01
+
+### Upgrade
+
+- Zig library actions rebuild once to discard old archive entries. Other Zig cache keys are unchanged.
+
 ### Added
 
-- [`make projectcheck`](docs/cookbook/verification.md#generated-zig-projects) compares a generated multi-module Zig graph with plain Zig and reports uncached artifacts, reasons and worker placement. It also runs against packaged binaries in release rehearsal.
-- Zig build graph [JSON traces](docs/contracts/cli.md) identify the named artifact for each compiler pass-through.
+- Run `make projectcheck` from the source tree to compare a generated multi-module project with plain Zig. It checks output bytes, cache invalidation, diagnostics and worker placement on Zig 0.16.0 and 0.17.1. Release rehearsal runs it against the packaged binary.
+- On clean rebuilds Gust restored 68 of 70 compiler actions in the 64-program graph and 260 of 262 in the 256-program graph. The computed `@embedFile` path and the shared library consumer's `-rpath` still pass through to Zig.
+- Use `gust --trace=json zig build` to see the artifact name alongside the reason when Gust delegates a named build step to Zig.
 
 ### Fixed
 
-- Keep worker job paths out of Zig static archive member names. [Zig library actions](docs/designs/zig-workers.md#static-library-member-paths) rebuild once to discard older entries. Other Zig keys are unchanged.
+- Keep temporary worker paths out of Zig static archive member names so the generated libraries match the local builds byte for byte.
 
 ## 0.9.1 - 2027-01-01
 
