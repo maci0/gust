@@ -1,6 +1,7 @@
 package traditional
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -11,6 +12,42 @@ import (
 
 	"gust/internal/linker"
 )
+
+func TestLinkerDependencyFile(t *testing.T) {
+	f := setup(t)
+	driver, err := exec.LookPath("gcc")
+	if err != nil {
+		t.Skip(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.dir, "main.c"), []byte("int main(void){return 0;}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.env = append(f.env, "PATH="+os.Getenv("PATH"), "CCACHE_DISABLE=1", "TRACE=1")
+	plain := func(args ...string) {
+		cmd := exec.CommandContext(t.Context(), driver, args...)
+		cmd.Dir, cmd.Env = f.dir, f.env
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Skipf("linker dependency files unavailable: %v %s", err, output)
+		}
+	}
+	plain("-c", "main.c", "-o", "main.o")
+	args := []string{"main.o", "-o", "app", "-Wl,--dependency-file=link.d"}
+	plain(args...)
+	path := filepath.Join(f.dir, "link.d")
+	want, err := os.ReadFile(path)
+	if err != nil || !bytes.Contains(want, []byte("main.o")) {
+		t.Skip("linker produced no dependency record")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	f.env = append(f.env, "GUST_LINKER=lld")
+	_, trace := f.run(0, append([]string{"gcc"}, args...)...)
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, want) || !strings.Contains(trace, "preserve linker dependency file") {
+		t.Fatalf("dependency file changed or route missing: %v %s", err, trace)
+	}
+}
 
 func TestMain(m *testing.M) {
 	if IsLinkShim() {
