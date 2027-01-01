@@ -130,12 +130,14 @@ function renderPilots(){
       const first=p[arm].filter(r=>r.Phase==='first');
       return {max:Math.max(...first.map(compilingVMs)),repeat:p[arm].some(r=>r.Phase==='fresh'&&r.Workers>0)};
     });
-    const name=p.baseline[0].automatic.Workload==='json'?'JSON':'Small';
-    return [name+' · '+p.size,...sample.map(s=>s.max),...sample.map(s=>s.repeat?'Yes':'No'),
+    const workload=p.baseline[0].automatic.Workload;
+    const name=workload?'JSON':'Small';
+    const client=workload==='json-direct'?'5950X · Direct':'7950X · Gateway';
+    return [name+' · '+p.size,client,...sample.map(s=>s.max),...sample.map(s=>s.repeat?'Yes':'No'),
       sample.every(s=>s.max>=2&&s.repeat)?'Qualified':'Rejected'];
   });
   byId('attempts').innerHTML=table('Each row is a separate workload. The two VM columns measure new compilations. Step 3 checks whether any VM returned a result.',
-    ['Programs','VMs before','VMs after','Step 3 before','Step 3 after','Decision'],rows);
+    ['Programs','Client','VMs before','VMs after','Step 3 before','Step 3 after','Decision'],rows);
 }
 function renderMachines(rows){
   const panel=byId('proof');
@@ -166,8 +168,9 @@ function render(){
   byId('tag').textContent=routes[route][0]+' · '+status;
   byId('heading').textContent=phases[phase][0];
   const graph=rows[0][0]?.automatic;
-  byId('experiment').textContent=routes[route][1]+(graph?' This workload builds '+graph.Programs+
-    (graph.Workload==='json'?' Zig programs that parse JSON':' generated Zig programs')+' and six related actions.':'');
+  const host=graph?.Workload==='json-direct'?' The X570 client talks directly to four Sortie VMs. These are real VMs, separate from the local simulation.':'';
+  byId('experiment').textContent=routes[route][1]+host+(graph?' This workload builds '+graph.Programs+
+    (graph.Workload?' Zig programs that parse JSON':' generated Zig programs')+' and six related actions.':'');
   byId('setup').textContent=phases[phase][1]+(rows[0].length<published?
     ' Showing the first '+rows[0].length+' matched trials. The CSV includes all '+published+' baseline trials.':'');
   byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');

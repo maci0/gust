@@ -32,6 +32,29 @@ At 384 programs, the second baseline build distributed four new compilations ove
 
 **Extension recorded before further pilots.** Keep the JSON workload and every acceptance condition unchanged. Try 768 programs next, then the [project generator's](../../scripts/projectcheck/main.go) maximum of 1,024 if needed. No per-worker job settings, dispatch overrides or client delays. Preserve both attempts at each smaller size. Stop at the first qualifying size. Allow a longer total run timeout for the larger graphs without changing the timeout of any individual build.
 
+At 768 programs the [baseline](cache-discovery/pilot-768-baseline.jsonl) qualified. In one step 1 build two VMs completed three new compilations between them, and both step 3 builds received results from workers. The [candidate](cache-discovery/pilot-768-candidate.jsonl) failed. Its two step 1 builds received eight previously compiled results and only one new compilation from a worker. One qualifying version cannot start the measured comparison. The [selection table](https://ywy50.github.io/gust/?route=natural#pilots) shows both versions separately.
+
+### Direct access to the same VMs
+
+The 1,024-program baseline returned newly compiled work in both step 1 builds, but only one VM did so in each build. It failed the multi-worker check. A worker count across several builds cannot satisfy the requirement within a single build.
+
+**Separate topology, declared before testing.** Run both revisions on the Ryzen 9 5950X host running Sortie. Use the same four real VMs directly, without the original client's SSH hop. This differs from the earlier X570 simulation, which ran four ordinary processes with private local stores. It changes both the client and transport, so it cannot isolate a transport speedup or substitute for the original client's rejected pilots.
+
+Use the same JSON program generator with 80, 160, 320, 640 and then 960 programs. The distinct sizes keep the paired key ranges apart. Mark these observations with `Workload=json-direct`. Require all earlier rejected pilots and the same two-revision, multi-worker and step 3 checks. Keep automatic routing and client concurrency at their ordinary defaults. The only allowed provider is the live Sortie executable with four enrolled sessions. No simulated worker homes. Use a private client directory for the index. Leave the VM caches untouched. Run the same 100 matched pairs on the first qualifying workload. Include the host and connection type on the page.
+
+### Selected workload
+
+The 80-program direct pilot failed because neither version compiled on a VM during step 1. The **160-program JSON graph** was the first qualifying workload. The client ran on the X570 host and talked directly to the same four Sortie VMs. Both versions used default scheduling. We did not configure a job count, limit the number of local compilers, assign results or clear worker caches.
+
+| Step 1 of each direct pilot | VM 1 compiled | VM 2 compiled | VM 3 compiled | VM 4 compiled | Local compilations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Before](cache-discovery/pilot-160-baseline.jsonl), trial 1 | 0 | 0 | 0 | 0 | 166 |
+| Before, trial 2 | 1 | 2 | 0 | 0 | 163 |
+| [With discovery](cache-discovery/pilot-160-candidate.jsonl), trial 1 | 0 | 0 | 0 | 0 | 166 |
+| With discovery, trial 2 | 2 | 3 | 1 | 2 | 158 |
+
+Both step 3 builds on both versions received worker results. Both revisions also had a local-only first build. These pilots establish that the workload can exercise the required path. They contribute **zero pairs** to the 100-pair study. The full study must demonstrate distribution again.
+
 ## What each build starts with
 
 The **client** is the machine running the build. It has its own Gust cache. Each **worker** keeps a separate cache of results it compiled. An empty client cache says nothing about the workers. If nobody has ever compiled the exact inputs with the same compiler and settings, Gust must compile them.
@@ -125,6 +148,20 @@ GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -t
 ```
 
 Append `-automatic-pilots` to stop after the pilot checks. The driver writes separate JSONL files for each attempted size, then `natural-baseline.jsonl` and `natural-candidate.jsonl` under the study directory. Each `automatic` field records the build mode, revision label, graph size, pilot status and two arrays of four counts. Each position identifies one VM in enrollment order. `Compiles` counts accepted uncached remote actions. `Hits` counts accepted cached remote actions. They must agree with the trace totals and number of distinct workers. Never infer that a VM ran the compiler from a reservation, a cache lookup or an upload.
+
+If the gateway workloads all fail, run the same driver on the Linux x86-64 machine with direct access to the same Sortie sessions. Its private configuration must contain the same four workers in the same order and an absolute path to the installed `sortie`, without a gateway field or a slot override. Use the same binaries. Carry only the sanitized, complete gateway pilot files across to the second study directory. Set `XDG_CACHE_HOME` to a private directory while retaining the populated `ZIG_GLOBAL_CACHE_DIR`. The runner checks that the earlier attempts failed before allowing direct trials. A simulated provider, route override or missing earlier size blocks the run.
+
+To run without a checkout on the second host, compile the driver on the original client. Transfer the driver, the two versioned Gust binaries, the [headless wrapper](../../scripts/headless.sh) and the pilot files to the study directory on the second host. Keep the `baseline/bin/gust` and `candidate/bin/gust` paths. Keep machine-specific configuration private on each client.
+
+```sh
+scripts/headless.sh go test -trimpath -c -o .scratch/cache-study/meter ./scripts/projectcheck
+```
+
+Run from that directory on the second host after setting the private paths above. Save the log separately and use a bounded background task.
+
+```sh
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 ./headless.sh ./meter -test.timeout=7h55m -test.v -test.run '^TestAutomaticDistribution$' -automatic-study="$PWD"
+```
 
 Each size uses a separate seed range. Start with 130,000,000 plus 100,000 times the program count plus 211 times the trial number. Add 50,000 for pilot builds only. Add 97 to the candidate on odd trials or the baseline on even trials. Both programs in each pair have the same expected values. A new key for the numbered programs does not clear the shared caches.
 

@@ -133,7 +133,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
   **Next under efficient transfers and routing.** Measure worker startup, read-only stream opens, waiting for each holder and returning verified output separately. Test reusing a read stream and reducing directory round trips against this same workload. Preserve the cold local path and ordinary fallback. A higher hit rate alone does not justify changing automatic routing.
 
-- [ ] **Automatic distribution under load**. [Protocol](../reports/worker-cache-discovery.md#automatic-distribution-under-load) · [Scheduling](../designs/scheduling.md). Run 100 new pairs after both versions prove multi-worker compilation with ordinary defaults. Require pilot, sample and publication checks. Report results even if reuse or speed does not improve.
+- [ ] **Automatic distribution under load**. [Selected workload](../reports/worker-cache-discovery.md#selected-workload) · [Scheduling](../designs/scheduling.md). The runner rejected the first eleven workloads and accepted the 160-program direct Sortie pilot on both versions. Finish 100 separate matched pairs, check actual VM participation again and verify the public report. Report results even if reuse or speed does not improve.
 
 #### Discover verified Zig results
 

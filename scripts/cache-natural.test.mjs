@@ -16,6 +16,7 @@ function observations(arm,size,pilot,n=pilot?2:10) {
       const automatic={Arm:arm,Mode:'default',Programs:size,Pilot:pilot,
         Compiles:first?[1,0,0,2]:[0,0,0,0],Hits:fresh?[1,0,0,1]:[0,0,0,0]};
       if([48,96,192,384,768,1024].includes(size))automatic.Workload='json';
+      if([80,160,320,640,960].includes(size))automatic.Workload='json-direct';
       rows.push({...original,Trial:trial,Seed:seed,Phase:phase,automatic,workers_requested:4,
         ClientHits:phase==='warm'?size+6:0,WorkerHits:fresh?2:0,RemoteCompiles:first?3:0,
         LocalCompiles:size+6-(first?3:fresh?2:phase==='warm'?size+6:0),
@@ -111,6 +112,14 @@ test('a JSON workload cannot replace, skip, or be mixed with earlier pilots',()=
   assert.throws(change(96,'other'),/invalid observation/);
   assert.throws(change(64,'json'),/invalid observation/);
   assert.throws(()=>naturalStudy(pair(new Map(),48,true)),/out-of-order/);
+  assert.throws(change(80,'json'),/invalid observation/);
+  assert.throws(change(48,'json-direct'),/invalid observation/);
+  assert.throws(()=>naturalStudy(pair(new Map(),80,true)),/out-of-order/);
+  for(const size of [80,160,320,640,960]){
+    const study=naturalStudy(pair(pair(new Map(files),size,true),size,false));
+    assert.equal(study.natural.candidate[0].automatic.Workload,'json-direct');
+    pair(files,size,true,fail);
+  }
 });
 
 test('cohort must independently demonstrate distribution including an early compilation',()=>{
