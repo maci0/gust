@@ -155,7 +155,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Swift Package Manager, Xcode | Needs Swift and Clang support. Xcode also needs macOS workers |
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
-  | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
+  | Turborepo | Measure native addon compile steps separately from [whole-task caching](../research/cpp-and-linkers.md#native-node-tasks-in-turborepo). Compare plain, cold, local and worker builds through edits while preserving strict task environments. |
 
 ### 6. Cargo and Rust
 
