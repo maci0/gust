@@ -204,6 +204,10 @@ func TestRebrewWorkerCompilerFailureAndFallback(t *testing.T) {
 	if result := workers.compile(t.Context(), action); result.Decision != "local" {
 		t.Fatalf("lost worker did not fall back: %+v", result)
 	}
+	prepare(`printf '%s\n' '{"decision":"compiled","image":"` + image + `","exit_code":null}'`)
+	if result := workers.compile(t.Context(), action); result.Decision != "local" {
+		t.Fatalf("missing compiler status did not fall back: %+v", result)
+	}
 }
 
 func TestRebrewReadsCurrentInputsOnEveryInvocation(t *testing.T) {
@@ -335,6 +339,18 @@ func TestRebrewUpstreamOffer(t *testing.T) {
 	if got.Validate(offer) != nil || got.Stdout != reply.Stdout || got.Stderr != reply.Stderr {
 		t.Fatalf("valid worker result lost: %+v", got)
 	}
+	scriptWithStatus, err := os.ReadFile(peer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missingStatus := strings.Replace(string(scriptWithStatus), `"exit_code":0,`, "", 1)
+	if err := os.WriteFile(peer, []byte(missingStatus), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if exchange(offer).Decision != "local" {
+		t.Fatal("accepted valid-looking objects with no compiler status")
+	}
+	preparePeer(reply)
 	raw, err := os.ReadFile(requestLog)
 	if err != nil {
 		t.Fatal(err)

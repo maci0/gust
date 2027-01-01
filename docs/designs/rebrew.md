@@ -37,7 +37,7 @@ The [draft producer](../reports/rebrew.md#upstream-action-loopback) covers stage
 
 ## Upstream action transport
 
-[Rebrew PR #153](https://github.com/maci0/rebrew/pull/153) defines `REBREW_ACTION_SOCKET` for a private process tree. The draft benchmark socket remains compatible. Gust recognizes the upstream frame by its protocol tag and declines when no slot is free or the action exceeds the admitted limits. Closing the Rebrew connection cancels the worker attempt.
+[Rebrew PR #153](https://github.com/maci0/rebrew/pull/153) defines `REBREW_ACTION_SOCKET` for a private process tree. The draft benchmark socket remains compatible. Gust recognizes the upstream frame by its protocol tag and declines when no slot is free or the action exceeds the admitted limits. Closing the Rebrew connection cancels the worker attempt. Cancellation closes the result pipe even if a transport descendant retains stdout. Both worker protocols require an explicit compiler exit status.
 
 The first executor supports Verify's `/work` layout. A worker receives declared guest paths, the exact compiler command and sandbox environment, and digest-verified input bytes. Host locator paths remain on the client. The worker wire cap is 32 MiB per request and 64 MiB per response. Gust admits up to 64 objects directly under `/work` for Verify and checks the combined decoded object size against 40 MiB. Decline unrecognized environments, invalid worksets, other runner kinds, and incomplete or failed worker results. Rebrew runs declined actions natively.
 

@@ -1,10 +1,34 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestRebrewCancelWhileWriterOpen(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	defer reader.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- readRebrewResult(ctx, reader, new(any), 1024) }()
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("accepted incomplete frame after cancellation")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("worker slot stayed busy after cancellation")
+	}
+}
 
 func TestRebrewStockChildren(t *testing.T) {
 	root := t.TempDir()

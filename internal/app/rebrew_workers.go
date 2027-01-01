@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -234,8 +235,9 @@ func (w *rebrewWorkers) compileOffer(ctx context.Context, offer rebrewcompile.Of
 		return local
 	}
 	defer w.start(name)()
-	var result rebrewcompile.OfferResult
-	readErr := rebrewcompile.ReadFrame(stdout, &result, rebrewcompile.MaxOfferResponse)
+	// An absent or null exit code cannot certify a successful compilation.
+	result := rebrewcompile.OfferResult{ExitCode: -1}
+	readErr := readRebrewResult(ctx, stdout, &result, rebrewcompile.MaxOfferResponse)
 	if readErr != nil {
 		_ = cmd.Process.Kill()
 	}
@@ -275,8 +277,8 @@ func (w *rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action
 		return local
 	}
 	defer w.start(name)()
-	var result rebrewcompile.Result
-	readErr := rebrewcompile.ReadMessage(stdout, &result)
+	result := rebrewcompile.Result{ExitCode: -1}
+	readErr := readRebrewResult(ctx, stdout, &result, rebrewcompile.MaxMessage)
 	if readErr != nil {
 		cancel()
 	}
@@ -286,6 +288,14 @@ func (w *rebrewWorkers) compile(ctx context.Context, action rebrewcompile.Action
 	}
 	w.trace("rebrew_remote", name)
 	return result
+}
+
+func readRebrewResult(ctx context.Context, stdout io.ReadCloser, result any, limit int64) error {
+	// A descendant can retain the write end after the transport exits.
+	// Unblock the reader so the caller can Wait and return its worker slot.
+	stop := context.AfterFunc(ctx, func() { _ = stdout.Close() })
+	defer stop()
+	return rebrewcompile.ReadFrame(stdout, result, limit)
 }
 
 func (w *rebrewWorkers) start(name string) func() {
