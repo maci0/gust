@@ -67,6 +67,16 @@ Zig's [environment check](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/st
 | 0.17 builds its runner once per Zig install (independent of `build.zig`) | [0.17 notes](https://ziglang.org/download/0.17.0/release-notes.html) | Safe to memoize runner per install |
 | `zig build --listen=-` (editor protocol) and `--watch` (incremental) | 0.17 notes | Pass through to Zig |
 
+## Finding exact worker results
+
+Checked 2027-01-01 at `e86ac3d`. The [client](../../internal/app/app.go) has the full [portable action key](../../internal/zig/plan.go) before scheduling. A [worker](../../internal/worker/server.go) checks that key only after assignment. On a miss the same request permits a source upload and compilation. Sending such requests to several candidates could compile the same job several times.
+
+The [Remote Execution API](https://github.com/bazelbuild/remote-apis/blob/main/build/bazel/remote/execution/v2/remote_execution.proto#L143-L166) separates action lookup from execution. A read may return a missing result. [Bazel's cache model](https://bazel.build/remote/caching#overview) separates action records and file blobs. Gust's [store lookup](../../internal/store/store.go) checks record integrity and blob sizes. Worker verification additionally hashes the actual bytes. The [client transfer](../../internal/worker/wire.go) limits upload requests to declared inputs, verifies outputs before publication and checks the Zig reply against the planned action.
+
+An assignment rule cannot reveal an existing copy. A busy slot can put the result on another machine, a worker may have been replaced, or a valid entry may have been evicted. When only B holds `mul.o`, sending a simultaneous `add.o` request to B can also waste A's copy. Choosing among known holders together allows both transfers. A directory entry can become stale between selection and fetch. The worker must be able to decline without running Zig.
+
+The [existing transport](../../internal/fleet/gateway.go) multiplexes separate conversations on a trusted worker connection. The [cancellation API](https://pkg.go.dev/context#AfterFunc) can interrupt a blocked exchange. Stopping a callback does not wait for one already running, so a stream caught in cancellation cannot be returned as healthy. See [directory research](result-index.md) for discovery scope. End-to-end discovery cost and large-fleet throughput remain unverified.
+
 ## Worker reservations and enrollment
 
 Checked 2027-01-01 on Linux x86-64 at `0a1055b` with Go 1.27.5. The [scheduler](../../internal/fleet/schedule.go) grants a stream before waking the waiter. [Pool.do](../../internal/fleet/route.go) can then observe cancellation and return without passing that stream to a compiler or releasing it. In five offline runs with one Go processor, [synctest.Wait](https://pkg.go.dev/testing/synctest#Wait) established that a second job was queued before releasing the first slot and cancelling the pool context. All five left one busy stream and one active reservation after shutdown. This checks accounting only. No worker process started.

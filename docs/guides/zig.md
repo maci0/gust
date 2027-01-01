@@ -29,6 +29,10 @@ The two object files hold machine code. Neither runs by itself. Zig manages thei
 
 The [scheduler](../../internal/fleet/schedule.go) chooses a worker **before** that [worker checks its cache](../../internal/worker/server.go). Availability and load come first. Among equally loaded candidates, Gust [prefers more known input bytes](../../internal/fleet/pool_test.go). It tracks file hashes seen during this build. It has no fleet-wide list of finished objects and does not ask every worker about each job.
 
+**Planned change.** Gust will [look up which workers have returned a matching result](../designs/scheduling.md#discover-verified-zig-results) and ask those workers for a verified copy. If A and B have `add.o` and only B has `mul.o`, two requests ready together can use A for `add.o` and B for `mul.o`. If only B holds both, B can return both without compiling. No object belongs permanently to a worker.
+
+The [directory](../designs/result-index.md) will learn from successful transfers. A copy that has never been reported can still be missed. A worker that lost a file will decline the request so Gust can try another copy before compiling. A local hit will still require no worker connection. In automatic mode a free client slot can avoid opening a cold SSH gateway solely to search.
+
 ## In your project
 
 First inspect the compiler calls for a clean build. Keep your normal target, optimization and build options.

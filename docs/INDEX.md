@@ -69,6 +69,7 @@ audience: users, operators, contributors
 | Native ELF linker speed and compatibility | [GCC and Clang comparisons](reports/linkers.md) |
 | Session reuse savings | [Session measurements](reports/sessions.md) |
 | Cold worker connections and patch base copies | [Worker setup measurements](reports/worker-setup.md) |
+| Before and after worker cache discovery | [Comparison and measurement plan](reports/worker-cache-discovery.md) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |
 | Generated Zig builds and uncached actions | [Project coverage](reports/project-coverage.md) |
@@ -106,6 +107,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | Design | Status |
 | --- | --- |
 | [Compile Zig on Gust workers](designs/zig-workers.md) | In progress |
+| [Find an existing worker result](designs/result-index.md) | Planned |
 | [Cache Zig programs that use C](designs/zig-c-code.md) | In progress |
 | [One connection for any number of machines](designs/large-fleets.md) | In progress |
 | [Build on anything that can run a command](designs/providers.md) | In progress |
@@ -146,6 +148,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Uninstall](research/uninstall.md) | How can Gust verify which file is running? |
 | [Reaching machines](research/reaching-machines.md) | How do distcc, icecream, sccache and Remote Execution connect to their machines? |
 | [Worker cache maintenance](research/worker-cache.md) | Where should cache cleanup and its safeguards run? |
+| [Finding cached results](research/result-index.md) | Why must Gust find the exact output and still verify it on the worker? |
 | [Nix build inputs](research/nix.md) | How can a derivation include Gust without changing launcher policy? |
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
