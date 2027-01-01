@@ -81,6 +81,14 @@ func Run(ctx context.Context, driver string, args []string, opts Options) (int, 
 }
 
 func attempt(ctx context.Context, driver string, args []string, name, flag string, opts Options) int {
+	if !opts.Rust {
+		if lease := linkLease(ctx, lowLinkMemory(os.DirFS("/"))); lease != nil {
+			defer lease.Close()
+		}
+		if ctx.Err() != nil {
+			return 130
+		}
+	}
 	// Failed links can emit gigabytes of undefined references. Spool to
 	// anonymous files, discarding the first diagnostics on a project retry.
 	var output [2]*os.File
