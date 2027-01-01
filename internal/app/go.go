@@ -70,6 +70,13 @@ func runGo(ctx context.Context, opts options, args []string) int {
 	if len(cfg.Workers) == 0 || cfg.Route == "local" {
 		return plain("no active Go workers")
 	}
+	// Go includes compiler debugging settings in its action ID. Some request
+	// extra local files or change code generation after flag parsing.
+	for _, key := range []string{"GOCOMPILEDEBUG", "GOCLOBBERDEADHASH", "GOSSAFUNC", "GOSSADIR", "GSHS_LOGFILE", "DEBUG_TRACE_INLHEUR", "GODEBUG"} {
+		if os.Getenv(key) != "" {
+			return plain("preserving " + key)
+		}
+	}
 	var settings gocompile.Settings
 	data, err := exec.CommandContext(ctx, driver, "env", "-json", "GOFLAGS", "GOVERSION", "GOTOOLDIR", "GOOS", "GOARCH", "GOAMD64", "GOEXPERIMENT").Output()
 	if err != nil || json.Unmarshal(data, &settings) != nil || !goFlags(append(strings.Fields(settings.GOFLAGS), args[1:]...)) {

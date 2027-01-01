@@ -45,7 +45,7 @@ func TestGoDriverFallback(t *testing.T) {
 		}
 	}
 	run(127, "help")
-	if err := os.WriteFile(driver, []byte("#!/bin/sh\nif [ \"$1\" = env ]; then echo '{}'; exit 0; fi\nexit 7\n"), 0700); err != nil {
+	if err := os.WriteFile(driver, []byte("#!/bin/sh\nif [ \"$1\" = env ]; then echo '{}'; exit 0; fi\ncase \"$2\" in -toolexec=*) exit 66;; esac\nexit 7\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	run(7, "version")
@@ -58,6 +58,11 @@ func TestGoDriverFallback(t *testing.T) {
 	run(7, "build")
 	t.Setenv("GUST_WORKERS", "gust-unit")
 	run(7, "build")
+	for _, name := range []string{"GOCOMPILEDEBUG", "GOCLOBBERDEADHASH", "GOSSAFUNC", "GOSSADIR", "GSHS_LOGFILE", "DEBUG_TRACE_INLHEUR", "GODEBUG"} {
+		t.Setenv(name, "1")
+		run(7, "build", "-trimpath")
+		t.Setenv(name, "")
+	}
 	t.Setenv("SOURCE_DATE_EPOCH", "-1")
 	run(7, "build", "-trimpath")
 	t.Setenv("SOURCE_DATE_EPOCH", "1")
