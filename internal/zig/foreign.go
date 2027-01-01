@@ -43,17 +43,18 @@ type Notes struct {
 
 // Foreign holds what a foreign compilation adds to its action.
 type Foreign struct {
-	Host      string   // the native system and its C compiler
-	Dir       string   // debug information contains it
-	Inputs    []string // files named in the arguments, except Zig sources
-	Search    []string // header directories
-	Libs      []string // names of native libraries
-	LibDir    []string
-	defines   []string // command-line macros can supply quoted header names
-	linkCache string   // shared consumers can embed Zig's cache directory
-	links     bool     // the result comes from a linker
-	native    bool
-	whole     bool // the key covers the C and C++ parts of the Zig library
+	Host         string   // the native system and its C compiler
+	Dir          string   // debug information contains it
+	Inputs       []string // files named in the arguments, except Zig sources
+	Search       []string // header directories
+	Libs         []string // names of native libraries
+	LibDir       []string
+	defines      []string // command-line macros can supply quoted header names
+	projectCache string   // the build runner still generates inputs here on isolated misses
+	linkCache    string   // shared consumers can embed Zig's cache directory
+	links        bool     // the result comes from a linker
+	native       bool
+	whole        bool // the key covers the C and C++ parts of the Zig library
 }
 
 // bundled are the libraries that Zig can build itself.
@@ -216,6 +217,7 @@ func (t Tool) host() (string, error) {
 func (p *Plan) finishForeign(t Tool, shared *Sources) error {
 	f := p.Foreign
 	f.Dir = p.Dir
+	f.projectCache = p.Cache
 	f.links = p.Args[0] == "build-exe" || p.Args[0] == "test" || p.Args[0] == "build-lib" && slices.Contains(p.Args, "-dynamic")
 	var err error
 	// Zig compiles its bundled libc/libcxx/sanitizers from unreported sources.
@@ -444,6 +446,9 @@ func (p Plan) Before(s *store.Store) map[string]string {
 		if now, err := look(path, nil); err == nil {
 			known[path] = now.Hash
 		}
+	}
+	if p.Foreign.projectCache != "" && p.Foreign.projectCache != p.Cache {
+		p.Foreign.configHeaders(known)
 	}
 	return known
 }

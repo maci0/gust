@@ -188,7 +188,7 @@ func (s *sources) addC(root *os.Root, name string, seen map[string]bool, budget 
 // Read through the project root and reject replacements or writes between
 // discovery and hashing. The extra byte distinguishes growth from EOF.
 func readC(root *os.Root, name string, info fs.FileInfo) ([]byte, bool) {
-	in, err := root.Open(name)
+	in, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, false
 	}
