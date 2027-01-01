@@ -36,6 +36,24 @@ make projectcheck PROJECTCHECK_FLAGS="--jobs 2 --size 8"
 scripts/headless.sh go run ./scripts/projectcheck --zig zig16 --jobs 2 --size 8
 ```
 
+### Clean rebuild of 64 programs
+
+On 2027-01-01, `5ec8a1b` restored **70 of 70 actions** in the larger graph, including the executable with a concatenated embed path. Changing the embedded data without changing its size rebuilt the 64 numbered programs and that executable. Five unaffected actions hit. All installed files and program exit values matched plain Zig. The [checker](../../scripts/projectcheck/coverage.go) also verified the failure, concurrency, cross-target and cache invalidation cases.
+
+| Route | Cold build | Unchanged | Clean rebuild | Embed edit |
+| --- | ---: | ---: | ---: | ---: |
+| Plain Zig | 2,207 ms | 71 ms | 2,320 ms | 831 ms |
+| Gust on the client | 2,544 ms | 35 ms | 73 ms | 883 ms |
+| Gust with four simulated workers | 5,431 ms | 42 ms | 78 ms | 962 ms |
+
+The cold worker build sent 68 actions to workers and compiled two locally. The edit sent 65 actions to workers. The clean rebuild used only the client cache on both Gust routes. **The cold runs and embed edits took longer than plain Zig.** These single samples show which work disappeared on a clean rebuild. They cannot predict speed on a live fleet.
+
+Linux x86-64, Zig 0.17.1, Go 1.27.5, embedded shim, seed 1, 12 build jobs, populated Zig global cache, shared host. The race suite, Zig smoke and all eleven [reproducibility checks](../cookbook/reproducible-builds.md) also passed on this revision. Reproduce the graph comparison from the checkout root.
+
+```sh
+GOMAXPROCS=4 GUST_BUILD_SHIM=on make projectcheck PROJECTCHECK_FLAGS="--size 64 --jobs 12"
+```
+
 ## After caching shared library consumers
 
 On 2027-01-01 the [generated graph](../cookbook/verification.md#generated-zig-projects) restored **13 of 14** compiler actions (92.86%) on Zig 0.16.0 and 0.17.1, with eight programs, seed 1 and three jobs on Linux x86-64. Only the computed embed passed through. Both local builds and builds with four simulated workers matched every installed byte and program exit value from plain Zig. No live workers participated in this comparison.
