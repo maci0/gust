@@ -79,12 +79,12 @@ First (cold) builds still compile everything and add cache scan/store overhead (
 ```mermaid
 flowchart LR
     accTitle: One Zig build, three ways to get a compiled artifact
-    accDescr: Zig sends compile requests through Gust. Verified cache hits restore locally. Misses compile locally or overflow to enrolled workers. Zig links and runs on the client.
+    accDescr: Zig sends compile requests through Gust. Verified cache hits restore locally. Misses compile locally or overflow to enrolled workers. Tests and programs run on the client.
     Build([gust zig build]) -->|Compile request to Gust| Cache{Verified cache hit?}
     Cache -->|Yes| Restore[Restore cached artifact]
     Cache -->|Miss and local capacity| Local[Compile on this machine]
     Cache -->|Miss and overflow| Remote[Compile on an enrolled worker]
-    Restore --> Output([Zig receives artifact<br/>Links and runs locally])
+    Restore --> Output([Zig receives the artifact<br/>Tests and programs run locally])
     Local --> Output
     Remote -->|Verified output| Output
 
