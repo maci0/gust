@@ -33,6 +33,18 @@ Repeat the measurements independently of the [CLI preservation tests](../../inte
 GOMAXPROCS=2 scripts/headless.sh go test ./internal/fleet -run '^$' -bench '^BenchmarkRangeSelection$' -benchtime=8x -count=3
 ```
 
+### Automatic routing after failed setup
+
+On 2027-01-01 the [offline regression](../../internal/fleet/bootstrap_failure_test.go) held the only local slot while two jobs queued in sequence against 64 numbered workers. At `510cc77`, the first job exhausted the [entire selection](../research/zig-and-scheduling.md#failures-shared-by-an-entire-pool) on a shared binary, login or provider failure. At `c510aef`, each case reserved **one worker** and reported one failure in total. Invalid enrollment, missing SSH and unavailable temporary storage had the same bounded behavior. Both jobs obtained a local slot in order. Already reserved opens can still finish.
+
+A separate case removed the fixture provider after one successful connection. That stream still served the next request. The [individual outage case](../../internal/fleet/scale_test.go) continued to a healthy third worker. Eight focused race repetitions, the full fleet package race suite, vet and the four-stand-in Zig 0.17.1 fleet check passed. The strict profile exercised all 23 changed statements since `510cc77`.
+
+Repeat the shared and worker-specific failure checks without live infrastructure.
+
+```sh
+GOMAXPROCS=2 scripts/headless.sh go test -race ./internal/fleet -run '^Test(AutomaticSharedSetupFailure|AutomaticSetupFailureKeepsConnectedWorker|WaitingJobTriesAnotherMachine|GatewayDeadlineSurvivesQueueTurnover|BurstStartsGatewayImmediately|WithoutARelayWorkersConnectDirectly)$' -count=8 -timeout=90s
+```
+
 ## Cancellation during a greeting
 
 The [fleet failure](https://github.com/ywy50/gust/actions/runs/53142980186) on 2027-01-01 reached pool shutdown with a client and no transport. A [deterministic test](../../internal/fleet/bootstrap_test.go) cancels the context while writing the greeting and makes a complete peer reply available immediately. Before the fix this returned both a client and a cancellation error. The calling dial closed the transport on error, leaving the machine with a client that could neither be reused nor closed safely.
