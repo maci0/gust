@@ -3,6 +3,8 @@ package linker
 import (
 	"bytes"
 	"context"
+	"debug/elf"
+	"encoding/binary"
 	"errors"
 	"os"
 	"os/exec"
@@ -14,10 +16,20 @@ import (
 func TestEligibility(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
+	header := func(typ elf.Type, machine elf.Machine) string {
+		var h [64]byte
+		copy(h[:], elf.ELFMAG)
+		h[elf.EI_CLASS], h[elf.EI_DATA] = byte(elf.ELFCLASS64), byte(elf.ELFDATA2LSB)
+		binary.LittleEndian.PutUint16(h[16:18], uint16(typ))
+		binary.LittleEndian.PutUint16(h[18:20], uint16(machine))
+		h[elf.EI_VERSION], h[20] = 1, 1
+		return string(h[:])
+	}
 	for name, body := range map[string]string{
 		"main.c": "int main(void) { return 0; }", "nested.rsp": "@driver.rsp", "driver.rsp": "-fuse-ld=bfd",
-		"object.rsp": "\"one two.o\" -L lib -la -o result", "one two.o": "\x7fELF1234",
-		"lib.a": "!<arch>\n", "lib.so.1": "\x7fELF1234", "ldscript.so": "GROUP(lib.so.1)",
+		"object.rsp": "\"one two.o\" -L lib -la -o result", "one two.o": header(elf.ET_REL, host),
+		"lib.a": "!<arch>\n", "lib.so.1": header(elf.ET_DYN, host), "ldscript.so": "GROUP(lib.so.1)",
+		"cross.o": header(elf.ET_REL, elf.EM_ARM), "misnamed.o": header(elf.ET_DYN, host),
 		"thin.o": "BC\xc0\xde1234", "loop.rsp": "@loop.rsp", "short.o": "x", "unsafe.ld": "SECTIONS {}",
 	} {
 		if err := os.WriteFile(name, []byte(body), 0644); err != nil {
@@ -33,7 +45,13 @@ func TestEligibility(t *testing.T) {
 			t.Errorf("%q skipped: %s", args, reason)
 		}
 	}
-	for _, arg := range []string{"-c", "-M", "-S", "-E", "-fsyntax-only", "-fuse-ld=lld", "--ld-path=/usr/bin/ld", "-Bfoo", "-T", "-Wl,-Tscript", "-Wl,-plugin,x", "-Xlinker", "-Wl,-z", "-Wl,-rpath,@secret", "-Wl,--script=xx", "-Wl,@rsp", "-static-pie", "-static", "-m32", "-m64", "-specs=x", "-fplugin=xx", "-flto", "--target=arm", "--sysroot=/other", "-r", "@nested.rsp", "@loop.rsp", "@missing", "-", "short.o", "thin.o", "unsafe.ld", "ldscript.so", "missing.so", "-o", "--", "."} {
+	for _, arg := range []string{
+		"-c", "-M", "-S", "-E", "-fsyntax-only", "-fuse-ld=lld", "--ld-path=/usr/bin/ld", "-Bfoo", "-T",
+		"-Wl,-Tscript", "-Wl,-plugin,x", "-Xlinker", "-Wl,-z", "-Wl,-rpath,@secret", "-Wl,--script=xx", "-Wl,@rsp",
+		"-static-pie", "-static", "-m32", "-m64", "-specs=x", "-fplugin=xx", "-flto", "--target=arm", "--sysroot=/other", "-r",
+		"@nested.rsp", "@loop.rsp", "@missing", "-", "short.o", "thin.o", "unsafe.ld", "ldscript.so", "missing.so", "-o", "--", ".",
+		"cross.o", "misnamed.o",
+	} {
 		if reason := eligible([]string{"main.c", arg}); reason == "" {
 			t.Errorf("accepted %s", arg)
 		}
