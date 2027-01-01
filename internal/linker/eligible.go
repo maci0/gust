@@ -18,13 +18,23 @@ var simpleOption = regexp.MustCompile(`^-(O([0-3sgz]|fast)?|g([0-3]|gdb[0-3]?|dw
 
 var sharedName = regexp.MustCompile(`\.so(\.[0-9]+)*$`)
 
+const archiveOrder = "preserve archive order"
+
+type namedLibrary struct {
+	name  string
+	index int
+	whole bool
+}
+
 func eligible(args []string) string {
 	args, err := cppcompile.Expand(".", args)
 	if err != nil {
 		return "unsupported response file"
 	}
-	input := false
-	var dirs, libs []string
+	var input, whole bool
+	var dirs []string
+	var libs []namedLibrary
+	firstArchive, lastInput := len(args), -1
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch arg {
@@ -42,7 +52,7 @@ func eligible(args []string) string {
 				if strings.Contains(arg, ",--dependency-file") {
 					return "preserve linker dependency file"
 				}
-				if !linkOptions(arg[4:]) {
+				if !linkOptions(arg[4:], &whole) {
 					return "unsupported linker options"
 				}
 			case strings.HasPrefix(arg, "-fuse-ld"), strings.HasPrefix(arg, "--ld-path"), strings.HasPrefix(arg, "-B"):
@@ -55,42 +65,69 @@ func eligible(args []string) string {
 					return "unsupported link input"
 				}
 				input = true
+				lastInput = i
+				if !whole && filepath.Ext(arg) == ".a" {
+					firstArchive = min(firstArchive, i)
+				}
 			}
 		}
 		if dir, ok := strings.CutPrefix(arg, "-L"); ok {
 			dirs = append(dirs, dir)
 		} else if lib, ok := strings.CutPrefix(arg, "-l"); ok {
-			libs = append(libs, lib)
+			lastInput = i
+			libs = append(libs, namedLibrary{lib, i, whole})
 		}
 	}
 	if !input {
 		return "no link inputs"
 	}
-	if !projectLibraries(dirs, libs) {
-		return "unsupported project library"
+	// LLD may resolve a later reference from an earlier archive even
+	// when GNU ld would choose another definition or fail the link.
+	if firstArchive < lastInput || whole {
+		return archiveOrder
+	}
+	return projectLibraries(dirs, libs, lastInput)
+}
+
+func projectLibraries(dirs []string, libs []namedLibrary, lastInput int) string {
+	search := append(dirs, filepath.SplitList(os.Getenv("LIBRARY_PATH"))...)
+	for _, lib := range libs {
+		names := []string{"lib" + lib.name + ".so", "lib" + lib.name + ".a"}
+		if exact, ok := strings.CutPrefix(lib.name, ":"); ok {
+			names = []string{exact}
+		}
+		var resolved string
+		for i, dir := range search {
+			if dir == "" {
+				dir = "."
+			}
+			if strings.HasPrefix(dir, "=") || strings.HasPrefix(dir, "$SYSROOT") {
+				return "unsupported project library"
+			}
+			for _, name := range names {
+				// Preserve symlink/.. traversal in the driver's search path.
+				path := dir + "/" + name
+				if _, err := os.Stat(path); os.IsNotExist(err) {
+					continue
+				}
+				if !linkInput(path) {
+					return "unsupported project library"
+				}
+				if i < len(dirs) && resolved == "" {
+					resolved = path
+				}
+			}
+		}
+		// Only an explicit -L match establishes which file wins before
+		// the driver's implicit search directories.
+		if !lib.whole && lib.index < lastInput && !sharedName.MatchString(resolved) {
+			return archiveOrder
+		}
 	}
 	return ""
 }
 
-func projectLibraries(dirs, libs []string) bool {
-	for _, dir := range append(dirs, filepath.SplitList(os.Getenv("LIBRARY_PATH"))...) {
-		for _, lib := range libs {
-			names := []string{"lib" + lib + ".so", "lib" + lib + ".a"}
-			if exact, ok := strings.CutPrefix(lib, ":"); ok {
-				names = []string{exact}
-			}
-			for _, name := range names {
-				path := filepath.Join(dir, name)
-				if _, err := os.Stat(path); !os.IsNotExist(err) && !linkInput(path) {
-					return false
-				}
-			}
-		}
-	}
-	return true
-}
-
-func linkOptions(value string) bool {
+func linkOptions(value string, whole *bool) bool {
 	words := strings.Split(value, ",")
 	for i := 0; i < len(words); i++ {
 		word := words[i]
@@ -107,7 +144,12 @@ func linkOptions(value string) bool {
 			if v == "" || strings.HasPrefix(v, "-") || strings.HasPrefix(v, "@") {
 				return false
 			}
-		case "-v", "--as-needed", "--no-as-needed", "--whole-archive", "--no-whole-archive",
+		case "--whole-archive", "--no-whole-archive":
+			if joined {
+				return false
+			}
+			*whole = key == "--whole-archive"
+		case "-v", "--as-needed", "--no-as-needed",
 			"--start-group", "--end-group", "--gc-sections", "--no-undefined", "--build-id",
 			"--enable-new-dtags", "--disable-new-dtags", "--export-dynamic", "--hash-style", "-Bsymbolic":
 		default:

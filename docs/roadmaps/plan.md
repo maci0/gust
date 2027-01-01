@@ -160,6 +160,8 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### Native C and C++ linker selection
 
+- [x] **Preserve archive order**. [GCC and Clang regression tests](../../internal/traditional/linker_test.go) and [eligibility checks](../../internal/linker/run_test.go) verify the [native guard](../reports/linkers.md#archive-order). Competing definitions, missing symbols and named archives in response files retain project behavior. Whole archives and a trailing archive still allow LLD.
+
 [Doctor](../contracts/cli.md#installation-check) verifies opt-in linkers with [fresh probes](../../internal/linker/probe_test.go) and [per-driver diagnostics](../../internal/app/doctor_linker_test.go).
 
 [`GUST_LINKER`](../cookbook/traditional.md#native-links) opts into local GCC and Clang links. [Driver tests](../../internal/traditional/linker_test.go) cover project choices, Make, Ninja and CMake forwarding. [Failure tests](../../internal/linker/run_test.go) cover retry, cancellation and library exclusions. [Real GCC and Clang objects and archives](../../internal/linker/archive_test.go) keep implicit LTO on the project linker. Compare [compile-only dispatch costs](../reports/delegation.md#compile-only-dispatch-with-native-linker-selection) separately from [ELF qualification and link measurements](../reports/linkers.md). Remaining work includes limiting concurrent links on low-memory clients and checking debug info with GDB and perf.

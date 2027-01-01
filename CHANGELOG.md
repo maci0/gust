@@ -10,6 +10,7 @@
 - Cancelling a queued job just after worker assignment now releases the unused slot and clears its active count.
 - `gust workers list` distinguishes same-named workers on different provider commands, including those behind a shared SSH gateway.
 - Before first use, local cache verification and cleanup now report zero damage or removable bytes. Previews retain `dry_run: true` and leave the directory absent.
+- Opt-in C and C++ linking preserves the project linker when [archive order](docs/reports/linkers.md#archive-order) could change which definition runs or hide an undefined reference.
 
 ### Changed
 

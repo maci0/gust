@@ -66,3 +66,29 @@ The [native Rust fixture](rust-links.md) used LLD by default and saw no gain fro
 Two shared libraries and a PIE exercise TLS, weak imports, constructor order, exception unwinding, versioned symbols, duplicate archive basenames and dynamic search paths. Check application symbols, interpreter, dependencies, SONAME, RUNPATH, RELRO, non-executable stack, build ID and observed output against the default. A separate executable repeats one object name and requires its constructor twice.
 
 Wild 0.11.0 weakened a strong undefined reference to a weak shared-library definition. It also coalesced repeated object paths and ran a constructor once. Direct mode uses the original linker for those cases. Add `-link-raw-wild` to expose the incompatibility directly. Instrumented mode requires the corresponding default-linker trace and unchanged behavior. No timing threshold can override a failed check.
+
+## Archive order
+
+The [driver regression](../../internal/traditional/linker_test.go) compares native GCC and Clang against Gust. It needs Linux, GNU `ar`, LLD and the compiler drivers. Check that both driver subtests ran.
+
+```sh
+scripts/headless.sh go test -count=1 -v -run '^TestNativeArchiveOrder$' ./internal/traditional
+```
+
+On 2027-01-01, Linux x86-64, GCC 16.2.1, Clang 23.1.7, GNU ld 2.47, LLD 23.1.7. The [unprotected route](../research/cpp-and-linkers.md#archive-search-order) failed three cases per driver at `454c8b6`. At `e83e7af` the same cases passed for `auto`, `lld`, `mold` and `wild`. The guard ran before probing any candidate. Only LLD was installed.
+
+| Inputs | Before with automatic LLD | After | Plain driver |
+| --- | --- | --- | --- |
+| First archive, caller, second archive | Program returned 1 | Program returned 2 | Program returned 2 |
+| First archive, caller | Link succeeded | Original error and exit 1 | Undefined reference, exit 1 |
+| Named archives around a wrapper in a response file | Program returned 1 | Program returned 2 | Program returned 2 |
+
+With explicit LLD, the caller followed by a single archive returned 2 and a whole archive followed by its caller returned 1, matching plain builds. Both traces confirmed LLD without retry. These tests cover explicit driver inputs. They do not establish equivalence for all runtime libraries a driver may add.
+
+At `6d3cdbb`, Go 1.27.5 and Zig 0.17.1 passed `GUST_TEST_ZIG=zig make check`, `make smoke`, `make traditional-smoke` and `make shimcheck`. The [strict coverage check](../cookbook/verification.md#review-test-coverage) exercised all 39 changed statements against `0a1055b` and all of `internal/linker`. The first handbook check flagged an unassigned roadmap item. Linking the passing tests and closing the item resolved it.
+
+The native matrix also passed with both driver families and the embedded shim. Reproduce the compatibility check with an existing native build.
+
+```sh
+scripts/headless.sh go test -count=1 -timeout 120s -v ./scripts/linkcheck -link-drivers=gcc,clang -linkers=lld -link-sizes=1,16 -link-rounds=2 -link-gust="$PWD/bin/gust"
+```
