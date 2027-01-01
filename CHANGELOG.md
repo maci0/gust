@@ -4,6 +4,7 @@
 
 ### Added
 
+- Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
 - [`make projectcheck`](docs/cookbook/verification.md#generated-zig-projects) compares a generated multi-module Zig graph with plain Zig and reports uncached artifacts, reasons and worker placement. It also runs against packaged binaries in release rehearsal.
 - Zig build graph [JSON traces](docs/contracts/cli.md) identify the named artifact for each compiler pass-through.
 

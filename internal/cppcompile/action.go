@@ -306,7 +306,7 @@ func (a Action) Validate(b Bundle) (Invocation, error) {
 	if a.ToolID != b.Key() || store.Validate(a.Files) != nil || len(a.Dirs) > store.MaxFiles || len(a.Links) > store.MaxFiles {
 		return p, errors.New("invalid GCC action manifest")
 	}
-	if p.Native != (a.Native != nil) || a.Native != nil && !a.Native.valid() {
+	if p.Native != (a.Native != nil) || a.Native != nil && (b.cross() || !a.Native.valid()) {
 		return p, errors.New("invalid native CPU options")
 	}
 	for _, kv := range a.Env {

@@ -439,6 +439,9 @@ func parseSearch(log string) (search, error) {
 func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []string, p Invocation) (Action, func() error, error) {
 	a := Action{Dir: dir, ToolID: t.Key(), Args: args, Env: append(slices.Clone(env), "PWD="+dir)}
 	if p.Native {
+		if t.cross() {
+			return Action{}, nil, errors.New("native CPU options are unsupported for cross GCC workers")
+		}
 		n, err := t.native()
 		if err != nil {
 			return a, nil, err

@@ -53,8 +53,6 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ## Work queue
 
-- [ ] **AArch64 Linux kernel comparison.** Build stock Linux `defconfig` with `ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-`, compare the wrapped and plain builds at the same path, and verify worker placement independently of artifact parity.
-
 Run `make plan` at session start, after every checkpoint, and on context resume. Finish code, tests, and docs per task, commit and push, and mark `[x]` only with linked evidence.
 
 ### 1. Compiler boundary and correctness
@@ -106,7 +104,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 - [ ] **Arch Linux packages**. `gust makepkg` behaves like `makepkg` and sends eligible C and C++ compiles to workers. Compare package contents with plain builds. **Remaining:** Rust crates of a package, including `target-cpu=native`.
 - [ ] **Linux kernel builds**. `gust make` and `gust make LLVM=1` distribute the C and assembly compile steps of a mainline kernel, in the source tree and with `O=`. Kbuild keeps control of generated headers, host tools, `objtool`, archives, links, module signing and dependency files. Handle its `-Wp,-MMD` options, response files and per-file flags. Keep steps that use GCC plugins or write other outputs local with a traced reason, and measure how much work Clang LTO moves into the local link. Compare every object, `vmlinux` and the modules with a plain build of the same configuration, with fixed `KBUILD_BUILD_*` values, for both GCC and LLVM. A no-op rebuild must compile nothing.
   - Verified Linux 6.19 in-tree GCC defconfig through `vmlinux` with a [cold local worker fixture](../reports/wire.md#kernel-build) and [four live Sortie workers](../reports/wire.md#live-kernel-placement). Full assembly coverage, LLVM, separate output trees, modules and no-op checks remain open.
-- [ ] **Cross-compiling C and C++**. Distribute prefixed GCC compilers such as `aarch64-linux-gnu-gcc`, and Clang with `--target` and `--sysroot`. Select them through `CROSS_COMPILE`, compiler variables, Autotools `--host` and CMake toolchain files. Send the cross compiler, its assembler and the sysroot headers by hash, and include the target and sysroot in the action key. The [current aliases](../cookbook/traditional.md#make-and-ninja) skip prefixed names. Compare objects with local cross builds for AArch64 Linux with both compilers, MinGW-w64 and a bare-metal Arm target. Include an AArch64 kernel. Foreign outputs stay compile-only.
+- [ ] **Cross-compiling C and C++**. [AArch64 GCC Make fixture](../cookbook/traditional.md#workers-for-c-and-c) verified placement on two workers, byte parity, cache replay and header invalidation using the client compiler, assembler and target headers. [AArch64 kernel evidence](../reports/wire.md#aarch64-kernel-cross-build). Remaining: Clang with `--target` and `--sysroot`, other prefixed GCC drivers, Autotools `--host`, CMake toolchains, MinGW-w64 and bare-metal Arm. Foreign outputs stay compile-only.
 - [ ] **Faster C and C++ linking**. [Design](../designs/linking.md). Measure installed linker options end to end. Preserve the project default and explicit selections. Offer verified opt-in acceleration where compatible, trace the choice, check native outputs, symbols, libraries and failure handling, and leave unsupported cross links untouched.
 
 ### 5. More compilers
