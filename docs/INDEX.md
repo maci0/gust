@@ -69,6 +69,7 @@ audience: users, operators, contributors
 | Native ELF linker speed and compatibility | [GCC and Clang comparisons](reports/linkers.md) |
 | Session reuse savings | [Session measurements](reports/sessions.md) |
 | Cold worker connections and patch base copies | [Worker setup measurements](reports/worker-setup.md) |
+| Before and after worker cache discovery | [Comparison and measurement plan](reports/worker-cache-discovery.md) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |
 | Generated Zig builds and uncached actions | [Project coverage](reports/project-coverage.md) |
@@ -106,6 +107,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | Design | Status |
 | --- | --- |
 | [Compile Zig on Gust workers](designs/zig-workers.md) | In progress |
+| [Find an existing worker result](designs/result-index.md) | Planned |
 | [Cache Zig programs that use C](designs/zig-c-code.md) | In progress |
 | [One connection for any number of machines](designs/large-fleets.md) | In progress |
 | [Build on anything that can run a command](designs/providers.md) | In progress |
