@@ -31,6 +31,10 @@
 
 ### Added
 
+- [Caveats](https://ywy50.github.io/gust/?tab=caveats) brings together worker traffic, missed work, slower builds and tradeoffs from earlier releases.
+
+- The [sustained load tab](https://ywy50.github.io/gust/?tab=sustained) separates the four-VM pilot and its participation checks from the earlier cache comparison.
+
 - Route eligible [preprocessed assembly in CMake](docs/reports/cpp-workers.md#cmake-assembly) to direct workers in new native Linux Ninja and Unix Makefiles trees.
 - [`gust uninstall`](docs/contracts/cli.md#uninstall) previews the running Linux user installation. With `--yes` it removes only a verified `~/.local/bin/gust`, preserving settings, caches and worker state.
 - `gust workers set --ranges gust-01..gust-04` enrolls a numeric interval without discovering sessions. Native worker pools resolve names on demand. Existing names with dots stay literal.

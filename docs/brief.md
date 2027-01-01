@@ -14,6 +14,7 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 
 | Requirement | Home |
 | --- | --- |
+| Publish a separate sustained-compilation tab on GitHub Pages before the live pilot. Only start 100 new matched pairs if both revisions send at least 25% of useful new work to workers and all four VMs compile alongside a busy client. Keep a separate overview of costs and limitations across experiments and implementations, including the 8.54× protocol traffic increase. | [Work queue](roadmaps/plan.md#sustained-compilation) |
 | Check the full roadmap against the merged code and test evidence. Distinguish verified behavior from release readiness. | [Readiness review](roadmaps/plan.md#readiness-review) |
 | Transparent distributed compilation and caching for Zig. **Zig comes first**, before C, C++ and Rust, in the code, the plan and the documentation. | [Zig workers](designs/zig-workers.md) · [Architecture](architecture/build.md) |
 | Automatically find the workers that hold a requested cached result, even with an empty client cache. Never assign results to preferred workers. Support two workers through a billion and beyond without polling the fleet. Keep every reported copy discoverable. | [Result directory](designs/result-index.md) · [Scheduling](designs/scheduling.md#discover-verified-zig-results) |
