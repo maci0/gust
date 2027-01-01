@@ -5,7 +5,30 @@ audience: users, contributors
 date: 2027-01-01
 ---
 
-# Shared library links account for all 15 measured passes
+# Which Zig links Gust can restore
+
+## Linux shared library consumers
+
+All three clean samples restored **eight of eight** actions across Capstone, Gifsicle and Expat with Zig 0.16.0. These included five consumers that previously passed through. The [strict check](../../scripts/zigsurvey/shared.go) required each named action to compile locally, then hit on a clean rebuild. Every installed byte, executable bit and symlink target matched the cold Gust build. The [RUNPATH check](../../scripts/zigsurvey/snapshot.go) additionally verified the library reached by each executable. Independent plain Zig builds varied in the cache ID in that field.
+
+Medians from two [public surveys](../cookbook/verification.md#survey-public-zig-projects) on Linux x86-64, Ryzen 9 7950X, Go 1.27.5, 3 GiB headless limit, two jobs, no workers. Run `891f1cb` first and the candidate second, with three samples per project and revision. Both used new project caches, retained their own Zig global cache and retained the cold Gust store only for the clean rebuild. Each pair below shows **previous / candidate**. The plain columns give the control for each run.
+
+| Project | Plain ms | Cold ms | Clean ms | Clean CPU ms | Clean peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Capstone | 2024 / 2574 | 2416 / 3161 | 1418 / 1652 | 2060 / 2330 | 227184 / 225632 |
+| Gifsicle | 1764 / 2103 | 1991 / 2332 | 1448 / 1412 | 2010 / 2050 | 229916 / 227920 |
+| Expat examples | 1900 / 2228 | 2080 / 2482 | 1343 / 1541 | 1920 / 2270 | 230016 / 230184 |
+
+Gifsicle's clean build took 2.5% less time. Capstone and Expat took 16.5% and 14.7% longer. All three used more CPU than the previous clean builds. Other checks overlapped and the plain controls slowed by 17–27%, so these runs cannot establish a whole-project speedup. The candidate's clean builds were 1.45–1.56× faster than their plain controls, with 38–59% less CPU. The [isolated direct link](project-coverage.md#direct-versioned-library-link) shows the effect of skipping the consumer alone. New compilations still run Zig, and hits check inputs and restore verified outputs. Both the 10,000× and 99% targets remain open.
+
+Reproduce with the [previous and current binaries](project-coverage.md#direct-versioned-library-link) in the same shell. Enable the stricter check only for the candidate because the previous version passes the consumer through.
+
+```sh
+scripts/headless.sh go run ./scripts/zigsurvey --gust "$baseline/bin/gust" --public --samples 3
+scripts/headless.sh go run ./scripts/zigsurvey --gust bin/gust --public --samples 3 --check-shared
+```
+
+## Shared library links account for all 15 original passes
 
 Four public Zig graphs produced five passes per clean rebuild. All were executables linked against a shared library. Twelve of the 15 passes across three samples came from `-rpath`. The other three came from a versioned shared object argument. These are purposefully selected dynamic builds. Their hit rates cannot predict all Zig projects.
 

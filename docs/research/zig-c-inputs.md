@@ -18,6 +18,16 @@ Tested 2026-12-31 on Linux x86-64 with Zig 0.17.1 and 0.16.0 via `strace`, compi
 | `/usr/lib/libc.so` is a linker script naming further libraries | File inspection |
 | Zig 0.17 removed `@cImport`; Zig 0.16 Debug fails linking very new glibc (`R_X86_64_PC64`) | Compiler errors |
 
+## Linux shared object arguments
+
+Checked 2027-01-01 against the installed distributions on Linux x86-64. Both [Zig 0.16.0](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/std/Build/Step/Compile.zig) and [Zig 0.17.1](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker/Step/Compile.zig) pass a linked dynamic library's emitted filename followed by `-rpath` and its directory on Linux. Maker also passes special paths literally. The [Linux loader](https://man7.org/linux/man-pages/man8/ld.so.8.html) expands `$ORIGIN` relative to the installed program.
+
+On both compilers, a stripped program linked to `libsample.so.1.2.3` had `DT_NEEDED=libsample.so.1` and preserved two ordered `-rpath` operands as `DT_RUNPATH=$ORIGIN/../lib:.zig-cache/o/0011`. Replacing the input argument with a **text** file called `script.so.1` containing `INPUT ( libsample.so.1.2.3 )` still linked successfully. The verbose link line named only the script. Neither the numeric suffix nor the documented default for `-fno-allow-so-scripts` proves that an explicit input is self-contained.
+
+The [public survey](../reports/zig-survey.md) found that even byte-identical libraries can occupy different Zig cache directories across clean builds. Changing or stripping that directory in an action key could replay a stale loader path.
+
+In a direct `zig run` probe, both versions launched from the global cache. A `build-exe` launched from the project cache resolved `$ORIGIN/../../..` to a different directory and found a library that the original command missed. The [regression test](../../internal/app/shared_object_test.go) places the library beside the global cache and checks delegation and successful execution.
+
 ## Implications
 
 - Use Zig's input report directly (no `-M` pre-pass needed), plus negative search paths so newly added shadowing headers invalidate.

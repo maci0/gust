@@ -15,6 +15,9 @@ func (s *suite) outputs(ctx context.Context, p phase) (map[string][32]byte, erro
 	// Each program returns its computed value as its exit status. The shared
 	// inputs initially sum to 1 + 'A' + 2, and part0 adds 1 + 3 + 4 + 5.
 	want := map[string]int{"bin/computed": 65, "bin/capp": 9, "bin/consumer": 15, "lib/libfixed.a": -1, "lib/libdynamic.so": -1}
+	if p.name == "library" || p.name == "relinked" {
+		want["bin/consumer"] = 16
+	}
 	for i := range s.size {
 		expected := 68 + int((s.seed+uint64(i))%97) + p.delta
 		if i == 0 {

@@ -20,6 +20,10 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 
 GCC and Cargo can send overflow to workers when the build has more jobs than local slots. Gust adjusts eligible top-level Make and CMake builds automatically. For Cargo, set the job count explicitly if needed. Use [`--trace`](cli.md) before the tool name to see cache hits and placement.
 
+### Zig shared libraries
+
+Linux clients can cache `build-exe` with an explicit project `.so` and `-rpath`, or a dotted numeric version such as `.so.1.98.0`. Gust preserves the loader path exactly. The [consumer link](../designs/project-coverage.md#cache-linux-shared-library-consumers) stays on the client. Zig handles external or symlinked inputs, text scripts and ambiguous runtime paths such as unquoted whitespace in the linker log. Direct `zig run` with these shared library arguments stays with Zig so `$ORIGIN` resolves from its original executable directory.
+
 ## Planned coverage
 
 The [roadmap](../roadmaps/plan.md) tracks direct Clang, further C/C++ cross-compiler workers, Go, C3, Fil-C, Hare and Rebrew's legacy MSVC toolchains. See the [target project list](../roadmaps/target-projects.md) for whole-build verification goals.
