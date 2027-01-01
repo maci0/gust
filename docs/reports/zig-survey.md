@@ -5,7 +5,30 @@ audience: users, contributors
 date: 2027-01-01
 ---
 
-# Shared library links account for all 15 measured passes
+# Which Zig links Gust can restore
+
+## Linux shared library consumers
+
+All three clean samples restored **eight of eight** actions across Capstone, Gifsicle and Expat with Zig 0.16.0. These included five consumers that previously passed through. The [strict check](../../scripts/zigsurvey/shared.go) required each named action to compile locally, then hit on a clean rebuild. Every installed byte, executable bit and symlink target matched the cold Gust build. The [RUNPATH check](../../scripts/zigsurvey/snapshot.go) additionally verified the library reached by each executable. Independent plain Zig builds varied in the cache ID in that field.
+
+Medians from two [public surveys](../cookbook/verification.md#survey-public-zig-projects) on Linux x86-64, Ryzen 9 7950X, Go 1.27.5, 3 GiB headless limit, two jobs, no workers. Run `891f1cb` first and the candidate second, with three samples per project and revision. Both used new project caches, retained their own Zig global cache and retained the cold Gust store only for the clean rebuild. Each pair below shows **previous / candidate**. The plain columns give the control for each run.
+
+| Project | Plain ms | Cold ms | Clean ms | Clean CPU ms | Clean peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Capstone | 2024 / 2574 | 2416 / 3161 | 1418 / 1652 | 2060 / 2330 | 227184 / 225632 |
+| Gifsicle | 1764 / 2103 | 1991 / 2332 | 1448 / 1412 | 2010 / 2050 | 229916 / 227920 |
+| Expat examples | 1900 / 2228 | 2080 / 2482 | 1343 / 1541 | 1920 / 2270 | 230016 / 230184 |
+
+Gifsicle's clean build took 2.5% less time. Capstone and Expat took 16.5% and 14.7% longer. All three used more CPU than the previous clean builds. Other checks overlapped and the plain controls slowed by 17–27%, so these runs cannot establish a whole-project speedup. The candidate's clean builds were 1.45–1.56× faster than their plain controls, with 38–59% less CPU. The [isolated direct link](project-coverage.md#direct-versioned-library-link) shows the effect of skipping the consumer alone. New compilations still run Zig, and hits check inputs and restore verified outputs. Both the 10,000× and 99% targets remain open.
+
+Reproduce with the [previous and current binaries](project-coverage.md#direct-versioned-library-link) in the same shell. Enable the stricter check only for the candidate because the previous version passes the consumer through.
+
+```sh
+scripts/headless.sh go run ./scripts/zigsurvey --gust "$baseline/bin/gust" --public --samples 3
+scripts/headless.sh go run ./scripts/zigsurvey --gust bin/gust --public --samples 3 --check-shared
+```
+
+## Shared library links account for all 15 original passes
 
 Four public Zig graphs produced five passes per clean rebuild. All were executables linked against a shared library. Twelve of the 15 passes across three samples came from `-rpath`. The other three came from a versioned shared object argument. These are purposefully selected dynamic builds. Their hit rates cannot predict all Zig projects.
 
@@ -18,7 +41,7 @@ The [survey](../cookbook/verification.md#survey-public-zig-projects) joins the c
 
 ## A separate local recompile
 
-In all three clean libffi builds the C action ran locally and Gust declined to cache it. The reported reason was a denied probe for `/proc/kmsg`. The source includes `mntent.h`, which on this client includes `paths.h`. That header defines `_PATH_KLOG` as a quoted path. The [header scanner](../../internal/zig/foreign.go) treats quoted names on preprocessor lines as potential headers, even when they are ordinary string constants. The sandbox denied access. This case needs a conservative scanner fix and remains outside the pass totals.
+In all three original clean libffi builds the C action ran locally and Gust declined to cache it. The reported reason was a denied probe for `/proc/kmsg`. The source includes `mntent.h`, which on this client includes `paths.h`. That header defines `_PATH_KLOG` as a quoted path. The old scanner treated ordinary strings on preprocessor lines as possible headers. This recompile remains outside the pass totals. The [header fix](#header-discovery-on-linux) restored the library on all three clean builds.
 
 ## Whole-build samples
 
@@ -68,4 +91,39 @@ Run the same three-sample survey with Zig 0.17.1 as `zig` and 0.16.0 as `zig16`.
 
 ```sh
 make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3"
+```
+
+## Header discovery on Linux
+
+On 2027-01-01 the [revised scanner](../../internal/zig/headers.go) restored all four libraries on each clean build. The survey checked all 47 installed paths and still recorded the 15 separate consumer passes above. The [compiler fixture](../../scripts/ccodecheck/main.go) verified edits to a header selected by a macro, both shadowing locations and an unchanged result after editing an unrelated log file.
+
+Three libffi samples with the initial scanner change (`ea1eb13`), median wall and summed CPU milliseconds, peak process RSS and block I/O in KiB. Each cold run used a new Gust store. Each clean run kept that store and removed Zig's local cache and installed outputs. The three routes shared a populated project-specific Zig global cache.
+
+| Route | Wall ms | CPU ms | RSS KiB | Read / write KiB | Hit / local / pass |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Plain Zig 0.17.1 | 1,646 | 2,150 | 178,620 | 0 / 70,076 | — |
+| Cold Gust | 1,880 | 2,410 | 182,056 | 0 / 99,200 | 0 / 1 / 0 |
+| Clean Gust | 77 | 60 | 40,136 | 5,288 / 168 | 1 / 0 / 0 |
+
+The clean rebuild was 21.4× faster and used 97.2% less CPU than plain Zig. Cold took 14% longer. The first cold sample took 4,833 ms. The original survey used different resource limits, so its times give historical context only.
+
+### Header note cost
+
+The [benchmark](../../internal/zig/header_notes_bench_test.go) measures dependency collection without a compiler. A C source includes one real header through a quoted macro. The fixture adds zero or 128 unused path constants and searches two additional directories. Medians of five 300 ms single-core samples compare `891f1cb` with the [token-paste checks](../designs/zig-c-code.md#header-operands) in `dfbab87`.
+
+| Ordinary paths | Time µs, before / after | Facts | Heap bytes | Allocations |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 41.9 / 42.9 | 4 / 4 | 10,280 / 10,936 | 81 / 87 |
+| 128 | 904.0 / 136.4 | 388 / 4 | 425,909 / 42,586 | 2,407 / 352 |
+
+With 128 paths, collecting notes was 6.63× faster and allocated 90% fewer bytes. Without them it was 2.5% slower. Both measurements used a shared Ryzen 9 7950X host, Linux x86-64, Go 1.27.5 and a 3 GiB headless limit. The survey used two jobs, CPU affinity limited to three logical CPUs and no workers. Neither comparison met the 10,000× or 99% targets. A new compilation runs the real compiler. A hit checks inputs and restores verified outputs.
+
+Run the survey as above. For the scanner comparison, give the archived baseline the same benchmark file, then run both versions from the repository root.
+
+```sh
+baseline=$(mktemp -d)
+git archive 891f1cb | tar -x -C "$baseline"
+cp internal/zig/header_notes_bench_test.go "$baseline/internal/zig/"
+(cd "$baseline" && scripts/headless.sh go test ./internal/zig -run '^$' -bench '^BenchmarkHeaderNotes$' -benchtime=300ms -count=5 -cpu=1)
+scripts/headless.sh go test ./internal/zig -run '^$' -bench '^BenchmarkHeaderNotes$' -benchtime=300ms -count=5 -cpu=1
 ```

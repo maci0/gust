@@ -4,18 +4,22 @@
 
 ### Changed
 
+- On Linux x86-64 with an empty Zig global object cache, Gust can build Zig 0.17.1's own Maker faster using Zig's self-hosted backend. Project flags and explicit runner choices are unchanged. [First-use checks](docs/cookbook/performance.md#measure-maker-without-a-project).
 - On Linux x86-64 with a direct Zig compiler, Gust computes the native target report at compile time. This avoids building the helper's compiler runtime on first use. The original query remains available if the helper cannot compile or run.
 - Gust sends the worker and compiler greetings while opening each stream. This removes two waits on gateway connections and one on direct connections. Jobs still wait for toolchain verification.
 - Workers connecting together share one verified client copy of the Gust executable for future binary patches. Writing that copy now uses a bounded buffer.
 - Zig toolchain checks overlap compiler reads with hashing and reuse verified compiler bytes when a build also needs the complete C library. Existing fingerprints and action keys remain valid.
 - Cold Zig builds hash each staged compiler output once and compare its bytes with the original before publication. Linux can share data blocks with large, fully allocated outputs on filesystems that support copy-on-write clones. Existing cache entries remain valid.
 - Automatic Zig builds give local slots up to one second to take a short queue before opening a cold SSH gateway. Zig traces now distinguish worker reservations from completed remote actions.
+- Linux Zig builds with C or system-library dependencies rebuild once. Gust now ignores ordinary string constants during header discovery and checks for a shadowing header beside each use of a quoted include macro. Compilation misses use a fresh Zig local cache for C, C++ and assembly so that a new header takes effect even with the project's existing cache.
 
 ### Added
 
 - `gust go build` can send eligible Go 1.27 packages with an existing `-trimpath` to Linux amd64 workers. Go keeps its cache, cgo and link. [Go packages](docs/cookbook/traditional.md#go-packages).
 - `gust c3c` caches eligible [C3 freestanding programs and objects](docs/cookbook/traditional.md#c3). Portable compile-only actions can run on Bubblewrap workers.
+- On Linux, Gust caches Zig executable links to project shared objects, including `-rpath` and versioned filenames. [Verification](docs/cookbook/verification.md#shared-library-consumers) covers loader paths, library edits and clean rebuilds.
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
+- A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
 - [`gust hare build`](docs/cookbook/traditional.md#hare) caches eligible Hare 0.26.3 module and QBE outputs on Linux x86-64 and can send misses to workers. Assembly and linking stay local.
 

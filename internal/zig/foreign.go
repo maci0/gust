@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"gust/internal/store"
 )
@@ -44,15 +43,18 @@ type Notes struct {
 
 // Foreign holds what a foreign compilation adds to its action.
 type Foreign struct {
-	Host   string   // the native system and its C compiler
-	Dir    string   // debug information contains it
-	Inputs []string // files named in the arguments, except Zig sources
-	Search []string // header directories
-	Libs   []string // names of native libraries
-	LibDir []string
-	links  bool // the result comes from a linker
-	native bool
-	whole  bool // the key covers the C and C++ parts of the Zig library
+	Host         string   // the native system and its C compiler
+	Dir          string   // debug information contains it
+	Inputs       []string // files named in the arguments, except Zig sources
+	Search       []string // header directories
+	Libs         []string // names of native libraries
+	LibDir       []string
+	defines      []string // command-line macros can supply quoted header names
+	projectCache string   // the build runner still generates inputs here on isolated misses
+	linkCache    string   // shared consumers can embed Zig's cache directory
+	links        bool     // the result comes from a linker
+	native       bool
+	whole        bool // the key covers the C and C++ parts of the Zig library
 }
 
 // bundled are the libraries that Zig can build itself.
@@ -76,15 +78,21 @@ func foreignFile(arg string) bool {
 		return false
 	}
 	switch filepath.Ext(arg) {
-	case ".c", ".cc", ".cpp", ".cxx", ".C", ".s", ".S", ".o", ".a", ".so":
+	case ".c", ".cc", ".cpp", ".cxx", ".C", ".s", ".S", ".o", ".a":
 		return true
 	}
-	return false
+	return sharedObject(arg)
 }
 
 // foreignArg consumes one C/foreign arg, returning consumed count (0 if ordinary).
 func (p *Plan) foreignArg(args []string) (int, error) {
 	f, arg := p.Foreign, args[0]
+	if arg == "-rpath" {
+		if len(args) < 2 || !runtimePath(args[1]) {
+			return 0, errors.New("missing or unsupported -rpath operand")
+		}
+		return 2, nil
+	}
 	if foreignFile(arg) {
 		f.Inputs = append(f.Inputs, abs(p.Dir, arg))
 		return 1, nil
@@ -143,7 +151,7 @@ func (p *Plan) cFlag(flags []string) (int, error) {
 		if len(flags) < 2 {
 			return 0, fmt.Errorf("missing value for %s", flag)
 		}
-		return 2, macroInput(flags[1])
+		return 2, p.macroInput(flag, flags[1])
 	case "-w", "-ansi", "-pedantic", "-pedantic-errors", "-pthread", "-nostdinc", "-nostdinc++", "-g", "-v":
 		return 1, nil
 	}
@@ -155,7 +163,7 @@ func (p *Plan) cFlag(flags []string) (int, error) {
 		return n, err
 	}
 	if strings.HasPrefix(flag, "-D") || strings.HasPrefix(flag, "-U") {
-		return 1, macroInput(flag[2:])
+		return 1, p.macroInput(flag[:2], flag[2:])
 	}
 	ok := false
 	switch {
@@ -209,6 +217,7 @@ func (t Tool) host() (string, error) {
 func (p *Plan) finishForeign(t Tool, shared *Sources) error {
 	f := p.Foreign
 	f.Dir = p.Dir
+	f.projectCache = p.Cache
 	f.links = p.Args[0] == "build-exe" || p.Args[0] == "test" || p.Args[0] == "build-lib" && slices.Contains(p.Args, "-dynamic")
 	var err error
 	// Zig compiles its bundled libc/libcxx/sanitizers from unreported sources.
@@ -250,13 +259,26 @@ func (p Plan) Key() string {
 	data, _ := json.Marshal(struct {
 		Action
 		Host, Dir string
-	}{p.Action, p.Foreign.Host, p.Foreign.Dir})
-	// v2 includes probes hidden between comparison operators in v1 notes.
-	return store.Sum(append([]byte("gust-zig-foreign-v2\x00"), data...))
+		LinkCache string `json:",omitzero"`
+	}{p.Action, p.Foreign.Host, p.Foreign.Dir, p.Foreign.linkCache})
+	// v2 could miss a shadow beside the use of a macro defined elsewhere.
+	return store.Sum(append([]byte("gust-zig-foreign-v3\x00"), data...))
 }
 
 // Local reports whether the action has to run on this machine.
 func (p Plan) Local() bool { return p.Script || p.Foreign != nil }
+
+// IsolateC keeps a previous Zig manifest from hiding a new shadowing
+// header. Translation already uses a private cache of its own.
+func (p Plan) IsolateC() bool {
+	return p.CLibrary != "" || p.Foreign != nil && !p.Translation() && slices.ContainsFunc(p.Foreign.Inputs, func(path string) bool {
+		switch filepath.Ext(path) {
+		case ".c", ".cc", ".cpp", ".cxx", ".C", ".s", ".S":
+			return true
+		}
+		return false
+	})
+}
 
 const (
 	notesFile = "notes.json"
@@ -392,16 +414,22 @@ func unchangedSince(stamp store.Stamp, start time.Time) bool {
 
 // observer collects facts about a compilation that has just finished.
 type observer struct {
-	p       Plan
-	t       Tool
-	start   time.Time
-	before  map[string]string // content of files before the compilation
-	facts   map[string]Fact
-	scanned map[string]bool
-	names   map[string]map[string]bool // header name -> directories of files that use it
-	search  []string
-	libDirs []string
-	libs    map[string]bool
+	p            Plan
+	t            Tool
+	start        time.Time
+	before       map[string]string // content of files before the compilation
+	facts        map[string]Fact
+	scanned      map[string]bool
+	names        map[string]map[string]bool // header name -> directories of files that use it
+	macros       map[string]string          // empty for conflicting or computed definitions
+	uses         []headerUse
+	replacements map[string][]string
+	conditions   []string
+	definitions  int
+	macroBytes   int
+	search       []string
+	libDirs      []string
+	libs         map[string]bool
 }
 
 // Before returns prior-note hashes so recently edited inputs count as known.
@@ -419,6 +447,9 @@ func (p Plan) Before(s *store.Store) map[string]string {
 			known[path] = now.Hash
 		}
 	}
+	if p.Foreign.projectCache != "" && p.Foreign.projectCache != p.Cache {
+		p.Foreign.configHeaders(known)
+	}
 	return known
 }
 
@@ -428,7 +459,11 @@ func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[
 		return nil, errors.New("Zig took this result from its own cache")
 	}
 	o := observer{p: p, t: t, start: start, before: before, facts: map[string]Fact{}, scanned: map[string]bool{},
-		names: map[string]map[string]bool{}, libs: map[string]bool{}, search: p.Foreign.Search, libDirs: p.Foreign.LibDir}
+		names: map[string]map[string]bool{}, macros: map[string]string{}, libs: map[string]bool{}, search: p.Foreign.Search, libDirs: p.Foreign.LibDir}
+	for _, def := range p.Foreign.defines {
+		name, body, _ := strings.Cut(def, "=")
+		o.define(name, body)
+	}
 	known := map[string]bool{}
 	for _, f := range p.Files {
 		known[abs(p.Dir, f.Path)] = true
@@ -488,6 +523,17 @@ func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[
 		if err := o.headers(path); err != nil {
 			return nil, err
 		}
+	}
+	// Definitions can occur after their uses in the compiler's file list.
+	for _, use := range o.uses {
+		header := o.macros[use.macro]
+		if header == "" {
+			return nil, fmt.Errorf("unresolved or computed include macro %s", use.macro)
+		}
+		o.name(header, use.dir)
+	}
+	if o.pastedCondition() {
+		return nil, errors.New("token pasting in a preprocessor condition")
 	}
 	for name, dirs := range o.names {
 		if filepath.IsAbs(name) {
@@ -558,19 +604,22 @@ func (o *observer) name(name, dir string) {
 }
 
 var (
-	quoted     = regexp.MustCompile(`"([^"\n]+)"|<([^<>\n]+)>`)
-	hasLiteral = regexp.MustCompile(`has_(?:include|include_next|embed)\s*\(\s*(?:"([^"\n]+)"|<([^>\n]+)>)\s*\)`)
-	hasAny     = regexp.MustCompile(`has_(?:include|include_next|embed)\s*\(`)
+	hasLiteral = regexp.MustCompile(`\b__has_(?:include|include_next|embed)\s*\(\s*(?:"([^"\n]+)"|<([^>\n]+)>)\s*\)`)
+	hasAny     = regexp.MustCompile(`\b__has_(?:include|include_next|embed)\b`)
+	hasGuard   = regexp.MustCompile(`\bdefined\s*\(?\s*__has_(?:include|include_next|embed)\b`)
 	assembly   = regexp.MustCompile(`incbin|\.include\b`)
 	clocks     = regexp.MustCompile(`__(?:DATE|TIME|TIMESTAMP)__`)
-	joined     = regexp.MustCompile(`\\[ \t]*\r?\n`)
+	joined     = regexp.MustCompile(`\\[ \t\v\f]*\r?\n`)
 )
 
-func macroInput(value string) error {
+func (p *Plan) macroInput(flag, value string) error {
 	for _, marker := range []string{"__has_include", "__has_embed", "##", "%:", "??"} {
 		if strings.Contains(value, marker) {
 			return errors.New("untracked file probe in a compiler macro")
 		}
+	}
+	if flag == "-D" {
+		p.Foreign.defines = append(p.Foreign.defines, value)
 	}
 	return clockless([]byte(value))
 }
@@ -603,7 +652,6 @@ func (o *observer) headers(path string) error {
 		return nil
 	}
 	text = joined.ReplaceAll(text, nil)
-	probes := hasLiteral.FindAllSubmatch(text, -1)
 	system := strings.HasPrefix(path, "/usr/include/") || strings.HasPrefix(path, "/usr/lib") || o.library(path)
 	if !system {
 		if err := clockless(text); err != nil {
@@ -615,36 +663,9 @@ func (o *observer) headers(path string) error {
 		if assembly.Match(text) {
 			return fmt.Errorf("%s includes files through the assembler", filepath.Base(path))
 		}
-		if len(hasAny.FindAll(text, -1)) != len(probes) {
-			return fmt.Errorf("%s uses a macro in __has_include", filepath.Base(path))
-		}
 	}
-	// In "#if a < b && __has_include(\"x\") && c > d", the general
-	// angle-bracket scan consumes the quoted name. Bind each probe to
-	// its own operand even if the header was absent during compilation.
-	for _, m := range probes {
-		name := string(m[1]) + string(m[2])
-		if !utf8.ValidString(name) || len(name) >= 256 || strings.Contains(name, "\x00") {
-			return fmt.Errorf("%s contains an untracked include probe", filepath.Base(path))
-		}
-		o.name(name, filepath.Dir(path))
-	}
-	for line := range bytes.Lines(text) {
-		if !bytes.ContainsAny(line, "#%") {
-			continue
-		}
-		for _, m := range quoted.FindAllSubmatch(line, -1) {
-			name := string(m[1]) + string(m[2])
-			if !utf8.ValidString(name) {
-				return fmt.Errorf("%s names a file in an unknown encoding", filepath.Base(path))
-			}
-			if !system && o.p.Translation() && (len(name) >= 256 || strings.Contains(name, "\x00")) {
-				return fmt.Errorf("%s contains an untracked include name", filepath.Base(path))
-			}
-			if len(name) < 256 && !strings.Contains(name, "\x00") {
-				o.name(name, filepath.Dir(path))
-			}
-		}
+	if err := o.directives(text, filepath.Dir(path), system); err != nil {
+		return fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
 	return nil
 }

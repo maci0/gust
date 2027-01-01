@@ -58,7 +58,7 @@ func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Too
 			return
 		}
 		work.Go(func() {
-			if key == "" || strings.HasPrefix(tool.Version, "0.16.") {
+			if key == "" || path != tool.Exe || strings.HasPrefix(tool.Version, "0.16.") {
 				runner, runnerErr = tool.Runner(ctx, shim, cache, args)
 				return
 			}
@@ -66,13 +66,7 @@ func Preflight(ctx context.Context, exe, cache, shim string, args []string) (Too
 			if <-known; fingerprintErr != nil {
 				return
 			}
-			if maker := recallRunner(cache, key, id); maker != "" {
-				runner = tool.runnerCommand(ctx, maker, newSeed(), shim, args)
-				return
-			}
-			if runner, runnerErr = tool.Runner(ctx, shim, cache, args); runnerErr == nil {
-				rememberRunner(cache, key, id, runner.Path)
-			}
+			runner, runnerErr = tool.findMaker(ctx, cache, key, id, shim, args)
 		})
 	})
 	work.Wait()
@@ -180,8 +174,7 @@ func (t Tool) Runner(ctx context.Context, shim, cache string, args []string) (*e
 	}
 
 	// Deliberately unknown flag makes Zig locate/build Maker without running build.zig.
-	const probe = "--gust-find-maker"
-	cmd := exec.CommandContext(ctx, t.Exe, "build", probe)
+	cmd := exec.CommandContext(ctx, t.Exe, "build", makerProbe)
 	cmd.Env = append(os.Environ(), "ZIG_VERBOSE_CMD=1")
 	out, _ := cmd.CombinedOutput()
 	maker, seed, err := t.makerLine(string(out))

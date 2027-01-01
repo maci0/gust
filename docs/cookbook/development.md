@@ -57,7 +57,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make smoke` | Build the Zig example end to end |
 | `make projectcheck` | [Compare generated Zig graphs](verification.md#generated-zig-projects), cache coverage and worker placement |
 | `make zigsurvey` | [Rank uncached Zig steps](verification.md#survey-public-zig-projects) in the local example, a prepared project or pinned public packages |
-| `make zigsurvey-public-coverage` | Combine offline tests and the instrumented public survey to measure Go statement coverage. Downloads the pinned packages |
+| `make zigsurvey-public-coverage` | Combine offline tests with the instrumented [public survey](verification.md#survey-public-zig-projects). Downloads pinned packages, verifies shared link hits and reports Go coverage |
 | `make fleetcheck` | Test distribution with simulated workers |
 | `make wirecheck` | Verify Protocol v9 wire byte reduction across edits, siblings, replays and upgrades |
 | `make kernelwire` | Set `KERNEL_ARCHIVE` to a trusted Linux source tarball to compare [cold Linux worker traffic](../reports/wire.md#kernel-build) and plain build artifacts on Linux x86-64 |

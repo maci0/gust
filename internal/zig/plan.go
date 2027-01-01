@@ -380,6 +380,11 @@ func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, 
 		return p, errors.New("missing Zig source")
 	}
 	p.Cache = abs(dir, p.Cache)
+	if p.Foreign != nil && (slices.Contains(p.Args, "-rpath") || slices.ContainsFunc(p.Foreign.Inputs, versionedSharedObject)) {
+		if err := p.planShared(src); err != nil {
+			return p, err
+		}
+	}
 	var err error
 	if p.Files, err = src.manifest(); p.Foreign != nil && len(src.files) == 0 {
 		err = nil // A library can consist of C code only.

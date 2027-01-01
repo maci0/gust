@@ -43,9 +43,15 @@ Read 2026-12-31. **Tested** = local experiment with GCC 16.2.1, Clang 23.1.7, or
 - **Rust:** [LLD default on x86-64 Linux since 1.90](https://blog.rust-lang.org/2025/09/01/rust-lld-on-1.90.0-stable/) (`-fuse-ld=lld`); [Cargo fingerprints](https://github.com/rust-lang/cargo/blob/HEAD/src/compiler/fingerprint/mod.rs) include `RUSTFLAGS`/linker; [rustc link.rs](https://github.com/rust-lang/rust/blob/main/compiler/rustc_codegen_ssa/src/back/link.rs) parses linker stderr for retries and prints extra output as warnings since 1.97.
 - **Published speed:** mold README reports Clang 21 debug link in 1.34 s vs 3.71 s (Wild) and 6.19 s (LLD) on 64-core Threadripper (Wild ahead on M1 Ultra). Both cap at 32 threads (`MOLD_JOBS=1` saves RAM).
 
+### Comparing linked ELF programs
+
+Checked 2027-01-01. [ELF dynamic linking](https://gabi.xinuos.com/elf/08-dynamic.html) defines the ordered dependencies, runtime search path and shared object name. The [ELF symbol table](https://gabi.xinuos.com/elf/05-symtab.html) distinguishes binding, visibility, type and undefined references. Different linkers can place functions at different addresses without changing these properties. Compare named application symbols, dynamic metadata and actual execution. Inspect the stack and RELRO headers and check for build IDs separately.
+
+The local test host provided LLD 23.1.7. Isolated, package-digest-verified copies of mold 3.0.0 and Wild 0.11.0 expose `ld.mold`, `wild` and `ld.wild`. Test the driver-selected linker using its banner. Named executables alone provide insufficient evidence.
+
 ## Not verified
 
-- `zig cc` `-M` and prefix-map parity with Clang; single-core GNU `ld` claim; local mold/Wild runs (not installed).
+- `zig cc` `-M` and prefix-map parity with Clang, and the single-core GNU `ld` claim.
 
 ## AArch64 GCC for Kbuild
 

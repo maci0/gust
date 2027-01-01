@@ -18,6 +18,16 @@ Tested 2026-12-31 on Linux x86-64 with Zig 0.17.1 and 0.16.0 via `strace`, compi
 | `/usr/lib/libc.so` is a linker script naming further libraries | File inspection |
 | Zig 0.17 removed `@cImport`; Zig 0.16 Debug fails linking very new glibc (`R_X86_64_PC64`) | Compiler errors |
 
+## Linux shared object arguments
+
+Checked 2027-01-01 against the installed distributions on Linux x86-64. Both [Zig 0.16.0](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/std/Build/Step/Compile.zig) and [Zig 0.17.1](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker/Step/Compile.zig) pass a linked dynamic library's emitted filename followed by `-rpath` and its directory on Linux. Maker also passes special paths literally. The [Linux loader](https://man7.org/linux/man-pages/man8/ld.so.8.html) expands `$ORIGIN` relative to the installed program.
+
+On both compilers, a stripped program linked to `libsample.so.1.2.3` had `DT_NEEDED=libsample.so.1` and preserved two ordered `-rpath` operands as `DT_RUNPATH=$ORIGIN/../lib:.zig-cache/o/0011`. Replacing the input argument with a **text** file called `script.so.1` containing `INPUT ( libsample.so.1.2.3 )` still linked successfully. The verbose link line named only the script. Neither the numeric suffix nor the documented default for `-fno-allow-so-scripts` proves that an explicit input is self-contained.
+
+The [public survey](../reports/zig-survey.md) found that even byte-identical libraries can occupy different Zig cache directories across clean builds. Changing or stripping that directory in an action key could replay a stale loader path.
+
+In a direct `zig run` probe, both versions launched from the global cache. A `build-exe` launched from the project cache resolved `$ORIGIN/../../..` to a different directory and found a library that the original command missed. The [regression test](../../internal/app/shared_object_test.go) places the library beside the global cache and checks delegation and successful execution.
+
 ## Implications
 
 - Use Zig's input report directly (no `-M` pre-pass needed), plus negative search paths so newly added shadowing headers invalidate.
@@ -43,3 +53,21 @@ Checked 2027-01-01 with Zig 0.17.1 and 0.16.0. Both compilers emitted DWARF for 
 Checked 2027-01-01. [GCC's search rules](https://gcc.gnu.org/onlinedocs/cpp/Search-Path.html) describe the including file's directory as the first candidate for a quoted include. [Clang's header queries](https://clang.llvm.org/docs/LanguageExtensions.html#has-include) can also observe absent files. A conservative worker can take only literal quotes that already resolve at that first candidate, with no additional search directories or existence queries.
 
 Tested both installed compilers with `zig build-obj` and a stripped `aarch64-linux-musl` object. A sibling header and `<stdint.h>` appeared in the protocol input list. Zig 0.17.1 used absolute working-directory paths for the project files and Zig 0.16.0 used relative paths. Both identified the bundled header relative to the Zig library. [Maker's input handler](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker/Step.zig) accepts paths relative to the working directory. In a generated build graph Zig 0.16.0 passed an absolute C filename, so portable commands must exclude path-sensitive macros before converting that argument.
+
+## Quoted macro includes
+
+Checked on Linux x86-64 on 2027-01-01. The [libffi survey](../reports/zig-survey.md#a-separate-local-recompile) exposed an ordinary string in the system `paths.h`, included by `mntent.h`. The old scanner selected every quoted string on lines containing `#` or `%`. The header defines a log path but never includes it. Inspecting the header suffices to establish this distinction.
+
+[GCC's preprocessing order](https://gcc.gnu.org/onlinedocs/cpp/Initial-processing.html) joins continued lines before replacing comments. [Computed includes](https://gcc.gnu.org/onlinedocs/cpp/Computed-Includes.html) can expand a definition from a source or `-D`. A quoted result follows [normal header search](https://gcc.gnu.org/onlinedocs/cpp/Include-Syntax.html) at the directive. Angle tokens in a macro can expand again. [Clang's existence tests](https://clang.llvm.org/docs/LanguageExtensions.html#has-include) may select code without opening the header at all.
+
+With Zig 0.17.1 and 0.16.0, `zig cc -E -Ifirst -Ilast src/test.c` expanded `#include HEADER`, defined as `"option.h"` in `first/config.h`, from `last/option.h`. Adding `first/option.h` changed both the reported path and the value. So did adding `src/option.h` alone. Checking only the directory of the definition would miss the latter change.
+
+On the same Linux client, both Zig versions chose the literal backslash name in `#include "windows\sample.h"` when both the backslash and slash paths existed, for native preprocessing and `-target x86_64-windows-gnu`. Capstone uses such a spelling in an inactive branch.
+
+On 2027-01-01 both versions also turned `CAT(__has_,include)("probe.h")` into a file query in `#if` when `CAT(a,b)` expanded to `a ## b`. Adding the absent file changed the preprocessed result without changing the original source. [Token pasting](https://gcc.gnu.org/onlinedocs/cpp/Concatenation.html) can construct an identifier from arguments, so looking for the completed identifier misses this query.
+
+## A shadow with Zig's cache retained
+
+Checked on 2027-01-01 with Zig 0.16.0 and 0.17.1 on Linux x86-64. A stripped ReleaseSmall object included `HEADER` from the example above. After adding `src/option.h`, Gust recorded a local compile on both versions but each object still matched the previous bytes. Plain Zig reusing its own local cache made the same choice. A fresh local cache with the same global cache produced the changed object. The [Zig manifest](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/Build/Cache.zig) checks its recorded inputs. A new search candidate can change header selection without changing a recorded file. The installed `zig build-obj --help` lists separate local and global cache overrides.
+
+The next [public survey](../reports/zig-survey.md) exposed a cost of isolation. Gifsicle's `config.h` and Expat's `expat_config.h` were new enough to fail the concurrent-edit check. Both come from `addConfigHeader`. The installed [0.16.0 step](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/std/Build/Step/ConfigHeader.zig) and [0.17.1 Maker](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker/Step/ConfigHeader.zig) write the generated file in the project's local cache under `o/<digest>`. The parent build still owns this directory when the compiler gets its own cache.

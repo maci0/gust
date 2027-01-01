@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func setupCObject(t *testing.T) string {
@@ -32,6 +33,67 @@ func setupCObject(t *testing.T) string {
 	}
 	t.Chdir(t.TempDir())
 	return zig
+}
+
+func TestRetainedCManifestShadow(t *testing.T) {
+	zig := setupCObject(t)
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("src/unit.c", "#include <config.h>\n#include HEADER\nint answer(void) { return VALUE; }\n")
+	write("first/config.h", "#define HEADER \"value.h\"\n")
+	write("second/value.h", "#define VALUE 1\n")
+	args := []string{"build-obj", "src/unit.c", "-Ifirst", "-Isecond", "-OReleaseSmall", "-fstrip"}
+	object := func() []byte {
+		t.Helper()
+		out, err := os.ReadFile("unit.o")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove("unit.o"); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	plain := func(cache string) []byte {
+		t.Helper()
+		if out, err := exec.CommandContext(t.Context(), zig, append(args, "--cache-dir", cache, "-femit-bin=unit.o")...).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+		return object()
+	}
+	buildWithGust := func(want []byte, hit int64) {
+		t.Helper()
+		b := &build{ctx: t.Context(), opts: options{local: true, trace: true}}
+		if code, err := b.start(zig, append(args, "--cache-dir", "retained", "-femit-bin=unit.o")); code != 0 || err != nil {
+			t.Fatal(code, err)
+		}
+		if int64(b.local.Load()) != 1-hit || int64(b.hits.Load()) != hit || b.fallbacks.Load() != 0 {
+			t.Fatalf("wanted %d hits, got %d local, %d hits and %d fallbacks", hit, b.local.Load(), b.hits.Load(), b.fallbacks.Load())
+		}
+		if !bytes.Equal(object(), want) {
+			t.Fatal("object differs from fresh plain Zig")
+		}
+	}
+	// Keep Zig's old local manifest in place as the new sibling appears.
+	before := plain("retained")
+	time.Sleep(200 * time.Millisecond)
+	buildWithGust(before, 0)
+	buildWithGust(before, 1)
+	write("src/value.h", "#define VALUE 2\n")
+	after := plain("fresh")
+	if bytes.Equal(before, after) {
+		t.Fatal("shadow did not change the plain object")
+	}
+	time.Sleep(200 * time.Millisecond)
+	buildWithGust(after, 0)
+	buildWithGust(after, 1)
 }
 
 func TestCObjectShadowAndSearchPaths(t *testing.T) {

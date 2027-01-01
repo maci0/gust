@@ -20,7 +20,7 @@ scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/zig
 GUST_ZIG=zig16 make smoke
 ```
 
-Verify C-code caching (header edits/shadowing, library swaps, optional `strace` cross-check; Zig 0.16 requires release mode on newer glibc):
+Verify C-code caching with header edits, library swaps and an optional `strace` cross-check. The fixture defines a quoted header in one directory and includes it from another. Both an earlier search result and a sibling of the including source must change the program. Editing a file named only in an ordinary string must hit. Computed includes must run locally twice. Zig 0.16 requires release mode on newer glibc.
 
 ```sh
 make ccodecheck
@@ -29,6 +29,12 @@ scripts/headless.sh go run ./scripts/ccodecheck --target x86_64-linux-musl
 ```
 
 Always check traces—correct outputs alone do not prove cache hits or remote placement.
+
+The [retained-cache test](../../internal/app/cobject_test.go) seeds a Zig manifest, adds a sibling header and compares local and restored objects with fresh plain builds. It runs under `GUST_TEST_ZIG=zig make check`. Repeat with Zig 0.16.0 installed as `zig16`.
+
+```sh
+scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/app -run '^TestRetainedCManifestShadow$' -count=1
+```
 
 ## Zig translation
 
@@ -45,6 +51,17 @@ For a paired benchmark, install the verified 0.10.0 binary in a temporary direct
 baseline=$(mktemp -d)
 scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.0
 scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test ./internal/app -run '^$' -bench '^BenchmarkTranslation$' -benchtime=12x -count=3 -translate-gust="$PWD/bin/gust" -translate-baseline="$baseline/gust"
+```
+
+## Shared library consumers
+
+On Linux x86-64 the [generated project](#generated-zig-projects) links a program with `$ORIGIN/../lib`. The `library` phase edits the shared library. The consumer must relink locally, return the new value and hit in the `relinked` phase. Only the computed embed still passes through on a clean rebuild. The [planner tests](../../internal/zig/shared_object_test.go) also replace a versioned library under Zig's cache at the same size and modification time, remove it, restore it and check path order and unsafe inputs.
+
+Compare [direct links](../../internal/app/shared_object_test.go) with plain Zig, including a changed SONAME under the same filename, ordered RUNPATH edits, mixed C links and delegation of a text linker script disguised as a versioned shared object. The run fixture puts a library where only Zig's global-cache executable can find it through `$ORIGIN`.
+
+```sh
+scripts/headless.sh env GUST_TEST_ZIG=zig go test ./internal/app -run '^TestSharedLink' -count=1
+scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/app -run '^TestSharedLink' -count=1
 ```
 
 ## Generated Zig projects
@@ -93,6 +110,12 @@ To reproduce the [public measurements](../reports/zig-survey.md), install Zig 0.
 
 ```sh
 make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3"
+```
+
+To verify the [shared link cache](#shared-library-consumers), add `--check-shared`. Each pinned Capstone, Gifsicle and Expat action must compile locally and hit after deletion. The [checker](../../scripts/zigsurvey/shared.go) requires all eight named actions, including the three libraries, and identical installed trees between cold and clean Gust builds. A changed RUNPATH fails this comparison even if independent plain builds varied.
+
+```sh
+make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3 --check-shared"
 ```
 
 After building Gust, use `--project` for a trusted source directory with dependencies already in `zig-pkg`. Build arguments go after `--`. The project must install files under `zig-out` and support read-only inputs. Top-level symlinks are refused. Keep secrets out of the source tree. The runner omits `.git`, `.scratch`, existing Zig outputs and host worker settings.
