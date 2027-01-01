@@ -186,4 +186,8 @@ esac
 	if code := attempt(t.Context(), "/missing", nil, "lld", "flag", Options{}); code != 126 {
 		t.Fatal(code)
 	}
+	t.Setenv("TMPDIR", filepath.Join(dir, "missing"))
+	if code := attempt(t.Context(), driver, []string{"fail"}, "lld", "flag", Options{}); code != 42 {
+		t.Fatal(code)
+	}
 }

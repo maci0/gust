@@ -1,16 +1,15 @@
 package linker
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"syscall"
-	"time"
 )
 
 // Run returns handled=false when the caller should keep its existing route.
@@ -41,6 +40,8 @@ func Run(ctx context.Context, driver string, args []string, opts Options) (int, 
 	names := Candidates
 	if setting != "auto" {
 		names = []string{setting}
+	} else if opts.Rust {
+		names = []string{"lld", "mold", "wild"}
 	}
 	for _, name := range names {
 		if name == "mold" && !opts.Rust && gcSections(args) {
@@ -70,7 +71,6 @@ func Run(ctx context.Context, driver string, args []string, opts Options) (int, 
 				return 2, true
 			}
 		default:
-			opts.Report(driver, name, "selected")
 			return attempt(ctx, driver, args, name, flag, opts), true
 		}
 	}
@@ -79,10 +79,22 @@ func Run(ctx context.Context, driver string, args []string, opts Options) (int, 
 }
 
 func attempt(ctx context.Context, driver string, args []string, name, flag string, opts Options) int {
-	var stdout, stderr bytes.Buffer
+	// Failed links can emit gigabytes of undefined references. Spool to
+	// anonymous files, discarding the first diagnostics on a project retry.
+	var output [2]*os.File
+	for i := range output {
+		f, err := os.CreateTemp("", "gust-diagnostics-")
+		if err != nil {
+			opts.Report(driver, "default", "cannot stage linker diagnostics")
+			return original(ctx, driver, args, opts)
+		}
+		defer f.Close()
+		_ = os.Remove(f.Name())
+		output[i] = f
+	}
+	opts.Report(driver, name, "selected")
 	cmd := exec.CommandContext(ctx, driver, append(slices.Clip(args), flag)...)
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	cmd.WaitDelay = time.Second
+	cmd.Stdout, cmd.Stderr = output[0], output[1]
 	err := cmd.Run()
 	if err == nil && opts.Verify != nil {
 		err = opts.Verify(name)
@@ -90,21 +102,28 @@ func attempt(ctx context.Context, driver string, args []string, name, flag strin
 			opts.Report(driver, name, err.Error())
 		}
 	}
-	if err == nil {
-		_, _ = stdout.WriteTo(os.Stdout)
-		_, _ = stderr.WriteTo(os.Stderr)
-		return 0
-	}
 	if ctx.Err() != nil {
 		return 130
 	}
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && canceled(exitCode(err)) {
-		_, _ = stdout.WriteTo(os.Stdout)
-		_, _ = stderr.WriteTo(os.Stderr)
+	if err == nil || errors.As(err, &exit) && canceled(exitCode(err)) {
+		for i, stream := range []*os.File{os.Stdout, os.Stderr} {
+			_, _ = io.Copy(stream, io.NewSectionReader(output[i], 0, 1<<63-1))
+		}
+		if err == nil {
+			return 0
+		}
 		return exitCode(err)
 	}
 	opts.Report(driver, "default", "retry after "+name+" failure")
+	code := original(ctx, driver, args, opts)
+	if code == 0 && !opts.Rust && !opts.TraceJSON {
+		fmt.Fprintf(os.Stderr, "gust: warning: %s failed for %s, project linker succeeded\n", name, filepath.Base(driver))
+	}
+	return code
+}
+
+func original(ctx context.Context, driver string, args []string, opts Options) int {
 	if opts.Original != nil {
 		args = opts.Original
 	}
@@ -112,9 +131,6 @@ func attempt(ctx context.Context, driver string, args []string, name, flag strin
 	retry.Stdin, retry.Stdout, retry.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := retry.Run(); err != nil {
 		return exitCode(err)
-	}
-	if !opts.Rust && !opts.TraceJSON {
-		fmt.Fprintf(os.Stderr, "gust: warning: %s failed for %s, project linker succeeded\n", name, filepath.Base(driver))
 	}
 	return 0
 }
