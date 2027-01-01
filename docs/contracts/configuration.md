@@ -40,7 +40,7 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 | `GUST_ZIG_SHIM` | `auto` | `auto`, `zig`, `go` or an absolute path to a trusted shim |
 | `GUST_TRACE` | off | `1` for readable traces, `json` for supported action and delegation events as JSON |
 | `GUST_CPP_SCAN_JOBS` | CPU count | C and C++ dependency scans at once, from 1 to 1024 |
-| `GUST_LINKER` | `default` | Preserve the project linker, or request `auto`, `mold`, `lld` or `wild` for [eligible native links](../designs/linking.md#eligible-links) |
+| `GUST_LINKER` | `default` | Preserve the project linker, or request `auto`, `mold`, `lld` or `wild` for [native C and C++](../cookbook/traditional.md#native-links) or [local Rust links](../cookbook/traditional.md#local-rust-linker-selection). [Doctor](cli.md#installation-check) checks the selected drivers |
 | `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS`, or its default | Local Rust compilers at once on Gust's direct Cargo route, with or without workers, from 1 to 1024 |
 | `GUST_RUST_SCAN_JOBS` | same as `GUST_RUST_LOCAL_JOBS` | Rust dependency scans at once, from 1 to 1024 |
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |

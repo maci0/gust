@@ -19,7 +19,7 @@ By default Gust leaves linking untouched. After edits, link inputs change and GN
 
 ### Choosing and validating a linker
 
-Inactive unless `GUST_LINKER` is set. `auto` selects the first installed linker passing a memoized C + C++ link-and-run smoke test with the project compiler (initial preference `mold` → `lld` → `wild`, finalized by [measurements](#measurement)).
+Inactive unless `GUST_LINKER` is set. `auto` selects the first eligible installed linker passing a memoized C and C++ link-and-run smoke test with the project compiler. C and C++ try mold, LLD and Wild in order. [Rust](rust-linking.md#settings) tries LLD first.
 
 Use the [driver's own selection mechanism](../research/cpp-and-linkers.md#native-link-selection). Check host ELF architecture and native target before running generated code. Link isolated, header-free inputs with `-Wl,-v`, require the requested linker banner and native ELF, then run only those probes. Memoize successful checks under Gust's cache by compiler, linker, search environment and probe version. Never cache a project's link output or test result.
 
@@ -44,7 +44,7 @@ Keep the [Zig shim](../../internal/shim/delegate.zig) and fallback launchers as 
 | GCC | `-fuse-ld=lld` (≥9) | `-fuse-ld=mold` (≥12) | `-fuse-ld=wild` (≥16) |
 | Clang | `--ld-path=<abs>` | `--ld-path=<abs>` | `--ld-path=<abs>` |
 
-Older GCC or `ARG_MAX` overflow keeps the original command. [Rust links](rust-linking.md) preserve Cargo's fingerprints and check runtime versions before publication. Limit concurrent accelerated links under low RAM (`mold`/`wild` spawn up to 32 threads).
+An unsupported GCC selection fails the probe. An `ARG_MAX` overflow retries the original command. [Rust links](rust-linking.md) preserve Cargo's fingerprints and check runtime versions before publication. Limiting concurrent accelerated links on low-memory hosts remains open. Mold and Wild can spawn up to 32 threads.
 
 ## Settings
 
