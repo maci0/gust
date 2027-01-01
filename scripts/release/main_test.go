@@ -519,6 +519,32 @@ func TestToolchainPin(t *testing.T) {
 	}
 }
 
+func TestCIBuildReuse(t *testing.T) {
+	data, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	build, publish, ok := strings.Cut(string(data), "\n  publish:")
+	if !ok || !strings.Contains(publish, "cache: false") ||
+		!strings.Contains(build, "cache: ${{ github.ref_type != 'tag' }}") {
+		t.Fatal("release and publication must use fresh Go caches")
+	}
+	expire := strings.Index(build, "run: go clean -testcache")
+	if expire < 0 || expire > strings.Index(build, "make check") {
+		t.Fatal("expire restored Go test results before the suite")
+	}
+	const group = "enginecheck fleetcheck ccodecheck projectcheck reprocheck"
+	if !strings.Contains(build, "make -j1 "+group) {
+		t.Fatal("the main push must run all five checks serially")
+	}
+	cmd := exec.Command("make", append([]string{"-n", "-j1"}, strings.Fields(group)...)...)
+	cmd.Dir = "../.."
+	out, err := cmd.CombinedOutput()
+	if err != nil || strings.Count(string(out), "scripts/build.sh bin/gust") != 1 {
+		t.Fatalf("expected exactly one prerequisite build, got %v\n%s", err, out)
+	}
+}
+
 func TestLatestGo(t *testing.T) {
 	ok := `{"version":"` + toolchain + `","stable":true}`
 	for _, check := range []struct {

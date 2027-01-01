@@ -27,7 +27,7 @@ The [generator](../../scripts/projectcheck/generate.go) adds a mixed graph along
 
 Identify each pass-through by its reason and the artifact name Zig supplied in the graph command. A compiler action can fail planning before the planner reaches `--name`. In that case the shim handler can still include an unambiguous, path-free name in the existing JSON `pass` event. The field is optional for unnamed actions. Compare the actual name and reason together so swapped fallback reasons cannot pass the check.
 
-Maintain an exact table of expected `hit`/`local`/`remote`/`pass` counts + reasons per phase (updated in the same commit whenever coverage changes): plain reference build, cold Gust build, clean rebuild (all eligible hit), shared-module edit, generator-input edit, build-option change, no-op `build.zig` edit, add/remove module, deleted installed file, failing test, and syntax error. Run at `-j1` and `-j16` on both supported Zig versions, offline simulated workers, and opt-in live workers.
+Maintain exact `hit`/`local`/`remote`/`pass` counts and reasons alongside coverage changes. Check the plain reference, cold Gust build, clean rebuild (all eligible hit), shared-module edit, generator-input edit, build-option change, no-op `build.zig` edit, added and removed modules, deleted installed file, library relink, same-size embed edit, failing test and syntax error. Run at `-j1` and `-j16` on both supported Zig versions with offline simulated workers and opt-in live workers.
 
 ### Targets & output comparison
 
@@ -55,7 +55,7 @@ The [generated graph and coverage table](../reports/project-coverage.md) cover b
 
 ### Public project survey
 
-Rank remaining gaps by measured cost, including [C inputs](zig-workers.md#2-c-sources-and-cimport), external package roots and system libraries. Computed embeds stay local.
+Rank remaining gaps by measured cost, including [C inputs](zig-workers.md#2-c-sources-and-cimport), external package roots and system libraries. Computed embeds beyond [literal concatenation](zig-workers.md#concatenated-embed-paths) stay local.
 
 Run prepared projects or an opt-in set of pinned public archives. Verify downloaded archives and Zig package hashes before launching builds. On Linux isolate each project in Bubblewrap without credentials, worker configuration or network access. Keep source and compiler inputs read-only. Use new output directories at the same in-sandbox paths for plain, cold Gust and clean Gust rebuilds. Compare the installed file set, executable bits, bytes and symlink targets against plain Zig. Repeat the plain build to catch nondeterminism.
 

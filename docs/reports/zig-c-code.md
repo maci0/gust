@@ -94,6 +94,64 @@ Each pair lists 0.10.0 then the candidate. One sample per row, 32-thread Ryzen 9
 
 Forced remote placement paid connection setup on every miss. The first Zig 0.17.1 graph took 6.58× as long as 0.10.0 while reducing client CPU by 11.5%. The clean rebuild tied 0.10.0 and ran 6.79× faster than clean plain Zig. Neither the 10,000× speed target nor 99% resource reduction was reached. New compilations still run the real compiler. Hits still verify inputs and restore checked outputs.
 
+## Project include directories on an offline worker
+
+On 2027-01-01, [the include-order test](../../scripts/fleetcheck/cinclude_test.go) compared `6d21d17` with `d266d59` and plain Zig. Each round built one stripped AArch64 Linux musl object with `-I early -Ilate`. The source selected a quoted header from the second directory. That header selected an angle-bracket dependency. We edited the dependency, then added an earlier match and finally a sibling beside the source. Fresh plain objects changed at each step. Gust's bytes matched at every step.
+
+All six rounds produced four new compilations on the simulated `gust-1` and two client hits apiece. No retries or pass-throughs occurred. The old route used local compilation. The [mixed Zig/C build graph](../../scripts/fleetcheck/cobjects.go) independently verified `addIncludePath`, placement, cache replay, edits and diagnostic parity on both versions. No live sessions or foreign executable runs were involved.
+
+Local `GUST_TEST_ZIG=zig make check` passed, as did `make smoke` with Zig 0.17.1 and `GUST_ZIG=zig16 make smoke` with Zig 0.16.0. [Search and fallback tests](../../internal/zig/cinclude_test.go) cover deleted inputs, changed search order, an unstaged earlier directory, links and ambiguous options. The focused profile exercised all 79 changed statements. Reproduce the coverage check from the repository root.
+
+```sh
+mkdir -p .scratch
+scripts/headless.sh env GUST_TEST_ZIG=zig go test -count=1 -covermode=atomic -coverprofile=.scratch/c.cover ./internal/zig ./scripts/fleetcheck -run 'Test(CObject|CInput|CGraph|CFixture|PortableInclude|RelativeC|CCompile|CDirect)'
+scripts/headless.sh go run ./scripts/changecheck --base d266d59 --require-full .scratch/c.cover
+```
+
+Medians of three rounds per version. Times are milliseconds. Each pair lists the previous local route then the candidate with forced worker routing. Wire bytes count both directions of accepted actions, excluding worker startup. CPU includes the local simulator. RSS is the largest process in KiB.
+
+| Zig | Phase | Plain | Gust wall | Gust CPU | Peak RSS | Candidate wire bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0.17.1 | Cold | 55 | 1,876 / 2,712 | 623 / 1,451 | 65,860 / 65,860 | 1,407 |
+| 0.17.1 | Clean replay | 63 | 160 / 121 | 79 / 77 | 23,824 / 21,932 | 0 |
+| 0.17.1 | Nested header edit | 66 | 195 / 398 | 109 / 222 | 65,860 / 65,860 | 903 |
+| 0.17.1 | Earlier directory | 43 | 145 / 348 | 102 / 206 | 65,860 / 65,860 | 852 |
+| 0.17.1 | Sibling shadow | 50 | 158 / 346 | 113 / 209 | 65,860 / 65,860 | 851 |
+| 0.16.0 | Cold | 31 | 857 / 1,604 | 651 / 1,294 | 103,660 / 63,300 | 1,399 |
+| 0.16.0 | Clean replay | 46 | 122 / 88 | 91 / 77 | 24,160 / 24,104 | 0 |
+| 0.16.0 | Nested header edit | 31 | 108 / 219 | 105 / 199 | 63,300 / 63,300 | 897 |
+| 0.16.0 | Earlier directory | 33 | 108 / 225 | 101 / 218 | 63,300 / 63,300 | 847 |
+| 0.16.0 | Sibling shadow | 33 | 123 / 227 | 113 / 215 | 63,044 / 63,300 | 848 |
+
+Plain Zig was fastest for this small input. Forced worker setup made cold builds 1.45× and 1.87× as long as the old route. Clean client hits were 1.32× and 1.39× faster than the old route. Only 16 input bytes were sent for each change after 92 initial bytes. Neither 10,000× acceleration nor 99% resource reduction was reached. A miss runs the compiler. A hit checks inputs and restores verified outputs.
+
+Linux x86-64, Go 1.27.5, two logical CPUs, 3 GiB headless memory limit, shared host with other checks running. Each round used fresh Gust stores, a populated Zig global cache and a clean Zig local cache per phase. An initial untrimmed test binary caused a worker retry, and using Zig's implicit cache hid a shadow in the plain reference. The fixture now builds with `-trimpath` and selects an explicit local cache.
+
+Prepare the previous binary in a temporary source tree. Zig 0.17.1 and 0.16.0 must be installed as `zig` and `zig16`.
+
+```sh
+base=$(mktemp -d)
+git archive d266d59 | tar -x -C "$base"
+scripts/headless.sh env CGO_ENABLED=0 go build -C "$base" -trimpath -o "$base/gust" ./cmd/gust
+```
+
+Run three comparisons per compiler with the same binary.
+
+```sh
+for z in zig zig16; do
+    scripts/headless.sh env GOMAXPROCS=2 GUST_TEST_ZIG="$z" go test ./scripts/fleetcheck -run '^TestPortableIncludeOrder$' -count=3 -v -args -c-include-baseline="$base/gust" || exit 1
+done
+```
+
+Run both mixed graphs with one simulated worker and a newly built Gust.
+
+```sh
+make build
+for z in zig zig16; do
+    scripts/headless.sh env GUST_ZIG="$z" go run ./scripts/fleetcheck --c-objects --workers gust-1 || exit 1
+done
+```
+
 ## Header translation
 
 On 2027-01-01, [Zig 0.17.1 translation caching](../designs/zig-c-code.md#translate-c-headers) cut an unchanged build from **19.4 ms to 9.9 ms**. A header edit took 35% longer. The [fixture](../cookbook/verification.md#zig-translation) installs one translated header with 2,048 extra function declarations. It compares bytes and checks that Gust hits for warm and clean builds and recompiles edits.

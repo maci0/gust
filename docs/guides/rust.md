@@ -10,18 +10,20 @@ audience: users
 
 The [calculator](../../examples/rust-crates/Cargo.toml) has one binary and two local dependencies.
 
-| Step | What runs | Where |
+| Machine | Input | What it produces |
 | --- | --- | --- |
-| 1 | Compile [add](../../examples/rust-crates/add/src/lib.rs) | Worker 1 |
-| 1 | Compile [mul](../../examples/rust-crates/mul/src/lib.rs) | Worker 2 |
-| 2 | Compile and link [calc](../../examples/rust-crates/src/main.rs) using both libraries | One eligible worker or your machine |
-| 3 | Run `calc` | Your machine |
+| Worker A | [add](../../examples/rust-crates/add/src/lib.rs) library crate | Returns a Rust library archive (`.rlib`) containing the addition function. |
+| Worker B | [mul](../../examples/rust-crates/mul/src/lib.rs) library crate | Returns a Rust library archive (`.rlib`) containing the multiplication function. |
+| Your machine or one eligible worker | [main.rs](../../examples/rust-crates/src/main.rs) and both libraries | The Rust compiler builds and links the `calc` executable. |
+| Your machine | Verified `calc` executable | Running the program prints `42`. |
+
+Gust returns the compiled libraries and their metadata to Cargo on your machine. If a worker handles the last step, Gust makes both libraries available there and brings back the executable. Cargo chooses the archive filenames.
 
 The **build** of `mul` has no dependency on `add`, even though the **program** multiplies the result of an addition.
 
 ## In your project
 
-Use Linux x86-64, a native Rust toolchain and [Gust](../../README.md#quick-start). Enroll two trusted Linux x86-64 workers with Bubblewrap using [Sortie](../cookbook/sortie.md#enroll-sessions-once) or [another provider](../cookbook/providers.md). Workers receive build inputs and return executable code.
+Use Linux x86-64, a native Rust toolchain and [Gust with two trusted workers](README.md#set-up-the-examples) with Bubblewrap. Workers receive build inputs and return executable code.
 
 Inspect the dependencies of your package. Choose two libraries that can build without each other. Cargo already knows how to schedule them.
 
@@ -41,18 +43,27 @@ Prefix the usual command with `gust`. Allow at least two jobs. By default, jobs 
 
 From the Gust checkout, build the calculator with only its two local dependencies. `-j2` lets Cargo run both compiles together. `GUST_ROUTE=remote` offers eligible work to workers first. `GUST_WORKER_SLOTS=1` allows one active job on each worker.
 
+This comparison uses a fresh target directory for each build so a previous executable cannot mask a failure. It checks the output bytes before running the result.
+
 ```sh
-cd examples/rust-crates
-GUST_ROUTE=remote GUST_WORKER_SLOTS=1 gust --trace=json cargo build \
-    --release --locked --offline -j2
-./target/release/calc
+(
+    set -e
+    cd examples/rust-crates
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    cargo build --release --locked --offline -j2 --target-dir "$work/plain"
+    GUST_CACHE_DIR="$work/gust" GUST_ROUTE=remote GUST_WORKER_SLOTS=1 \
+        gust --trace=json cargo build --release --locked --offline -j2 --target-dir "$work/wrapped"
+    cmp "$work/plain/release/calc" "$work/wrapped/release/calc"
+    "$work/wrapped/release/calc"
+)
 ```
 
 ## Verify the build
 
 Expect `42`. In the JSON lines on standard error, find the `rustc` events named `add` and `mul`. Both should have `event: remote`, `cached: false` and **different worker names**. Either worker can take either crate. A third event named `calc` shows where the final binary was built.
 
-With Rust 1.100.1 and two offline worker processes, the libraries compiled on different workers. One worker built `calc`. The executable printed `42` and matched a plain release build byte for byte. The [local smoke test](../../scripts/traditional-smoke.sh) checks the calculator's output without workers. The [workspace check](../cookbook/verification.md#cargo-workspace) covers distribution, edits and worker loss.
+With Rust 1.100.1 and two offline worker processes, the libraries compiled on different workers. One worker built `calc`. The executable printed `42` and matched a plain release build byte for byte. The example also passed with `CARGO_TARGET_DIR` pointing elsewhere and left that directory untouched. The [local smoke test](../../scripts/traditional-smoke.sh) checks the calculator's output without workers. The [workspace check](../cookbook/verification.md#cargo-workspace) covers distribution, edits and worker loss.
 
 ## Limits
 
