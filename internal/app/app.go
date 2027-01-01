@@ -57,7 +57,8 @@ TOOLS
   makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
   rebrew         Run installed Rebrew with its own compiler and isolation
-  compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
+  compiler       cc, c++, gcc, g++, clang, clang++, filcc, fil++, rustc,
+                 cosmocc, cosmoc++,
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
                  x86_64-unknown-cosmo-cc, x86_64-unknown-cosmo-c++,
                  aarch64-unknown-cosmo-cc or aarch64-unknown-cosmo-c++
@@ -149,7 +150,7 @@ func getenv(key, def string) string {
 
 // runTool runs a build tool or compiler. It reports false for any other name.
 func runTool(ctx context.Context, opts options, name string, args []string) (int, bool) {
-	if slices.Contains([]string{"cargo", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
+	if slices.Contains([]string{"cargo", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++", "rustc", "zig"}, name) {
 		if err := traditional.Enter(name); err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 126, true
@@ -160,7 +161,7 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runRebrew(ctx, opts, args), true
 	case "cargo":
 		return runCargo(ctx, opts, args), true
-	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++":
+	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++":
 		return runCPP(ctx, opts, name, args), true
 	case "cosmocc", "cosmoc++", "unknown-unknown-cosmo-cc", "unknown-unknown-cosmo-c++",
 		"x86_64-unknown-cosmo-cc", "x86_64-unknown-cosmo-c++",

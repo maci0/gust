@@ -146,6 +146,26 @@ Without workers (or below local CPU count), first matching row wins:
 
 Explicit `CCACHE_PREFIX` (even empty) overrides automatic prefixing; explicit `CCACHE_DISABLE` skips auto-caching. Gust sets `CCACHE_PATH` from the original `PATH` when unset. Enroll only trusted `distcc` hosts with matching compilers; Gust never opens a `distccd` listener.
 
+## Fil-C
+
+After running the [Fil-C distribution's setup](https://fil-c.org/) in its own directory, add its drivers to this shell.
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+```
+
+In your project, use the original compiler command with a Gust prefix. The package's `clang` and `clang++` spellings also work.
+
+```sh
+gust --trace filcc -O2 -MD -c main.c -o main.o
+```
+
+For a Make project using Fil-C, keep its normal driver selection.
+
+```sh
+gust --trace=json make CC=filcc CXX=fil++ -j2
+```
+
 ## Cosmopolitan (`cosmocc`)
 
 [Cosmopolitan](https://github.com/jart/cosmopolitan) fat `cosmocc -c` outputs both `foo.o` (x86_64) and `.aarch64/foo.o` (aarch64), and `cosmocc -M` undefines arch macros, so `ccache` breaks linking on hits. Gust caches all eight drivers (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc/c++`, `x86_64-unknown-cosmo-cc/c++`, `aarch64-unknown-cosmo-cc/c++`) directly in its local cache (never routing through `ccache`), on CLI and inside Make/Ninja/CMake:

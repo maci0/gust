@@ -8,7 +8,7 @@ const prefix = "GUST_INTERNAL_TRAD_";
 const Alias = struct {
     name: []const u8,
     original: ?[]const u8 = null,
-    role: enum { c, rust, cosmo, direct } = .c,
+    role: enum { c, rust, cosmo, filc, direct } = .c,
 };
 
 const aliases = [_]Alias{
@@ -19,6 +19,8 @@ const aliases = [_]Alias{
     .{ .name = "g++", .original = prefix ++ "TOOL_GXX" },
     .{ .name = "clang", .original = prefix ++ "TOOL_CLANG" },
     .{ .name = "clang++", .original = prefix ++ "TOOL_CLANGXX" },
+    .{ .name = "filcc", .original = prefix ++ "TOOL_FILCC" },
+    .{ .name = "fil++", .original = prefix ++ "TOOL_FILXX" },
     .{ .name = "cosmocc", .original = prefix ++ "TOOL_COSMOCC", .role = .cosmo },
     .{ .name = "cosmoc++", .original = prefix ++ "TOOL_COSMOCXX", .role = .cosmo },
     .{ .name = "unknown-unknown-cosmo-cc", .original = prefix ++ "TOOL_UNKNOWN_UNKNOWN_COSMO_CC", .role = .cosmo },
@@ -123,8 +125,15 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
         }
     }
 
+    if (alias.role == .c and env.contains(prefix ++ "FILC")) {
+        const tool = if (alias.original) |key| env.get(key) orelse return error.MissingOriginalTool else tail[0];
+        inline for (.{ "/filcc", "/fil++", "/build/bin/clang", "/build/bin/clang++" }) |suffix| {
+            if (std.mem.endsWith(u8, tool, suffix)) alias.role = .filc;
+        }
+    }
     const wrapper = switch (alias.role) {
         .c => env.get(prefix ++ "C"),
+        .filc => env.get(prefix ++ "FILC"),
         .rust => env.get(prefix ++ "RUST"),
         .cosmo => env.get(prefix ++ "COSMO"),
         .direct => null,
@@ -143,7 +152,7 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
     var result = Command{ .argv = argv, .wrapped = wrapped };
     if (wrapped) {
         argv[0] = try toolPath(a, wrapper, dir);
-        if (alias.role != .cosmo) {
+        if (alias.role != .cosmo and alias.role != .filc) {
             const trace = if (alias.role == .rust) prefix ++ "RUST_TRACE" else prefix ++ "C_TRACE";
             if (env.get(trace)) |label| {
                 if (label.len != 0) result.label = try a.dupe(u8, label);
@@ -273,6 +282,8 @@ test "all compiler aliases forward the original tool and exact arguments" {
         .{ "g++", "GXX" },
         .{ "clang", "CLANG" },
         .{ "clang++", "CLANGXX" },
+        .{ "filcc", "FILCC" },
+        .{ "fil++", "FILXX" },
     }) |pair| {
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena.deinit();
@@ -286,6 +297,21 @@ test "all compiler aliases forward the original tool and exact arguments" {
         try expectArgs(&.{ "/helpers/c wrapper", tool, "-c", "name with spaces.c", "", "-DQUOTE='x'", "a\nb" }, plan.argv);
         try testing.expectEqualStrings("ccache + distcc on misses", plan.label.?);
         try expectSettings(&env, true, true);
+        try expectClean(&env);
+    }
+}
+
+test "Fil-C on a local route bypasses automatic cache settings" {
+    inline for (.{ "/tools/build/bin/clang", "/tools/build/bin/clang++", "/tools/filcc", "/tools/fil++" }) |tool| {
+        var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena.deinit();
+        var env = Env.init(testing.allocator);
+        defer env.deinit();
+        try seed(&env);
+        try env.put(prefix ++ "FILC", "/helpers/filc");
+        const plan = (try prepare(arena.allocator(), &env, &.{ "gust-cc", tool, "-c", "a b.c" })).?;
+        try expectArgs(&.{ "/helpers/filc", tool, "-c", "a b.c" }, plan.argv);
+        try expectSettings(&env, false, false);
         try expectClean(&env);
     }
 }
