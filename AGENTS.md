@@ -27,6 +27,8 @@ Read [the plan and acceptance checks](docs/roadmaps/plan.md), [decision 0002](do
 
 ## Background work
 
+Clean up stale Gust build caches and worktrees on each authorized build host. Check worktree status, ancestry and active use first. Preserve uncommitted work, useful source archives and verification evidence. Scope remote builds to temporary directories, keep credentials on the client and remove disposable output when checks finish.
+
 **Every command that can exceed 30 seconds MUST run as a background task** (test suites, smoke/fleet checks, benchmarks, fuzzing, live worker runs, release steps). Start it, continue working or reply, and collect results when done; never block in the foreground while the owner waits.
 
 - Claude Code: set `run_in_background`. [scripts/hooks/require-background.sh](scripts/hooks/require-background.sh) blocks known slow commands and foreground limits >30 s (`make check` tests it). Add new slow commands to the hook and its test in the same change.

@@ -63,6 +63,12 @@ Compare default vs each linker across output/exit status, exported/undefined/ver
 
 ## Measurement
 
+### Native driver comparison
+
+Generate a C shared library, a C++ shared library and a position-independent C++ executable. Exercise thread-local data, constructor and destructor ordering, a weak function, exceptions across the library boundary, and two archive members with the same basename. Compare the [ELF contracts](../research/cpp-and-linkers.md#comparing-linked-elf-programs) against the driver's default. Require the expected linker banner and the Gust selection event on instrumented runs. Never execute an object for a different host.
+
+Compile the input objects once. Rotate link order and record median wall and CPU times, peak RSS and output size for each object count. Report failures separately. The setup cost of compiling inputs does not belong in the link timings.
+
 Interleaved small/medium/large links with and without debug info, reporting wall time, CPU, and peak RSS (`auto` may prefer lower-memory linkers on constrained hosts).
 
 ## Out of scope
