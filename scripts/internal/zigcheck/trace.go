@@ -13,6 +13,12 @@ type Event struct {
 	Event, Key, Name, Command, Worker string
 	Reason                            string
 	Cached                            bool
+	Discovered                        bool
+	Lookups                           int64 `json:"result_lookups"`
+	Fetches                           int64 `json:"result_fetches"`
+	Misses                            int64 `json:"result_misses"`
+	Found                             int64 `json:"result_hits"`
+	Directory                         int64 `json:"directory_requests"`
 	Sent                              int64 `json:"sent_bytes"`
 	Received                          int64 `json:"received_bytes"`
 	WireSent                          int64 `json:"wire_sent_bytes"`

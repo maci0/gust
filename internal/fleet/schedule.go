@@ -105,7 +105,14 @@ func (p *Pool) file(h *host) {
 
 // host adds the next machine that has not been used so far.
 func (p *Pool) host() *host {
-	h := &host{name: p.workerName(len(p.hosts)), order: len(p.hosts), limit: 1, blobs: make(map[string]struct{})}
+	i := len(p.hosts)
+	h := p.discovery.sparse[i]
+	if h == nil {
+		h = &host{name: p.workerName(i), order: i}
+	} else {
+		delete(p.discovery.sparse, i)
+	}
+	h.limit, h.blobs = 1, make(map[string]struct{})
 	p.hosts = append(p.hosts, h)
 	return h
 }
@@ -115,6 +122,18 @@ func (p *Pool) host() *host {
 func (p *Pool) reserve(inputs []store.File, skip *host, readyOnly bool) *slot {
 	h := p.ready.best(inputs, skip)
 	if !readyOnly && (h == nil || h.active > 0) {
+		// A cache-only attempt may already have ruled out the next
+		// provider. Promote each such position once without reserving it.
+		for {
+			next := p.discovery.sparse[len(p.hosts)]
+			if next == nil || next.openError == nil {
+				break
+			}
+			p.host()
+			// If all workers failed, take reports this diagnostic without
+			// granting a reservation or charging another connection.
+			p.last = &slot{host: next, failed: next.openError}
+		}
 		if len(p.hosts) < p.workerCount() {
 			h = p.host()
 		} else if other := p.openable.best(inputs, skip); other != nil && (h == nil || other.active < h.active) {

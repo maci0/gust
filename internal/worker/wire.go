@@ -958,6 +958,10 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 	if err := store.Validate(files); err != nil {
 		return out, err
 	}
+	return c.exchange(s, action, dir, files, check)
+}
+
+func (c *Conn) exchange(s *store.Store, action any, dir string, files []store.File, check func(store.Result) error) (out Outcome, err error) {
 	wireIn, wireOut := c.inBytes(), c.outBytes()
 	defer func() {
 		out.WireReceived = c.inBytes() - wireIn
@@ -971,6 +975,15 @@ func (c *Conn) submit(s *store.Store, action any, dir string, files []store.File
 	response, err := c.receiveAnswer(s, dir, files, &out)
 	if err != nil {
 		return out, err
+	}
+	if _, reading := action.(resultRequest); reading {
+		if response.Failure == missingResult && !response.Hit && response.Error == "" &&
+			len(response.Result.Files) == 0 && len(response.Result.Reply) == 0 && len(response.ReplyHash) == 0 && response.ReplySize == 0 {
+			return out, ErrNoResult
+		}
+		if !response.Hit {
+			return out, errors.New("worker could not read cached result")
+		}
 	}
 	if response.Error != "" {
 		if response.Hit || len(response.Need) != 0 || len(response.Result.Reply) != 0 || len(response.ReplyHash) != 0 || len(response.Result.Files) != 0 {

@@ -9,6 +9,70 @@ date: 2026-12-31
 
 The original [debug comparisons](#debug-builds) made `auto` the default. A short burst with a cold gateway exposed a different cost. Opening SSH could delay the build even when every compiler ran on the client.
 
+## Discovering Zig results
+
+**Controlled diagnostic, 2027-01-02.** Can a fresh client retrieve two existing objects without compiling, even when the first enrolled worker lacks one or both? Keep these deliberately prepared caches separate from the [100-pair automatic comparison](worker-cache-discovery.md). Compare `e84b960` and the discovery branch, three fresh runs per version plus one traced run per version counting worker compiler starts. Repeat the [matching simulation](../../internal/fleet/discovery_test.go) three times with 100 ms benchmark samples on one Go processor. Early fixture development runs are excluded.
+
+The [offline fixture](../../scripts/fleetcheck/discovery_test.go) runs the client, provider and two real worker binaries on one shared Linux x86-64 Ryzen 9 7950X host. Use Go 1.27.5, the embedded Zig shim, Zig 0.17.1, `GOMAXPROCS=3` on the driver, two build jobs, one slot per worker, forced remote placement and no kept sessions. The client inherits the populated Zig global cache. Each run gives the workers isolated empty homes. Use the calculator's [addition and multiplication](../../examples/zig-objects) with stripped small objects installed separately. Compare each against plain Zig. Require exact keys on replay, changed bytes and a new key on a same-size edit, correct worker traces, no retries or pass-throughs and no contacts for client hits.
+
+| Phase | Starting state |
+| --- | --- |
+| Cold | Only B enrolled, empty worker and client stores |
+| Warm | New checkout with the same client store |
+| Only B | New checkout and client store, both objects on B, empty A listed first |
+| Seed A | Empty A compiles addition alone, B retains both objects |
+| Overlap | Fresh client, B listed first, addition on A and B, multiplication only on B |
+| Reverse | Restore A's seed state, reverse graph declaration and enrollment order, new client |
+| Edit | Reuse the previous client store, replace `a + b` with `a - b` and check a new addition object |
+| Damage and repeat | Candidate only. Replace A's addition blob with same-length zeros. A fresh client must recover from B, then the next client must contact only B. |
+
+Count verified hits and misses per object. Record median wall time, CPU time including simulated workers, largest process RSS, block reads and writes, input and output bytes, action wire bytes and provider pipe bytes. Pipe counts include bootstrap and handshakes, exclude command arguments, diagnostics and OS framing. Direct directory operations use local disk. Record actual compiler starts separately through `strace` to avoid mixing tracing overhead with timings. These trials do not estimate live network performance.
+
+### Two isolated workers
+
+**Gust retrieved all 18 of the deliberately preloaded objects. The earlier scheduler retrieved 11 and recompiled seven.** These totals cover the three fresh-client cases below across three timing runs. Every object matched plain Zig. Neither route retried, passed through or compiled an object locally.
+
+[Reproduce](../cookbook/fleet.md#check-worker-result-discovery) · [All 64 phase observations](zig-discovery-offline.csv). The original binary was `e84b9606fcc7`, the candidate and driver `06b7659cf1c1`. Each `cold` row starts a new run. For each binary the first three runs supply the times, then a fourth with `compiler_starts` populated supplies independent execution counts. The baseline ran first. Three earlier baseline invocations were rejected at the cold stage because they lacked the baseline-mode flag. They produced no comparison rows. None of the 64 complete phase observations was discarded.
+
+| Fresh client case | Old hits / misses | New hits / misses | Old median ms | New median ms | Old CPU ms | New CPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Only B holds both | 3 / 3 | 6 / 0 | 898 | 607 | 2,060 | 1,175 |
+| A and B hold addition | 4 / 2 | 6 / 0 | 649 | 587 | 1,294 | 1,178 |
+| Reverse both lists | 4 / 2 | 6 / 0 | 642 | 624 | 1,314 | 1,219 |
+
+With both objects on B, Gust used one session instead of two and sent no sources. Median elapsed time was 1.48× faster (898 / 607). Outer pipes fell from 3,293,847 to 5,139 bytes because A no longer needed a worker binary. That saving depends on a cold A. When A held addition, both routes used two sessions. Gust returned addition from A and multiplication from B on all six candidate runs. Avoiding another compile did not always reduce wire traffic. For these two cases the sum of the median action bytes sent and received rose from 4,879 to 7,614. Peak process RSS medians rose from 197,860 to 205,304 KiB for B alone and from 202,276 to 205,856 KiB in the overlap case.
+
+| Other phase | Old median ms | New median ms | Result |
+| --- | ---: | ---: | --- |
+| Cold | 938 | 914 | Two compiles, 112 input bytes and one session on either route. The candidate sent 35,296 more outer pipe bytes during bootstrap. |
+| Warm client | 41 | 42 | Two client hits, zero contacts and zero directory requests per run. |
+| Seed A | 861 | 880 | One new addition object on each route. |
+| Edit | 105 | 110 | One changed object, 56 input bytes and one client hit per run. |
+| Damage | — | 633 | One confirmed stale entry, two fetches, one verified hit on B. |
+| Repeat after damage | — | 600 | One fetch on B and no contact with A. |
+
+The traced candidate started zero object compilers on all three fresh-client cases, damage and repeat. The traced baseline started one for B alone, one in the overlap case and zero in the reversed case. Both started two compilers cold, one to seed A, one on the edit and zero on warm client hits. Arrival order changes between runs. Three observations on a shared host cannot establish general timing or resource savings.
+
+### Matching with simulated enrollment
+
+[BenchmarkResultMatching](../../internal/fleet/discovery_test.go) resolved the first and last worker names in a numeric range with one extra explicit worker. It matched two requests, one with both choices, one with only the last. Each sample touched two positions. Numbers exclude initial validation, storage, network and compilation. Allocation counts are per pair. Only the worker positions were simulated.
+
+| Range size | Three samples, ns per pair | Median ns | Heap bytes | Allocations |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 427.9, 417.6, 411.6 | 417.6 | 920 | 7 |
+| 10,000 | 480.0, 455.5, 466.4 | 466.4 | 936 | 9 |
+| 100,000 | 490.1, 472.3, 468.4 | 472.3 | 952 | 9 |
+| 1,000,000 | 497.3, 481.2, 515.7 | 497.3 | 952 | 9 |
+| 10,000,000 | 506.4, 478.5, 472.9 | 478.5 | 952 | 9 |
+| 100,000,000 | 474.0, 475.7, 485.2 | 475.7 | 960 | 9 |
+| 1,000,000,000 | 479.6, 487.7, 483.2 | 483.2 | 960 | 9 |
+
+The separate late-page test registered 1,025 copies and enrolled only the final location. Only that worker was contacted. [Worker read tests](../../internal/worker/result_test.go) distinguish a lost copy from a read error. The outage tests keep both reports after a connection failure while fetching the surviving copy through direct and gateway transports.
+
+### Compatibility checks
+
+On 2027-01-02 the discovery worktree passed `GUST_TEST_ZIG=zig make check`, including race tests and the SIMD suite. The headless wrapper's resource-limit self-test reported no systemd user session and skipped the cgroup check. [Smoke tests](../cookbook/verification.md) passed with Zig 0.17.1 and 0.16.0. The [offline fleet](../cookbook/fleet.md#check-offline-first) passed on four stand-ins with 0.17.1 and two with 0.16.0, including session reuse, cross-compilation, local retry, changed inputs and header invalidation. The calculator discovery and portable include-order tests also passed under the race detector with Zig 0.16.0.
+
 ## Short queues after 0.10.1
 
 On 2027-01-01, four debug programs with two local slots took **1.52 s instead of 2.63 s** with the [initial gateway delay](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway). Fresh builds improved 1.73× across medians and won all three pairs, still 1.4% slower than local Gust and 20.6% slower than plain Zig.

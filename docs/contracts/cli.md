@@ -104,6 +104,17 @@ For [native C and C++ links](../cookbook/traditional.md#native-links), `default`
 
 With a Zig worker pool, `summary.workers_requested` counts distinct workers reserved, including failed or cancelled opens. Zero means the scheduler requested no worker. A positive count can include reused sessions. Use `remote` events to identify which workers supplied results.
 
+For portable Zig, a `remote` event with `discovered=true` identifies a verified [directory result](../designs/result-index.md). It also has `cached=true` and zero source bytes. An ordinary submission can still hit a worker cache without discovery. An unsuccessful read cannot authorize a compile. Gust tries other copies before normal scheduling.
+
+| Zig JSON summary field | Meaning |
+| --- | --- |
+| `result_lookups` | Action keys queried after grouping concurrent requests for identical work |
+| `result_fetches` | Cache-only worker attempts, including failed connections |
+| `result_misses` | Confirmed absent or damaged copies during those attempts. Transport failures do not count. |
+| `result_hits` | Accepted object requests served by discovery. Concurrent consumers may share one transfer. |
+| `directory_requests` | Directory batches, additional page requests, publications and conditional removals |
+| `directory_sent_bytes`, `directory_received_bytes` | Directory JSON bytes over the gateway relay, excluding framing and SSH. Direct local metadata access uses zero network bytes. |
+
 `key` identifies the action. `remote` events include `worker`, `cached`, `sent_bytes`, `received_bytes` (uncompressed), `wire_sent_bytes`, `wire_received_bytes` (actual stream bytes), and `duration_ms` (empty fields omitted).
 
 For remote GCC, Clang and Fil-C actions, `input_bytes` and `output_bytes` sum the sizes of all files in the action and result manifests, including headers already available to the worker. A header used by two actions counts once for each action. These fields exclude compiler setup and protocol messages. Clang and Clang++ worker events use `command` equal to `clang`. Fil-C events use `filc` for all four driver aliases. See [kernel wire measurements](../reports/wire.md#kernel-build) for how to count the complete streams.

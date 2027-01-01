@@ -377,8 +377,8 @@ func (s *Store) Save(key string, result Result) error {
 
 // Lookup returns a record whose outputs exist (contents verified on install).
 func (s *Store) Lookup(key string) (Result, bool) {
-	result, ok := s.read(key)
-	if !ok {
+	result, err := s.ReadAction(key)
+	if err != nil {
 		return Result{}, false
 	}
 	for _, f := range result.Files {
@@ -389,22 +389,32 @@ func (s *Store) Lookup(key string) (Result, bool) {
 	return result, true
 }
 
-func (s *Store) read(key string) (Result, bool) {
+// ReadAction checks the record only. Callers must verify every referenced
+// blob. Unlike Lookup it distinguishes missing or corrupt data from I/O errors.
+func (s *Store) ReadAction(key string) (Result, error) {
 	if !ValidHash(key) {
-		return Result{}, false
+		return Result{}, errors.New("invalid action key")
 	}
-	file, err := os.Open(filepath.Join(s.Dir, "actions", key[:2], key))
+	file, err := os.OpenFile(filepath.Join(s.Dir, "actions", key[:2], key), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return Result{}, false
+		return Result{}, err
 	}
-	return readRecord(file, key)
+	return checkedRecord(file, key)
 }
 
 func readRecord(file *os.File, key string) (Result, bool) {
+	r, err := checkedRecord(file, key)
+	return r, err == nil
+}
+
+func checkedRecord(file *os.File, key string) (Result, error) {
 	defer file.Close()
 	b, err := io.ReadAll(io.LimitReader(file, MaxRecord+sha256.Size+1))
-	if err != nil || len(b) < sha256.Size || len(b) > MaxRecord+sha256.Size {
-		return Result{}, false
+	if err != nil {
+		return Result{}, err
+	}
+	if len(b) < sha256.Size || len(b) > MaxRecord+sha256.Size {
+		return Result{}, ErrContent
 	}
 	hash, payload := b[:sha256.Size], b[sha256.Size:]
 	h := sha256.New()
@@ -412,9 +422,9 @@ func readRecord(file *os.File, key string) (Result, bool) {
 	h.Write(payload)
 	var result Result
 	if !bytes.Equal(hash, h.Sum(nil)) || json.Unmarshal(payload, &result) != nil || Validate(result.Files) != nil {
-		return Result{}, false
+		return Result{}, ErrContent
 	}
-	return result, true
+	return result, nil
 }
 
 // Touch updates action mtime for LRU pruning (errors affect eviction order only).
