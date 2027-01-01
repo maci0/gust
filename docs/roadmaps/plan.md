@@ -45,6 +45,8 @@ Target releases in priority order (push tested work immediately; intermediate re
   2. Reduce I/O and allocation during [output capture](../../internal/store/store.go) without exposing unverified or partial files.
   3. Reduce [cold worker setup](../designs/hot-path.md#transfers) costs and verify actual placement, retries and wire traffic.
 
+Compare all cold-build changes together using [fresh compiler caches](../research/zig-and-scheduling.md#what-a-cold-graph-measures), a populated global cache, and the generated 64-program graph. Check outputs, action counts, worker routes and edits before reporting performance.
+
 ### Risks
 
 | Risk | Mitigation |

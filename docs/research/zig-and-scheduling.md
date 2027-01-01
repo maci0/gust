@@ -64,6 +64,12 @@ On the 0.10.0 [output benchmark](../../internal/store/restore_test.go), copy plu
 - Go 1.27.5 uses `copy_file_range` only on direct copies (not while hashing).
 - macOS `clonefile` requires a new path and copies attributes (reset permissions after).
 
+## What a cold graph measures
+
+Checked 2027-01-01 using the installed Zig 0.16.0 and 0.17.1 releases. The [Zig build system](https://ziglang.org/learn/build-system/) uses a project cache and a separate global cache. On both versions, overriding `ZIG_GLOBAL_CACHE_DIR` changed the reported directory in `zig env`. The [route benchmark](../../scripts/routebench/main.go) already creates fresh projects and Gust stores. It ordinarily inherits the compiler cache. A second invocation of the original native CPU helper took under 10 ms in a different project with the same global cache, compared with about two seconds on first use. This makes the distinction material even for a one-object build.
+
+For an end-to-end comparison, give each route and round its own global directory outside the generated project. Clear inherited local cache overrides so deleting the project's `.zig-cache` during restore actually removes the local cache. Keep the global cache across the warm, restore and edit phases within one sample. Never clear worker stores or a developer's existing cache.
+
 ## Not verified
 
 Cross-host Zig byte determinism; whether cleaning Zig's cache removes the 0.17 runner; icecream's 70% threshold in source (README only).
