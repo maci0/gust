@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ func TestBadHandshake(t *testing.T) {
 
 func clearToolEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"ZIG_LIBC", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK", "NIX_LDFLAGS", "ZIG_LOCAL_CACHE_DIR"} {
+	for _, name := range []string{"ZIG_LIBC", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "NIX_CFLAGS_COMPILE", "NIX_CFLAGS_LINK", "NIX_LDFLAGS", "ZIG_LOCAL_CACHE_DIR"} {
 		t.Setenv(name, "") // Restore the caller's value after the test.
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -529,5 +530,64 @@ func TestUploadLinkedSystemTool(t *testing.T) {
 	}
 	if err := upload("/", system); err == nil {
 		t.Error("sent a compiler with other contents than its hash")
+	}
+}
+
+func TestStagedCObjectReplan(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux C objects")
+	}
+	s := testStore(t)
+	h, log := fakeTool(t, s)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(dir, "unit.c")
+	if err := os.WriteFile(source, []byte("int a;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	planner := &zig.Sources{Cache: s.Dir}
+	tool := zig.Tool{Exe: filepath.Join(filepath.Dir(log), "zig"), Lib: filepath.Join(filepath.Dir(log), "lib"), Version: h.Version}
+	p, err := planner.Plan(tool, h.ToolID, dir, []string{"build-obj", "unit.c", "-target", "x86_64-linux-musl", "-fstrip", "-Osmall"}, false)
+	if err != nil || p.Local() {
+		t.Fatalf("unexpected object plan %+v %v", p, err)
+	}
+	if err := validate(tool, p.Action, dir, planner); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source, []byte("int b;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if validate(tool, p.Action, dir, planner) == nil {
+		t.Fatal("staged C file changed")
+	}
+}
+
+func TestCLibraryMismatchBeforeUpload(t *testing.T) {
+	client, server := testStore(t), testStore(t)
+	h, log := fakeTool(t, server)
+	conn := pair(t, server, h)
+	p := plan(t)
+	p.ToolID = h.ToolID
+	original := p.Args
+	p.Args = []string{"build-obj", "input.c", "-target", "aarch64-linux-musl", "-fstrip"}
+	if _, err := conn.Submit(client, p); !errors.Is(err, ErrAction) || !strings.Contains(err.Error(), "missing Zig C library") {
+		t.Fatalf("accepted C request without identity: %v", err)
+	}
+	p.CLibrary = store.Sum([]byte("wrong C library"))
+	if _, err := conn.Submit(client, p); !errors.Is(err, ErrAction) || !strings.Contains(err.Error(), "different Zig C library") {
+		t.Fatalf("expected C toolchain rejection: %v", err)
+	}
+	if server.Has(p.Files[0]) {
+		t.Fatal("worker accepted source before checking C library")
+	}
+	if _, err := os.Stat(log); !os.IsNotExist(err) {
+		t.Fatal("compiler ran on mismatch")
+	}
+	p.CLibrary = ""
+	p.Args = original
+	if _, err := conn.Submit(client, p); err != nil {
+		t.Fatalf("refusal broke the next action: %v", err)
 	}
 }

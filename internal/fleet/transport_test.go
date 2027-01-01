@@ -6,10 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -124,6 +126,62 @@ func TestRejectForeignWorkerExecutable(t *testing.T) {
 	}
 }
 
+func TestConcurrentBootstrapPublication(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "gust")
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", path, "../../cmd/gust")
+	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("worker build: %v\n%s", err, out)
+	}
+	t.Setenv("GUST_WORKER_BIN", path)
+	t.Setenv("GUST_CACHE_DIR", dir)
+	bin, err := loadBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bin.cacheMu == nil {
+		t.Fatal("missing pool publication lock")
+	}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() { cacheBootstrapBinary(dir, bin) })
+	}
+	wg.Wait()
+	dest := filepath.Join(dir, "bootstrap", bin.id)
+	cached, err := store.Describe(dest, "gust")
+	if err != nil || cached.Hash != bin.id || cached.Size != bin.size || cached.Exec {
+		t.Fatalf("incorrect published copy: %+v %v", cached, err)
+	}
+}
+
+func TestBootstrapPublicationRejectsReplacementAndRetries(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "worker")
+	bin := binary{id: store.Sum([]byte("first")), size: 5, path: path, cacheMu: new(sync.Mutex)}
+	for _, data := range []string{"", "firs", "other", "first+"} {
+		if data != "" {
+			if err := os.WriteFile(path, []byte(data), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cacheBootstrapBinary(dir, bin)
+		if entries, err := os.ReadDir(filepath.Join(dir, "bootstrap")); err != nil || len(entries) > 0 {
+			t.Fatalf("failed copy leaked files: %v %v", entries, err)
+		}
+	}
+	if err := os.WriteFile(path, []byte("first"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyBinary(&greetingSink{failAt: 1}, path, store.File{Hash: bin.id, Size: bin.size}); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal("lost write error", err)
+	}
+	cacheBootstrapBinary(dir, bin)
+	if got, err := os.ReadFile(filepath.Join(dir, "bootstrap", bin.id)); err != nil || string(got) != "first" {
+		t.Fatalf("retry: %q %v", got, err)
+	}
+}
+
 func TestBoundedDiagnostic(t *testing.T) {
 	log, err := os.Create(filepath.Join(t.TempDir(), "log"))
 	if err != nil {
@@ -182,4 +240,7 @@ func TestBootstrapDeltaPatchUpgrade(t *testing.T) {
 	if len(patch) >= len(gz) {
 		t.Fatalf("expected delta patch (%d) < gzip (%d)", len(patch), len(gz))
 	}
+	bin := binary{id: v2File.Hash, path: v2Path, size: v2File.Size, cacheDir: cacheDir,
+		payload: func() ([]byte, error) { return gz, nil }}
+	testUploadGreeting(t, bin, "GUST-SEND "+v1File.Hash, 'P', patch)
 }

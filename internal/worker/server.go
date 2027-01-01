@@ -27,6 +27,8 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 		return c.send(Ready{Error: "invalid worker handshake"})
 	}
 	switch h.Compiler {
+	case "cache":
+		return c.serveCache(s, h)
 	case "gcc":
 		return c.serveCPP(ctx, s, h)
 	case "rustc":
@@ -43,6 +45,7 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 		return err
 	}
 	c.enableDict = true
+	sources := &zig.Sources{Cache: s.Dir}
 	for {
 		var a zig.Action
 		if err := c.recv(&a); err != nil {
@@ -51,15 +54,18 @@ func Serve(ctx context.Context, s *store.Store, in io.Reader, out io.Writer) err
 			}
 			return err
 		}
-		if err := c.process(ctx, s, h, t, a); err != nil {
+		if err := c.process(ctx, s, h, t, a, sources); err != nil {
 			return err
 		}
 	}
 }
 
-func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool, a zig.Action) error {
+func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool, a zig.Action, sources *zig.Sources) error {
 	if a.ToolID != h.ToolID || a.Version != h.Version || !zig.IsCompile(a.Args) || store.Validate(a.Files) != nil {
 		return c.send(answer{Error: "invalid compile request"})
+	}
+	if err := sources.CheckCLibrary(t, a); err != nil {
+		return c.send(answer{Error: err.Error()})
 	}
 	key := a.Key()
 	result, hit := s.Lookup(key)
@@ -89,7 +95,7 @@ func (c *Conn) process(ctx context.Context, s *store.Store, h Hello, t zig.Tool,
 		}
 		// Validate the portable command on the worker too. Use an independent
 		// cache directory, preserving any generated sources staged under src.
-		if err := validate(t, a, dir); err != nil {
+		if err := validate(t, a, dir, sources); err != nil {
 			return c.send(answer{Error: err.Error()})
 		}
 		cache := filepath.Join(work, "cache")
@@ -251,10 +257,14 @@ func validBlob(s *store.Store, f store.File) bool {
 	return err == nil && got.Hash == f.Hash && got.Size == f.Size
 }
 
-func validate(t zig.Tool, a zig.Action, dir string) error {
+func validate(t zig.Tool, a zig.Action, dir string, sources *zig.Sources) error {
 	// Worker arguments are already normalized. Replanning must be idempotent,
 	// and SOURCE_DATE_EPOCH must come from the action rather than the worker.
-	p, err := zig.PlanWorker(t, a, dir)
+	plan := zig.PlanWorker
+	if a.CLibrary != "" {
+		plan = sources.PlanCObject
+	}
+	p, err := plan(t, a, dir)
 	if err != nil {
 		return fmt.Errorf("validate worker request: %w", err)
 	}

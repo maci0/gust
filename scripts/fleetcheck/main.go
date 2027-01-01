@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"gust/internal/fleet"
@@ -33,6 +34,8 @@ OPTIONS
   --gust PATH        Check a packaged executable (default bin/gust)
   --timeout TIME     Bound the entire run (default 15m)
   --compare-slots N  Compare one stream with N using two fresh four-action builds
+  --c-objects        Check only explicit-target C and mixed Zig/C objects
+  --baseline PATH    Compare a prior local Gust alongside --c-objects
 
 ENVIRONMENT
   GUST_ZIG           Select the installed Zig 0.17 or 0.16 compiler
@@ -110,7 +113,15 @@ func (s *suite) invoke(ctx context.Context, label, cache string, args ...string)
 	if len(tr.Retries) > 0 && !offline {
 		return tr, fmt.Errorf("%s: unexpected retry\n%s", label, diagnostics.String())
 	}
+	if strings.HasPrefix(label, "old-") || strings.HasPrefix(label, "c-") {
+		s.resources(cmd)
+	}
 	return tr, nil
+}
+
+func (s *suite) resources(cmd *exec.Cmd) {
+	usage := cmd.ProcessState.SysUsage().(*syscall.Rusage)
+	fmt.Fprintf(s.out, "  client CPU %s   peak RSS %d KiB   block I/O %d KiB\n", (cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()).Round(time.Millisecond), usage.Maxrss, (usage.Inblock+usage.Oublock)/2)
 }
 
 func checkELF(path string, machine elf.Machine, kind elf.Type) error {
@@ -489,7 +500,8 @@ func run(args []string, out io.Writer) error {
 	var gust, names string
 	var limit time.Duration
 	var compareSlots int
-	var custom bool
+	var custom, cOnly bool
+	var baseline string
 	fs := flag.NewFlagSet("fleetcheck", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(out, usage) }
 	fs.BoolVar(&s.live, "live", false, "connect to enrolled workers")
@@ -498,6 +510,8 @@ func run(args []string, out io.Writer) error {
 	fs.StringVar(&gust, "gust", "bin/gust", "binary")
 	fs.DurationVar(&limit, "timeout", 15*time.Minute, "time limit")
 	fs.IntVar(&compareSlots, "compare-slots", 0, "compare one stream with this many")
+	fs.BoolVar(&cOnly, "c-objects", false, "check C objects only")
+	fs.StringVar(&baseline, "baseline", "", "prior Gust executable")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -536,6 +550,17 @@ func run(args []string, out io.Writer) error {
 	s.gust, err = executable(gust)
 	if err != nil {
 		return fmt.Errorf("build Gust with make build or choose --gust: %w", err)
+	}
+	if baseline != "" {
+		if !cOnly {
+			return errors.New("--baseline requires --c-objects")
+		}
+		if baseline, err = executable(baseline); err != nil {
+			return err
+		}
+	}
+	if cOnly && compareSlots != 0 {
+		return errors.New("--c-objects and --compare-slots select different suites")
 	}
 	zigName := os.Getenv("GUST_ZIG")
 	if zigName == "" {
@@ -577,6 +602,9 @@ func run(args []string, out io.Writer) error {
 	fmt.Fprintln(out)
 	header := "CHECK      REMOTE  W-HIT  C-HIT  LOCAL  RETRY  PASS       SENT   RECEIVED       WIRE       TIME"
 	fmt.Fprintln(out, header)
+	if cOnly {
+		return s.cObjects(ctx, baseline)
+	}
 	if compareSlots != 0 {
 		return s.compareSlots(ctx, compareSlots)
 	}
@@ -602,7 +630,8 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(out, "\nPASS  Native execution, four tests, AArch64 ELF, both caches, session reuse and local retry")
-	return nil
+	fmt.Fprintln(out, "\n"+header)
+	return s.cObjects(ctx, "")
 }
 
 func main() {

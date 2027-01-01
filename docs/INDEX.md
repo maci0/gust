@@ -36,6 +36,7 @@ audience: users, operators, contributors
 | SSH, container, or pod workers | [Other providers](cookbook/providers.md) |
 | C/C++ cache misses over Sortie | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
+| Worker cache cleanup and space accounting | [Cache measurements](reports/worker-cache.md) |
 | Test changes and cache hits | [Verification](cookbook/verification.md) |
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
@@ -43,12 +44,16 @@ audience: users, operators, contributors
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
+| Cold compiler output capture | [Capture measurements](reports/capture.md) |
+| Combined cold builds with empty and populated compiler caches | [Cold build measurements](reports/cold-builds.md) |
 | Startup memoization savings | [Startup measurements](reports/startup.md) |
 | Native CPU query overhead | [Native CPU detection](reports/native.md) |
 | Session reuse savings | [Session measurements](reports/sessions.md) |
+| Cold worker connections and patch base copies | [Worker setup measurements](reports/worker-setup.md) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |
 | Generated Zig builds and uncached actions | [Project coverage](reports/project-coverage.md) |
+| Public Zig build steps ranked by time | [Zig survey](reports/zig-survey.md) |
 | Caching C code in Zig projects | [C code measurements](reports/zig-c-code.md) |
 | Local vs remote routing | [Zig](reports/routing.md) · [Cargo](reports/rust-routing.md) · [C/C++](reports/cpp-workers.md) · [repeated Cargo](reports/rust-rebuilds.md) |
 | Toolchain verification costs | [Toolchain measurements](reports/toolchain.md) |
@@ -86,10 +91,12 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Build on anything that can run a command](designs/providers.md) | In progress |
 | [Run several jobs per worker](designs/worker-slots.md) | Implemented |
 | [Compile where it finishes first](designs/scheduling.md) | Implemented |
-| [Prove Gust on real Zig projects](designs/project-coverage.md) | In progress |
+| [Prove Gust on real Zig projects](designs/project-coverage.md) | Implemented |
 | [Make the hot path do less](designs/hot-path.md) | In progress |
+| [Check which changes the tests exercised](designs/change-coverage.md) | Implemented |
 | [A command line that explains itself](designs/cli.md) | In progress |
 | [Reuse Sortie sessions](designs/sessions.md) | Implemented |
+| [Inspect or prune one enrolled worker](designs/worker-cache.md) | Implemented |
 | [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
@@ -105,6 +112,7 @@ Primary-source notes with dates and takeaways for Gust.
 | --- | --- |
 | [Go 1.27](research/go-1.27.md) | Which language, runtime and library changes should Gust use? |
 | [Reaching machines](research/reaching-machines.md) | How do distcc, icecream, sccache and Remote Execution connect to their machines? |
+| [Worker cache maintenance](research/worker-cache.md) | Where should cache cleanup and its safeguards run? |
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |

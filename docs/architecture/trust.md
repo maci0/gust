@@ -13,6 +13,7 @@ Gust protects against accidents, corruption, and stale results. **It does not pr
 | Route | Sent | Destination |
 | --- | --- | --- |
 | Local build / client hit | Nothing | — |
+| [Worker cache maintenance](../contracts/cli.md#worker-cache) | Verified Gust executable if missing, operation and optional byte budget | One explicitly selected worker via its saved route |
 | Zig on workers | Compiler args + required source and `@embedFile` files | Enrolled worker |
 | First use of a worker | Gust binary, Zig version, toolchain fingerprint | Enrolled worker |
 | First use of a gateway | Gust binary (runs as [relay](../decisions/0005-relay.md); opens no port, stores no project files, exits with connection) | SSH host (`--via`) |

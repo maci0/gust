@@ -7,6 +7,12 @@ date: 2026-12-31
 
 # What Go 1.27 offers Gust
 
+## Measuring changed code
+
+Checked 2027-01-01 against Go 1.27.5. The [Go coverage guide](https://go.dev/doc/build-cover) shows the profile's file, positions, statement weight and execution count. [Go's instrumentation notes](https://go.dev/blog/cover#basic-blocks) explain why this cannot measure every branch. Use [Git zero-context hunks](https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---unifiedltngt) to identify affected blocks.
+
+Reproduced 14 failing traditional wrapper tests with `go test -covermode=atomic -coverprofile=… ./...`. Their isolated environment dropped `GOCOVERDIR`, so instrumented subprocesses wrote warnings to stderr. The [Go test driver](https://go.dev/src/cmd/go/internal/test/test.go) passes a per-test directory for exactly this purpose. Forward only that variable in the fixture when instrumented and retain exact diagnostic comparisons.
+
 On 2026-12-31 the [Go bytes API](https://pkg.go.dev/bytes#Equal) and Gust's [delta encoder](../../internal/delta/delta.go) suggested a shortcut. Equal spans can be compared directly before allocating a match index. The existing worker benchmark times decoding too, including allocation and copying of the complete output.
 
 ## Sources

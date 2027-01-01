@@ -143,7 +143,7 @@ func (p *Plan) cFlag(flags []string) (int, error) {
 		if len(flags) < 2 {
 			return 0, fmt.Errorf("missing value for %s", flag)
 		}
-		return 2, clockless([]byte(flags[1]))
+		return 2, macroInput(flags[1])
 	case "-w", "-ansi", "-pedantic", "-pedantic-errors", "-pthread", "-nostdinc", "-nostdinc++", "-g", "-v":
 		return 1, nil
 	}
@@ -155,7 +155,7 @@ func (p *Plan) cFlag(flags []string) (int, error) {
 		return n, err
 	}
 	if strings.HasPrefix(flag, "-D") || strings.HasPrefix(flag, "-U") {
-		return 1, clockless([]byte(flag))
+		return 1, macroInput(flag[2:])
 	}
 	ok := false
 	switch {
@@ -251,7 +251,8 @@ func (p Plan) Key() string {
 		Action
 		Host, Dir string
 	}{p.Action, p.Foreign.Host, p.Foreign.Dir})
-	return store.Sum(append([]byte("gust-zig-foreign-v1\x00"), data...))
+	// v2 includes probes hidden between comparison operators in v1 notes.
+	return store.Sum(append([]byte("gust-zig-foreign-v2\x00"), data...))
 }
 
 // Local reports whether the action has to run on this machine.
@@ -558,12 +559,21 @@ func (o *observer) name(name, dir string) {
 
 var (
 	quoted     = regexp.MustCompile(`"([^"\n]+)"|<([^<>\n]+)>`)
-	hasLiteral = regexp.MustCompile(`has_(?:include|include_next|embed)\s*\(\s*["<]`)
+	hasLiteral = regexp.MustCompile(`has_(?:include|include_next|embed)\s*\(\s*(?:"([^"\n]+)"|<([^>\n]+)>)\s*\)`)
 	hasAny     = regexp.MustCompile(`has_(?:include|include_next|embed)\s*\(`)
 	assembly   = regexp.MustCompile(`incbin|\.include\b`)
 	clocks     = regexp.MustCompile(`__(?:DATE|TIME|TIMESTAMP)__`)
 	joined     = regexp.MustCompile(`\\[ \t]*\r?\n`)
 )
+
+func macroInput(value string) error {
+	for _, marker := range []string{"__has_include", "__has_embed", "##", "%:", "??"} {
+		if strings.Contains(value, marker) {
+			return errors.New("untracked file probe in a compiler macro")
+		}
+	}
+	return clockless([]byte(value))
+}
 
 func clockless(text []byte) error {
 	if clocks.Match(text) {
@@ -593,17 +603,31 @@ func (o *observer) headers(path string) error {
 		return nil
 	}
 	text = joined.ReplaceAll(text, nil)
+	probes := hasLiteral.FindAllSubmatch(text, -1)
 	system := strings.HasPrefix(path, "/usr/include/") || strings.HasPrefix(path, "/usr/lib") || o.library(path)
 	if !system {
 		if err := clockless(text); err != nil {
 			return err
 		}
+		if o.p.Translation() && !literalTranslationInputs(text) {
+			return fmt.Errorf("%s uses computed preprocessor inputs", filepath.Base(path))
+		}
 		if assembly.Match(text) {
 			return fmt.Errorf("%s includes files through the assembler", filepath.Base(path))
 		}
-		if len(hasAny.FindAll(text, -1)) != len(hasLiteral.FindAll(text, -1)) {
+		if len(hasAny.FindAll(text, -1)) != len(probes) {
 			return fmt.Errorf("%s uses a macro in __has_include", filepath.Base(path))
 		}
+	}
+	// In "#if a < b && __has_include(\"x\") && c > d", the general
+	// angle-bracket scan consumes the quoted name. Bind each probe to
+	// its own operand even if the header was absent during compilation.
+	for _, m := range probes {
+		name := string(m[1]) + string(m[2])
+		if !utf8.ValidString(name) || len(name) >= 256 || strings.Contains(name, "\x00") {
+			return fmt.Errorf("%s contains an untracked include probe", filepath.Base(path))
+		}
+		o.name(name, filepath.Dir(path))
 	}
 	for line := range bytes.Lines(text) {
 		if !bytes.ContainsAny(line, "#%") {
@@ -613,6 +637,9 @@ func (o *observer) headers(path string) error {
 			name := string(m[1]) + string(m[2])
 			if !utf8.ValidString(name) {
 				return fmt.Errorf("%s names a file in an unknown encoding", filepath.Base(path))
+			}
+			if !system && o.p.Translation() && (len(name) >= 256 || strings.Contains(name, "\x00")) {
+				return fmt.Errorf("%s contains an untracked include name", filepath.Base(path))
 			}
 			if len(name) < 256 && !strings.Contains(name, "\x00") {
 				o.name(name, filepath.Dir(path))

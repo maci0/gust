@@ -6,6 +6,21 @@ audience: contributors, agents
 
 # Measure a performance change
 
+## First object with empty compiler and Gust caches
+
+On Linux x86-64, compare plain Zig, Gust 0.10.1 and a candidate from this checkout. Each first build has its own home, project, Zig global cache and Gust store. The replay deletes only the emitted object. The [benchmark](../../scripts/routebench/native_test.go) rotates all three routes, checks object bytes, compares action keys and requires a local compile followed by a hit. Each route reports medians for wall time, client CPU, largest process RSS and block writes. The overall Go `ns/op` includes all three routes, their replays and setup.
+
+Use a multiple of three iterations to balance order. This command installs the baseline in a temporary directory and runs six rounds on each supported compiler. A populated Zig cache has different costs. See [warm comparisons](verification.md) for that case.
+
+```sh
+make build
+baseline=$(mktemp -d)
+scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.1
+for compiler in zig zig16; do
+    scripts/headless.sh env GOMAXPROCS=4 GUST_TEST_ZIG="$compiler" go test ./scripts/routebench -run '^$' -bench '^BenchmarkNativeObject$' -benchtime=6x -timeout=8m -native-baseline="$baseline/gust" -native-candidate="$PWD/bin/gust" || exit 1
+done
+```
+
 ## 1. Find the real cost first
 
 Trace a slow build for per-action and total timings:
@@ -19,9 +34,22 @@ Targeted microbenchmarks:
 | Question | Command |
 | --- | --- |
 | Startup cost | `scripts/headless.sh env GUST_TEST_ZIG=zig go test -run '^$' -bench Preflight -benchmem ./internal/zig` |
+| Pure Zig and full-library fingerprints | `scripts/headless.sh env GUST_TEST_ZIG=zig go test -run '^$' -bench BuildFingerprints -benchmem ./internal/zig` |
 | Source scanning | `scripts/headless.sh env GUST_TEST_ZIG=zig go test -run '^$' -bench Scanner -benchmem ./internal/zig` |
+| Cold output capture | `scripts/headless.sh go test -run '^$' -bench '^BenchmarkCapture$' -benchmem ./internal/store` |
+| Verified cache hits and restores | `scripts/headless.sh go test -run '^$' -bench 'Output|Verify' -benchmem ./internal/store` |
 | Transfer cost | `scripts/headless.sh go test -run '^$' -bench WorkerTransfer -benchmem ./internal/worker` |
 | Single compiler call | `make shimbench` |
+
+In the store benchmark, `Noted` primes and checks a settled note before measuring hits. `Compare` removes the note to force a rehash. `Rewrite` materializes every output. See [output measurements](../reports/outputs.md).
+
+[Capture](../../internal/store/capture_bench_test.go) rewrites the compiler output and removes the previous blob outside the timer. Each iteration checks the manifest and published bytes. `InstallCaptured` measures repeated installs while preserving the compiler's original file layout at capture. Include a real Zig executable and set `TMPDIR` to exercise the checkout filesystem.
+
+```sh
+mkdir -p .scratch/bench
+scripts/headless.sh zig build-exe examples/zig/src/north.zig -femit-bin=.scratch/zig-exe
+scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go test -run '^$' -bench Capture -benchmem ./internal/store -args -capture-input="$PWD/.scratch/zig-exe"
+```
 
 CPU profile a benchmark:
 
@@ -39,13 +67,20 @@ Before optimizing, test equivalence against the old implementation on normal, ra
 
 ## 3. Compare complete builds
 
-Compare before/after binaries in alternating pairs (private caches, verifies every key/output; options in [verification.md](verification.md#compare-two-gust-revisions)):
+Compare before/after binaries in alternating pairs. The checker uses private caches and verifies every action key and output. It accepts Zig 0.17's separate `configurer` event only during graph warm-up. Every timed compile must hit. See [verification.md](verification.md#compare-two-gust-revisions) for options.
 
 ```sh
 scripts/headless.sh uv run --offline --no-project scripts/compare-builds.py path/to/before path/to/after --samples 80
 ```
 
 For workers, test enrolled hosts too (pre-open sessions or document cold-open).
+
+For both Zig fingerprints on Linux x86-64, place the verified 0.10.1 executable at `.scratch/gust-v0101`. The [C object benchmark](../../scripts/ccodecheck/fingerprint_test.go) rotates plain Zig and both Gust executables. It retains Zig's global cache, starts each route with an empty project and Gust store, then checks a warm hit, a clean restore and a source edit. It compares object bytes and both Gust action keys, requires two fingerprint memos and rejects retries or pass-throughs. Use the per-phase medians and wall p95 printed by `-v`. The aggregate time includes setup and assertions.
+
+```sh
+make build
+scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test -v -run '^$' ./scripts/ccodecheck -bench '^BenchmarkCObjectFingerprints$' -benchtime=12x -fingerprint-baseline="$PWD/.scratch/gust-v0101" -fingerprint-candidate="$PWD/bin/gust"
+```
 
 [scripts/routebench/main.go](../../scripts/routebench/main.go) times generated Zig builds across routes (`plain`, `none`, `remote`, `auto`; suffix `-N` sets `-jN` or `GUST_LOCAL_JOBS=N`; `--baseline` + `@old` compares revisions), rotating order, mutating inputs per round, and verifying exact compile counts:
 
@@ -58,6 +93,19 @@ scripts/headless.sh go run ./scripts/routebench --routes none,remote,auto --part
 ```sh
 mkdir -p .scratch/bench
 scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes plain,none --parts 8 --rounds 3 --repeat 10
+```
+
+### Include Zig's own first use
+
+By default each `routebench` sample starts a fresh project and Gust store while inheriting the compiler cache settings. Add `--fresh-global` to isolate the client Zig global cache per route and round and ignore inherited local cache overrides. That global cache survives the warm, restore and edit phases of the sample. No developer or worker cache is cleared. Compare both modes before attributing a first-use improvement to other builds.
+
+This three-round comparison uses four jobs and rotates plain Zig, Gust 0.10.1 and the current build. The installer puts the reference executable in a temporary directory. The JSON lines preserve per-run measurements for later comparisons.
+
+```sh
+make build
+baseline=$(mktemp -d)
+scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.1
+scripts/headless.sh env GOMAXPROCS=4 go run ./scripts/routebench --gust "$PWD/bin/gust" --baseline "$baseline/gust" --parts 8 --routes plain-4,none-4@old,none-4 --rounds 3 --repeat 2 --fresh-global --out "$baseline/first-use.jsonl"
 ```
 
 ## 4. Avoid common mistakes

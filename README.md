@@ -86,7 +86,7 @@ First (cold) builds still compile everything and add cache scan/store overhead (
    tests and programs run here                  compile only
 ```
 
-1. Zig runs the build and invokes Gust's shim as its compiler for each program, library, or test.
+1. Zig runs the build and invokes Gust's shim for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers).
 2. Gust resolves all dependencies and checks the cache.
 3. On a hit, Gust returns the verified output to Zig.
 4. On a miss, local CPUs compile first; overflow jobs go to enrolled workers.
@@ -163,6 +163,7 @@ Wrap an entire interactive session with `gust bash` or `gust zsh`.
 | `gust doctor` | Check installation and suggest fixes |
 | `gust workers list` | List enrolled workers |
 | `gust cache` | Inspect, verify, prune, or clear local cache |
+| `gust cache stats --worker gust-1` | [Inspect an enrolled worker and preview cleanup](docs/cookbook/sortie.md#manage-worker-storage) |
 | `gust update` | Install latest release (`--check` to inspect only) |
 | `gust completion fish` | Print [shell completion](docs/contracts/cli.md#shell-completion) (Bash, Zsh, Fish) |
 | `gust --help` | List all commands and settings |
@@ -176,7 +177,7 @@ Wrap an entire interactive session with `gust bash` or `gust zsh`.
 | Dispatch Zig, Rust, C, C++ to workers | ✓ | | |
 | Act as a worker | ✓ | | |
 
-Tested on **Zig 0.17.1 and 0.16.0**; accepts all 0.16/0.17 releases (others pass through uncached). Cross-compilation works locally and on workers. Programs with C code compile locally only and restore only in the same directory (due to path-dependent debug info).
+Tested on **Zig 0.17.1 and 0.16.0**. Other 0.16/0.17 releases are accepted and other versions pass through uncached. Cross-compilation works locally and on workers, including [selected stripped C objects](docs/designs/zig-workers.md#first-worker-route-for-zig-c-objects) for explicit Linux musl targets. Other Zig builds with C code compile locally and restore in the same directory because debug information can contain paths.
 
 Full test suites run on Linux x86-64; other platforms run startup checks per release. Build from source with `make install` (Go 1.27.5).
 

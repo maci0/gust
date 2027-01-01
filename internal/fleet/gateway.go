@@ -336,12 +336,16 @@ func (m *machine) close(c Config, name string) {
 
 // converse opens one job slot on a connected worker (verifies toolchain per slot).
 func converse(ctx context.Context, m *relay.Client, name string, h worker.Hello) (*transport, error) {
-	s, _, err := m.Open(ctx, relay.Request{Name: name, Fresh: true})
+	frame, err := h.Frame()
+	if err != nil {
+		return nil, err
+	}
+	s, _, err := m.OpenWithHello(ctx, relay.Request{Name: name, Fresh: true}, frame)
 	if err != nil {
 		return nil, err
 	}
 	t := &transport{in: s, out: s, stream: s, cancel: func() { s.Close() }, conn: worker.NewConn(s, s)}
-	if err := t.within(ctx, openTimeout, func() error { return t.conn.Start(h) }); err != nil {
+	if err := t.within(ctx, openTimeout, func() error { return t.conn.AwaitReady(h) }); err != nil {
 		t.close()
 		return nil, err
 	}
@@ -350,7 +354,8 @@ func converse(ctx context.Context, m *relay.Client, name string, h worker.Hello)
 
 // through opens a worker stream on the gateway relay (may reuse an idle worker).
 func (c Config) through(ctx context.Context, r *relay.Client, name string, bin binary) (*transport, *relay.Client, error) {
-	args, err := c.arguments(name, bootstrap(bin, len(relay.Hello()), "__worker"))
+	hello := relay.Hello()
+	args, err := c.arguments(name, bootstrap(bin, len(hello), "__worker"))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -359,7 +364,7 @@ func (c Config) through(ctx context.Context, r *relay.Client, name string, bin b
 		Fresh: c.Idle <= 0, Idle: int64(c.Idle / time.Second),
 	}
 	for {
-		s, reused, err := r.Open(ctx, request)
+		s, reused, err := r.OpenWithHello(ctx, request, hello)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -429,15 +434,22 @@ func (t *transport) greet(ctx context.Context, bin binary, running bool) (client
 		limit = renewTimeout
 	}
 	err = t.within(ctx, limit, func() error {
-		in, sent := bufio.NewReader(t.out), false
-		if !running {
-			if in, sent, err = t.prepare(bin, hello); err != nil {
+		// Gateway streams already queued the greeting in OpenWithHello.
+		if t.stream == nil {
+			if _, err := t.in.Write(hello); err != nil {
 				return err
 			}
 		}
-		if !sent {
-			if _, err := t.in.Write(hello); err != nil {
+		in := bufio.NewReader(t.out)
+		if !running {
+			have, err := t.prepare(bin, in)
+			if err != nil {
 				return err
+			}
+			if !have {
+				if _, err := t.in.Write(hello); err != nil {
+					return err
+				}
 			}
 		}
 		client, err = relay.Connect(in, t.in)
@@ -458,19 +470,15 @@ func Relay(ctx context.Context, in io.Reader, out io.Writer) error {
 }
 
 // prepare bootstraps remote Gust (cached binary reads initial hello; miss discards it).
-func (t *transport) prepare(bin binary, hello []byte) (in *bufio.Reader, sent bool, err error) {
-	if _, err := t.in.Write(hello); err != nil {
-		return nil, false, err
-	}
-	in = bufio.NewReader(t.out)
+func (t *transport) prepare(bin binary, in *bufio.Reader) (bool, error) {
 	line, err := in.ReadSlice('\n')
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
 	trimmed := strings.TrimSuffix(string(line), "\n")
 	if trimmed == "GUST-HAVE" {
 		cacheBootstrapBinary(bin.cacheDir, bin)
-		return in, true, nil
+		return true, nil
 	}
 	if trimmed == "GUST-SEND" || strings.HasPrefix(trimmed, "GUST-SEND ") {
 		oldID := strings.TrimSpace(strings.TrimPrefix(trimmed, "GUST-SEND"))
@@ -478,28 +486,28 @@ func (t *transport) prepare(bin binary, hello []byte) (in *bufio.Reader, sent bo
 			if patch, ok := deltaBinary(bin.cacheDir, oldID, bin); ok {
 				if payload, err := bin.payload(); err != nil || len(patch) < len(payload) {
 					if _, err := fmt.Fprintf(t.in, "P %d\n", len(patch)); err != nil {
-						return nil, false, err
+						return false, err
 					}
 					_, err = t.in.Write(patch)
 					if err == nil {
 						cacheBootstrapBinary(bin.cacheDir, bin)
 					}
-					return in, false, err
+					return false, err
 				}
 			}
 		}
 		payload, err := bin.payload()
 		if err != nil {
-			return nil, false, err
+			return false, err
 		}
 		if _, err := fmt.Fprintf(t.in, "G %d\n", len(payload)); err != nil {
-			return nil, false, err
+			return false, err
 		}
 		_, err = t.in.Write(payload)
 		if err == nil {
 			cacheBootstrapBinary(bin.cacheDir, bin)
 		}
-		return in, false, err
+		return false, err
 	}
-	return nil, false, errors.New("unexpected response to worker bootstrap")
+	return false, errors.New("unexpected response to worker bootstrap")
 }

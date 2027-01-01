@@ -27,6 +27,18 @@ Read 2026-12-31 (summarized): [distcc manual](https://github.com/distcc/distcc/b
 
 Matches Gust's content-addressed model (missing-blob upload → execute → output hashes), differing in that: the cluster schedules internally (one Gust endpoint with many slots), outputs can stay remote (enabling [builds larger than client bandwidth](../designs/large-fleets.md#what-more-machines-cannot-do)), compilers must be inputs or preinstalled, and standard gRPC adds heavy dependencies.
 
+## Worker greetings
+
+Read 2027-01-01. [RFC 9113 §3.4](https://www.rfc-editor.org/rfc/rfc9113.html#section-3.4) describes how HTTP/2 clients can send frames before receiving a peer's preface while still respecting its subsequent settings. Gust has its own framing. The relevant question is when the receiver owns a window and which data can precede verification.
+
+- The [relay server](../../internal/relay/server.go) installs each stream before starting the command. Its [flow control](../../internal/relay/stream.go) permits 1 MiB from the first byte, in chunks of at most 32 KiB. The server ignores data for streams already closed. No new receiver capability is needed to queue one short greeting during launch.
+- In 0.10.1 the [client](../../internal/relay/client.go) waited for `opened` both before sending the worker relay greeting and before sending the slot's [toolchain greeting](../../internal/worker/wire.go). These carry only protocol, compiler and toolchain identity. The [bootstrap script](../../internal/fleet/transport.go) consumes exactly one relay greeting on a binary miss and expects another after the verified upload.
+- The binary payload and predecessor patches already use Go's once-only initialization. A first live [C fixture](../cookbook/fleet.md#verify-c-objects-in-zig-builds) on 0.10.1 with Zig 0.17.1 took 6.218 s with an empty client store, four remote actions, three worker hits and zero retries. The header edit took 5.061 s with three client hits and one worker hit. These figures include provider startup. The share attributable to each wait is unverified.
+
+## Saving a worker binary for later upgrades
+
+Read 2027-01-01. In 0.10.1 [cacheBootstrapBinary](../../internal/fleet/transport.go) reads the entire executable into memory before writing a predecessor file. Several workers connecting directly can see the same missing file. Compression already hashes an exact-size stream. Go's [LimitReader](https://pkg.go.dev/io#LimitReader) allows one extra byte to detect growth, and [MultiWriter](https://pkg.go.dev/io#MultiWriter) stops on a failed write. [Atomic](../../internal/store/store.go) removes its private temporary file if the copy or final verification fails.
+
 ## Not verified
 
 Live REAPI server runs, minimal non-gRPC client size, last 26k chars of `.proto`, stable API version, and per-server isolation/auth details.

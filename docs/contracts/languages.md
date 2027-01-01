@@ -10,7 +10,7 @@ Prefix your usual build command with `gust`. Your build tool still controls the 
 
 | Language and toolchain | Start with | Reuse and distribution |
 | --- | --- | --- |
-| Zig | `gust zig build` | Gust caches eligible program, library and test compilations. Direct workers use a matching Linux x86-64 Zig distribution. The build runner and test execution stay on the client. See [Zig worker setup](../cookbook/sortie.md). |
+| Zig | `gust zig build` | Gust caches eligible program, library and test compilations. Direct workers use a matching Linux x86-64 Zig distribution. The build runner, test execution and [Zig 0.17.1 header translation](../designs/zig-c-code.md#translate-c-headers) stay on the client. See [Zig worker setup](../cookbook/sortie.md). |
 | C and C++ with GCC | `gust make`, `gust ninja`, `gust cmake` or `gust makepkg` | Gust caches eligible compilations and can run them on enrolled workers. The direct route needs Linux x86-64 on both sides and Bubblewrap on the workers. Linking stays on the client. See [GCC workers and supported flags](../cookbook/traditional.md#workers-for-c-and-c). |
 | C and C++ with Clang | The same build commands, or `gust clang` and `gust clang++` | Gust can use installed caches and configured distcc where eligible. See [backend selection](../cookbook/traditional.md#c-and-c-backend-selection) and [distcc over Sortie](../cookbook/distcc.md). |
 | C and C++ with Cosmopolitan | `gust cosmocc`, `gust cosmoc++`, or a wrapped Make, Ninja or CMake build | Gust's local cache stores and restores both architecture slices of a fat object together. See [Cosmopolitan](../cookbook/traditional.md#cosmopolitan-cosmocc). |

@@ -2,9 +2,42 @@
 
 ## Unreleased
 
+### Changed
+
+- On Linux x86-64 with a direct Zig compiler, Gust computes the native target report at compile time. This avoids building the helper's compiler runtime on first use. The original query remains available if the helper cannot compile or run.
+- Gust sends the worker and compiler greetings while opening each stream. This removes two waits on gateway connections and one on direct connections. Jobs still wait for toolchain verification.
+- Workers connecting together share one verified client copy of the Gust executable for future binary patches. Writing that copy now uses a bounded buffer.
+- Zig toolchain checks overlap compiler reads with hashing and reuse verified compiler bytes when a build also needs the complete C library. Existing fingerprints and action keys remain valid.
+- Cold Zig builds hash each staged compiler output once and compare its bytes with the original before publication. Linux can share data blocks with large, fully allocated outputs on filesystems that support copy-on-write clones. Existing cache entries remain valid.
+
 ### Added
 
+- `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
+
+## 0.10.1 - 2027-01-01
+
+### Upgrade
+
+- Zig actions using the Linux client C or system-library cache rebuild once to discard incomplete header dependencies. Pure Zig cache keys are unchanged.
+
+### Added
+
+- Distribute eligible stripped release-mode C and mixed Zig/C objects built for explicit x86-64 and AArch64 Linux musl targets. Gust verifies project headers and the worker's complete Zig library. Native C builds and host dependencies stay local.
+- Linux clients can restore Zig 0.17.1 header translations during `gust zig build`. Gust checks the headers and their search order, including files that appeared since the previous build. Direct `zig translate-c` stays with Zig.
+- Inspect one enrolled worker with `gust cache stats --worker NAME`. Preview a one-time limit with `gust cache prune --worker NAME --max-size 10G --dry-run`. Only the named worker uses the selected budget.
+- `make zigsurvey` compares installed outputs and ranks the Zig compiler steps Gust delegates. The default uses a local example. The opt-in public suite covers Capstone, Gifsicle, Expat and libffi.
+- `make coverage` runs the Go suite and handbook checks, then lists untested Go blocks in the current change. PR checks include the report.
+
+### Changed
+
+- Verified cache restores reuse bounded copy buffers and retain the existing integrity checks.
+- `gust cache prune` now counts retained bytes during eviction. All cache maintenance commands reject symlinked action or blob directories before any removal. Cache commands reject `--workers` and `--via` to avoid cleaning the wrong store.
+
+### Fixed
+
+- Adding a header tested by `__has_include` inside a compound comparison now invalidates the cached result. Computed macro inputs that could conceal a header probe stay with Zig.
+- Respect `CPATH` by passing the invocation to Zig. Isolate local portable C object misses so new project headers can shadow earlier bundled headers.
 
 ## 0.10.0 - 2027-01-01
 

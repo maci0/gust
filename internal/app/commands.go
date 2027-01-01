@@ -36,14 +36,15 @@ type command struct {
 }
 
 var (
-	jsonOption = option{Name: "--json", Type: "boolean", Default: false, Description: "Print one machine-readable result"}
-	dryRun     = option{Name: "--dry-run", Type: "boolean", Default: false, Description: "Report what would be removed and change nothing"}
-	names      = option{Name: "NAME...", Type: "string[]", Required: true, Description: "Session names that begin with gust-"}
+	jsonOption  = option{Name: "--json", Type: "boolean", Default: false, Description: "Print one machine-readable result"}
+	dryRun      = option{Name: "--dry-run", Type: "boolean", Default: false, Description: "Report what would be removed and change nothing"}
+	cacheWorker = option{Name: "--worker", Type: "string", Description: "Select one worker from saved enrollment"}
+	names       = option{Name: "NAME...", Type: "string[]", Required: true, Description: "Session names that begin with gust-"}
 )
 
 var groups = map[string]string{
 	"workers":    "Manage trusted Sortie workers",
-	"cache":      "Inspect and limit the local cache",
+	"cache":      "Inspect and limit the local cache or one enrolled worker cache",
 	"completion": "Print a shell completion script",
 }
 
@@ -77,10 +78,10 @@ var commands = []command{
 	{name: "workers check", about: "Connect and compare compilers", effects: idempotent, options: []option{jsonOption}, result: workerReport{}, errors: []string{"config", "not_found", "internal"}},
 	{name: "workers disconnect", about: "Close sessions kept open between builds", effects: idempotent, options: []option{jsonOption}, result: closedReport{}, errors: []string{"network"}},
 	{name: "workers clear", about: "Forget the selection and disconnect", effects: idempotent, options: []option{jsonOption}, result: workerReport{}, errors: []string{"internal"}},
-	{name: "cache stats", about: "Show the location and size of the cache", effects: readOnly, options: []option{jsonOption}, result: cacheReport{}, errors: []string{"internal"}},
+	{name: "cache stats", about: "Show the location and size of the cache", effects: readOnly, options: []option{cacheWorker, jsonOption}, result: cacheReport{}, errors: []string{"config", "network", "internal"}},
 	{name: "cache verify", about: "Check every entry and remove damaged ones", effects: idempotent, options: []option{jsonOption}, result: cacheReport{}, errors: []string{"internal"}},
 	{name: "cache prune", about: "Remove the least recently used results above a size", effects: idempotent, options: []option{
-		{Name: "--max-size", Type: "size", Required: true, Description: "Bytes, or a number followed by K, M, G or T"}, dryRun, jsonOption}, result: cacheReport{}, errors: []string{"internal"}},
+		{Name: "--max-size", Type: "size", Required: true, Description: "Bytes, or a number followed by K, M, G or T"}, cacheWorker, dryRun, jsonOption}, result: cacheReport{}, errors: []string{"config", "network", "internal"}},
 	{name: "cache clear", about: "Remove every cached result", effects: idempotent, options: []option{dryRun, jsonOption}, result: cacheReport{}, errors: []string{"internal"}},
 	{name: "doctor", about: "Check this installation", effects: readOnly, options: []option{jsonOption}, result: diagnosis{}},
 	{name: "update", about: "Check for or install a release", effects: idempotent, options: []option{

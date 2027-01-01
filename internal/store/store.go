@@ -84,11 +84,16 @@ func Sum(data []byte) string {
 }
 
 func ValidHash(s string) bool {
-	if len(s) != 64 || strings.ToLower(s) != s {
+	if len(s) != 2*sha256.Size {
 		return false
 	}
-	_, err := hex.DecodeString(s)
-	return err == nil
+	for i := range len(s) {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func Validate(files []File) error {
@@ -113,6 +118,10 @@ func Describe(filename, name string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
+	return describeOpen(in, name)
+}
+
+func describeOpen(in *os.File, name string) (File, error) {
 	defer in.Close()
 	st, err := in.Stat()
 	if err != nil {
@@ -122,7 +131,7 @@ func Describe(filename, name string) (File, error) {
 		return File{}, errors.New("unsupported file")
 	}
 	h := sha256.New()
-	n, err := io.Copy(h, in)
+	n, err := copyForHash(h, in, st.Size())
 	if err != nil {
 		return File{}, err
 	}
@@ -144,13 +153,39 @@ func (s *Store) Has(f File) bool {
 	return err == nil && st.Mode().IsRegular() && st.Size() == f.Size
 }
 
+// Keep at most 256 KiB of idle scratch. A borrowed buffer belongs to a
+// single copy until its last write returns. Never wait for another copy.
+var hashBuffers = make(chan []byte, 8)
+
+func copyForHash(dst io.Writer, src io.Reader, size int64) (int64, error) {
+	// LimitReader also prevents os.File.WriteTo from bypassing CopyBuffer.
+	in := io.LimitReader(src, size+1)
+	var buf []byte
+	select {
+	case buf = <-hashBuffers:
+	default:
+		if size < 4096 {
+			return io.Copy(dst, in)
+		}
+		buf = make([]byte, 32<<10)
+	}
+	n, err := io.CopyBuffer(dst, in, buf)
+	select {
+	case hashBuffers <- buf:
+	default:
+	}
+	return n, err
+}
+
 func verifiedCopy(out io.Writer, in io.Reader, f File) error {
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(in, f.Size+1))
+	n, err := copyForHash(io.MultiWriter(out, h), in, f.Size)
 	if err != nil {
 		return err
 	}
-	if n != f.Size || hex.EncodeToString(h.Sum(nil)) != f.Hash {
+	var digest [2 * sha256.Size]byte
+	hex.Encode(digest[:], h.Sum(nil))
+	if n != f.Size || string(digest[:]) != f.Hash {
 		return fmt.Errorf("%w for %q", ErrContent, f.Path)
 	}
 	return nil
@@ -281,6 +316,7 @@ func (s *Store) Capture(dir string) ([]File, error) {
 
 func (s *Store) CaptureFiltered(dir string, skip func(rel string) bool) ([]File, error) {
 	var files []File
+	remaining := int64(MaxBytes)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -299,13 +335,11 @@ func (s *Store) CaptureFiltered(dir string, skip func(rel string) bool) ([]File,
 		if skip != nil && skip(rel) {
 			return nil
 		}
-		f, err := Describe(path, rel)
+		f, err := s.captureFile(path, rel, remaining)
 		if err != nil {
 			return err
 		}
-		if err := s.Import(f, path); err != nil {
-			return err
-		}
+		remaining -= f.Size
 		files = append(files, f)
 		return nil
 	})
@@ -363,6 +397,10 @@ func (s *Store) read(key string) (Result, bool) {
 	if err != nil {
 		return Result{}, false
 	}
+	return readRecord(file, key)
+}
+
+func readRecord(file *os.File, key string) (Result, bool) {
 	defer file.Close()
 	b, err := io.ReadAll(io.LimitReader(file, MaxRecord+sha256.Size+1))
 	if err != nil || len(b) < sha256.Size || len(b) > MaxRecord+sha256.Size {

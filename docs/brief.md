@@ -49,6 +49,10 @@ State these two limits plainly in reports:
 
 Publish measured ratios with workload and baseline (tracked in [resource evidence](roadmaps/plan.md#3-performance-and-resource-use)).
 
+For each optimization, deliver a review-ready pull request. Cover every changed behavior with automated tests and documentation, including failures and fallback. Measure coverage, compare performance and resource use with the previous behavior, and report any shortfall against both targets. Preserve functionality and verification throughout.
+
+After independent review, merge and release of the 0.10.0 follow-ups, prioritize cold Zig builds. Measure a fresh Gust store separately from a clean project that retains cached results. Record which compiler and worker caches were already populated.
+
 ## Go
 
 Build with the newest stable Go 1.27 release; track release notes and patches in [Go adoption](roadmaps/go.md) and the plan.

@@ -22,8 +22,9 @@ Run `gust zig build` across enrolled workers without project changes, producing 
 | Kept sessions; multi-job workers | [Implemented](sessions.md), [Implemented](worker-slots.md) |
 | Modules, generated Zig files, `@embedFile`, `zig-pkg` fetched packages (verified 2026-12-31) | Works |
 | Compiled `build.zig` (Zig 0.17, Linux) | [Client-cached](../architecture/build.md#the-build-script) |
-| C sources, libc, system libraries | [Linux client cache](zig-c-code.md) only |
-| `@cImport` (Zig 0.16), `translate-c` | Uncached local pass-through |
+| C sources, libc, system libraries | [Linux client cache](zig-c-code.md) and [selected C objects on workers](#first-worker-route-for-zig-c-objects) |
+| `translate-c` build steps | [Local Linux cache for Zig 0.17.1](zig-c-code.md#translate-c-headers) |
+| `@cImport` (Zig 0.16), direct `translate-c` | Uncached local pass-through |
 | Non-Linux-x86-64 clients | Local cache only |
 
 ## Design
@@ -46,6 +47,18 @@ The [generated graph exposed an absolute path](../research/zig-and-scheduling.md
 ### 2. C sources and `@cImport`
 Client cache covered in [zig-c-code.md](zig-c-code.md). For workers (explicit targets only, since native uses host libc): include C files/flags, discover headers per [cpp-workers.md](cpp-workers.md#finding-inputs) via project Zig, extend toolchain fingerprint with Zig's bundled libc only for C jobs, starting with project headers + Zig libc (system headers stay client-only).
 
+#### First worker route for Zig C objects
+
+The [planner](../../internal/zig/cobject.go) accepts release-mode `build-obj` with `-fstrip` and an explicit `-target x86_64-linux-musl` or `-target aarch64-linux-musl`, including objects from `build.zig`. Accept an explicit baseline CPU or the target default. A single module can contain C sources and a Zig root. The strip, target and release flags must take effect before `-Mroot`. Only `-lc` and `--name` may follow the module. Preserve flags and normalize project source paths after excluding path-sensitive features.
+
+Use the [observed include rules](../research/zig-c-inputs.md#portable-object-experiment) to build a closed input list before dispatch. A quoted `.h` file must resolve relative to its includer. The supported bundled headers are `stdint.h`, `stddef.h`, `stdbool.h`, `limits.h` and `stdarg.h`. Optional flags include `-lc`, numeric definitions and C11 or C17. Simple definitions and `#pragma once` are accepted. Conditionals, block comments, ambiguous directives, line splices, clock and path macros, host flags, inline assembly, hard links, symlinks, private files, missing headers and custom search paths retain the client route. A portable scan admits up to 64 MiB of C inputs and 128 levels including the source. Never forward a checkout or the launcher environment.
+
+Hash the C inputs directly with the existing Zig sources, flags and target under a separate key. Keep the normal Zig handshake and include a second fingerprint for the full Zig library. Check that fingerprint before worker lookup or upload, replan from staged files and validate the compiler input report before caching. Convert absolute project paths in verified C reports to working-directory-relative form before transport. Keep post-compile source checks, diagnostics and retry behavior.
+
+On a client miss, including retry after a worker failure, compile the portable object with a private Zig cache and stage the verified output into the requested cache. This prevents an old object from surviving when a project header starts shadowing a bundled header. A nonempty `CPATH` keeps the original environment and compiler in charge. The [client checks](../../internal/app/cobject_test.go) compare both cases with plain Zig.
+
+Test native and unsupported fallback, edited and missing headers, flags, target and toolchain changes, and malformed worker requests. Compare foreign objects byte for byte against plain Zig, assert exact routes on simulated and live workers, and measure cold, clean-hit and edited builds. Never execute foreign outputs.
+
 ### 3. System libraries
 Hash Zig-reported system libs in client cache only (never send to or trust worker copies).
 
@@ -62,7 +75,7 @@ Allow macOS/ARM64 clients to use Linux workers once cross-host Zig output parity
 Follow [zig-version.md](../cookbook/zig-version.md); dev builds remain uncached.
 
 ### 8. Cache limits on workers
-Extend `gust cache` to inspect and prune worker caches.
+[`gust cache` inspects and prunes one enrolled worker](worker-cache.md). Automatic limits remain out of scope.
 
 ## Settings
 

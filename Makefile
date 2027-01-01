@@ -19,6 +19,15 @@ install-skill:
 test:
 	scripts/headless.sh $(GO) test ./...
 
+.PHONY: coverage
+BASE ?= origin/main
+coverage:
+	mkdir -p .scratch
+	scripts/headless.sh $(GO) test -timeout 5m -covermode=atomic -coverprofile=.scratch/coverage.out ./...
+	scripts/headless.sh $(GO) tool cover -func=.scratch/coverage.out -o .scratch/coverage-functions.txt
+	tail -1 .scratch/coverage-functions.txt
+	scripts/headless.sh $(GO) run ./scripts/changecheck --base "$(BASE)" .scratch/coverage.out
+
 check:
 	scripts/headless-test.sh
 	scripts/headless.sh scripts/install-test.sh
@@ -51,6 +60,18 @@ fleetcheck: build
 
 projectcheck: build
 	scripts/headless.sh $(GO) run ./scripts/projectcheck $(PROJECTCHECK_FLAGS)
+
+.PHONY: zigsurvey zigsurvey-public-coverage
+ZIGSURVEY_FLAGS ?= --project examples/zig -- -Doptimize=small
+zigsurvey: build
+	scripts/headless.sh $(GO) run ./scripts/zigsurvey $(ZIGSURVEY_FLAGS)
+
+zigsurvey-public-coverage: build
+	@set -eu; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+	scripts/headless.sh $(GO) test -count=1 -cover -covermode=atomic ./scripts/zigsurvey -args -test.gocoverdir="$$stage"; \
+	scripts/headless.sh $(GO) build -cover -covermode=atomic -o "$$stage/zigsurvey" ./scripts/zigsurvey; \
+	GOCOVERDIR="$$stage" scripts/headless.sh "$$stage/zigsurvey" --public; \
+	scripts/headless.sh $(GO) tool covdata percent -i="$$stage" -pkg=gust/scripts/zigsurvey
 
 wirecheck: build
 	scripts/headless.sh $(GO) run ./scripts/wirebench

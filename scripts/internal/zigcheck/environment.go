@@ -142,7 +142,7 @@ func Environment(root, zig, runtime, cache string, c fleet.Config, live, fail bo
 		for _, v := range os.Environ() {
 			key, _, _ := strings.Cut(v, "=")
 			if strings.HasPrefix(key, "GUST_") || strings.HasPrefix(key, "ZIG_") || strings.HasPrefix(key, "NIX_") || key == "XDG_RUNTIME_DIR" ||
-				slices.Contains([]string{"C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "LC_ALL", "NO_COLOR", "PWD"}, key) {
+				slices.Contains([]string{"CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "LC_ALL", "NO_COLOR", "PWD"}, key) {
 				continue
 			}
 			env = append(env, v)

@@ -40,7 +40,8 @@ USAGE
   gust [options] reprotest [arguments...]
   gust [options] shell [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
-  gust cache [stats | verify | prune --max-size SIZE | clear] [--json]
+  gust cache [stats | prune --max-size SIZE] [--worker NAME] [--json]
+  gust cache [verify | clear] [--json]
   gust doctor [--json]
   gust update [--check] [--version TAG] [--from DIR] [--json]
   gust completion bash | zsh | fish
@@ -116,6 +117,7 @@ EXAMPLES
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
+  gust cache stats --worker gust-1   Inspect the enrolled worker cache
   gust update --check                Look for a newer release
 `
 
@@ -294,7 +296,7 @@ func own(ctx context.Context, opts options, args []string, version, revision str
 	}
 	switch p.first() {
 	case "cache":
-		return cacheCommand(p, os.Stdout)
+		return cacheCommand(ctx, opts, p, os.Stdout)
 	case "doctor":
 		return doctor(ctx, opts, p, version, revision, os.Stdout)
 	case "completion":
@@ -414,7 +416,7 @@ func (b *build) start(exe string, args []string) (int, error) {
 	if runner != nil {
 		return b.runGraph(runner)
 	}
-	p, err := zig.PlanCompile(b.tool, b.id, b.dir, args, false)
+	p, err := b.sources.Plan(b.tool, b.id, b.dir, args, false)
 	if err != nil {
 		return 0, err
 	}
@@ -440,6 +442,11 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		}
 	}
 	if hit, ok := b.store.Lookup(key); ok && recorded {
+		if p.CLibrary != "" {
+			if err := p.VerifySources(b.dir); err != nil {
+				return nil, "", err
+			}
+		}
 		reply, path, err := b.restore(p, hit, true, true)
 		if err == nil {
 			b.store.Touch(key)
@@ -457,7 +464,18 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 			result, facts, doubt, err = p.CompileForeign(ctx, b.tool, b.store)
 			return result, err
 		}
-		return p.Compile(ctx, b.tool, b.dir, p.Cache, b.store)
+		cache := p.Cache
+		if p.CLibrary != "" {
+			// A new project header may shadow a bundled one without
+			// invalidating Zig's old object. Isolate misses like worker jobs.
+			private, err := os.MkdirTemp(filepath.Join(b.store.Dir, "tmp"), "c-object-")
+			if err != nil {
+				return store.Result{}, err
+			}
+			defer os.RemoveAll(private)
+			cache = private
+		}
+		return p.Compile(ctx, b.tool, b.dir, cache, b.store)
 	}
 	retry := func(host string, err error) {
 		b.report(event{Event: "retry", Key: key, Name: p.Name, Command: p.Args[0], Worker: host, Reason: err.Error()})
@@ -481,7 +499,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 			return nil, "", err
 		}
 		remote := done.Worker != ""
-		reply, path, err := b.restore(p, done.Result, remote, done.Cached)
+		reply, path, err := b.restore(p, done.Result, remote || p.CLibrary != "", done.Cached)
 		if err != nil {
 			if !remote {
 				return nil, "", err
@@ -516,7 +534,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 }
 
 func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]byte, string, error) {
-	report, err := zig.Parse(result.Reply, b.tool.Version)
+	report, err := p.ParseResult(result)
 	if err != nil {
 		return nil, "", err
 	}
@@ -529,7 +547,7 @@ func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]
 			return nil, "", err
 		}
 	}
-	if stage {
+	if stage || p.Translation() {
 		if err := b.store.Restore(result.Files, dir, filepath.Join(p.Cache, "gust", report.Digest+".json")); err != nil {
 			return nil, "", err
 		}

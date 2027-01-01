@@ -61,6 +61,28 @@ export GUST_KEEPALIVE=off
 
 Each host runs one worker process for all its jobs, so only the first waits on `sortie exec`. Gust spreads across idle workers first, then prefers workers already holding inputs; workers cap parallel compiles to CPU count while preparing queued jobs (override with [`GUST_WORKER_SLOTS`](../contracts/configuration.md)). Unreachable workers are skipped for the rest of the build.
 
+## Manage worker storage
+
+Use the name of an enrolled worker. The example uses `gust-1`. Check usage before choosing a budget.
+
+```sh
+gust cache stats --worker gust-1
+```
+
+Preview what would be reclaimed with a 10 GiB target. This leaves the worker's action records and blobs unchanged.
+
+```sh
+gust cache prune --worker gust-1 --max-size 10G --dry-run --json
+```
+
+To evict older results on that worker, apply the one-time target explicitly.
+
+```sh
+gust cache prune --worker gust-1 --max-size 10G
+```
+
+The command can bootstrap the Gust binary and initialize missing directories. It needs no project or compiler. Recent blobs may keep usage above the target. See [cache maintenance](../contracts/cli.md#cache-maintenance) for scope and [fleet checks](fleet.md#check-worker-cache-care) for safe verification.
+
 ## Stop using workers
 
 Clear enrollment (closes kept sessions, leaves VMs running—Sortie owns VM lifecycle):

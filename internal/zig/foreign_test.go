@@ -126,7 +126,8 @@ func observed(t *testing.T, p Plan, log string, read ...string) ([]Fact, error) 
 func TestNotes(t *testing.T) {
 	dir := scratch(t)
 	put(t, dir, "main.zig", "")
-	put(t, dir, "src/a.c", "#include \"a.h\"\n#if __has_include(<maybe.h>)\n#endif\n#define LATER \\\n \"later.h\"\n")
+	put(t, dir, "src/a.c", "#include \"a.h\"\n#if __has_include(<maybe.h>)\n#endif\n#define LATER \\\n \"later.h\"\n"+
+		"#if 1 < 2 && __has_include(\"optional.h\") && 3 > 2\n#endif\n")
 	put(t, dir, "two/a.h", "#include \"nested/b.h\"\n")
 	put(t, dir, "two/nested/b.h", "")
 	put(t, dir, "libs/libx.so", "/* GNU ld script */ GROUP ( "+dir+"/real.so.1 AS_NEEDED ( liby.so.2 ) -lz )")
@@ -178,7 +179,7 @@ func TestNotes(t *testing.T) {
 	if _, ok := s.Lookup(first); !ok {
 		t.Fatal("the notes lead nowhere")
 	}
-	for _, path := range []string{"one/a.h", "one/maybe.h", "src/a.h", "libs/libx.a"} {
+	for _, path := range []string{"one/a.h", "one/maybe.h", "src/a.h", "src/optional.h", "one/optional.h", "libs/libx.a"} {
 		put(t, dir, path, "new")
 		if _, ok := p.Recall(s); ok {
 			t.Errorf("missed the new file %s", path)
@@ -213,9 +214,10 @@ func TestNotesRefuse(t *testing.T) {
 	put(t, dir, "main.zig", "")
 	put(t, dir, "ok.h", "int x;\n")
 	for name, text := range map[string]string{
-		"clock":     "const char *t = __TIME__;",
-		"assembler": "__asm__(\".incbin \\\"x\\\"\");",
-		"macro":     "#define H \"x.h\"\n#if __has_include(H)\n#endif",
+		"clock":      "const char *t = __TIME__;",
+		"assembler":  "__asm__(\".incbin \\\"x\\\"\");",
+		"macro":      "#define H \"x.h\"\n#if __has_include(H)\n#endif",
+		"long probe": "#if 1 < 2 && __has_include(\"" + strings.Repeat("h", 256) + "\") && 3 > 2\n#endif",
 	} {
 		put(t, dir, "a.c", text)
 		p, err := foreignPlan(t, dir, "build-obj", "main.zig", "-cflags", "--", "a.c")

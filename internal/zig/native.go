@@ -2,15 +2,22 @@ package zig
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 )
+
+//go:embed native_linux.zig
+var compactNativeSource []byte
+
+const compactNative = runtime.GOOS == "linux" && runtime.GOARCH == "amd64"
 
 // Start CPU probe in parallel for native zig binaries; launcher scripts wait for zig env.
 func discover(ctx context.Context, exe, path, key, cache string, ready func(Tool)) (Tool, error) {
@@ -25,7 +32,7 @@ func discover(ctx context.Context, exe, path, key, cache string, ready func(Tool
 	var work sync.WaitGroup
 	var probe nativeResult
 	if path != "" {
-		work.Go(func() { probe = runNative(child, path, cache, os.Environ()) })
+		work.Go(func() { probe = runNative(child, path, cache, os.Environ(), compactNative) })
 	}
 	tool, err := environment(ctx, exe)
 	if err != nil || path != tool.Exe {
@@ -90,20 +97,28 @@ type nativeResult struct {
 
 func (t Tool) nativeTarget(ctx context.Context, cache string) (Tool, error) {
 	env := append(os.Environ(), "ZIG_LIB_DIR="+t.Lib, "ZIG_GLOBAL_CACHE_DIR="+t.Global)
-	return runNative(ctx, t.Exe, cache, env).resolve(t)
+	// This also handles a failed early query, e.g. a compiler without LLVM.
+	return runNative(ctx, t.Exe, cache, env, false).resolve(t)
 }
 
 // Ask the selected compiler for its actual CPU features. Zig
 // serializes both additions and subtractions relative to the model.
-func runNative(ctx context.Context, exe, cache string, env []string) nativeResult {
+func runNative(ctx context.Context, exe, cache string, env []string, compact bool) nativeResult {
 	if err := ctx.Err(); err != nil {
 		return nativeResult{err: err}
 	}
-	src, err := writeSource(cache, "native.zig", nativeSource)
+	source := nativeSource
+	if compact {
+		source = compactNativeSource
+	}
+	src, err := writeSource(cache, "native.zig", source)
 	if err != nil {
 		return nativeResult{err: err}
 	}
 	cmd := exec.CommandContext(ctx, exe, "run", src)
+	if compact {
+		cmd.Args = append(cmd.Args, "-OReleaseSmall", "-fno-compiler-rt")
+	}
 	cmd.Dir = filepath.Dir(src)
 	cmd.Env = append(env, "ZIG_VERBOSE_CMD=", "ZIG_DEBUG_CMD=")
 	out, err := cmd.CombinedOutput()

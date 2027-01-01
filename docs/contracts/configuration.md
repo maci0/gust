@@ -19,6 +19,8 @@ First match wins for worker selection:
 
 Setting `GUST_WORKERS` or `--workers` replaces the saved list, gateway, and Sortie path (resupply if needed); Cargo still uses the saved `rustc`. Gust never reads worker settings from project checkouts.
 
+For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entry from the worker file chosen by `GUST_CONFIG`. Gust uses the saved provider, gateway and Sortie path. Build overrides `GUST_WORKERS`, `GUST_VIA`, `GUST_SORTIE`, `GUST_PROVIDER`, `GUST_ROUTE` and `GUST_KEEPALIVE` do not redirect that request. `GUST_WORKER_BIN` still selects the executable for bootstrap.
+
 ## Environment variables
 
 | Variable | Default | Effect |

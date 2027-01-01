@@ -2,7 +2,7 @@
 kind: design
 topic: larger Zig projects
 audience: contributors
-status: in progress
+status: implemented
 ---
 
 # Prove Gust on real Zig projects
@@ -13,7 +13,7 @@ Measure exact hit/pass coverage across realistic Zig graphs, catch coverage regr
 
 ## Current behavior
 
-The [generator](../../scripts/projectcheck/generate.go) adds a mixed graph alongside the four-binary [smoke test](../../examples/zig/build.zig) and independent [routing benchmark](../../scripts/routebench/main.go). Its [build script](../../scripts/projectcheck/build.zig) uses a compiled generator and a real local archive fetched by Zig, so it can run offline.
+The [generator](../../scripts/projectcheck/generate.go) adds a mixed graph alongside the four-binary [smoke test](../../examples/zig/build.zig) and independent [routing benchmark](../../scripts/routebench/main.go). Its [build script](../../scripts/projectcheck/build.zig) uses a compiled generator and a real local archive fetched by Zig, so it can run offline. The [survey](../cookbook/verification.md#survey-public-zig-projects) ranks actual pass-throughs on [four pinned public projects](../reports/zig-survey.md).
 
 ## Design
 
@@ -45,7 +45,15 @@ Fail fast on first mismatch, printing phase, seed, unexpected events, and reprod
 
 The [generated graph and coverage table](../reports/project-coverage.md) cover both Zig versions, simulated and live workers, input edits, failures and cross-objects. [Release rehearsal](../../scripts/release/main.go) runs the checker against the packaged Linux binary.
 
-The next step is to profile public Zig projects for time lost to pass-throughs. Rank remaining gaps by measured cost, including [C inputs](zig-workers.md#2-c-sources-and-cimport), external package roots and system libraries. Computed embeds stay local.
+### Public project survey
+
+Rank remaining gaps by measured cost, including [C inputs](zig-workers.md#2-c-sources-and-cimport), external package roots and system libraries. Computed embeds stay local.
+
+Run prepared projects or an opt-in set of pinned public archives. Verify downloaded archives and Zig package hashes before launching builds. On Linux isolate each project in Bubblewrap without credentials, worker configuration or network access. Keep source and compiler inputs read-only. Use new output directories at the same in-sandbox paths for plain, cold Gust and clean Gust rebuilds. Compare the installed file set, executable bits, bytes and symlink targets against plain Zig. Repeat the plain build to catch nondeterminism.
+
+Reconcile individual actions with Gust's JSON summary. Match each named pass to its unique [Zig compile duration](../research/zig-and-scheduling.md#timing-a-delegated-action). Rank clean rebuilds by summed lower bounds with upper bounds and stable ties, exposing unmatched actions separately. Fail on tool errors, invalid traces or changed outputs. Record whole-build wall time and resource use independently of the ranking.
+
+For the pinned shared-library consumers only, allow the cache directory ID in ELF `DT_RUNPATH` to vary when two clean plain builds already differ in that exact field. Verify every other byte and the content of the library reached through the path. Report each exception. Local projects retain strict byte checks.
 
 ## Checks
 
