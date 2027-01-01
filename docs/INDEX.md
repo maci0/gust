@@ -100,6 +100,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Install and update without a checkout](designs/install.md) | In progress |
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
+| [Prefix more build commands with Gust](designs/build-tools.md) | Planned |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |

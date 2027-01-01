@@ -129,7 +129,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Tools | Route |
   | --- | --- |
   | Zig, Cargo, Make, CMake, Ninja | In use for the languages listed in the [wrapper guide](../cookbook/traditional.md) |
-  | Autotools, Meson, SCons | Compiler names on `PATH` or in `CC` and `CXX`, as for Make. SCons starts with a clean environment and needs its own setting |
+  | Autotools, Meson, SCons | [Compiler selection and isolated SCons actions](../designs/build-tools.md) |
   | Go | A tool wrapper, see **Go builds** |
   | Bazel, Buck2 | Both have their own remote execution protocol. Offer Gust workers as a service for it instead of wrapping compilers |
   | BitBake | Provide the compiler wrapper as a package it can use in its isolated build environment |
@@ -140,6 +140,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
+
+#### Build tool acceptance for 0.15
+
+Verify [Autotools, Meson and SCons](../designs/build-tools.md) with the installed tools, including compiler settings, nested builds, local reasons, worker placement, replay, edits, failures and parity with plain builds. Qualify BitBake task integration separately from command delegation.
 
 ### 6. Cargo and Rust
 
