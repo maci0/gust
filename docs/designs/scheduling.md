@@ -58,8 +58,10 @@ Workers never block scheduling: they join once connected, abandoned if the build
 
 1. A verified local hit ends the search. Skip discovery for local-only actions, explicit local mode, disabled caching and empty enrollment.
 2. A direct provider can consult a private local directory even when the client has a free compiler slot. A known result can avoid that compile. Automatic routing keeps the [cold gateway window](#short-zig-queues-on-a-cold-gateway) and uses available local slots without starting SSH just to search. When remote work is needed, query the gateway directory over the existing relay. Forced remote mode checks before requesting a worker compile.
-3. Group concurrently ready misses in a short, bounded window. Deduplicate exact keys and query up to 256 at a time. Never hold the pool lock during directory I/O, connection setup or result transfer. Bound waits and cancel them with the build.
+3. Group concurrently ready misses in a short, bounded window. Deduplicate exact keys and query up to 256 at a time. Share a successful transfer among requests for the same key. Never hold the pool lock during directory I/O, connection setup or result transfer. Bound waits and cancel them with the build.
 4. Scope each answer to the current provider and gateway. Accept only names in the validated enrollment. Index explicit names once per pool. Resolve numeric ranges arithmetically and allocate scheduling state only for machines touched. A directory cannot introduce a new destination.
+
+Read up to 16 locations per key initially. When a page has no usable copy, continue with the next page for that key while other requests proceed. Stop when a copy succeeds, the directory is exhausted or the request times out or is cancelled. Release the cursor when the batch finishes. Page size bounds the response, never the number of copies that can be found. A popular object may need multiple lookups if many of its holders have left the enrollment.
 
 #### When jobs compete
 

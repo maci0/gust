@@ -136,7 +136,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 1. Register verified remote results automatically. Check scope across providers, gateways and separate client stores. Confirm a local hit and explicit local mode make no network requests.
 2. Warm only B. From a new checkout and empty client store, select A first and B second. Require two verified worker hits on B. Then give A a copy of `add.o`. Submit both jobs together, including `add` first. Require A to return `add.o` and B to return `mul.o`. Compare every object with plain Zig and assert no compilation, retries or source upload.
 3. Exercise a changed input, an evicted record, missing or damaged output bytes, a removed worker, transport failure, cancellation and simultaneous replacement of a stale entry. Try another valid copy before compiling. Verify unadvertised results remain discoverable through normal worker use.
-4. Measure cold, client-hit, worker-hit and edited builds separately. Record workers contacted, elapsed time, directory and action traffic and verified output bytes. Simulate 10,000 and 100,000 or more names, including compact ranges and nonadjacent holders. Bound work by the requested keys and reported locations. Keep timing outside correctness gates.
+4. Measure cold, client-hit, worker-hit and edited builds separately. Record workers contacted, elapsed time, directory and action traffic and verified output bytes. Keep timing outside correctness gates.
+5. Simulate 2, 10,000, 100,000, 1 million, 10 million, 100 million and 1 billion workers. These are test sizes, not limits. Cover compact ranges, nonadjacent holders and thousands of copies where the first usable location is on a later page. Bound lookup work by the requested keys and locations read.
 
 #### Worker reservations and enrollment
 
