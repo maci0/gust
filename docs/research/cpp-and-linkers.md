@@ -23,6 +23,14 @@ Read 2026-12-31. **Tested** = local experiment with GCC 16.2.1, Clang 23.1.7, or
 | `ccache` skips files modified at/after scan start | [ccache](https://ccache.dev/manual/latest.html) | Enforce same mtime/ctime guard |
 | `CPATH`, `C_INCLUDE_PATH`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `SOURCE_DATE_EPOCH` affect output | [GCC env](https://gcc.gnu.org/onlinedocs/gcc/Environment-Variables.html) | Key & forward, or exclude |
 
+## Native Node tasks in Turborepo
+
+Checked 2027-01-01 on Linux x86-64 with Node 24.22.3, npm 12.2.3 and [Turborepo 2.11.19](https://registry.npmjs.org/@turbo%2flinux-64/2.11.19). Verified the archive against the registry's SHA-512 integrity field before extracting the CLI. Ran an offline npm workspace under Bubblewrap with network access disabled and [telemetry off](https://turborepo.dev/docs/telemetry).
+
+Turborepo's [strict mode](https://turborepo.dev/docs/crafting-your-repository/using-environment-variables) filters task variables. In a real task a temporary `gcc` on `PATH` still ran. It received neither `GUST_INTERNAL_TRAD_DIR`, `GUST_INTERNAL_CPP_SOCKET` nor `CCACHE_PREFIX`. In loose mode the same task saw all three. A symlink to the [normal dispatcher](../../internal/shim/delegate.zig) would lack the original compiler path under the default policy. Changing the environment policy would expose unrelated variables.
+
+The [run options](https://turborepo.dev/docs/reference/run) separate whole-task caching from compiler invocation. This CLI rejected combining `--force` with `--cache`. Using `--cache=local:w` executed the task regardless of saved results. A compiled [Node-API addon](https://nodejs.org/api/n-api.html) gives a runnable check of both compilation and local linking. JavaScript-only tasks have no native compiler action to distribute.
+
 ## Compiler identity, paths & prior art
 
 - `-print-prog-name` may return bare names needing `PATH` lookup; shared libs (`libLLVM`, `libisl`) affect output (**tested**); Clang auto-loads [config files](https://clang.llvm.org/docs/UsersManual.html).

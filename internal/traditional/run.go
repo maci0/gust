@@ -49,7 +49,8 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return 2
 	}
-	if !BuildFrontend(tool) && tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) && !cppcompile.IsFilC(tool) {
+	msbuild := tool == "msbuild" || tool == "dotnet"
+	if !BuildFrontend(tool) && !msbuild && tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) && !cppcompile.IsFilC(tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
 	}
@@ -99,7 +100,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		cmd.Env = append(cmd.Env, "CCACHE_PREFIX="+opts.CPPLauncher)
 	}
 	switch {
-	case opts.NoCache:
+	case opts.NoCache || msbuild && opts.CPPLauncher == "":
 		opts.trace(tool, "pass through")
 	case tool == "cargo":
 		configureCargo(cmd, args, opts)
@@ -140,7 +141,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		} else if c.program == "" {
 			c = selectCompiler(opts, opts.sortieDistcc(cmd))
 		}
-		if linker.Enabled() && !slices.Contains(compilers, tool) && !cppcompile.IsFilC(tool) && !BuildFrontend(tool) {
+		if linker.Enabled() && (tool == "make" || tool == "makepkg" || tool == "cmake" || tool == "ninja") {
 			dir, err := c.installLinkShim(cmd, opts, os.Executable)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "gust: cannot prepare linker:", err)
@@ -159,7 +160,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			if dir := c.scons(cmd, opts); dir != "" {
 				defer os.RemoveAll(dir)
 			}
-		case tool == "make" || tool == "ninja" || tool == "makepkg" || tool == "meson":
+		case tool == "make" || tool == "ninja" || tool == "makepkg" || tool == "meson" || msbuild:
 			if c.program == "" && opts.CosmoWrapper == "" && opts.FilCLauncher == "" {
 				opts.trace(tool, "no eligible compiler wrapper")
 			} else if dir, err := c.shims(cmd, opts); err != nil {

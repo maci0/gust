@@ -22,8 +22,11 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'make projectcheck' 'scripts/headless.sh go run ./scripts/projectcheck --size 256' \
     'make rustcheck' 'scripts/headless.sh go test ./scripts/rustcheck -args -rust-gust=bin/gust' \
     'make jvmcheck' 'scripts/headless.sh go test -v ./scripts/jvmcheck' \
+    'make portagecheck' 'scripts/headless.sh bash scripts/portage/check.sh bin/gust' \
     'make zigsurvey' 'make zigsurvey-public-coverage' 'scripts/headless.sh go run ./scripts/zigsurvey --public' \
     'make buildtoolcheck' 'make bitbakecheck' \
+    'make nixcheck' 'scripts/headless.sh bash scripts/nix-check.sh bin/gust' \
+    'make turbocheck' 'scripts/headless.sh bash scripts/cppcheck/turbo.sh' \
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
     'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar' \
     'scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' \

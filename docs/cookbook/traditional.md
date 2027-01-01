@@ -120,6 +120,26 @@ GUST_ROUTE=remote gust --trace=json c3c compile-only hello_world.c3 --emit-only 
 
 The compiler still analyzes all supplied sources. This invocation requests `obj/linux-x64/hello_world.o`. A single module with `--single-module=yes -o name.o` is also eligible. Distribution requires the portability flags above, plain relative C3 sources, no library packages or prefix maps, and Bubblewrap on the Linux x86-64 worker. The worker receives the verified compiler on demand, inputs, compiler arguments and validated epoch. Check for `remote` and the worker name. `retry` means local fallback. A client `hit` needs no worker. `auto` keeps a single invocation local.
 
+## Nix
+
+Run an existing expression with its normal Nix arguments.
+
+```sh
+gust --trace=json nix build
+```
+
+The outer `pass` event means Nix controls the derivation, store, sandbox and substitutions. Gust leaves its arguments, builders and cache policy intact. Gust worker flags only control Gust processes. A host wrapper cannot add an undeclared compiler to a Nix sandbox.
+
+For a project that declares Gust, import [the Zig command](../../nix/zig-builder.nix) with the Gust and Zig executable paths as Nix inputs. Add its `environment` to the builder environment and pass its `command` list followed by the original Zig arguments. [The standalone example](../../examples/nix/default.nix) stages sources and outputs in the build directory, checks two compiles for byte equality and publishes the selected object. The Gust cache stays private to that build. Adding the wrapper creates a new derivation. Both launchers preserve the output path for the same derivation.
+
+On Linux x86-64, run the [isolated check](../../scripts/nix-check.sh) in the background as an ordinary user with Bubblewrap, user namespaces, jq, GNU time, binutils, tar, xz and the static Zig 0.17.1 distribution. It downloads the checksum-pinned Nix 2.36.1 binary archive with curl. Set `NIX_ARCHIVE` to an existing copy for offline use. No installed Nix or system store is needed.
+
+```sh
+make nixcheck
+```
+
+The check requires the sandbox, forbids sandbox fallback and disables substitutions in a disposable networkless namespace. It compares plain and declared Zig objects, checks the exact store references and NAR hashes, and verifies the inner `local` and `hit` events on a forced rebuild and after a source edit.
+
 ## Make and Ninja
 
 ```sh
@@ -213,6 +233,40 @@ Explicit linker selections, driver wrappers, cross targets, LTO, linker scripts,
 If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
 
 Use [`gust doctor`](../contracts/cli.md#installation-check) with the same setting to probe installed drivers independently of saved results. Compare the [measured native links](../reports/linkers.md#after-implicit-lto-checks) before adopting a preference. [Rust selection](#local-rust-linker-selection) uses a different order.
+
+## Turborepo
+
+With `turbo` on your search path, prefix the usual task command. Keep the workspace's package manager, task cache and environment settings.
+
+```sh
+gust --trace=json turbo run build
+```
+
+On Linux x86-64, `turbo run` and `turbo build` can use Gust's verified GCC object cache with or without workers. Use `--local` before `turbo` to keep compilation on the client. Enrolled workers can take eligible misses under the [usual compiler rules](#workers-for-c-and-c). Task concurrency and compiler concurrency are independent. Gust leaves both the task arguments and the environment mode unchanged.
+
+Only compiler names resolved through `PATH` reach the [temporary aliases](../designs/cpp-workers.md#turborepo-native-tasks). Absolute compilers and explicit wrapper selections take precedence. Keep builds that persist compiler paths or hash the entire search path outside this route. A configured distcc route or ccache prefix, management commands and `--no-cache` pass through. JavaScript tasks, program execution and final links stay on the client.
+
+Turborepo can replay a whole task, including its logs, without running any compiler. To inspect Gust's object cache separately, force task execution using the local write-only cache. Read `gcc` events on stderr for the actual object and link decisions.
+
+```sh
+gust --trace=json turbo run build --cache=local:w
+```
+
+### Verify a native addon
+
+On Linux x86-64 install Node with headers under `/usr/include/node`, npm, GCC, G++, GNU time and Bubblewrap with user namespaces. The [fixture](../../scripts/cppcheck/turbo_test.go) runs without network or telemetry. It compares a Node-API addon with plain Turbo, loads the module, checks strict task filtering, local compiles, one simulated worker, whole-task and object hits, header edits, an outage and a compiler error.
+
+The default check downloads the pinned Linux x86-64 Turbo 2.11.19 archive into a temporary directory and verifies SHA-256 before extraction.
+
+```sh
+make turbocheck
+```
+
+For offline use with the native Turbo binary on your search path, select it explicitly.
+
+```sh
+TURBO=turbo make turbocheck
+```
 
 ## Shells
 
@@ -353,6 +407,32 @@ gust makepkg -s
 
 Preserves `makepkg` output, prompts, exit status, and settings, intercepting named compilers and CMake while deferring to `BUILDENV` `ccache`/`distcc`. Fakeroot steps (e.g., `package()`) and Rust crates stay local. (None of the [tested packages](../reports/cpp-workers.md) embed the temporary compiler path.)
 
+## Gentoo Portage
+
+Prefix an ordinary command. Portage retains control of dependency resolution, USE, compiler flags, binary packages, sandboxing and merge phases.
+
+```sh
+gust emerge --version
+```
+
+With the Gentoo ccache package installed, request its compiler aliases for one source build. This example builds a binary package without installing it and disables binary reuse for the build.
+
+```sh
+GUST_PORTAGE=ccache gust --trace emerge --buildpkgonly --usepkg=n --getbinpkg=n app-arch/zstd
+```
+
+The request appends `ccache` to the child `FEATURES` with normal environment precedence over profile defaults. Gust skips the addition for `--local`, `--no-cache`, missing ccache, explicit `CCACHE_DISABLE`, `CCACHE_PREFIX`, `CCACHE_PREFIX_CPP` or `DISTCC_HOSTS`, and for `FEATURES` containing `-*`, `-ccache`, `ccache`, `distcc` or `icecream`. Ordinary invocations retain the existing feature list. Portage still decides whether to enable the wrapper for each ebuild.
+
+The `pass` event reports the request. Confirm hits with ccache's statistics in the configured cache directory. The [sandbox preload](../research/portage.md) keeps compiler actions local. Gust never removes it to reach workers.
+
+From a source checkout on Linux x86-64, compare package contents in a private stage as an unprivileged user. Install Bubblewrap with user namespaces available, GNU time, curl, bsdtar and the normal build tools. The check downloads checksum-pinned Gentoo and ccache archives, uses about 2 GiB of temporary storage, disables networking inside the stage and never installs a package on the host.
+
+```sh
+make portagecheck
+```
+
+For offline runs set `PORTAGE_STAGE3` and `PORTAGE_CCACHE` to local copies of the [tested archives](../reports/portage.md). The same digests are required.
+
 ## C and C++ backend selection
 
 Without workers (or below local CPU count), first matching row wins:
@@ -412,6 +492,26 @@ To check placement on up to four explicitly allocated, enrolled `gust-*` workers
 ```sh
 scripts/headless.sh bash scripts/cppcheck/filc-live.sh --live bin/gust .scratch/filc-0.687-linux-x86_64.tar.xz
 ```
+
+## MSBuild
+
+Prefix your SDK build. To try the [mixed C# and C example](../../examples/msbuild) from this repository, use the installed SDK's local reference packs.
+
+```sh
+DOTNET_CLI_TELEMETRY_OPTOUT=1 gust --trace dotnet build examples/msbuild/Mixed.csproj
+```
+
+For an explicit MSBuild target through the SDK, keep the original verb and switches.
+
+```sh
+DOTNET_CLI_TELEMETRY_OPTOUT=1 gust --trace dotnet msbuild examples/msbuild/Mixed.csproj -restore -t:Build
+```
+
+`gust msbuild` requires a standalone `msbuild` executable on `PATH`. Gust preserves the executable, arguments, restore policy, project properties, parallelism and incremental target decisions. Other `dotnet` commands receive no automatic compiler aliases.
+
+With [workers enrolled](sortie.md), the [native GCC route](#workers-for-c-and-c) can handle compile-only calls from Unix `Exec` tasks that resolve compiler names through the inherited `PATH`. Absolute compiler paths and tasks that replace the search path bypass those aliases. The usual `--local` and `--no-cache` switches leave compiler selection to the project. A lost worker triggers a local retry.
+
+An initial `local` trace explains that MSBuild owns the graph and managed tools. Check individual `gcc` events for `remote`, `hit` or a `local` reason. An up-to-date target may produce no compiler events. Restore, C#, F#, Visual Basic, analyzers, compiler servers, linking and tests remain outside this worker route. Gust has no MSVC or Windows worker support for these builds.
 
 ## Cosmopolitan (`cosmocc`)
 

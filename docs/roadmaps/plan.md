@@ -177,13 +177,13 @@ The [MIPS GCC and G++ comparison](../reports/wire.md#mips-cross-objects) passed 
   | Go | A tool wrapper, see **Go builds** |
   | Bazel, Buck2 | [Native delegation](../cookbook/traditional.md#bazel-and-buck2) verified. To offer Gust workers, implement an authenticated Remote Execution API service with action isolation |
   | BitBake | [Standalone native dependency](../cookbook/traditional.md#bitbake) verified. OpenEmbedded layers and target SDKs remain open |
-  | [Nix (`nix build`)](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build) | Provide the wrapper as a declared build input. Keep the sandbox enabled and preserve store paths, dependency references and substituter behavior. Verify a forced source build with substitutions disabled for the tested output |
+  | [Nix (`nix build`)](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build) | [Declared Zig compiler wrapper](../designs/nix.md). The [sandboxed source comparison](../reports/nix.md) passed with substitutions disabled, identical store identity for the same derivation, matching references and verified compiler reuse. [Launcher tests](../../internal/app/nix_test.go) preserve substituter settings |
   | [Gentoo Portage (`emerge`)](https://devmanual.gentoo.org/eclass-reference/make.conf/index.html) | Wrap eligible source compilation within the ebuild environment. Preserve Portage's sandbox, USE flags, compiler flags and merge phases. Compare packages from the same pinned repository and profile with binary package reuse disabled for the tested build |
   | Rebrew | [Design](../designs/rebrew.md). [Full Guild Wine verification](../reports/rebrew.md) matched 19,840 verdicts across all six targets on the earlier draft. [Upstream loopback checks](../reports/rebrew.md#upstream-action-loopback) matched both Verify bindings and all three CMake Release objects against native MSVC. Live Sortie and full Guild acceptance on the upstream transport remain open |
   | Swift Package Manager, Xcode | [Local delegation](../designs/swift.md) and mixed Swift/Clang parity. Xcode needs macOS verification |
-  | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | [Delegated to their own drivers](../cookbook/traditional.md#jvm-builds). [Twelve clean restores](../reports/jvm-builds.md) skipped Java compilation |
-  | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
+  | MSBuild | [Native compiler design](../designs/msbuild.md). The [mixed project](../../examples/msbuild), [offline checker](../../scripts/msbuildcheck/msbuild_test.go) and [SDK comparison](../reports/msbuild.md) cover GCC tasks. Managed compilers and MSVC on Windows workers remain open. |
+  | Turborepo | [Native addon compiles](../cookbook/traditional.md#turborepo) use Gust's GCC path in strict tasks. [Route tests](../../internal/app/turbo_test.go) cover bypass and errors. [Measured](../reports/cpp-workers.md#turborepo-native-tasks) with a simulated worker, task hits, edited headers and an outage. JavaScript tasks remain with Turbo. |
 
 #### C3 programs and objects
 
@@ -205,6 +205,10 @@ The [MIPS GCC and G++ comparison](../reports/wire.md#mips-cross-objects) passed 
 #### Swift Package Manager and Xcode
 
 - [x] **SwiftPM delegation**. [Linux comparison](../reports/swift.md) matched 18 Swift Build files and 13 native engine files with debug information disabled, including Clang artifacts, executable behavior and failed-header status. [Tests](../../internal/app/swift_test.go) verify tool overrides and local reasons. Xcode requires separate macOS evidence. SDK, serialized diagnostics and Swift workers remain open.
+
+#### Portage package comparison for 0.15
+
+[Command and setting tests](../../internal/app/portage_test.go) cover the [sandboxed compiler route](../designs/portage.md). The [pinned stage comparison](../reports/portage.md) verified GPKG images, native ccache hits, a USE edit and failure status with binary reuse disabled. Full-distribution, system merge and remote compiler behavior remain unverified.
 
 ### 6. Cargo and Rust
 

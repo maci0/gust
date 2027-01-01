@@ -16,6 +16,17 @@ import (
 // PATH shims intercept bare gcc/clang calls without editing Make variables,
 // flags, MAKEFLAGS, or jobservers; already-wrapped commands route directly to real tools.
 func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
+	return c.aliases(cmd, opts, false)
+}
+
+// TaskShims works when a build tool keeps PATH but filters route variables.
+// Bind the private socket only when launching a compiler.
+func TaskShims(cmd *exec.Cmd, launcher, socket string) (string, error) {
+	c := compiler{program: launcher}
+	return c.aliases(cmd, Options{CPPLauncher: launcher, CPPSocket: socket}, true)
+}
+
+func (c compiler) aliases(cmd *exec.Cmd, opts Options, filtered bool) (string, error) {
 	drivers := compilers
 	if opts.CPPLauncher != "" {
 		drivers = slices.Concat(drivers, cppcompile.CrossDrivers())
@@ -49,7 +60,10 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 		os.RemoveAll(dir)
 		return "", errors.New("cannot place a compiler shim in this temporary directory")
 	}
-	payload := opts.payload()
+	payload := ""
+	if !filtered {
+		payload = opts.payload()
+	}
 	var aliases []string
 	// Pass original compiler PATH to CMake so persisted absolute paths outlive this build.
 	for _, name := range slices.Concat(names, launchers, []string{"cmake"}) {
@@ -77,6 +91,9 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 		} else if opts.FilCLauncher != "" && cppcompile.IsFilC(target) {
 			fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(opts.FilCLauncher), quote(target))
 		} else if slices.Contains(drivers, name) {
+			if filtered {
+				fmt.Fprintf(&script, "export GUST_INTERNAL_CPP_SOCKET=%s\n", quote(opts.CPPSocket))
+			}
 			if opts.Trace {
 				fmt.Fprintf(&script, "printf 'gust: %-8s %s\\n' >&2\n", name, c.label)
 			}
@@ -98,6 +115,9 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 			os.RemoveAll(dir)
 			return "", err
 		}
+	}
+	if filtered {
+		return dir, nil
 	}
 	// Generated Ninja/Make graphs may invoke CMake's persistent launcher directly.
 	c.route(cmd, "C", opts)

@@ -103,8 +103,8 @@ func BuildJobs(tool string, args []string, cpus int) (int, bool) {
 	case "make":
 		unlimited = math.MaxInt
 		jobs = jobCount(strings.Fields(os.Getenv("MAKEFLAGS")), jobs, unlimited)
-	case "makepkg":
-		return math.MaxInt, true // Its configuration and each PKGBUILD choose.
+	case "makepkg", "dotnet", "msbuild", "turbo":
+		return math.MaxInt, true // One package, project or task can start a parallel build.
 	case "cmake":
 		if !slices.Contains(args, "--build") {
 			return 0, false

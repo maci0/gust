@@ -23,6 +23,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust meson` | Wrap [Meson](../cookbook/traditional.md#meson) compiler commands during `compile`. Delegate other operations locally |
 | `gust scons` | Wrap eligible [SCons](../cookbook/traditional.md#scons) object actions when no site is configured |
 | `gust bitbake` | Delegate to [BitBake](../cookbook/traditional.md#bitbake) with its own task environment |
+| `gust dotnet build`, `gust dotnet msbuild`, `gust msbuild` | [Route GCC work from MSBuild](../cookbook/traditional.md#msbuild). Other `dotnet` verbs, managed compilers and links stay local |
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md). With enrolled workers and `GUST_ROUTE=remote`, offer eligible compiles to [C and C++ workers](../cookbook/traditional.md#workers-for-c-and-c). |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
@@ -36,6 +37,9 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust swift`, `gust xcodebuild` | [Run the installed tool locally](../cookbook/traditional.md#swift-package-manager-and-xcode). A `pass` event reports which tool owns compiler selection. |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
 | `gust gradle`, `gust mvn`, `gust sbt` | [Run the selected JVM build tool](../cookbook/traditional.md#jvm-builds) with its own caches and compiler settings. Explicit `gust ./gradlew`, `gust ./mvnw` and `gust ./sbt` run the project launcher |
+| `gust turbo run`, `gust turbo build` | [Cache native GCC objects](../cookbook/traditional.md#turborepo) in eligible Linux x86-64 tasks. Other Turbo commands pass through unchanged. |
+| `gust nix` | [Run installed Nix](../cookbook/traditional.md#nix) with the original arguments and store policy. Tracing emits `pass` with command `nix`. Compiler integration requires a declared build input |
+| `gust emerge` | Run [Gentoo Portage](../cookbook/traditional.md#gentoo-portage) with its own sandbox and compiler selection. A `pass` trace reports the wrapper request or delegation reason |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |
 | `gust workers set`, `list`, `check`, `disconnect`, `clear` | Manage trusted workers: [Sortie sessions](../cookbook/sortie.md) or [other machines](../cookbook/providers.md). `set` accepts `--rustc=/absolute/path/to/rustc`. `list` and `check` show the saved compiler and accept `--json` |
 | `gust cache` | [Manage the local cache or inspect and prune one enrolled worker](#cache-maintenance) |

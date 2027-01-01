@@ -39,20 +39,25 @@ USAGE
   gust [options] meson [arguments...]
   gust [options] scons [arguments...]
   gust [options] bitbake [arguments...]
+  gust [options] dotnet [arguments...]
+  gust [options] msbuild [arguments...]
   gust [options] cargo [arguments...]
   gust [options] go [arguments...]
   gust [options] bazel [arguments...]
   gust [options] buck2 [arguments...]
   gust [options] swift [arguments...]
   gust [options] xcodebuild [arguments...]
+  gust [options] turbo [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] hare [arguments...]
   gust [options] c3c [arguments...]
+  gust [options] nix [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
   gust [options] gradle [arguments...]
   gust [options] mvn [arguments...]
   gust [options] sbt [arguments...]
+  gust [options] emerge [arguments...]
   gust [options] shell [arguments...]
   gust [options] workers [list | set NAME... | check | disconnect | clear]
   gust cache [stats | prune --max-size SIZE] [--worker NAME] [--json]
@@ -76,12 +81,16 @@ TOOLS
   meson          Wrap named C and C++ drivers during meson compile
   scons          Wrap eligible C and C++ object actions
   bitbake        Let BitBake manage its isolated task environment
+  dotnet         Route native compiles from dotnet build or dotnet msbuild
+  msbuild        Run installed MSBuild with native compiler workers
   cargo          Use enrolled Rust workers or select installed sccache
   go             Distribute eligible Go package builds with -trimpath
   bazel          Keep Bazel's native cache and execution settings
   buck2          Keep Buck2's native cache and execution platform
   swift          Run the installed Swift driver and SwiftPM locally
   xcodebuild     Run the selected Xcode build locally
+  turbo          Cache eligible native compiles inside Turborepo tasks
+  nix            Run Nix with its declared inputs and sandbox policy
   rebrew         Run installed Rebrew with its own compiler and isolation
   hare           Cache Hare modules and distribute eligible compiler stages
   c3c            Cache C3 programs and distribute selected objects
@@ -94,6 +103,7 @@ TOOLS
   gradle         Run Gradle or ./gradlew with its own build cache
   mvn            Run Maven or ./mvnw with the selected extensions
   sbt            Run sbt or ./sbt with its compilation settings
+  emerge         Let Portage manage sandboxed compiler caching
   shell          sh, bash, zsh, fish or another installed shell with tool shims
 
 OPTIONS
@@ -129,6 +139,7 @@ ENVIRONMENT
   DISTCC_HOSTS      Trusted distcc hosts for C and C++
   GUST_DISTCC       Set to sortie to use enrolled distcc workers
   GUST_DISTCCD      Absolute distccd path on those workers
+  GUST_PORTAGE      Set to ccache to request Portage compiler aliases
   GUST_REBREW       Set to sortie to enable the experimental Rebrew compiler route
   GUST_REBREW_SOCKET Private compiler socket set for compatible Rebrew subprocesses
 
@@ -147,6 +158,9 @@ EXAMPLES
   gust ./configure CC=gcc            Select GCC for a later gust make
   gust meson compile -C build        Build a configured Meson project
   gust scons -j4                     Build four SCons jobs in parallel
+  gust dotnet build                  Build a .NET project or solution
+  gust dotnet msbuild build.proj     Run MSBuild through the SDK
+  gust msbuild build.proj            Use the standalone MSBuild driver
   gust cargo build --release         Build a release with Cargo
   gust go build -trimpath ./...      Compile Go packages on workers
   gust hare build                    Build with the installed Hare driver
@@ -158,6 +172,9 @@ EXAMPLES
   gust ./gradlew build               Use the project's Gradle wrapper
   gust mvn package                   Run Maven's package lifecycle
   gust sbt compile                   Run sbt's compile task
+  gust nix build                     Build the selected Nix output
+  gust turbo run build               Build a Turborepo workspace
+  gust emerge --version              Show the installed Portage version
   gust doctor                        Check this installation
   gust schema                        Describe every command as JSON
   gust cache prune --max-size 10G    Keep the most recent results
@@ -194,7 +211,7 @@ func getenv(key, def string) string {
 // runTool runs a build tool or compiler. It reports false for any other name.
 func runTool(ctx context.Context, opts options, name string, args []string) (int, bool) {
 	extra := traditional.BuildFrontend(name)
-	if extra || slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++", "rustc", "zig"}, name) {
+	if extra || slices.Contains([]string{"cargo", "go", "hare", "c3c", "make", "cmake", "ninja", "makepkg", "dotnet", "msbuild", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++", "rustc", "zig"}, name) {
 		if err := traditional.Enter(name); err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 126, true
@@ -225,10 +242,18 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runExecutionClient(opts, name, args), true
 	case "swift", "xcodebuild":
 		return runSwift(ctx, opts, name, args), true
+	case "emerge":
+		return runPortage(ctx, opts, args), true
+	case "turbo":
+		return runTurbo(ctx, opts, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
+	case "nix":
+		return runNix(opts, args), true
 	case "cargo":
 		return runCargo(ctx, opts, args), true
+	case "dotnet", "msbuild":
+		return runMSBuild(ctx, opts, name, args), true
 	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++":
 		return runCPP(ctx, opts, name, args), true
 	case "cosmocc", "cosmoc++", "unknown-unknown-cosmo-cc", "unknown-unknown-cosmo-c++",
