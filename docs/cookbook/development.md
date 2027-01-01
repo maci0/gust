@@ -21,7 +21,7 @@ make check
 | `internal/app` | Command line, build coordination, traces and the shim's Go counterpart |
 | `internal/zig` | Zig discovery, fingerprints, input scanning, action keys and compiler protocol |
 | `internal/compiler` | ELF, library and sandbox helpers shared by the native compilers |
-| `internal/cppcompile` | GCC options, input discovery, action keys and isolated worker execution |
+| `internal/cppcompile` | GCC and Clang options, input discovery, action keys and isolated worker execution |
 | `internal/rustcompile` | Rust compiler identity, dependency scans, action keys and isolated worker execution |
 | `internal/store` | Verified blobs, action records and safe output staging |
 | `internal/fleet` | Worker enrollment, scheduling and Sortie transport |
@@ -86,7 +86,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | Worker, transport, protocol | `make fleetcheck`, then [live check](fleet.md#check-enrolled-sortie-workers) |
 | Shim | `GUST_BUILD_SHIM=on make build`, `make shimcheck`, `make enginecheck` |
 | Make, CMake, Ninja, Cargo, wrappers | `make traditional-smoke` |
-| C/C++ workers | Offline `cppcheck` below |
+| C/C++ workers | Offline `cppcheck` below and [Clang checks](traditional.md#clang-workers) |
 | Cosmopolitan (`internal/cosmo`) | `make check`, `make shimcheck`, `make cosmocheck` |
 | `distcc` | `make distcccheck` |
 | Performance | [Paired comparison](verification.md#compare-two-gust-revisions) |
