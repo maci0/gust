@@ -12,7 +12,7 @@ import (
 
 // Kbuild prints the object but Gust records the source basename. Kbuild's
 // saved command records both, including files such as .module-common.o.
-func inventory(tree, log, compiler string) (map[string]int, error) {
+func inventory(tree, log, compiler, driver string) (map[string]int, error) {
 	names := make(map[string]int)
 	objects := make(map[string]bool)
 	objtool := filepath.Join(tree, "tools", "objtool") + "/"
@@ -25,8 +25,7 @@ func inventory(tree, log, compiler string) (map[string]int, error) {
 		if !strings.HasSuffix(object, ".o") {
 			continue
 		}
-		host := strings.HasPrefix(object, objtool) && fields[0] == "CC"
-		relative := strings.TrimPrefix(object, objtool)
+		relative, host := strings.CutPrefix(object, objtool)
 		if !filepath.IsLocal(relative) || filepath.Clean(relative) != relative || objects[object] {
 			return nil, fmt.Errorf("unexpected Kbuild object %q", object)
 		}
@@ -40,7 +39,10 @@ func inventory(tree, log, compiler string) (map[string]int, error) {
 			return nil, err
 		}
 		command, rest, _ := strings.Cut(string(data), "\n")
-		if host && strings.HasPrefix(command, "cmd_"+object+" := /usr/bin/"+compiler+" ") {
+		if host {
+			if fields[0] != "CC" || !strings.HasPrefix(command, "cmd_"+object+" := /usr/bin/"+compiler+" ") {
+				return nil, fmt.Errorf("unexpected host driver for %s", object)
+			}
 			continue
 		}
 		_, source, _ := strings.Cut(rest, "\nsource_"+object+" := ")
@@ -49,7 +51,7 @@ func inventory(tree, log, compiler string) (map[string]int, error) {
 		if fields[0] == "AS" {
 			ext = ".S"
 		}
-		if !strings.HasPrefix(command, "savedcmd_"+object+" := "+compiler+" ") || !strings.HasSuffix(source, ext) {
+		if !strings.HasPrefix(command, "savedcmd_"+object+" := "+driver+" ") || !strings.HasSuffix(source, ext) {
 			return nil, fmt.Errorf("unrecognized %s source or driver for %s", fields[0], object)
 		}
 		names[filepath.Base(source)]++
@@ -82,9 +84,15 @@ func checkNoop(log, trace string) error {
 	return nil
 }
 
-func auditKbuild(tree, root, compiler string) error {
+func auditKbuild(tree, root, compiler, arch string) error {
 	if compiler != "gcc" && compiler != "clang" || tree == "" || root == "" {
 		return errors.New("use -kbuild gcc|clang -tree DIR -out DIR")
+	}
+	machine, driver := elf.EM_X86_64, compiler
+	if arch == "arm64" && compiler == "gcc" {
+		machine, driver = elf.EM_AARCH64, "aarch64-linux-gnu-gcc"
+	} else if arch != "x86_64" {
+		return fmt.Errorf("unsupported Kbuild selection %s for %s", compiler, arch)
 	}
 	for _, artifact := range []struct {
 		path string
@@ -95,8 +103,8 @@ func auditKbuild(tree, root, compiler string) error {
 			return err
 		}
 		f.Close()
-		if f.Machine != elf.EM_X86_64 || f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB || f.Type != artifact.kind {
-			return fmt.Errorf("unexpected x86-64 ELF identity for %s", artifact.path)
+		if f.Machine != machine || f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB || f.Type != artifact.kind {
+			return fmt.Errorf("unexpected %s ELF identity for %s", arch, artifact.path)
 		}
 	}
 	logs := make(map[string]string)
@@ -110,7 +118,7 @@ func auditKbuild(tree, root, compiler string) error {
 	if err := checkNoop(logs["noop.log"], logs["noop.trace"]); err != nil {
 		return err
 	}
-	expected, err := inventory(tree, logs["build.log"], compiler)
+	expected, err := inventory(tree, logs["build.log"], compiler, driver)
 	if err != nil {
 		return err
 	}
@@ -118,7 +126,7 @@ func auditKbuild(tree, root, compiler string) error {
 	if err != nil {
 		return err
 	}
-	if r.RemoteC == 0 || r.RemoteAsm == 0 || r.LocalAsm > 1 || expected["test_bitmap.c"] != 1 {
+	if r.RemoteC == 0 || r.RemoteAsm == 0 || r.LocalAsm > 1 || arch != "x86_64" && r.LocalAsm != 0 || expected["test_bitmap.c"] != 1 {
 		return errors.New("expected C, assembly and test_bitmap module compilations")
 	}
 	for name, count := range expected {

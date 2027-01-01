@@ -38,11 +38,12 @@ driver = $(if $(LLVM),clang,gcc)
 ifneq ($(HOSTCC),/usr/bin/$(driver))
 $(error unexpected host compiler)
 endif
-ifneq ($(ARCH),x86_64)
+ifneq ($(ARCH),$(if $(filter aarch64-linux-gnu-,$(CROSS_COMPILE)),arm64,x86_64))
 $(error unexpected target)
 endif
 tinyconfig:
 	echo $(driver) > $(out)/.config
+	echo $(ARCH) >> $(out)/.config
 	echo host > $(out)/conf.o
 olddefconfig:
 	grep CONFIG_TEST_BITMAP=m $(out)/.config
@@ -59,7 +60,8 @@ clean:
 	write("go", `#!/bin/sh
 set -eu
 if test "$1" = build; then touch "$3"; exit 0; fi
-test "$1" = run && test "$3" = -kbuild && test "$4" = "$(head -1 "$6/.config")"
+test "$1" = run && test "$3" = -kbuild && test "$4" = "$(head -1 "$6/.config")" &&
+    test "$9" = -arch && test "${10}" = "$(sed -n 2p "$6/.config")"
 `)
 	write("gust", `#!/bin/sh
 set -eu
@@ -89,6 +91,31 @@ exec "$@"
 			t.Fatalf("%+v: %v %s", tc, err, out)
 		}
 	}
+	t.Setenv("KERNEL_ARCH", "arm64")
+	t.Setenv("KERNEL_CROSS_COMPILE", "aarch64-linux-gnu-")
+	invoke := func(ok bool, args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "bash", append([]string{script}, args...)...)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "PATH="+root+":/usr/bin:/bin", "KERNEL_JOBS=2")
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != ok {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+		return string(out)
+	}
+	invoke(false, "--kbuild", "clang", "out", "./gust", "fixture.tar")
+	log := invoke(true, "--kbuild", "gcc", "out", "./gust", "fixture.tar")
+	path, _, _ := strings.Cut(strings.TrimPrefix(log, "Build logs and artifacts in "), "\n")
+	t.Setenv("KERNEL_ARCH", "x86_64")
+	invoke(false, "--verify-kbuild", "gcc", path)
+	t.Setenv("KERNEL_ARCH", "")
+	t.Setenv("KERNEL_CROSS_COMPILE", "")
+	invoke(true, "--verify-kbuild", "gcc", path)
+	if err := os.WriteFile(filepath.Join(path, "tree/lib/test_bitmap.ko"), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	invoke(false, "--verify-kbuild", "gcc", path)
 }
 
 func TestKbuildPlacement(t *testing.T) {
@@ -116,7 +143,7 @@ func TestKbuildPlacement(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if auditKbuild(tree, root, "other") == nil {
+	if auditKbuild(tree, root, "other", "x86_64") == nil || auditKbuild(tree, root, "clang", "arm64") == nil {
 		t.Fatal("accepted another compiler")
 	}
 	runAudit("vmlinux")
@@ -132,7 +159,7 @@ func TestKbuildPlacement(t *testing.T) {
 	remote := func(name string) string {
 		return fmt.Sprintf(`{"event":"remote","worker":"gust-kernel-fixture","command":"clang","name":"%s","key":"%x","input_bytes":9900,"output_bytes":100,"wire_sent_bytes":30,"wire_received_bytes":20}`+"\n", name, sha256.Sum256([]byte(name)))
 	}
-	const embed = `{"event":"local","command":"clang","name":"rmpiggy.S","reason":"rmpiggy.S reads files that GCC does not report"}` + "\n"
+	const embed = `{"event":"local","command":"clang","name":"rmpiggy.S","reason":"rmpiggy.S reads files that Clang does not report"}` + "\n"
 	const log = "  HOSTCC  conf.o\n  CC kernel/bounds.s\n  CC [M] lib/test_bitmap.o\n  AS  realmode.o\n  AS entry.o\n"
 	const probe = `{"event":"local","command":"clang","reason":"compiler query"}`
 	trace := remote("test_bitmap.c") + remote("entry.S") + embed
@@ -183,4 +210,16 @@ func TestKbuildPlacement(t *testing.T) {
 		write("build.trace", bad.trace)
 		runAudit(bad.error)
 	}
+	os.Args = []string{"kernelwire", "-kbuild", "gcc", "-tree", tree, "-out", root, "-arch", "arm64"}
+	runAudit("ELF identity")
+	write("tree/vmlinux", kernelHeader(elf.EM_AARCH64))
+	runAudit("ELF identity")
+	binary.LittleEndian.PutUint16(module[18:], uint16(elf.EM_AARCH64))
+	write("tree/lib/test_bitmap.ko", string(module))
+	runAudit("driver")
+	saved("lib/test_bitmap.o", "src/test_bitmap.c", "aarch64-linux-gnu-gcc")
+	saved("entry.o", "entry.S", "aarch64-linux-gnu-gcc")
+	write("build.log", strings.Replace(log, "  AS  realmode.o\n", "", 1))
+	write("build.trace", strings.ReplaceAll(strings.TrimSuffix(trace, embed), "clang", "gcc"))
+	runAudit("")
 }

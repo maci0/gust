@@ -171,7 +171,13 @@ make build
 scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"
 ```
 
-The checker keeps host tools local with an absolute host compiler and uses identical paths and fixed build metadata. It compares every `.o` and `.ko`, the configuration, kernel, symbol map and module order after a cold build and an unchanged rebuild. The [audit](../../scripts/kernelwire/kbuild.go) verifies the kernel and module ELF identities, matches C and assembly names and counts from Kbuild's saved commands to cold worker events and checks the second build for recompiled objects. Host `objtool` objects require the expected host compiler. `rmpiggy.S` remains local because it embeds two files invisible to the compiler dependency scan.
+To compare a cross-built kernel, install the [supported AArch64 GCC layout](../cookbook/traditional.md#workers-for-c-and-c). The audit checks both the saved target and the prefixed commands. Target code is never executed.
+
+```sh
+KERNEL_ARCH=arm64 KERNEL_CROSS_COMPILE=aarch64-linux-gnu- scripts/headless.sh bash scripts/kernelwire/check.sh --kbuild gcc out bin/gust "$KERNEL_ARCHIVE"
+```
+
+The checker keeps host tools local with an absolute host compiler and uses identical paths and fixed build metadata. It compares every `.o` and `.ko`, the configuration, kernel, symbol map and module order after a cold build and an unchanged rebuild. The [audit](../../scripts/kernelwire/kbuild.go) verifies the kernel and module ELF identities, matches C and assembly names and counts from Kbuild's saved commands to cold worker events and checks the second build for recompiled objects. Host `objtool` objects require the expected host compiler. On x86-64, `rmpiggy.S` remains local because it embeds two files invisible to the compiler dependency scan.
 
 Set `RUN` to the printed directory to repeat the artifact, placement and no-op checks without rebuilding.
 
@@ -181,7 +187,14 @@ scripts/headless.sh bash scripts/kernelwire/check.sh --verify-kbuild gcc "$RUN"
 
 Linux 6.19, GCC 16.2.1, separate output, 2027-01-01. The [local worker](#kernel-build) compiled 478 C and 31 assembly actions across three streams. All 566 objects and the module matched. The second build preserved object and module timestamps and inodes and compiled nothing. The kernel SHA-256 was `742e88305bbfb26509f8fa90ca57078030bd3e5203784d3548aa3c63f7856ede`.
 
-The comparison sent 40,248,727 bytes and received 2,900,273 against 1,996,327,193 unshared bytes, saving 97.84%. The small comparison reports traffic separately from the full-size 99% gate above. A single three-job run took 38.57 s plain and 62.94 s through Gust including the first inventory check, then 1.26 s on the no-op pass. New compilations still run GCC. Restoring a cache hit still verifies inputs and outputs. Neither the 10,000× speed nor the 99% resource target was met.
+An in-tree build with the same compiler and configuration matched the same kernel digest and passed the same placement, inventory and no-op checks. One three-job run per layout gave the following results. The separate-output run included the inventory check in the wrapped times.
+
+| Layout | Plain | Cold Gust | No-op Gust | Sent bytes | Received bytes | Unshared bytes | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Separate | 38.57 s | 62.94 s | 1.26 s | 40,248,727 | 2,900,273 | 1,996,327,193 | 97.84% |
+| In-tree | 42.51 s | 61.33 s | 1.22 s | 40,264,377 | 3,171,461 | 1,975,660,678 | 97.80% |
+
+The small comparison reports traffic separately from the full-size 99% gate above. New compilations still run GCC. Restoring a cache hit still verifies inputs and outputs. Neither the 10,000× speed nor the 99% resource target was met.
 
 ### MIPS cross objects
 

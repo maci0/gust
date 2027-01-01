@@ -34,8 +34,15 @@ wrapped() {
 }
 
 audit_kbuild() {
+    local prefix=
+    if [[ $target == arm64 ]]; then prefix=aarch64-linux-gnu-; fi
+    if [[ -n ${KERNEL_ARCH:-} && $KERNEL_ARCH != "$target" ]] ||
+       [[ -n ${KERNEL_CROSS_COMPILE:-} && $KERNEL_CROSS_COMPILE != "$prefix" ]]; then
+        echo "Kernel settings do not match the $target reference" >&2
+        exit 1
+    fi
     diff -u "$cold/build.times" "$cold/noop.times"
-    go run ./scripts/kernelwire -kbuild "$compiler" -tree "$tree" -out "$cold"
+    go run ./scripts/kernelwire -kbuild "$compiler" -tree "$tree" -out "$cold" -arch "$target"
 }
 
 if [[ ${1:-} == --verify-kbuild && $# == 3 ]]; then
@@ -44,6 +51,7 @@ if [[ ${1:-} == --verify-kbuild && $# == 3 ]]; then
     tree=$root/tree
     ref=$root/ref
     cold=$root/cold
+    target=$(<"$ref/target")
     artifacts
     audit_kbuild
     exit 0
@@ -76,8 +84,9 @@ else
     kernel_args=()
     target=x86_64
     if [[ -n ${KERNEL_CROSS_COMPILE:-} || -n ${KERNEL_ARCH:-} ]]; then
-        if ! $prepare || [[ ${KERNEL_ARCH:-} != arm64 || ${KERNEL_CROSS_COMPILE:-} != aarch64-linux-gnu- ]]; then
-            echo 'Cross checks require --prepare, KERNEL_ARCH=arm64 and KERNEL_CROSS_COMPILE=aarch64-linux-gnu-' >&2
+        if [[ $prepare == false && $compiler != gcc ]] ||
+           [[ ${KERNEL_ARCH:-} != arm64 || ${KERNEL_CROSS_COMPILE:-} != aarch64-linux-gnu- ]]; then
+            echo 'Cross checks require --prepare or --kbuild gcc, KERNEL_ARCH=arm64 and KERNEL_CROSS_COMPILE=aarch64-linux-gnu-' >&2
             exit 2
         fi
         target=arm64
@@ -100,7 +109,7 @@ else
     goals=(vmlinux)
     tools=/usr/bin:/bin
     if [[ -n $compiler ]]; then
-        kernel_args+=(ARCH=x86_64 "HOSTCC=/usr/bin/$compiler")
+        if [[ $target == x86_64 ]]; then kernel_args+=(ARCH=x86_64 "HOSTCC=/usr/bin/$compiler"); fi
         if [[ $compiler == clang ]]; then kernel_args+=(LLVM=1); fi
         if [[ -n ${KERNEL_TOOLS:-} ]]; then tools+=":$(realpath "$KERNEL_TOOLS")"; fi
         goals+=(modules)
@@ -117,6 +126,7 @@ else
     { time plain "${goals[@]}"; } 2>"$root/plain.time"
     cp "$tree"/{vmlinux,vmlinux.o,System.map,.config} "$ref/"
     if [[ -n $compiler ]]; then
+        printf '%s\n' "$target" >"$ref/target"
         cp "$tree/modules.order" "$ref/"
         test -s "$tree/lib/test_bitmap.ko"
     fi

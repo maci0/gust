@@ -100,7 +100,11 @@ func summarizeFor(trace io.Reader, dir, compiler string) (report, error) {
 				r.LocalC++
 			}
 			if compiler != "" && (strings.HasSuffix(e.Name, ".c") || strings.HasSuffix(e.Name, ".S")) {
-				if e.Command != compiler || e.Name != "rmpiggy.S" || e.Reason != "rmpiggy.S reads files that GCC does not report" {
+				tool := "GCC"
+				if compiler == "clang" {
+					tool = "Clang"
+				}
+				if e.Command != compiler || e.Name != "rmpiggy.S" || e.Reason != "rmpiggy.S reads files that "+tool+" does not report" {
 					return r, fmt.Errorf("unexpected local compilation of %s: %s", e.Name, e.Reason)
 				}
 				r.LocalAsm++
@@ -188,10 +192,11 @@ func run() error {
 	reference := flag.String("reference", "", "directory with plain build artifacts")
 	audit := flag.Bool("audit", false, "recheck a completed run without building")
 	kbuild := flag.String("kbuild", "", "audit a tinyconfig comparison for gcc or clang")
+	arch := flag.String("arch", "x86_64", "Kbuild target for the tinyconfig audit")
 	limit := flag.Duration("timeout", time.Hour, "build timeout")
 	flag.Parse()
 	if *kbuild != "" {
-		return auditKbuild(*tree, *out, *kbuild)
+		return auditKbuild(*tree, *out, *kbuild, *arch)
 	}
 	targets := flag.Args()
 	if len(targets) == 0 {
