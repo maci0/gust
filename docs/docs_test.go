@@ -39,7 +39,11 @@ func withoutCode(text string) string {
 }
 
 func hasAnchor(data, name string) bool {
-	for _, match := range title.FindAllStringSubmatch(withoutCode(data), -1) {
+	text := withoutCode(data)
+	if strings.Contains(text, `<a name="`+name+`"></a>`) {
+		return true
+	}
+	for _, match := range title.FindAllStringSubmatch(text, -1) {
 		s := punctuation.ReplaceAllString(strings.ToLower(match[1]), "")
 		if strings.ReplaceAll(s, " ", "-") == name {
 			return true
