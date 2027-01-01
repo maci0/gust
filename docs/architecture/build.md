@@ -110,6 +110,8 @@ sequenceDiagram
 
 ### Sessions and transfers
 
+For eligible Zig actions requiring a worker, [result discovery](../designs/result-index.md) looks up the exact digest in a private directory on the client or gateway. An enrolled holder can return a verified object without receiving source or invoking the compiler. A stale report can be withdrawn only if its publication token still matches. A connection error retains the report. [The scheduler](../../internal/fleet/discovery.go) resumes normal placement if no valid copy arrives. A local hit bypasses all these steps.
+
 [Cache maintenance](../../internal/fleet/cache.go) opens one bounded provider connection to the saved worker through its configured gateway. After binary bootstrap it opens a dedicated [cache conversation](../../internal/worker/cache.go). Only the operation and optional size travel to the worker. Inspection, preview and eviction need no compiler or project inputs. The connection closes after the report. Builds never scan for automatic eviction.
 
 [pool.go](../../internal/fleet/pool.go) opens sessions lazily on cache misses, multiplexing [worker jobs](../designs/worker-slots.md) as numbered streams over one session per host. Between builds, the [keeper](../../internal/fleet/keep.go) [retains idle sessions](../designs/sessions.md). [transport.go](../../internal/fleet/transport.go) SHA-256-verifies the worker binary and uploads it on the same stream if missing; workers verify their Zig install before requesting inputs.
