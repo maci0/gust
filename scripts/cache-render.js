@@ -82,6 +82,11 @@ function render(){
   byId('setup').textContent=phases[phase][1]+' '+routes[route][1];
   byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');
   byId('finding').innerHTML=finding(phase,...rows);
+  const distribution=new Map();
+  for(const value of paired(...rows).deltas) distribution.set(value,(distribution.get(value)||0)+1);
+  byId('distribution').innerHTML=distribution.size?
+    '<b>Hit-rate changes</b> '+[...distribution].sort(([a],[b])=>a-b).map(([value,n])=>
+      '<span>'+fmt(value)+' points · '+n+' '+(n===1?'pair':'pairs')+'</span>').join(''):'';
   byId('measured').hidden=!rows[0].length;
   byId('download').disabled=!rows[0].length;
   byId('plots').innerHTML=armNames.map((a,i)=>rows[i].length?plot(a,rows[i]):'').join('');
@@ -104,3 +109,30 @@ byId('download').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 render();
+
+const cases=[...document.querySelectorAll('[data-case]')];
+function renderPlacement(which) {
+  for(const b of cases) b.setAttribute('aria-pressed',b.dataset.case===which);
+  const totals=data.placement.map(d=>d[which].reduce((counts,o)=>({
+    hits:counts.hits+Number(o.hit),source:counts.source+o.source,wire:counts.wire+o.wire
+  }),{hits:0,source:0,wire:0}));
+  byId('paths').innerHTML=data.placement.map((d,i)=>{
+    const t=totals[i];
+    return '<div class="panel"><div class="line"><h3>'+labels[armNames[i]]+'</h3><span class="badge">'+t.hits+' / 2 hits</span></div>'+
+      d[which].map(o=>'<div class="flow-row"><span><b>Worker '+o.worker+'</b><small><strong class="'+(o.hit?'':'compiled')+'">'+
+        (o.hit?'Cache hit':'Compiled')+'</strong></small></span><span aria-hidden="true"></span><span><b>'+o.name+'.o</b><small>'+
+        (o.name==='add'?'Addition':'Multiplication')+' object</small></span></div>').join('')+
+      '<div class="destination"><b>Client receives both object files</b>Links them into <code>calc</code></div>'+
+      '<div class="line note"><span>Source uploaded</span><b>'+fmt(t.source)+' bytes</b></div>'+
+      '<div class="line note"><span>Action protocol</span><b>'+fmt(t.wire)+' bytes</b></div></div>';
+  }).join('');
+  const diff=totals[1].wire-totals[0].wire;
+  byId('traffic').textContent='Discovery saved '+fmt(totals[0].source-totals[1].source)+' source bytes. '+
+    'The action protocol used '+fmt(Math.abs(diff))+(diff>0?' more':' fewer')+' bytes in this run.';
+}
+for(const b of cases) b.onclick=()=>renderPlacement(b.dataset.case);
+renderPlacement('scarce');
+const maxBytes=Math.max(...data.scale.map(r=>r.bytes));
+byId('scales').innerHTML=table('Per pair of requests. Three timing samples per range. Bars start at zero.',
+  ['Range size','Heap bytes','Relative heap','Allocations','Median ns'],
+  data.scale.map(r=>[fmt(r.count),fmt(r.bytes),'<div class="proportions"><i aria-hidden="true" class="stripe" style="width:'+100*r.bytes/maxBytes+'%"></i></div>',r.allocations,fmt(r.median)]));

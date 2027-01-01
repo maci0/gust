@@ -26,6 +26,8 @@ The [primary client](cache-discovery/fleet-baseline.jsonl) used an AMD Ryzen 9 7
 
 Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). Keep previous observations. The [Pages workflow](../../.github/workflows/pages.yml) checks the data and builds one self-contained page when report inputs land on main. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
 
+Use [the two-worker view](https://ywy50.github.io/gust/#placement) to follow both object files back to the client. The [scale view](https://ywy50.github.io/gust/#scale) reads the numeric range measurements from the [scheduler report](routing.md#matching-with-simulated-enrollment). Neither view contributes a trial to the ordinary hit rate.
+
 The [Pages API](https://docs.github.com/en/rest/pages/pages#create-a-github-pages-site) and [custom workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) were checked on 2027-01-01. The repository uses the workflow publishing source. To preview the same file locally with Node.js 22 or newer, run the checks and build the page. Open `.scratch/site/index.html` offline.
 
 ```sh
@@ -113,6 +115,8 @@ scripts/headless.sh bash scripts/fleetcheck/discovery-live.sh --live .scratch/ca
 The [full four-worker check](../cookbook/fleet.md#check-enrolled-sortie-workers) passed on `4b3a397`. It verified native execution, four tests, AArch64 output, client and worker reuse, session reuse, the retry path and C objects including edits and diagnostics. In its separate automatic case three worker cache hits and one local action completed. The unchanged case restored all four actions locally.
 
 ### Metric definitions
+
+**Count work first.** Keep the pairs together when measuring changes. A hit rate can improve while CPU time, disk activity or network traffic rises. A faster elapsed time can also reflect a quieter host. The site reports the median and linearly interpolated 95th percentile of the individual durations. For each metric, sort the values and interpolate between neighbors at zero-based index `p × (n − 1)`. Durations come from Go's monotonic elapsed clock. The Linux process counters include waited-for children. Neither worker CPU nor all SSH overhead can be inferred from them. File-system input and output are the Linux resource-usage block counts, not application bytes or hardware I/O measurements.
 
 Count each eligible object request once. A client `hit` reuses the local result. A `remote` completion with `cached=true` reuses a worker result. A fresh local or remote compile is a result miss. Count rejected directory suggestions, retries, pass-throughs and the final link separately. A missed directory lookup followed by a normal worker hit is still a worker hit. Do not infer compilation from a worker reservation. Report actual compiler starts separately if there is a race or a retry.
 

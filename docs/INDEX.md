@@ -69,7 +69,7 @@ audience: users, operators, contributors
 | Native ELF linker speed and compatibility | [GCC and Clang comparisons](reports/linkers.md) |
 | Session reuse savings | [Session measurements](reports/sessions.md) |
 | Cold worker connections and patch base copies | [Worker setup measurements](reports/worker-setup.md) |
-| Before and after worker cache discovery | [Interactive measurements](https://ywy50.github.io/gust/) · [100-trial baselines](reports/worker-cache-discovery.md#first-100-trials-before-discovery) · [Protocol and publication](reports/worker-cache-discovery.md) |
+| Before and after worker cache discovery | [Interactive measurements](https://ywy50.github.io/gust/) · [Object placement](https://ywy50.github.io/gust/#placement) · [100-trial baselines](reports/worker-cache-discovery.md#first-100-trials-before-discovery) · [Protocol and publication](reports/worker-cache-discovery.md) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |
 | Generated Zig builds and uncached actions | [Project coverage](reports/project-coverage.md) |

@@ -7,6 +7,7 @@ on:
       - docs/assets/cache-report.html
       - docs/assets/logo-dark.svg
       - docs/reports/cache-discovery/**
+      - docs/reports/routing.md
       - docs/reports/worker-cache-discovery.md
       - scripts/cache-*
   push:
@@ -16,6 +17,7 @@ on:
       - docs/assets/cache-report.html
       - docs/assets/logo-dark.svg
       - docs/reports/cache-discovery/**
+      - docs/reports/routing.md
       - docs/reports/worker-cache-discovery.md
       - scripts/cache-*
   workflow_dispatch:

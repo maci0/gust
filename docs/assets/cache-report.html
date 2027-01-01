@@ -61,6 +61,23 @@ h3{font-size:1.1rem;line-height:1.3;letter-spacing:-.02em}
 .legend{font-size:.88rem;font-weight:600}
 figcaption{margin-top:12px}
 .chartTitle{padding-top:16px}
+.more{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px}
+.more a{font-size:.9rem;color:inherit}
+.more a:hover{color:var(--green)}
+.flow-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:16px 0;border-bottom:1px solid var(--edge)}
+.flow-row b,.flow-row small{display:block}
+.flow-row>span:last-child{text-align:right}
+.flow-row>span:nth-child(2){flex:1;height:1px;background:#8cb0b4;position:relative;min-width:9px}
+.flow-row>span:nth-child(2):after{content:"";position:absolute;right:0;top:-4px;border:solid #618489;border-width:0 1px 1px 0;transform:rotate(-45deg);width:8px;height:8px}
+.flow-row strong{color:var(--green)}
+.flow-row .compiled{color:#a0450b}
+.destination{background:#ecf4f9;border-radius:8px;text-align:center;margin:15px 0;padding:12px}
+.destination b{display:block;font-size:.94rem}
+.stripe{display:inline-block;background:#1c8070;vertical-align:middle;border-radius:3px;height:10px}
+.proportions{min-width:120px}
+#placement,#scale,#method{scroll-margin-top:20px}
+#distribution{display:flex;flex-wrap:wrap;gap:8px;font-size:.85rem;margin-top:12px}
+#distribution>span{background:#eff4f7;padding:5px 9px;border-radius:4px}
 .scroll{overflow:auto}
 table{width:100%;border-collapse:collapse;text-align:right;font-size:.935rem}
 caption{text-align:left;color:var(--muted);padding:10px 0}
@@ -122,6 +139,8 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <div class="space"><div class="eyebrow" id="tag"></div><h2 id="heading"></h2><p class="intro" id="setup"></p></div>
   <div id="cards" class="cards"></div>
   <div class="notice" id="finding"></div>
+  <div id="distribution"></div>
+  <div class="more"><a href="#placement">Follow two objects ↓</a><a href="#scale">Simulated scale ↓</a><a href="#method">Method &amp; data ↓</a></div>
  </section>
  <div id="measured">
   <figure class="panel details">
@@ -138,6 +157,27 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
    <div class="scroll" tabindex="0" role="region" aria-label="Individual observations"><table id="runs"></table></div>
   </details>
  </div>
+ <section class="space" id="placement">
+  <div class="eyebrow">Controlled check · Two live workers</div>
+  <h2>Where did each object come from?</h2>
+  <p class="intro">One calculator build needs two object files. The client starts with neither. Choose which files were available on the workers before this build.</p>
+  <div class="choices details" role="group" aria-label="Initial worker contents">
+   <button data-case="scarce">A has addition · B has both</button>
+   <button data-case="only-B">A is empty · B has both</button>
+  </div>
+  <div class="cards" id="paths" aria-live="polite"></div>
+  <p class="notice" id="traffic"></p>
+  <p class="note">One run per version on separate pairs of VMs, with a deliberately arranged cache. Protocol bytes include the two accepted actions. Directory traffic, SSH and setup are excluded. These examples stay outside the automatic sample. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md#two-live-workers">See the live checks</a>.</p>
+ </section>
+ <section class="space" id="scale">
+  <div class="eyebrow">Simulation · Two active workers</div>
+  <h2>What grows with enrollment?</h2>
+  <p class="intro">The scheduler matched the same two requests against successively larger numeric ranges. Only the first and last positions had work. Each row adds one explicit name outside the range.</p>
+  <div class="panel details">
+   <div class="scroll" tabindex="0" role="region" aria-label="Simulated scheduler results"><table id="scales"></table></div>
+   <p class="note rule">The names are simulated. This measures matching after enrollment. More real machines, simultaneous jobs or copies of one object require more capacity. Network, disk lookup, compilation and enrollment are outside this benchmark. <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#matching-with-simulated-enrollment">Read the measurement details</a>.</p>
+  </div>
+ </section>
  <details class="panel details" id="method" open><summary>How to read this study</summary>
   <p>Each trial builds eight generated Zig programs and six related actions with eight jobs and four client Go threads. Each measured build must match plain Zig's installed bytes and program exit values. Gust uses a separate artifact store for each fresh checkout. Worker stores persist. There is no assignment of keys to workers.</p>
   <p><b>A hit</b> reuses an accepted client result or a worker result reported as cached. A miss requires a local or remote compilation. The denominator excludes pass-throughs. A requested worker may lose a race with the client. Only completed remote actions count toward worker use.</p>

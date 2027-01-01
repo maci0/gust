@@ -29,10 +29,44 @@ export function trialRows(source, side, route) {
   return rows;
 }
 
+// Only materialize the two fresh-client diagnostics and their numeric metrics.
+export function placement(rows) {
+  return Object.fromEntries(['scarce','only-B'].map(phase=>{
+    const matches=rows.filter(r=>r.phase===phase);
+    const objects=matches[0]?.objects;
+    if(matches.length!==1 || objects?.length!==2) throw Error('Missing placement for '+phase);
+    const caseRows=['add','mul'].map(name=>{
+      const obj=objects.find(o=>o.name===name);
+      if(obj?.event!=='remote' || !['A','B'].includes(obj.worker) || typeof obj.cached!=='boolean' ||
+         ![obj.sent_bytes,obj.wire_sent_bytes,obj.wire_received_bytes].every(v=>Number.isSafeInteger(v)&&v>=0))
+        throw Error('Invalid placement for '+name);
+      return {name,worker:obj.worker,hit:obj.cached,source:obj.sent_bytes,wire:obj.wire_sent_bytes+obj.wire_received_bytes};
+    });
+    return [phase,caseRows];
+  }));
+}
+
+export function scaleTable(report) {
+  const section=report.split('### Matching with simulated enrollment\n')[1]?.split('\n### ')[0];
+  if(!section) throw Error('Missing simulated enrollment section');
+  const results=section.split('\n').filter(s=>/^\| \d/.test(s)).map(s=>{
+    const [positions,samples,median,bytes,allocations]=s.split('|').slice(1,-1).map(x=>x.trim());
+    const ns=samples.split(', ').map(Number);
+    const count=Number(positions.replaceAll(',',''));
+    if(ns.length!==3 || ns.some(n=>!Number.isFinite(n)||n<=0) || ns.sort((a,b)=>a-b)[1]!==Number(median) ||
+       ![count,Number(bytes),Number(allocations)].every(x=>Number.isSafeInteger(x)&&x>0)) throw Error('Bad simulated measurement');
+    return {count,ns,median:Number(median),bytes:Number(bytes),allocations:Number(allocations)};
+  });
+  if(results.map(r=>r.count).join(',')!=='2,10000,100000,1000000,10000000,100000000,1000000000')
+    throw Error('Unexpected simulated enrollment sizes');
+  return results;
+}
+
 export function build() {
   const revisions=JSON.parse(read(root+'/revisions.json'));
   if (Object.entries(revisions).some(([k,v])=>!['baseline','candidate'].includes(k)||typeof v!=='string'||!/^\w{40}$/.test(v)||/[^a-f0-9]/.test(v))) throw Error('Invalid revisions');
-  const data={revisions};
+  const data={revisions,placement:['before','after'].map(arm=>placement(JSON.parse(read(root+'/'+arm+'.json')))),
+    scale:scaleTable(read('docs/reports/routing.md'))};
   for(const route of ['fleet','control','remote']) {
     data[route]={};
     for(const arm of ['baseline','candidate']) {
