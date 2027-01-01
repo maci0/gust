@@ -104,6 +104,23 @@ fi
 	}
 }
 
+func TestRebrewInheritedSocketsRespectLocalBuilds(t *testing.T) {
+	f := newShellFixture(t)
+	f.tool("rebrew", `printf '%s,%s\n' "${GUST_REBREW_SOCKET-unset}" "${REBREW_ACTION_SOCKET-unset}"`)
+	f.tool("make", "exec rebrew verify")
+	f.env = append(f.env, rebrewSocketEnv+"=legacy", rebrewActionSocketEnv+"=upstream")
+	for _, args := range [][]string{{"make"}, {"sh", "-c", "rebrew verify"}, {"rebrew", "verify"}} {
+		if got, _ := f.run(0, args...); got != "legacy,upstream\n" {
+			t.Errorf("%q lost inherited sockets: %q", args, got)
+		}
+		for _, flag := range []string{"--local", "--no-cache", "--workers=off"} {
+			if got, _ := f.run(0, append([]string{flag}, args...)...); got != "unset,unset\n" {
+				t.Errorf("%s %q leaked inherited sockets: %q", flag, args, got)
+			}
+		}
+	}
+}
+
 func TestCMakeRebrewWorkerSocket(t *testing.T) {
 	f := newShellFixture(t)
 	f.tool("cmake", `

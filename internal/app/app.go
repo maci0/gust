@@ -248,6 +248,7 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 		return 0
 	}
 	cleanShellEnv()
+	cleanRebrewEnv(opts)
 	// A page exists only for Gust's own commands. Tools explain themselves.
 	if args[0] == "help" {
 		args = []string{args[1], "--help"}

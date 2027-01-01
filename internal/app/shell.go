@@ -237,6 +237,7 @@ func shellExec(ctx context.Context, args []string) int {
 	}
 	cleanShellDir(dir)
 	cleanShellEnv()
+	cleanRebrewEnv(opts)
 	tool := args[i]
 	toolArgs := args[i+1:]
 	code, ok := runTool(ctx, opts, tool, toolArgs)

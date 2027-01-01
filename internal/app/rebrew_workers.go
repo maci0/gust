@@ -31,7 +31,16 @@ type rebrewWorkers struct {
 }
 
 func rebrewWorkersDisabled(opts options) bool {
-	return opts.local || opts.bypass || os.Getenv("GUST_ROUTE") == "local" || os.Getenv("GUST_REBREW") == "off"
+	off := opts.names == "off" || opts.names == "" && os.Getenv("GUST_WORKERS") == "off"
+	return off || opts.local || opts.bypass || os.Getenv("GUST_ROUTE") == "local" || os.Getenv("GUST_REBREW") == "off"
+}
+
+// A Make recipe or shell can invoke Rebrew directly without another Gust call.
+func cleanRebrewEnv(opts options) {
+	if rebrewWorkersDisabled(opts) {
+		os.Unsetenv(rebrewSocketEnv)
+		os.Unsetenv(rebrewActionSocketEnv)
+	}
 }
 
 func withRebrewWorkers(ctx context.Context, opts options, buildDir string, runBuild func(string) int) (int, bool) {

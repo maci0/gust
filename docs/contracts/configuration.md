@@ -45,7 +45,7 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list, gateway, and Sort
 | `GUST_DISTCC` | off | `sortie` sends C and C++ cache misses to [distcc on enrolled sessions](../cookbook/distcc.md) |
 | `GUST_REBREW` | worker configuration | `sortie` offers a private compiler socket to a compatible Rebrew build. `off` disables it for the invocation. Eligible compiles require a matching Rebrew worker and admitted toolchain. The experimental route defaults to one slot per worker unless `GUST_WORKER_SLOTS` is set |
 | `GUST_REBREW_SOCKET` | unset | Private compiler socket set by Gust for the Rebrew subprocess or the CMake build and its children |
-| `REBREW_ACTION_SOCKET` | unset | Upstream Rebrew's private action socket. The experimental Gust coordinator passes it to the child process tree and respects an inherited launcher socket |
+| `REBREW_ACTION_SOCKET` | unset | Upstream Rebrew's private action socket. Gust preserves inherited sockets for nested builds. Local, bypass and worker-off invocations clear both Rebrew sockets before launching tools or shells |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
 
 Gust respects wrapped-tool settings (`DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRAPPER`, `ZIG_GLOBAL_CACHE_DIR`; see [traditional.md](../cookbook/traditional.md)). Never set `GUST_INTERNAL_*` variables. See [development.md](../cookbook/development.md#test-settings) for build/test variables.

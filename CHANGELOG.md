@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Clear inherited Rebrew compiler sockets for local, bypass and worker-off builds, including Make recipes and shell commands.
+
 ### Changed
 
 - Use explicitly configured worker slots in Zig's automatic build job budget. Explicit `-j` settings still take precedence.
