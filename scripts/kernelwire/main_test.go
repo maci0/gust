@@ -1,11 +1,105 @@
 package main
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+// Linux clean drops the host objects made by defconfig. Model that behavior
+// with a tiny tree and replace only the costly worker measurement.
+func TestKernelCheckRestoresConfigObjects(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux kernel build fixture")
+	}
+	root := t.TempDir()
+	script, err := filepath.Abs("check.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Makefile", `defconfig:
+	echo config > .config
+	echo host > conf.o
+vmlinux:
+	echo kernel > vmlinux
+	cp vmlinux vmlinux.o
+	cp vmlinux System.map
+clean:
+	rm -f *.o vmlinux System.map
+`)
+	write("go", `#!/bin/sh
+set -eu
+test "$1" = run && test "$2" = ./scripts/kernelwire || exit 2
+if test "$3" = -audit; then exit 0; fi
+test "$3" = -tree
+make -C "$4" vmlinux
+`)
+	tar := exec.CommandContext(t.Context(), "tar", "-cf", "fixture.tar", "./Makefile")
+	tar.Dir = root
+	if out, err := tar.CombinedOutput(); err != nil {
+		t.Fatalf("archive: %v\n%s", err, out)
+	}
+	cmd := exec.CommandContext(t.Context(), "bash", script, "fixture.tar")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "PATH="+root+":/usr/bin:/bin")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("inventory mismatch: %v\n%s", err, out)
+	}
+}
+
+func TestLiveKernelAudit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux kernel build fixture")
+	}
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("live audit requires jq")
+	}
+	root := t.TempDir()
+	for _, dir := range []string{"tree", "ref"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"vmlinux", "vmlinux.o", "System.map", ".config"} {
+		write("tree/"+name, name)
+		write("ref/"+name, name)
+	}
+	write("ref/objects.sha256", fmt.Sprintf("%x  ./vmlinux.o\n", sha256.Sum256([]byte("vmlinux.o"))))
+	write("workers.json", `{"workers":["gust-first","gust-second"]}`)
+	action := `{"event":"remote","worker":"gust-first","command":"gcc","input_bytes":100,"output_bytes":42}` + "\n"
+	good := strings.Repeat(action, 999) + strings.Replace(action, "gust-first", "gust-second", 1)
+	check := func(trace string, pass bool) {
+		t.Helper()
+		write("trace.log", trace)
+		cmd := exec.CommandContext(t.Context(), "bash", "live.sh", "--verify", root, root+"/workers.json", root+"/ref")
+		if out, err := cmd.CombinedOutput(); (err == nil) != pass {
+			t.Fatalf("expected pass=%t, got %v: %s", pass, err, out)
+		}
+	}
+	check(good, true)
+	check(strings.Repeat(action, 1000), false)
+	check(good+`{"event":"local","name":"unexpected.c"}`, false)
+	check(good+`{"event":"unavailable"}`, false)
+	write("tree/extra.o", "extra")
+	check(good, false)
+}
 
 func TestColdWireAccounting(t *testing.T) {
 	dir := t.TempDir()

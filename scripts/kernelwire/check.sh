@@ -2,7 +2,7 @@
 set -euo pipefail
 
 objects() {
-    (cd "$tree" && find . -type f -name '*.o' -print0 | sort -z | xargs -0 sha256sum)
+    (cd "$tree" && find . -type f -name '*.o' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
 }
 
 if [[ ${1:-} == --verify ]]; then
@@ -30,6 +30,9 @@ else
     cp "$tree"/{vmlinux,vmlinux.o,System.map,.config} "$ref/"
     objects >"$ref/objects.sha256"
     plain clean
+    # Linux clean removes the Kconfig host objects left by defconfig.
+    # Give both vmlinux builds the same starting inventory.
+    plain defconfig
     go run ./scripts/kernelwire -tree "$tree" -reference "$ref" -out "$cold" >"$root/cold.json"
 fi
 

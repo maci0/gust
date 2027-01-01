@@ -148,11 +148,32 @@ Linux 6.19 with GCC 16.2.1 and binutils 2.47 produced 2,974 cold remote GCC acti
 
 This saves **99.279%** against sending each action's files in full. Existing Gust already shares files, so this percentage does not measure a change from an earlier release. All 3,034 object paths and SHA-256 hashes matched, as did `.config`, `System.map` and `vmlinux`. The linked kernel SHA-256 was `7cd8dd80a70f6533c95d0158803d866fc7420765495057f25523e6237353fca8`.
 
-On Linux x86-64 with the GCC kernel build prerequisites installed, supply a trusted source archive. The check creates a private directory under `.scratch`, runs two eight-job builds and checks the one-percent byte limit after comparing the linked kernel. It also compares the entire object inventory. To audit the saved run again, set `RUN` to the printed directory.
+On 2027-01-01 the repeat with GCC 16.2.1 and binutils 2.47 matched the same kernel digest and **3,043 objects**. The first comparison exposed nine Kconfig host objects missing after `make clean`. Repeating `defconfig` before the second build restores those objects. The corrected cold run recorded 2,974 remote actions, zero local C actions and 114,736,851 stream bytes against 15,886,416,895 unshared bytes (99.278% saved).
+
+On Linux x86-64 with the GCC kernel build prerequisites installed, set `KERNEL_ARCHIVE` to the path of a trusted source archive. The check creates a private directory under `.scratch`, runs two eight-job builds and checks the one-percent byte limit after comparing the linked kernel and the full object inventory.
 
 ```sh
-make kernelwire KERNEL_ARCHIVE=/path/to/linux-6.19.tar.xz
+make kernelwire KERNEL_ARCHIVE="$KERNEL_ARCHIVE"
+```
+
+To audit the saved run again, set `RUN` to the printed directory.
+
+```sh
 scripts/headless.sh bash scripts/kernelwire/check.sh --verify "$RUN/tree" "$RUN/ref" "$RUN/cold"
+```
+
+### Live kernel placement
+
+With jq and one to four enrolled, trusted Sortie workers, use the same archive and plain reference. Run in the background. This separate check uses two slots per worker, two client slots and `GUST_ROUTE=remote`. Gust supplies the Make job count. The check compares every object and the four final artifacts, requires all enrolled workers, and rejects local C actions, retries, client hits and unavailable workers. It allows worker cache hits and reports them separately. Only the isolated cold check above measures complete stream traffic.
+
+```sh
+scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust "$KERNEL_ARCHIVE" "$RUN/ref"
+```
+
+To repeat the audit without contacting workers, set `LIVE` to the live run directory and `GUST_CONFIG` to the enrollment file used for that run.
+
+```sh
+scripts/headless.sh bash scripts/kernelwire/live.sh --verify "$LIVE" "$GUST_CONFIG" "$RUN/ref"
 ```
 
 ## What changed on the wire

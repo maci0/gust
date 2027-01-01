@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Restore Kconfig host objects before comparing complete Linux kernel builds. The [kernel check](docs/reports/wire.md#kernel-build) also supports a separate live Sortie comparison.
 - Clear inherited Rebrew compiler sockets for local, bypass and worker-off builds, including Make recipes and shell commands.
 
 ### Changed
