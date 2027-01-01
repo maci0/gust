@@ -129,6 +129,12 @@ Use the same compiler, target, flags, source sizes, job limits, worker slots and
 
 ## Read the numbers
 
+### Compare routes
+
+The [route comparison](https://ywy50.github.io/gust/#routes) keeps both versions and both live routes visible for the selected phase. The automatic and distributed experiments use separate keys for the numbered programs and run at different times. Read them as observations of two policies. Only before and after trials within the same experiment form statistical pairs. The X570 control uses different hardware and stays out of this table.
+
+For an overall view, sum hits and misses over all four phases on a single route. That gives the same weight to first builds, unchanged rebuilds, clean clients and edits. It describes this particular mix. A developer who mostly rebuilds in one checkout can see very different rates.
+
 ### Two live workers
 
 One deliberately arranged run per version on two different pairs from the four allocated VMs. Same calculator source, seed 26181501, Zig 0.17.1, two jobs, one slot per worker, remote route and session reuse off. For each pair the harness builds on B, tries a new client with A listed first, then builds a second source version on B and adds its addition object to A. Both versions checked the installed calculator against plain Zig and ran it. A and B identify roles within each pair. The setup is a diagnostic of placement. It cannot estimate the normal hit rate or a speedup.
