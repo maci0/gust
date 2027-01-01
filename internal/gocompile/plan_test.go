@@ -135,6 +135,21 @@ func TestPackageInputs(t *testing.T) {
 	if second.includes(assembly, nil, nil) == nil {
 		t.Fatal("stale dependency snapshot")
 	}
+	write("secret.h", "private")
+	for _, data := range []string{"/*\n#include \"secret.h\"\n*/\n", "#define L \\\n#include \"secret.h\"\n"} {
+		write("value.s", data)
+		reject("/tools/asm", asm)
+	}
+	write("value.s", "#include \"alias.h\"\n")
+	if err := os.Symlink("secret.h", dir+"/alias.h"); err != nil {
+		t.Fatal(err)
+	}
+	reject("/tools/asm", asm)
+	if err := os.Mkdir(dir+"/directory.h", 0700); err != nil {
+		t.Fatal(err)
+	}
+	write("value.s", "#include \"directory.h\"\n")
+	reject("/tools/asm", asm)
 }
 
 func TestPackageToolAndOutput(t *testing.T) {
@@ -164,6 +179,9 @@ func TestPackageToolAndOutput(t *testing.T) {
 	}
 	if _, err := Inspect(oversized); err == nil {
 		t.Fatal("oversized compiler accepted")
+	}
+	if err := new(Plan).add(oversized+"/compile", "src/large.go"); err == nil {
+		t.Fatal("oversized source accepted")
 	}
 	tools, err := Inspect(dir)
 	if err != nil || !tools.Bundle.Valid() || !tools.Unchanged() {

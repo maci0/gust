@@ -29,7 +29,8 @@ type Plan struct {
 }
 
 func (p *Plan) add(path, name string) error {
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return ErrLocal
 	}
 	f, err := store.Describe(path, name)
@@ -193,6 +194,11 @@ var include = regexp.MustCompile(`^#\s*include\s*"([a-zA-Z0-9_.-]+\.h)"\s*$`)
 func (p *Plan) includes(path string, dirs []string, seen map[string]bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil || store.Sum(data) != p.Action.Files[len(p.Action.Files)-1].Hash {
+		return ErrLocal
+	}
+	// A line inside a block comment, a raw string or a continued macro
+	// can look like a literal include without being read by the assembler.
+	if strings.Contains(string(data), "/*") || strings.ContainsAny(string(data), "\x60\\") {
 		return ErrLocal
 	}
 	for line := range strings.SplitSeq(string(data), "\n") {

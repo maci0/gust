@@ -16,7 +16,7 @@ Prefix a Go build that already uses `-trimpath` on Linux amd64. The flag changes
 gust --trace go build -trimpath ./...
 ```
 
-Go 1.27 keeps its build cache, any `GOCACHEPROG`, package order and `-p` parallelism. With enrolled workers, Gust can send eligible package cache misses to Bubblewrap on Linux amd64. The first job transfers the actual static compiler and assembler. Later jobs reuse verified tools and inputs. Imported archives, embedded files, assembly definitions and literal header includes travel with the corresponding package.
+Go 1.27 keeps its build cache, any `GOCACHEPROG`, package order and `-p` parallelism. With enrolled workers, Gust can send eligible package cache misses to Bubblewrap on Linux amd64. The first job transfers the actual static compiler and assembler. Later jobs reuse verified tools and inputs. Imported archives, embedded files, assembly definitions and literal header includes travel with the corresponding package. Symlink inputs and assembly with ambiguous includes, block comments or continued macros stay local.
 
 The default route fills local slots first. To check placement with `GUST_ROUTE=remote`, look for `remote` events with `command` equal to `go compile` or `go asm`. A warm Go cache can skip both. The standard library, cgo, links, other Go commands, explicit `-toolexec`, custom tool flags, compiler debugging settings (including `GODEBUG`) and untrimmed builds stay local. A tool diagnostic, changed input or unavailable worker also runs the original command locally. See [verification](development.md#go-package-workers).
 
