@@ -89,6 +89,11 @@ ccodecheck: build
 cosmocheck: build
 	scripts/headless.sh $(GO) run ./scripts/cosmocheck
 
+.PHONY: harecheck
+harecheck: build
+	scripts/headless.sh bash scripts/harecheck/check.sh bin/gust
+	@if test -n "$(HARE_PROJECT)"; then scripts/headless.sh bash scripts/harecheck/check.sh bin/gust "$(HARE_PROJECT)"; fi
+
 distcccheck: build
 	scripts/headless.sh $(GO) run ./scripts/distcccheck
 

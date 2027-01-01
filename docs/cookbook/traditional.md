@@ -213,6 +213,8 @@ GUST_ROUTE=remote gust --trace=json hare build -j4
 
 The [verified route](../designs/hare.md) covers Linux x86-64, Hare and harec 0.26.3 and the QBE amd64 SysV backend. Workers need Bubblewrap. Gust preserves explicit `HAREC`, `QBE`, `HARECFLAGS` and `QBEFLAGS` by passing the build through. Unknown compiler flags, unverified producers, cross targets and worker failures use the original tools. Source paths return in debug directives on the client. The [assembler needs the local directory and auxiliary files](../research/hare.md). Assembly, linking and other subcommands including `hare run` and `hare test` stay local.
 
+See the [plain comparison and offline check](../reports/hare.md) for measured costs and reproduction steps.
+
 ## Keep builds local
 
 `--local` skips automatic `distcc`/`sccache` (allowing local-only `ccache`); `--no-cache` skips automatic wrapping. Both preserve explicit user/project wrappers:
