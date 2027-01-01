@@ -25,6 +25,14 @@ Read [the plan and acceptance checks](docs/roadmaps/plan.md), [decision 0002](do
 - Protect personal data, credentials, and private project data. Use only authorized destinations and repository contexts; keep local identities, secrets, gateway names, and session state out of committed fixtures and logs.
 - Keep [the roadmap](docs/roadmaps/plan.md) accurate: separate implemented behavior, verified results, and future work; record unfinished changes and specific blockers so fresh sessions resume without chat history.
 
+## Standalone pull requests
+
+Every PR must be independently reviewable, testable and mergeable into the latest default branch. Each feature gets its own branch, worktree, tests and documentation. Never combine unrelated branches into an integration PR or use one PR to merge other open PRs.
+
+The only exception is a deliberately planned stack. Identify the dependency, base branch and merge order in each stacked PR. Parallel work, a busy CI queue and overlapping changes do not create a stack.
+
+Resolve conflicts on the affected feature branch against the latest default branch. Recheck the diff and run the affected checks there. Review and merge each verified PR separately as soon as it is ready. A blocked PR must not hold up an independent one. Confirm GitHub reports the PR merged and verify its contents on the target branch before reporting success. Clean up its worktree and both local and remote feature branches immediately.
+
 ## Finish each slice of work
 
 These requirements apply to every implementation, investigation, benchmark, review and release, including failed attempts. Each agent cleans up its own work. The coordinating agent verifies cleanup across all delegated tasks and authorized hosts.
@@ -33,12 +41,14 @@ These requirements apply to every implementation, investigation, benchmark, revi
 | --- | --- |
 | Before reporting a result or deleting its only copy | **Commit and push the evidence to Git.** Confirm the remote commit and link it or its tracked files from the plan. |
 | At the end of each slice, even while its PR is open | Collect all results, stop task-owned processes and remove temporary files, logs, downloads, source archives, build outputs, private caches and remote staging directories created for that slice. |
-| Immediately after each merge | Remove every local linked worktree for that PR, including constituent branches of an integration PR. This also applies when someone else merges it. |
+| Immediately after each merge | Remove the merged worktree and its local and remote feature branches. This also applies when someone else merges the PR. |
 | Before calling the slice complete | Verify no task-owned processes, disposable files, private caches or merged worktrees remain. Check `git worktree list` and `git worktree prune --dry-run`. |
 
 **What belongs in Git.** Commit reproducible tests or commands and the relevant inputs, versions, baseline, results, limitations and failures in tests, reports or research pages. A PR comment, local log or expiring CI artifact alone is insufficient. Never commit raw logs, cache directories, binaries, personal details, private paths, credentials or session data as evidence. Keep credentials on the client. Once the sanitized evidence is pushed, delete the disposable copies. Do not keep a local evidence archive.
 
 **Safe removal.** From another checkout, confirm the PR merged and its commits are accounted for. Inspect tracked, untracked and ignored files, worktree locks and active users. Use `git worktree remove` without force. Never remove the primary checkout, unrelated files, uncommitted changes, unmerged work or shared caches belonging to other work.
+
+**Branch cleanup.** Fetch the destination, verify that the entire branch tip is reachable from the merged target, and compare the current remote tip with the reviewed commit. Check all worktrees and open PR heads and bases before deletion. Remove only finished task branches in this repository. Preserve the default branch, tags, contributor forks, active work and any branch that has advanced. Verify the local and remote lists afterward. For an intentional stack, wait for dependent PRs to move off a branch before deleting it.
 
 **Blocked cleanup.** Retain only what is still in use or cannot safely be removed. Identify the specific dependency or blocker, the responsible agent and the next cleanup trigger. The coordinator must retry as soon as the blocker clears and report anything still outstanding. A possible future use is insufficient reason to keep files.
 

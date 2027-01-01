@@ -26,11 +26,16 @@ type Action struct {
 	SourceDateEpoch string `json:",omitempty"`
 	// CLibrary identifies the full Zig distribution for portable C objects.
 	CLibrary string `json:",omitempty"`
+	// Version only actions that rely on the literal concatenation grammar.
+	EmbedConcat bool `json:",omitempty"`
 }
 
 func (a Action) Key() string {
 	data, _ := json.Marshal(a)
 	if a.CLibrary != "" {
+		if slices.ContainsFunc(a.Args, func(arg string) bool { return strings.HasPrefix(arg, "-I") }) {
+			return store.Sum(append([]byte("gust-zig-c-object-search-v1\x00"), data...))
+		}
 		return store.Sum(append([]byte("gust-zig-c-object-v2\x00"), data...))
 	}
 	// Previous worker archives may contain absolute, per-job member paths.
@@ -52,6 +57,8 @@ type Plan struct {
 	Script bool
 	// Foreign is set if the program uses C code or native libraries.
 	Foreign *Foreign
+	// Client-side include choices to recheck before accepting a result.
+	cLookups []cLookup
 }
 
 // ErrScript leaves the build script to Zig, as on every system but Linux.
@@ -386,6 +393,7 @@ func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, 
 		}
 	}
 	var err error
+	p.EmbedConcat = src.joined
 	if p.Files, err = src.manifest(); p.Foreign != nil && len(src.files) == 0 {
 		err = nil // A library can consist of C code only.
 	}
