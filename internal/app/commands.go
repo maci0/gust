@@ -63,6 +63,8 @@ var commands = []command{
 	{name: "g++", about: "Run G++", tool: true},
 	{name: "clang", about: "Run Clang", tool: true},
 	{name: "clang++", about: "Run Clang++", tool: true},
+	{name: "filcc", about: "Run Fil-C with verified caching and workers", tool: true},
+	{name: "fil++", about: "Run the Fil-C C++ driver with verified caching and workers", tool: true},
 	{name: "rustc", about: "Run rustc with sccache", tool: true},
 	{name: "cosmocc", about: "Run Cosmopolitan C compiler with verified caching", tool: true},
 	{name: "cosmoc++", about: "Run Cosmopolitan C++ compiler with verified caching", tool: true},

@@ -62,6 +62,9 @@ type cppTool struct {
 }
 
 func cppCommand(exe string) string {
+	if cppcompile.IsFilC(exe) {
+		return "filc"
+	}
 	if cppcompile.IsClang(exe) {
 		return "clang"
 	}
@@ -110,7 +113,11 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 			return run()
 		}
 	}
-	if opts.local || opts.bypass || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+	if opts.bypass || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		return run()
+	}
+	filc := usesFilC(name)
+	if opts.local && !filc {
 		return run()
 	}
 	for _, explicit := range []string{"CCACHE_PREFIX", "CCACHE_PREFIX_CPP", "DISTCC_HOSTS", "GUST_DISTCC"} {
@@ -123,13 +130,19 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		fmt.Fprintln(os.Stderr, "gust: GUST_CPP_SCAN_JOBS must be between 1 and 1024")
 		return 2
 	}
-	cfg, err := fleet.Load(opts.names, opts.via)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "gust:", err)
-		return 2
+	var cfg fleet.Config
+	if !opts.local {
+		cfg, err = fleet.Load(opts.names, opts.via)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 2
+		}
 	}
 	if len(cfg.Workers) == 0 {
-		return run()
+		if !filc {
+			return run()
+		}
+		cfg.Route = "local"
 	}
 	cpus := runtime.GOMAXPROCS(0)
 	var buildJobs int
@@ -144,7 +157,10 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 	if jobs, build := traditional.BuildJobs(name, args, cpus); buildJobs == 0 && build && cfg.Route != "remote" && jobs <= cfg.Slots() {
 		// The client can run everything this build starts. Workers would get
 		// nothing, so keep the usual route with its ccache.
-		return run()
+		if !filc {
+			return run()
+		}
+		cfg.Route = "local"
 	}
 	cacheDir, err := store.UserDir()
 	if err != nil {
@@ -176,7 +192,12 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		fmt.Fprintln(os.Stderr, "gust:", err)
 		return run()
 	}
-	o.CPPLauncher, o.CPPSocket = launcher, sock
+	o.CPPSocket = sock
+	if filc && cfg.Route == "local" {
+		o.FilCLauncher = launcher
+	} else {
+		o.CPPLauncher = launcher
+	}
 	o.BuildJobs = buildJobs
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -270,7 +291,7 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 	if err != nil {
 		return local(err)
 	}
-	if cppcompile.IsClang(req.Compiler) {
+	if cppcompile.IsClang(req.Compiler) || cppcompile.IsFilC(req.Compiler) {
 		if err := p.ConfigureClang(req.Env, req.Args); err != nil {
 			return local(err)
 		}

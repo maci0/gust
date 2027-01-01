@@ -23,6 +23,8 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'scripts/headless.sh go run ./scripts/fleetcheck --live' 'uv run --offline scripts/compare-builds.py a b' \
     'scripts/headless.sh bash scripts/kernelwire/live.sh --live bin/gust linux.tar' \
     'scripts/headless.sh bash scripts/cppcheck/live.sh --live bin/gust' \
+    'make filccheck' 'scripts/headless.sh bash scripts/cppcheck/filc.sh bin/gust' \
+    'scripts/headless.sh bash scripts/cppcheck/filc-live.sh --live bin/gust archive' \
     'scripts/headless.sh bash scripts/cppcheck/clang.sh --offline bin/gust' \
     'make kernelwire' 'scripts/headless.sh bash scripts/kernelwire/check.sh linux.tar' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \

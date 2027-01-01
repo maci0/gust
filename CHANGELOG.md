@@ -13,6 +13,7 @@
 
 ### Added
 
+- Cache native C and C++ objects from [Fil-C 0.687](docs/cookbook/traditional.md#fil-c) on Linux x86-64 and distribute eligible compilations with the client's compiler, headers and runtime. Fil-C has its own cache identity.
 - Linux x86-64 workers can compile eligible system Clang and Clang++ jobs, including explicit AArch64 Linux GNU targets. Gust verifies the driver plan, compiler, runtime and headers. [Worker checks](docs/cookbook/traditional.md#clang-workers).
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.

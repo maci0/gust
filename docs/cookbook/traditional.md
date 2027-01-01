@@ -175,6 +175,52 @@ Without workers (or below local CPU count), first matching row wins:
 
 Explicit `CCACHE_PREFIX` (even empty) overrides automatic prefixing; explicit `CCACHE_DISABLE` skips auto-caching. Gust sets `CCACHE_PATH` from the original `PATH` when unset. Enroll only trusted `distcc` hosts with matching compilers; Gust never opens a `distccd` listener.
 
+## Fil-C
+
+After running the [Fil-C distribution's setup](https://fil-c.org/) in its own directory, add its drivers to this shell.
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+```
+
+In your project, use the original compiler command with a Gust prefix. The package's `clang` and `clang++` spellings also work.
+
+```sh
+gust --trace filcc -O2 -MD -c main.c -o main.o
+```
+
+For a Make project using Fil-C, keep its normal driver selection.
+
+```sh
+gust --trace=json make CC=filcc CXX=fil++ -j2
+```
+
+Gust recognizes the [0.687 Linux x86-64 musl archive](../research/filc.md). Use the unpacked `build/bin` directly. Eligible native C and C++ object compilations use the verified local store even without workers. With enrolled workers, Gust can transfer the compiler, runtime and selected headers by hash. A direct compile on a quiet client normally stays local. Look for `command` equal to `filc` and a `remote` event with the expected worker, or `hit` for replay.
+
+Custom targets, sysroots, LTO, split DWARF, assembly, unrecognized packages and links run locally with the original driver. `--local` disables distribution. `--no-cache` bypasses reuse. Fil-C 0.687 can produce different machine code on repeated plain compilations of the same source. A cache hit restores the earlier bytes. See [reproducibility limits](reproducible-builds.md#known-upstream-compiler-limitations).
+
+### Verify Fil-C
+
+On Linux x86-64, obtain the official [Fil-C](https://github.com/pizlonator/fil-c/releases/tag/v0.687) and [zlib](https://zlib.net/) archives from the Gust checkout.
+
+```sh
+mkdir -p .scratch
+curl -qfsSL --max-time 120 https://github.com/pizlonator/fil-c/releases/download/v0.687/filc-0.687-linux-x86_64.tar.xz -o .scratch/filc-0.687-linux-x86_64.tar.xz
+curl -qfsSL --max-time 60 https://zlib.net/zlib-1.4.tar.gz -o .scratch/zlib-1.4.tar.gz
+```
+
+The check requires patchelf, Bubblewrap, jq, GNU time and binutils. It verifies SHA-256 before extracting into a temporary directory. Use `FILC_ARCHIVE` and `ZLIB_ARCHIVE` for existing copies. It sets up a local stand-in worker, checks the C and C++ aliases, compares diagnostics and bytes across header and runtime edits, simulates worker failure, and runs the [stock zlib static build and tests](../reports/filc.md#zlib-14-on-an-offline-worker).
+
+```sh
+make filccheck
+```
+
+To check placement on up to four explicitly allocated, enrolled `gust-*` workers, run the opt-in live check with the same archive. It prepares a temporary compiler and generated inputs in a neutral directory. The worker's tool cache stays intact. All 16 compilations must run across the enrolled list before and after a header edit, with byte-identical objects and dependency files. The intervening rebuild must hit the client 16 times.
+
+```sh
+scripts/headless.sh bash scripts/cppcheck/filc-live.sh --live bin/gust .scratch/filc-0.687-linux-x86_64.tar.xz
+```
+
 ## Cosmopolitan (`cosmocc`)
 
 [Cosmopolitan](https://github.com/jart/cosmopolitan) fat `cosmocc -c` outputs both `foo.o` (x86_64) and `.aarch64/foo.o` (aarch64), and `cosmocc -M` undefines arch macros, so `ccache` breaks linking on hits. Gust caches all eight drivers (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc/c++`, `x86_64-unknown-cosmo-cc/c++`, `aarch64-unknown-cosmo-cc/c++`) directly in its local cache (never routing through `ccache`), on CLI and inside Make/Ninja/CMake:

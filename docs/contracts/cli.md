@@ -20,6 +20,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md). With enrolled workers and `GUST_ROUTE=remote`, offer eligible compiles to [C and C++ workers](../cookbook/traditional.md#workers-for-c-and-c). |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
+| `gust filcc`, `gust fil++` | Use the selected [Fil-C driver](../cookbook/traditional.md#fil-c) for C or C++ |
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
@@ -80,7 +81,7 @@ With a Zig worker pool, `summary.workers_requested` counts distinct workers rese
 
 `key` identifies the action. `remote` events include `worker`, `cached`, `sent_bytes`, `received_bytes` (uncompressed), `wire_sent_bytes`, `wire_received_bytes` (actual stream bytes), and `duration_ms` (empty fields omitted).
 
-For remote GCC and Clang actions, `input_bytes` and `output_bytes` sum the sizes of all files in the action and result manifests, including headers already available to the worker. A header used by two actions counts once for each action. These fields exclude compiler setup and protocol messages. Clang and Clang++ worker events use `command` equal to `clang`. See [kernel wire measurements](../reports/wire.md#kernel-build) for how to count the complete streams.
+For remote GCC, Clang and Fil-C actions, `input_bytes` and `output_bytes` sum the sizes of all files in the action and result manifests, including headers already available to the worker. A header used by two actions counts once for each action. These fields exclude compiler setup and protocol messages. Clang and Clang++ worker events use `command` equal to `clang`. Fil-C events use `filc` for all four driver aliases. See [kernel wire measurements](../reports/wire.md#kernel-build) for how to count the complete streams.
 
 For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when the command delegates in place. The experimental `GUST_REBREW=sortie` route reports `rebrew_start` with `inflight` when it starts a worker request, `rebrew_remote` for an admitted worker result and `rebrew_fallback` when its worker fails. These events include `worker`. `--trace` writes routing decisions as text. Rebrew writes its own diagnostics to the same stderr stream.
 

@@ -15,7 +15,7 @@ const shellDirEnv = "GUST_INTERNAL_SHELL_DIR"
 var shellTools = []string{
 	"zig",
 	"make", "ninja", "cmake", "cargo", "rustc",
-	"cc", "c++", "gcc", "g++", "clang", "clang++",
+	"cc", "c++", "gcc", "g++", "clang", "clang++", "filcc", "fil++",
 }
 
 var knownShells = []string{

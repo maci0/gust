@@ -63,6 +63,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make containercheck` | Build in two throwaway Docker containers. Needs a local image, by default `debian:stable-slim` |
 | `make ccodecheck` | Test the cache for Zig programs with C code and system libraries |
 | `make cosmocheck` | Test Cosmopolitan (`cosmocc`, `cosmoc++`, cross drivers, Make, Ninja and CMake) end to end |
+| `make filccheck` | Run the [Fil-C compiler and zlib checks](traditional.md#verify-fil-c) on Linux x86-64 with an isolated offline worker |
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
@@ -116,6 +117,7 @@ scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/ru
 | `GUST_TEST_CLANG` | Set to `1` on Linux x86-64 with system Clang++ and Bubblewrap to stage the toolchain and byte-compare a sandboxed AArch64 compile |
 | `GUST_TEST_SHIM` | Native shim binary under test |
 | `GUST_TEST_RUSTC` | Real `rustc` for Rust wrapper tests |
+| `GUST_TEST_FILC` | Absolute path to the Fil-C 0.687 musl `build/bin/filcc` for the installed compiler test |
 | `GUST_TEST_UPDATE_FROM`, `GUST_TEST_UPDATE_TAG` | Release dir and tag for packaged update test |
 
 ## Before you commit

@@ -23,6 +23,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
+| Fil-C | `gust filcc -c main.c` or `gust fil++ -c main.cpp` with 0.687 musl's `build/bin` on PATH. Check `command=filc`, including for the package's Clang aliases |
 | Cargo | `gust cargo build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
 

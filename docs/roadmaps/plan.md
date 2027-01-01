@@ -143,7 +143,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 - [ ] **Go builds**. Distribute `compile`/`asm` via `-toolexec` (and `GOCACHEPROG`) using importcfg sources/embeds/exports while keeping Go cache, `cgo`, and link local; compare archives/binaries.
 - [ ] **C3 builds**. Whole-program caching by sources/libs/project/compiler, then evaluate `compile-only --emit-only` distribution.
-- [ ] **Fil-C builds**. After Clang workers, ship Fil-C compiler/headers/runtime by hash (strictly isolated from Clang objects).
+- [x] **Fil-C builds**. [Design](../designs/filc.md). The [Linux x86-64 musl adapter](#fil-c-workers) covers 0.687. [Four live workers](../reports/filc.md) compiled 16 objects before and after a header edit. Replay restored all 16 on the client.
 - [ ] **Hare builds**. Investigate tool variables for wrapping `harec`/`qbe`/`as` with module sources and typedefs.
 - [ ] **Build tool support**. Support or document non-applicability in [traditional.md](../cookbook/traditional.md) with public fixtures, plain comparisons, and traced local reasons:
 
@@ -161,6 +161,11 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | MSBuild | Needs a route for the .NET compilers, and for MSVC with Windows workers |
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
+
+#### Fil-C workers
+
+- [x] **Fil-C toolchain isolation**. The [manifest and admission tests](../../internal/cppcompile/filc_test.go) check the executable digest, driver layout, ABI library changes, cache separation, unsupported targets and header edits. The [offline fixture](../cookbook/traditional.md#verify-fil-c) compares all four driver aliases, warnings, errors, replay, invalidation and worker loss.
+- [x] **Fil-C public project**. [zlib 1.4](../reports/filc.md#zlib-14-on-an-offline-worker) compiled 19 objects on a local stand-in worker and passed both upstream suites. All 24 artifacts matched on replay. Independent plain builds varied, so the report separates symbol and behavior comparisons from byte parity.
 
 ### 6. Cargo and Rust
 

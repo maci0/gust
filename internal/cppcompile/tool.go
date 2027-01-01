@@ -25,6 +25,7 @@ type Bundle struct {
 	Runtime                           []compiler.Library
 	Files                             []store.File
 	Clang                             bool `json:",omitempty"`
+	FilC                              bool `json:",omitempty"`
 }
 
 type Tool struct {
@@ -35,6 +36,9 @@ type Tool struct {
 
 func (b Bundle) Key() string {
 	data, _ := json.Marshal(b)
+	if b.FilC {
+		return store.Sum(append([]byte("gust-filc-tool-v1\x00"), data...))
+	}
 	if b.Clang {
 		return store.Sum(append([]byte("gust-clang-tool-v1\x00"), data...))
 	}
@@ -49,6 +53,9 @@ func (b Bundle) programs() []string {
 }
 
 func (b Bundle) compilerName() string {
+	if b.FilC {
+		return "Fil-C"
+	}
 	if b.Clang {
 		return "Clang"
 	}
@@ -108,14 +115,21 @@ func (b Bundle) Check() error {
 	if b.Loader != loader || store.Validate(b.Files) != nil {
 		return errors.New("invalid C toolchain manifest")
 	}
-	if b.Clang {
+	required := map[string]bool{locale: false}
+	if b.FilC {
+		if !b.filcLayout() {
+			return errors.New("invalid Fil-C toolchain")
+		}
+		for _, path := range b.filcRuntime() {
+			required[path] = false
+		}
+	} else if b.Clang {
 		if !IsClang(b.Exe) || !IsClang(b.Frontend) || b.Assembler != "" || b.Objcopy != "" {
 			return errors.New("invalid integrated Clang toolchain")
 		}
 	} else if !systemProgram(b.Exe) || !systemProgram(b.Frontend) || !b.binutil(b.Assembler) || !b.binutil(b.Objcopy) {
 		return errors.New("invalid GCC toolchain manifest")
 	}
-	required := map[string]bool{locale: false}
 	for _, program := range b.programs() {
 		required[program] = true
 	}
@@ -134,6 +148,9 @@ func (b Bundle) Check() error {
 		return errors.New("missing GCC runtime loader")
 	}
 	for _, f := range b.Files {
+		if b.FilC && (f.Size == 0 || "/"+f.Path == b.Frontend && f.Hash != filcDigest) {
+			return errors.New("invalid Fil-C toolchain content")
+		}
 		wantExec, ok := required["/"+f.Path]
 		if !ok || wantExec && !f.Exec {
 			return errors.New("unverified GCC toolchain file")
@@ -155,6 +172,9 @@ func compilerCommand(ctx context.Context, exe string, args ...string) *exec.Cmd 
 func Inspect(ctx context.Context, exe, language string) (*Tool, error) {
 	t := &Tool{Bundle: Bundle{Exe: exe, Loader: loader}, state: make(map[string]fs.FileInfo)}
 	t.native = sync.OnceValues(func() (Native, error) { return t.detectNative(ctx) })
+	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" && IsFilC(exe) {
+		return t.inspectFilC(ctx)
+	}
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || !systemProgram(exe) && !IsClang(exe) {
 		return nil, errors.New("C workers require a system compiler on Linux x86-64")
 	}
@@ -211,11 +231,14 @@ func (t *Tool) inspectGCC(ctx context.Context, language string) (*Tool, error) {
 func (t *Tool) inspectPrograms(ctx context.Context) (*Tool, error) {
 	programs := t.programs()
 	paths := append(slices.Clone(programs), locale)
+	if t.FilC {
+		paths = []string{locale} // The pinned frontend is already in the manifest.
+	}
 	libs := make(map[string]string)
 	for _, p := range programs {
 		real, err := filepath.EvalSymlinks(p)
 		valid := systemProgram(real) || (p == t.Assembler || p == t.Objcopy) && t.binutil(real)
-		if err != nil || !valid && !(t.Clang && IsClang(real)) {
+		if err != nil || !valid && !(t.Clang && IsClang(real)) && !(t.FilC && real == t.Frontend) {
 			return nil, errors.New("unverified C compiler executable path")
 		}
 		interp, err := compiler.Interpreter(real)

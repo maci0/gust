@@ -29,6 +29,7 @@ func TestRunHelper(t *testing.T) {
 		Trace: os.Getenv("TRACE") == "1", Local: os.Getenv("LOCAL") == "1", NoCache: os.Getenv("BYPASS") == "1",
 		CosmoWrapper: os.Getenv("COSMO_WRAPPER"),
 		CPPLauncher:  os.Getenv("TEST_CPP_LAUNCHER"),
+		FilCLauncher: os.Getenv("TEST_FILC_LAUNCHER"),
 	}))
 }
 
