@@ -119,6 +119,7 @@ Primary-source notes with dates and takeaways for Gust.
 | [Cosmopolitan toolchain](research/cosmopolitan.md) | How does `cosmocc` compile fat APE objects, and why does `ccache` break it? |
 | [Rust](research/rust.md) | What does a safe cache key for a Rust crate need? |
 | [Rebrew CLI and sandbox research](research/rebrew.md) | Where does Rebrew resolve and isolate compiler actions? |
+| [MSBuild](research/msbuild.md) | Which MSBuild tasks expose a native compiler? |
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports
