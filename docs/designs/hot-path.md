@@ -58,6 +58,16 @@ Single-open action record reads, bounded buffer reuse, and lazy worker/wrapper s
 
 For [verified file copies and hashes](../research/zig-and-scheduling.md#copying-files), lend each operation a private 32 KiB buffer. Keep up to eight idle buffers per process (256 KiB). When none is available, use Go's smaller limited copy for inputs below 4 KiB and allocate a new buffer otherwise. Retain no input lengths, hashes or validity decisions. A short input, an extra byte or a hash mismatch must still fail before publication. Check lowercase hexadecimal keys without allocating decoded hashes. For one already verified, matching output, avoid building another note map or joining the path again. See [measured costs](../reports/outputs.md#verification-allocations-after-0100).
 
+### 7. Capture compiler outputs with one digest
+
+On a [cold capture](../research/zig-and-scheduling.md#cold-output-capture), open each accepted regular file once. Retain the filter, lexical order, manifest limits, executable bit and SHA-256 format. Check the remaining byte budget before staging. Keep the existing cache keys, restore checks and worker protocol.
+
+Take a bounded copy, compare it byte for byte with a second observation of the source and compute SHA-256 once. Keep small copies in borrowed scratch. For larger outputs, stage in a private `.gust-*` file in a blob shard so maintenance can find interrupted writes. Measure kernel copies and reflinks on newly written files. Use a portable bounded fallback. Never use a hard link or trust a matching timestamp in place of content comparison.
+
+Reject read errors, short or extra data, differing bytes and changes in source identity, size, permissions, mtime or ctime. Publish only a verified, closed 0600 blob by atomic rename. If shards span mounts, verify and stage beside the destination. Remove failed writes. As before, a later failure may leave a complete unreferenced blob for pruning. Save no action on failure.
+
+Test deterministic content and path races, partial writes, malformed trees, concurrent captures, independent copies and repair of damaged blobs. Compare capture time and allocations with 0.10.1 and run plain, baseline and candidate Zig builds with fresh stores, retained stores and one edit.
+
 ## SIMD
 
 **Implemented for Zig source scanning** (~42× over original loop; [scanner.md](../reports/scanner.md), [decision 0004](../decisions/0004-simd-scanner.md)). Go stdlib already accelerates SHA-256 and byte search; profile before adding new SIMD paths and always keep portable fallbacks + reference tests.
