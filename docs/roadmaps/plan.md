@@ -162,7 +162,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### Native C and C++ linker selection
 
-- [x] **Limit concurrent native links under memory pressure**. [Host and cgroup policy](../designs/linking.md#memory-pressure-on-c-and-c-links) and [tests](../../internal/linker/memory_test.go) cover parent limits, separate driver processes, cancellation and native LLD execution. [Two simultaneous links](../reports/linkers.md#concurrent-native-links) used about 49% less sampled peak linker RSS and took 1.81–1.94× longer.
+- [x] **Limit concurrent native links under memory pressure**. [Host and cgroup policy](../designs/linking.md#memory-pressure-on-c-and-c-links) and [tests](../../internal/linker/memory_test.go) cover parent limits, separate driver processes, cancellation and native LLD execution. [Original commands at the argument limit](../../internal/linker/argmax_linux_test.go) retry without the marker. [Two simultaneous links](../reports/linkers.md#concurrent-native-links) used about 49% less sampled peak linker RSS and took 1.81–1.94× longer.
 
 - [x] **Preserve archive order**. [GCC and Clang regression tests](../../internal/traditional/linker_test.go) and [eligibility checks](../../internal/linker/run_test.go) verify the [native guard](../reports/linkers.md#archive-order). Competing definitions, missing symbols and named archives in response files retain project behavior. Whole archives and a trailing archive still allow LLD.
 

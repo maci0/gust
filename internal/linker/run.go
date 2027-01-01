@@ -154,6 +154,12 @@ func original(ctx context.Context, driver string, args []string, opts Options, l
 	retry := driverCommand(ctx, driver, args, lease)
 	retry.Stdin, retry.Stdout, retry.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := retry.Run(); err != nil {
+		// argv and env share ARG_MAX. Drop the lease before removing its
+		// recursion marker, and only retry a driver that never started.
+		if lease != nil && retry.Process == nil && errors.Is(err, syscall.E2BIG) {
+			lease.Close()
+			return original(ctx, driver, args, opts, nil)
+		}
 		return exitCode(err)
 	}
 	return 0

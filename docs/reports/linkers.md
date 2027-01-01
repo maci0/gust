@@ -86,6 +86,8 @@ Each column is the median of the paired launches. Peak counts and RSS sample LLD
 
 The [admission tests](../../internal/linker/memory_test.go) verified separate driver processes, cancellation, recursive calls, retry and unavailable locks. The ordinary project linker and compile-only routes created no admission file. Real GCC and LLD held an exclusive lock under 3 GiB and a shared lock under 6 GiB. Different cache directories do not coordinate. A single large link can still exhaust memory.
 
+The [argument-limit regression](../../internal/linker/argmax_linux_test.go) finds the largest accepted payload using the current Linux stack and environment. At `902190b` the extra marker prevented even the original driver from starting and Gust returned 126. The fix released the lease and ran the unmarked command successfully. Retry, cancellation, recursive admission and linker race tests passed, with all 78 changed statements covered against `d266d59`.
+
 Local checks for `6984a09` passed with `GUST_TEST_ZIG=zig make check`, Zig 0.17.1 smoke, traditional smoke and the GCC and Clang ELF fixture with LLD using Go-only and embedded builds. Both Darwin targets cross-compiled with Go and were inspected without execution. The updated race tests in `d7a2eeb` covered all 75 changed statements against `d266d59`. Repeat the pressure and lock checks on Linux with GCC and LLD installed.
 
 ```sh
