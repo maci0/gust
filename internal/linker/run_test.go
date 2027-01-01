@@ -17,11 +17,12 @@ func TestEligibility(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	header := func(typ elf.Type, machine elf.Machine) string {
-		var h [20]byte
+		var h [64]byte
 		copy(h[:], elf.ELFMAG)
 		h[elf.EI_CLASS], h[elf.EI_DATA] = byte(elf.ELFCLASS64), byte(elf.ELFDATA2LSB)
 		binary.LittleEndian.PutUint16(h[16:18], uint16(typ))
 		binary.LittleEndian.PutUint16(h[18:20], uint16(machine))
+		h[elf.EI_VERSION], h[20] = 1, 1
 		return string(h[:])
 	}
 	for name, body := range map[string]string{
