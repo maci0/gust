@@ -192,4 +192,86 @@ func TestRelease(t *testing.T) {
 	if q.Current(cache, dir, exe) {
 		t.Fatal("stale source")
 	}
+	for _, bad := range [][]string{{"build"}, strings.Fields(strings.Replace(portable, "test.c3", "missing.c3", 1)), append(slices.Clone(args), "test.c3")} {
+		if _, err := Inspect(cache, dir, exe, bad); err == nil {
+			t.Fatal("accepted incomplete inputs")
+		}
+	}
+}
+
+func TestProjectRejections(t *testing.T) {
+	for _, tc := range []struct{ field, replacement string }{
+		{"./**", "src/**"}, {"./**", "../test.c3"}, {`["./**"]`, `[]`}, {"executable", "prepare"},
+	} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "project.json"), strings.Replace(projectJSON, tc.field, tc.replacement, 1))
+		if new(Plan).project(dir) == nil {
+			t.Fatal("accepted", tc)
+		}
+	}
+	for _, bad := range []string{"project.json5", "build", "build/obj/linux-x64/stale.o", "src/bad.c3"} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "project.json"), projectJSON)
+		write(t, filepath.Join(dir, bad), "$$TIME")
+		if new(Plan).project(dir) == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	dir := t.TempDir()
+	if new(Plan).project(dir) == nil {
+		t.Fatal("missing project")
+	}
+	write(t, filepath.Join(dir, ".hidden.c3"), "$$TIME")
+	if new(Plan).scan(dir, ".", true) != nil {
+		t.Fatal("hidden file")
+	}
+	if err := os.Symlink(dir, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if new(Plan).scan(dir, ".", true) == nil || new(Plan).addSource(dir, "link/a.c3") == nil {
+		t.Fatal("source link")
+	}
+	if new(Plan).scan(dir, "missing", true) == nil || new(Plan).libraries(filepath.Join(dir, "missing")) == nil || new(Plan).scan(dir, ".hidden.c3", true) == nil {
+		t.Fatal("unreadable directory")
+	}
+	write(t, filepath.Join(dir, "sample.c3l", "manifest.json"), `{"provides":"sample"}`)
+	write(t, filepath.Join(dir, "sample.c3l", "bad.c3"), "$$TIME")
+	if new(Plan).libraries(dir) == nil {
+		t.Fatal("volatile library")
+	}
+	write(t, filepath.Join(dir, "other.c3l"), "archive")
+	if new(Plan).libraries(dir) == nil {
+		t.Fatal("compressed library")
+	}
+}
+
+func TestFailedCaptureAndTool(t *testing.T) {
+	dir := t.TempDir()
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := parse(strings.Fields(portable))
+	write(t, filepath.Join(dir, "obj"), "x")
+	if p.destination(dir) == nil || p.validELF(filepath.Join(dir, "missing")) || p.Restore(s, dir, store.Result{}) == nil {
+		t.Fatal("invalid destination")
+	}
+	path := filepath.Join(dir, "c3c")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(Compiler().Size); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := identify(s.Dir, path); err == nil {
+		t.Fatal("wrong compiler bytes")
+	}
+	if _, err := p.Compile(t.Context(), s, nil); err == nil {
+		t.Fatal("missing tool")
+	}
+	if _, err := p.Compile(t.Context(), &store.Store{Dir: path}, nil); err == nil {
+		t.Fatal("broken store")
+	}
 }
