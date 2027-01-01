@@ -164,6 +164,56 @@ func TestCancelLinkWait(t *testing.T) {
 	next.Close()
 }
 
+func TestNestedLinkAdmission(t *testing.T) {
+	t.Setenv("GUST_CACHE_DIR", t.TempDir())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	// Force a held exclusive lease even on a host with plentiful memory.
+	held := linkLease(ctx, true)
+	if held == nil {
+		t.Fatal("no initial lease")
+	}
+	defer held.Close()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := driverCommand(ctx, exe, []string{"-test.run=^TestNestedLinkPeer$"}, held)
+	cmd.Env = append(cmd.Env, "GUST_TEST_NESTED_LINK=1", "GORACE=atexit_sleep_ms=0")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("nested link: %v %s", err, output)
+	}
+	if os.Getenv(linkActive) != "" {
+		t.Fatal("leaked marker into caller")
+	}
+}
+
+func TestNestedLinkPeer(t *testing.T) {
+	if os.Getenv("GUST_TEST_NESTED_LINK") != "1" {
+		return
+	}
+	if os.Getenv(linkActive) != "1" {
+		t.Fatal("driver lease not inherited")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if code := attempt(ctx, "/bin/true", nil, "lld", "-fuse-ld=lld", Options{}); code != 0 {
+		t.Fatal("nested attempt waited on its own parent", code)
+	}
+}
+
+func TestRetryKeepsLinkAdmission(t *testing.T) {
+	t.Setenv("GUST_CACHE_DIR", t.TempDir())
+	driver := filepath.Join(t.TempDir(), "driver")
+	script := "#!/bin/sh\n[ \"$GUST_INTERNAL_LINK_ACTIVE\" = 1 ] || exit 77\n[ \"$1\" = original ] || exit 42\n"
+	if err := os.WriteFile(driver, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if code := attempt(t.Context(), driver, []string{"candidate"}, "lld", "flag", Options{Original: []string{"original"}}); code != 0 {
+		t.Fatal("retry lost admission", code)
+	}
+}
+
 func TestNativeLinkLease(t *testing.T) {
 	clearOverrides(t)
 	driver, err := exec.LookPath("gcc")
