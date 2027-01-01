@@ -157,6 +157,10 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
   | Gradle, Maven, sbt | They keep compilers in a running process. Measure whether their own remote caches leave anything to gain |
   | Turborepo | It caches whole tasks. Measure compile steps such as native add-ons only |
 
+#### JVM build caches
+
+Compare plain and Gust-prefixed Gradle, Maven and sbt builds with their [own shared caches](../research/jvm-builds.md). Verify class bytes, cold and restored work, edits, diagnostics, driver status and local delegation.
+
 ### 6. Cargo and Rust
 
 - [x] **Compiler wrapper**. Auto `sccache` for `gust cargo`/`rustc` preserving explicit wrappers and incremental builds ([traditional.md](../cookbook/traditional.md)).
