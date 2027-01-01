@@ -115,6 +115,38 @@ func TestCObjectInputContract(t *testing.T) {
 	}
 }
 
+func TestCObjectModuleScope(t *testing.T) {
+	tool := cTool(t)
+	dir := scratch(t)
+	put(t, dir, "unit.c", "int add(int x) { return x+1; }\n")
+	put(t, dir, "extra.zig", "export fn extra() u32 { return 9; }\n")
+	shared := &Sources{Cache: t.TempDir()}
+	for _, module := range []string{"-Mroot", "-Mroot=extra.zig"} {
+		for _, tc := range []struct {
+			flags    []string
+			eligible bool
+		}{
+			{[]string{"-fstrip", "-Osmall", "-target", "aarch64-linux-musl", module, "-lc", "--name", "unit"}, true},
+			{[]string{"-target", "aarch64-linux-musl", "-OReleaseFast", "-fstrip", module}, true},
+			{[]string{"-target", "aarch64-linux-musl", "-Osmall", module, "-fstrip"}, false},
+			{[]string{"-target", "aarch64-linux-musl", "-fstrip", module, "-Osmall"}, false},
+			{[]string{"-target", "aarch64-linux-musl", "-fstrip", module}, false},
+			{[]string{"-Osmall", "-fstrip", module, "-target", "aarch64-linux-musl"}, false},
+			{[]string{"-target", "aarch64-linux-musl", "-fstrip", "-fno-strip", "-Osmall", module}, false},
+			{[]string{"-target", "aarch64-linux-musl", "-fstrip", "-Osmall", "-Odebug", module}, false},
+			{[]string{"-target", "aarch64-linux-musl", "-fstrip", "-Osmall", "-Ofast", module}, false},
+			{[]string{"-target", "aarch64-linux-musl", "-fstrip", "-Osmall", module, "-fno-strip"}, false},
+			{[]string{"-target", "aarch64-linux-musl", "-fstrip", "-Osmall", module, "-Msecond"}, false},
+		} {
+			args := append([]string{"build-obj", filepath.Join(dir, "unit.c")}, tc.flags...)
+			p, err := shared.Plan(tool, "zig", dir, append(args, "--listen=-"), true)
+			if err != nil || p.Local() == tc.eligible {
+				t.Fatalf("args %v: want portable=%v got %+v %v", args, tc.eligible, p, err)
+			}
+		}
+	}
+}
+
 func TestCObjectLocalBoundaries(t *testing.T) {
 	tool := cTool(t)
 	dir := scratch(t)
@@ -138,7 +170,7 @@ func TestCObjectLocalBoundaries(t *testing.T) {
 		}
 		return p
 	}
-	base := []string{"build-obj", "unit.c", "-target", "aarch64-linux-musl", "-fstrip"}
+	base := []string{"build-obj", "unit.c", "-target", "aarch64-linux-musl", "-fstrip", "-Osmall"}
 	if plan(base).Local() {
 		t.Fatal("rejected simple object")
 	}
@@ -196,7 +228,7 @@ func TestCInputChangesAndLimits(t *testing.T) {
 	dir := scratch(t)
 	src := newSources(dir, new(Sources))
 	budget := int64(1000)
-	p := Plan{Action: Action{Args: []string{"build-obj", "unit.c", "-target", "aarch64-linux-musl", "-fstrip"}}, Dir: dir, Foreign: &Foreign{whole: true, Inputs: []string{filepath.Join(dir, "unit.c")}}}
+	p := Plan{Action: Action{Args: []string{"build-obj", "unit.c", "-target", "aarch64-linux-musl", "-fstrip", "-Osmall"}}, Dir: dir, Foreign: &Foreign{whole: true, Inputs: []string{filepath.Join(dir, "unit.c")}}}
 	p.Dir = filepath.Join(dir, "missing")
 	p.tryCObject("zig", src)
 	if !p.Local() {
@@ -253,7 +285,7 @@ func TestCCompileNormalizesReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := (&Sources{Cache: s.Dir}).Plan(tool, "zig", dir, []string{"build-obj", "obj.c", "-target", "x86_64-linux-musl", "-fstrip"}, false)
+	p, err := (&Sources{Cache: s.Dir}).Plan(tool, "zig", dir, []string{"build-obj", "obj.c", "-target", "x86_64-linux-musl", "-fstrip", "-OReleaseSmall"}, false)
 	if err != nil || p.Local() {
 		t.Fatalf("expected portable object: %+v %v", p, err)
 	}

@@ -54,10 +54,15 @@ func (p *Plan) tryCObject(id string, src *sources) {
 		return
 	}
 	args := slices.Clone(p.Args)
-	var strip bool
-	var targets, modules, files int
+	var moduleEnded bool
+	var targets, modules, files, strips, releases int
 	for i := 1; i < len(args); i++ {
 		arg := args[i]
+		// -M consumes the module flags. In particular a later -fstrip
+		// leaves this object's debug paths intact.
+		if moduleEnded && arg != "--name" && arg != "-lc" {
+			return
+		}
 		switch arg {
 		case "--name":
 			i++
@@ -83,13 +88,16 @@ func (p *Plan) tryCObject(id string, src *sources) {
 				}
 			}
 		case "-fstrip":
-			strip = true
-		case "-Osmall", "-Ofast", "-Osafe", "-OReleaseSmall", "-OReleaseSafe", "-OReleaseFast", "-lc", "-fPIC", "-fno-PIC":
+			strips++
+		case "-Osmall", "-Ofast", "-Osafe", "-OReleaseSmall", "-OReleaseSafe", "-OReleaseFast":
+			releases++
+		case "-lc", "-fPIC", "-fno-PIC":
 		default:
 			switch {
 			case cDefine.MatchString(arg):
 			case arg == "-Mroot" || strings.HasPrefix(arg, "-Mroot=") || (!strings.HasPrefix(arg, "-") && strings.HasSuffix(arg, ".zig")):
 				modules++
+				moduleEnded = strings.HasPrefix(arg, "-M")
 			case !strings.HasPrefix(arg, "-") && strings.HasSuffix(arg, ".c"):
 				name, err := src.local(arg)
 				if err != nil || filepath.Clean(arg) != arg || strings.HasPrefix(name, "-") || strings.HasPrefix(name, "@") {
@@ -102,7 +110,8 @@ func (p *Plan) tryCObject(id string, src *sources) {
 			}
 		}
 	}
-	if !strip || targets != 1 || modules > 1 || files != len(f.Inputs) {
+	// Even stripped debug-mode C can embed absolute sanitizer source paths.
+	if strips != 1 || releases != 1 || targets != 1 || modules > 1 || files != len(f.Inputs) {
 		return
 	}
 	seen := map[string]bool{}

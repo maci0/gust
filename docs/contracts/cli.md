@@ -88,7 +88,7 @@ Tested on Zig 0.17.1 and 0.16.0. `hit` = cache restore; `local` = Gust-driven lo
 
 Eligible: pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile`, and (on [Linux clients](../designs/zig-c-code.md)) C/C++/asm sources, libc, and system libraries. Pass-through: computed paths, symlinks, out-of-project Zig files, `@cImport`, `translate-c`, unsupported flags, and watch/incremental/interactive build-server modes. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 
-Workers also accept [selected stripped C objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) built by Zig for explicit x86-64 or AArch64 Linux musl targets. Native C builds, links and system dependencies stay on the client.
+Workers also accept [selected stripped release-mode C objects](../designs/zig-workers.md#first-worker-route-for-zig-c-objects) built by Zig for explicit x86-64 or AArch64 Linux musl targets. Debug and native C builds, links and system dependencies stay on the client.
 
 Cache entries may retain debug paths/data and have no automatic size cap; use [`gust cache prune`](#cache-maintenance).
 

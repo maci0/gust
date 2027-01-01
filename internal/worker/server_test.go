@@ -549,7 +549,7 @@ func TestStagedCObjectReplan(t *testing.T) {
 	}
 	planner := &zig.Sources{Cache: s.Dir}
 	tool := zig.Tool{Exe: filepath.Join(filepath.Dir(log), "zig"), Lib: filepath.Join(filepath.Dir(log), "lib"), Version: h.Version}
-	p, err := planner.Plan(tool, h.ToolID, dir, []string{"build-obj", "unit.c", "-target", "x86_64-linux-musl", "-fstrip"}, false)
+	p, err := planner.Plan(tool, h.ToolID, dir, []string{"build-obj", "unit.c", "-target", "x86_64-linux-musl", "-fstrip", "-Osmall"}, false)
 	if err != nil || p.Local() {
 		t.Fatalf("unexpected object plan %+v %v", p, err)
 	}

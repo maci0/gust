@@ -4,7 +4,7 @@
 
 ### Added
 
-- Distribute eligible stripped C and mixed Zig/C objects built for explicit x86-64 and AArch64 Linux musl targets. Gust verifies project headers and the worker's complete Zig library. Native C builds and host dependencies stay local.
+- Distribute eligible stripped release-mode C and mixed Zig/C objects built for explicit x86-64 and AArch64 Linux musl targets. Gust verifies project headers and the worker's complete Zig library. Native C builds and host dependencies stay local.
 
 ## 0.10.0 - 2027-01-01
 
