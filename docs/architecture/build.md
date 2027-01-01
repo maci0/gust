@@ -76,6 +76,40 @@ Maker's [translation step](../../internal/zig/translate.go) goes through both sh
 
 ## Worker lifecycle
 
+### One compilation across the network
+
+The [README overview](../../README.md#how-distributed-compilation-works) shows the worker's two paths. The sequence below shows which side requests and verifies each transfer.
+
+```mermaid
+sequenceDiagram
+    accTitle: How distributed compilation works
+    accDescr: The local scheduler sends one eligible miss to a trusted worker with a matching Zig toolchain. A worker cache hit skips input transfer and compilation. Otherwise the worker requests missing files by hash and compiles in a fresh directory. Gust verifies and restores the result on the client. If the connection fails, Gust can retry another ready worker or compile locally. Zig runs tests and programs on the client.
+    participant Z as Local Zig runner
+    participant G as Gust on the client
+    participant W as Enrolled worker
+    Z->>G: Request one compile
+    Note over G: Choose a worker by load<br/>and cached inputs
+    G->>W: Zig version and toolchain hash
+    W-->>G: Matching toolchain verified
+    G->>W: Flags, target and input hashes
+    alt Worker cache hit
+        Note over W: Verify cached output
+    else Worker cache miss
+        W-->>G: Request missing inputs by hash
+        G->>W: Only the requested files
+        Note over W: Check inputs and compile<br/>in a fresh directory
+    end
+    W-->>G: Compiler reply and output hashes
+    G->>W: Request missing outputs
+    W-->>G: Only the requested bytes
+    Note over G: Recheck local inputs<br/>Verify and restore outputs
+    G-->>Z: Return the artifact
+    Note over Z: Run tests and programs<br/>on the client
+    Note over G,W: If the connection drops at any stage,<br/>try another ready worker or compile locally.
+```
+
+### Sessions and transfers
+
 [Cache maintenance](../../internal/fleet/cache.go) opens one bounded provider connection to the saved worker through its configured gateway. After binary bootstrap it opens a dedicated [cache conversation](../../internal/worker/cache.go). Only the operation and optional size travel to the worker. Inspection, preview and eviction need no compiler or project inputs. The connection closes after the report. Builds never scan for automatic eviction.
 
 [pool.go](../../internal/fleet/pool.go) opens sessions lazily on cache misses, multiplexing [worker jobs](../designs/worker-slots.md) as numbered streams over one session per host. Between builds, the [keeper](../../internal/fleet/keep.go) [retains idle sessions](../designs/sessions.md). [transport.go](../../internal/fleet/transport.go) SHA-256-verifies the worker binary and uploads it on the same stream if missing; workers verify their Zig install before requesting inputs.

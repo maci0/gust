@@ -76,7 +76,7 @@ On Linux, use an installed Mermaid CLI (`mmdc`), its headless Chromium and Bubbl
 )
 ```
 
-Expect two numbered SVGs per theme. Check that each has a title and description and that labels fit at README width. Remove the generated previews after review.
+Expect two numbered SVGs per theme. Check that each has a title and description. Inspect the [distributed build](../../README.md#how-distributed-compilation-works) at 328 px and 830 px available width in both themes. Keep the two cache paths visible together and check that text stays legible with no clipping or overlap. Put protocol detail in the [full exchange](../architecture/build.md#one-compilation-across-the-network). Remove the generated previews after review.
 
 ## Publish it
 
