@@ -185,6 +185,9 @@ func BenchmarkOutput(b *testing.B) {
 		b.Fatal(err)
 	}
 	dest, notePath := filepath.Join(root, "o", "digest"), filepath.Join(root, "note")
+	if err := s.Stage(files, dest); err != nil {
+		b.Fatal(err)
+	}
 	b.Run("Rewrite", func(b *testing.B) {
 		for b.Loop() {
 			if err := s.Stage(files, dest); err != nil {
@@ -212,8 +215,15 @@ func BenchmarkOutput(b *testing.B) {
 			}
 		}
 	})
-	time.Sleep(Settled + 100*time.Millisecond)
 	b.Run("Noted", func(b *testing.B) {
+		// Establish a real hit even when this sub-benchmark runs alone.
+		time.Sleep(Settled + 100*time.Millisecond)
+		if err := s.Restore(files, dest, notePath); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := os.Stat(notePath); err != nil {
+			b.Fatal(err)
+		}
 		for b.Loop() {
 			if err := s.Restore(files, dest, notePath); err != nil {
 				b.Fatal(err)
