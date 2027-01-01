@@ -10,7 +10,7 @@ audience: users, contributors
 
 ## In your project
 
-Use Go 1.27 on Linux amd64. [Enroll two trusted workers](../cookbook/sortie.md#enroll-sessions-once) with Linux amd64 and Bubblewrap. Gust transfers the static compiler, assembler and required inputs.
+Use Go 1.27 on Linux amd64. [Set up Gust and two trusted workers](README.md#set-up-the-examples) with Linux amd64 and Bubblewrap. Gust transfers the static compiler, assembler and required inputs.
 
 If everything is in `package main`, two source files still share one compilation. To expose useful work in parallel, choose two substantial features that can compile independently.
 

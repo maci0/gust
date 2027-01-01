@@ -10,7 +10,7 @@ audience: users, contributors
 
 ## In your project
 
-Use Linux x86-64, Hare and harec 0.26.3, QBE 1.3 and GNU binutils. [Enroll two trusted workers](../cookbook/sortie.md#enroll-sessions-once) with Linux x86-64 and Bubblewrap. Gust sends the required tools, sources and imported definitions.
+Use Linux x86-64, Hare and harec 0.26.3, QBE 1.3 and GNU binutils. [Set up Gust and two trusted workers](README.md#set-up-the-examples) with Linux x86-64 and Bubblewrap. Gust sends the required tools, sources and imported definitions.
 
 If a single module dominates the build, move independent features into their own module directories. Export the functions used by the caller and add a `use` declaration for each module. Put common definitions in a module both can import. Extra files within one module still compile together. A chain of imports makes each compiler wait for the previous module's definitions.
 
@@ -25,8 +25,8 @@ gust --trace hare build -j2
 From the Gust checkout, build just [north](../../examples/hare/cmd/north/main.ha). It imports [compass](../../examples/hare/compass/compass.ha), which exports `announce` and imports `fmt`. The compiler must respect that chain, but independent dependencies of the program can run side by side.
 
 ```sh
-cd examples/hare
-gust --trace hare build -j2 -R -o north cmd/north
+cd examples/hare &&
+gust --trace hare build -j2 -R -o north cmd/north &&
 ./north
 ```
 

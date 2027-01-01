@@ -32,6 +32,8 @@ Five reviewers checked the roadmap against the merged code. The [verification re
 
 ### Next steps
 
+**Project guides and follow-up features.** This batch has three reviewers checking the guides and seven implementers covering Zig embeds, portable Zig C includes, CMake assembly, native link memory, Rust's bundled LLD, worker ranges and safe uninstall. One additional agent measures build, push and CI cost. Verify each change, merge it when ready and remove the corresponding worktrees. The extra agent allocation ends with this batch.
+
 **Parallel work after 0.10.1.** The owner authorized 15 subagents for this batch only, with the same four enrolled workers. Commit and push small steps, open focused PRs, review the changes against current main, resolve conflicts and merge verified work as it becomes ready. A completed task needs its tests, documentation and evidence. Keep milestone status separate from individual PR status.
 
 | Work | Acceptance focus |
