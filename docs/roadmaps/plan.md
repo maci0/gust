@@ -53,6 +53,8 @@ Target releases in priority order (push tested work immediately; intermediate re
 
 ## Work queue
 
+- [ ] **AArch64 Linux kernel comparison.** Build stock Linux `defconfig` with `ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-`, compare the wrapped and plain builds at the same path, and verify worker placement independently of artifact parity.
+
 Run `make plan` at session start, after every checkpoint, and on context resume. Finish code, tests, and docs per task, commit and push, and mark `[x]` only with linked evidence.
 
 ### 1. Compiler boundary and correctness
