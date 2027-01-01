@@ -118,7 +118,7 @@ extern "C" int value() { return add<16>(); }
 			}
 			var e struct {
 				Event, Name, Command, Worker, Reason string
-				Cached bool
+				Cached                               bool
 			}
 			if json.Unmarshal([]byte(line), &e) != nil || e.Command != "gcc" ||
 				e.Event == "remote" && (e.Worker != "gust-gcc-fixture" || e.Cached) ||
