@@ -7,6 +7,21 @@ date: 2027-01-01
 
 # Which Zig links Gust can restore
 
+## Combined header and link checks
+
+The [public matrix](../cookbook/verification.md#survey-public-zig-projects) at `f0d680d` verified 47 installed paths and all 27 clean hits across three samples per project. No clean build recompiled a supported action or passed it through. The five previously skipped shared-library consumers accounted for 15 of the hits. Each clean rebuild kept Gust's store and the Zig global cache, with project outputs and the local Zig cache removed.
+
+| Project | Installed paths | Hits per clean build | Plain ms | Cold ms | Clean ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Capstone | 30 | 2 | 2,300 | 2,910 | 1,514 |
+| Gifsicle | 9 | 2 | 2,001 | 2,519 | 1,915 |
+| Expat | 3 | 4 | 3,130 | 4,083 | 2,211 |
+| libffi | 5 | 1 | 1,732 | 2,583 | 150 |
+
+Wall times are medians on shared Linux x86-64 with a 4 GiB headless limit. All four cold builds took longer than plain Zig. The largest clean speedup was 11.55× for libffi. Timing varies with concurrent work. These samples include both C isolation and shared-library handling. The separate measurements below isolate earlier stages.
+
+The first combined run declined freshly generated configuration headers after the C compiler moved to a private cache. Gust now snapshots the header in a declared project cache directory before compilation, checks it again at publication and revalidates it at lookup. This keeps the original protection against stale Zig manifests when a new header shadows a previous input.
+
 ## Linux shared library consumers
 
 All three clean samples restored **eight of eight** actions across Capstone, Gifsicle and Expat with Zig 0.16.0. These included five consumers that previously passed through. The [strict check](../../scripts/zigsurvey/shared.go) required each named action to compile locally, then hit on a clean rebuild. Every installed byte, executable bit and symlink target matched the cold Gust build. The [RUNPATH check](../../scripts/zigsurvey/snapshot.go) additionally verified the library reached by each executable. Independent plain Zig builds varied in the cache ID in that field.

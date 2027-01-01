@@ -97,6 +97,8 @@ Run `make plan` at session start, after every checkpoint, and on context resume.
 
 #### Linux shared library consumers
 
+The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) verified all 47 installed paths and 27 clean hits over three rounds after integrating private C caches and generated header snapshots.
+
 - [x] **Cache Zig shared library consumers**. [Planner tests](../../internal/zig/shared_object_test.go), [loader tag checks](../../internal/app/shared_object_test.go) and [generated library edits](../reports/project-coverage.md#after-caching-shared-library-consumers) cover the [Linux client cache](../designs/project-coverage.md#cache-linux-shared-library-consumers). The [public survey](../reports/zig-survey.md#linux-shared-library-consumers) restored all five linked executables.
 
 ### 2. Sortie distribution
@@ -200,7 +202,7 @@ The [MIPS GCC and G++ comparison](../reports/wire.md#mips-cross-objects) passed 
 
 #### JVM build caches
 
-[Delegation](../designs/jvm-builds.md) in review. The [real-tool check](../cookbook/development.md#jvm-build-checks) verifies compiler execution, class and Maven JAR bytes, edits, diagnostics and exit status. [Measurements](../reports/jvm-builds.md) cover Java with the tools' [native caches](../research/jvm-builds.md). Larger JVM projects remain unmeasured.
+The [real-tool check](../cookbook/development.md#jvm-build-checks) verifies [delegation](../designs/jvm-builds.md), compiler execution, class and Maven JAR bytes, edits, diagnostics and exit status. [Measurements](../reports/jvm-builds.md) cover Java with the tools' [native caches](../research/jvm-builds.md). Larger JVM projects remain unmeasured.
 
 #### Swift Package Manager and Xcode
 
