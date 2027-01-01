@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- On Linux, Zig C builds now detect when two headers become links to one file or separate copies, even when their bytes match. Gust leaves parent traversals in foreign input paths, header names and search directories uncached. Existing Linux C, translation and system-library cache entries rebuild once.
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
 
 ### Changed
