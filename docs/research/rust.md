@@ -29,3 +29,15 @@ Sources read 2026-12-31: [sccache Rust docs](https://github.com/mozilla/sccache/
 ## Not verified
 
 Cross-host `.rmeta` byte identity (needs test in [rust-workers.md](../designs/rust-workers.md)); share of crates using proc macros.
+
+## Native linker selection
+
+Sources checked 2027-01-01.
+
+| Primary source | Boundary |
+| --- | --- |
+| [Rust 1.90 release notes](https://blog.rust-lang.org/2025/09/18/Rust-1.90.0/), [rustc code generation options](https://doc.rust-lang.org/rustc/codegen-options/index.html#linker-features) | The x86-64 GNU/Linux target tries LLD. rustc passes `-fuse-ld=lld` to its C driver, can retry without it and puts user link arguments last. A single LLD flag at the driver cannot prove user intent. |
+| [Cargo target configuration](https://doc.rust-lang.org/cargo/reference/config.html#targettuplelinker) | Triple and cfg selectors, including `CARGO_TARGET_<tuple>_LINKER`, reach rustc as `-C linker`. Inspect the effective rustc invocation after Cargo resolves target and flags. |
+| [Cargo compiler wrappers](https://doc.rust-lang.org/cargo/reference/environment-variables.html#environment-variables-cargo-reads) | Cargo passes the compiler as the wrapper's first argument. Workspace wrappers affect artifact names. Respect explicit wrappers, including the empty override. |
+
+Local probe with Arch Rust 1.100.1 and GCC 16.2.1 on x86-64 Linux used `rustc --print link-args` on a minimal program. The default was `x86_64-linux-gnu-gcc -m64` with `-fuse-ld=lld` and system LLD. Explicitly setting `-Clinker` to that same driver removed the LLD flag. Replacing rustc's linker setting can therefore change the fallback. Bundled LLD and additional distributions need separate checks.
