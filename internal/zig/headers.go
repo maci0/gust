@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -18,7 +19,7 @@ var configDigest = regexp.MustCompile("^[a-f0-9]{32}$")
 // Zig's addConfigHeader writes one header just before invoking the compiler.
 // Snapshot only declared, single-header directories in the project cache.
 // The ordinary post-compile check still needs the same bytes.
-func (f *Foreign) configHeaders(known map[string]string) {
+func (f *Foreign) configHeaders(known map[string]inputState) {
 	root, err := os.OpenRoot(f.projectCache)
 	if err != nil {
 		return
@@ -31,36 +32,35 @@ func (f *Foreign) configHeaders(known map[string]string) {
 		if !ok || !configDigest.MatchString(digest) {
 			continue
 		}
-		if name, data := configHeader(root, digest, budget); name != "" {
-			budget -= int64(len(data))
-			known[filepath.Join(dir, name)] = store.Sum(data)
-		}
+		budget -= configHeader(root, digest, budget, known)
 	}
 }
 
-func configHeader(root *os.Root, digest string, budget int64) (string, []byte) {
+func configHeader(root *os.Root, digest string, budget int64, known map[string]inputState) int64 {
 	sub := filepath.Join("o", digest)
 	d, err := root.OpenFile(sub, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return "", nil
+		return 0
 	}
 	defer d.Close()
 	files, err := d.Readdir(2)
 	if err != nil || len(files) != 1 || !files[0].Mode().IsRegular() ||
 		filepath.Ext(files[0].Name()) != ".h" || files[0].Size() > budget {
-		return "", nil
+		return 0
 	}
 	name := files[0].Name()
 	dir := filepath.Join(root.Name(), sub)
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil || real != dir {
-		return "", nil
+		return 0
 	}
 	data, ok := readC(root, filepath.Join(sub, name), files[0])
 	if !ok {
-		return "", nil
+		return 0
 	}
-	return name, data
+	stamp := store.StampOf(files[0])
+	known[filepath.Join(dir, name)] = inputState{store.Sum(data), fileID{stamp.Dev, stamp.Ino}}
+	return int64(len(data))
 }
 
 type headerUse struct{ macro, dir string }
@@ -110,9 +110,15 @@ func (o *observer) pastedCondition() bool {
 	return false
 }
 
+// Cleaning a parent traversal can discard a missing directory or follow
+// a symlink differently from the compiler.
+func parentTraversal(path string) bool {
+	return strings.Contains(path, "..") && slices.Contains(strings.Split(path, "/"), "..")
+}
+
 func headerName(name string) bool {
 	// On Linux a backslash inside a header name is a literal path byte.
-	return name != "" && len(name) < 256 && utf8.ValidString(name) &&
+	return name != "" && len(name) < 256 && utf8.ValidString(name) && !parentTraversal(name) &&
 		!strings.ContainsAny(name, "\x00\r\n") && !strings.HasSuffix(name, "\\")
 }
 

@@ -64,7 +64,7 @@ func TestAmbiguousConfigDirectories(t *testing.T) {
 	f := Foreign{projectCache: cache, Search: []string{cache, generated}}
 	reject := func() {
 		t.Helper()
-		known := map[string]string{}
+		known := map[string]inputState{}
 		f.configHeaders(known)
 		if len(known) != 0 {
 			t.Fatal("unexpected input", known)
@@ -82,7 +82,7 @@ func TestAmbiguousConfigDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := Foreign{projectCache: alias, Search: []string{strings.Replace(generated, cache, alias, 1)}}
-	known := map[string]string{}
+	known := map[string]inputState{}
 	link.configHeaders(known)
 	if len(known) != 0 {
 		t.Fatal("followed a symlinked generated path")
@@ -106,6 +106,9 @@ func TestForeignNotesKeyMigration(t *testing.T) {
 	}
 	if old := store.Sum(append([]byte("gust-zig-foreign-v2\x00"), payload...)); p.Key() == old {
 		t.Fatal("old notes could miss a shadow beside a macro use")
+	}
+	if old := store.Sum(append([]byte("gust-zig-foreign-v3\x00"), payload...)); p.Key() == old {
+		t.Fatal("old notes could miss changes in header identity")
 	}
 	p.Foreign = nil
 	if p.Key() != p.Action.Key() {
@@ -219,6 +222,9 @@ func TestUncertainHeaderOperands(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, source := range []string{
+		"#include \"sub/../a.h\"",
+		"#if __has_include(<sub/../a.h>)",
+		"#define H \"sub/../a.h\"\n#include H",
 		"#include UNKNOWN",
 		"#define CMD \"other.h\"\n#include CMD",
 		"#define PATH <file.h>\n#include PATH",
