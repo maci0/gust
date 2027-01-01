@@ -2,7 +2,7 @@
 kind: design
 topic: Nix delegation and declared Zig build inputs
 audience: users, contributors
-status: in progress
+status: implemented
 ---
 
 # Nix delegation and declared Zig build inputs
@@ -13,7 +13,7 @@ status: in progress
 
 `gust nix ARGS` resolves the installed Nix command and replaces the launcher process. Keep arguments, environment, working directory, file descriptors, signals and exit status. Emit an optional `pass` trace with command `nix` and the reason. Nix keeps its builders, store, sandbox, build policy and substituters. Avoid implicit wrapper paths, mounted client caches and worker connections.
 
-For projects that explicitly choose Gust, provide a Nix function wrapping the attributes of a derivation whose builder is Zig. Make the Gust executable the declared builder and retain the original Zig path, flags and inputs. Use local mode and a build-private cache. Adding the wrapper intentionally creates a different derivation. Calling the same expression through either launcher must produce the same store path.
+For projects that explicitly choose Gust, provide a Nix function returning the declared compiler command and its environment. Pass Gust and the original Zig executable as store inputs. Use local mode and a build-private cache. The builder stages source and compiles objects in its working directory before copying the final object to the output path. This keeps Gust's local path checks intact. Adding the wrapper intentionally creates a different derivation. Calling the same expression through either launcher must produce the same store path.
 
 ## Acceptance
 

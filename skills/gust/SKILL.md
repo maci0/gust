@@ -22,6 +22,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | AArch64 Linux Kbuild | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
+| Nix | `gust nix build` keeps Nix in control. [Declare Gust and Zig](../../docs/cookbook/traditional.md#nix) inside the derivation to cache repeated compiler actions |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |

@@ -46,6 +46,10 @@ clean:
 plan:
 	@awk '/^##+ / { section = $$0 } /^- \[ \] / { if (last != section) { print "\n" section; last = section } print; remaining++ } END { print "\nOpen tasks:", 0 + remaining }' docs/roadmaps/plan.md
 
+.PHONY: nixcheck
+nixcheck: build
+	scripts/headless.sh bash scripts/nix-check.sh bin/gust
+
 .PHONY: go-latest
 go-latest:
 	curl -qfsSL --max-time 30 --proto '=https' 'https://go.dev/dl/?mode=json' | scripts/headless.sh $(GO) run ./scripts/release check-go

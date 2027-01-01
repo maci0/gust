@@ -37,6 +37,7 @@ audience: users, operators, contributors
 | C/C++ cache misses over Sortie | [distcc over Sortie](cookbook/distcc.md) |
 | Verify worker distribution and recovery | [Fleet verification](cookbook/fleet.md) |
 | Worker cache cleanup and space accounting | [Cache measurements](reports/worker-cache.md) |
+| Force a sandboxed Nix source build | [Declared Zig wrapper and object comparison](reports/nix.md) |
 | Test changes and cache hits | [Verification](cookbook/verification.md) |
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
@@ -101,7 +102,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Link C, C++ and Rust faster](designs/linking.md) | Planned |
 | [Compile C and C++ on Gust workers](designs/cpp-workers.md) | In progress |
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
-| [Declare Gust as a Nix build input](designs/nix.md) | In progress |
+| [Declare Gust as a Nix build input](designs/nix.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
 

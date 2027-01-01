@@ -14,6 +14,7 @@
 ### Added
 
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
+- [`gust nix build`](docs/cookbook/traditional.md#nix) preserves Nix store and substitution policy. Use the declared Zig wrapper to reuse verified objects within one sandboxed build.
 - Distribute eligible `aarch64-linux-gnu-gcc` actions to x86-64 workers with the client cross toolchain and headers. [Cross-compiler verification](docs/cookbook/traditional.md#workers-for-c-and-c).
 
 ## 0.10.1 - 2027-01-01
