@@ -41,6 +41,17 @@ func TestEligibility(t *testing.T) {
 	if eligible(nil) == "" {
 		t.Fatal("no inputs")
 	}
+	for _, flag := range []string{"-Wl,libbase.so", "-Wl,@driver.rsp", "-Xlinker", "-Wl,one.o", "-Wl,--unknown", "--foo"} {
+		if eligible([]string{"main.c", flag}) == "" {
+			t.Fatal("admitted opaque forwarded flag", flag)
+		}
+	}
+	if err := os.WriteFile("gc.rsp", []byte("main.c -Wl,--gc-sections"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !gcSections([]string{"@gc.rsp"}) {
+		t.Fatal("section collection hidden in response file")
+	}
 	if gcSections([]string{"main.c", "-Wl,-z,now"}) {
 		t.Fatal("spurious section collection")
 	}

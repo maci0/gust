@@ -35,6 +35,18 @@ Verified 6,912 C/C++ hits and 216 Rust hits against direct SHA-256 outputs. Loca
 
 [zig-delegation.json](zig-delegation.json) (80 warm pairs, Zig 0.17.1): 4 executables 16.585→16.442 ms (39/80 faster); 1 object 10.541→10.625 ms (44/80 faster)—no consistent shift, identical keys/hashes.
 
+## Compile-only dispatch with native linker selection
+
+On 2027-01-01, `delegatebench` compared `GUST_LINKER=default` and `auto` with the same Go 1.27.5 binary and embedded Zig 0.17.1 shim on Linux x86-64. Both ran through identical shell launchers setting only that variable. Make recorded 32 compiler argument lists per sample at three jobs. The `-c` calls went straight to the cache recorder. The fixture checked all arguments and the candidate's Zig trace.
+
+| Route | Median ms | p95 ms |
+| --- | ---: | ---: |
+| Direct recorder | 24.035 | 37.288 |
+| Default | 34.417 | 61.225 |
+| Auto | 33.068 | 98.264 |
+
+Auto finished first in 13 of 24 pairs. The median paired difference was −0.379 ms and the tail was slower. The 1.04× ratio of medians falls far short of 10,000×. This dispatch check measures neither actual link time nor a 99% resource saving. Run the existing benchmark with `--only make --require-zig --rounds 24 --jobs 3 --units 32` and the two launchers as baseline and candidate.
+
 ## Reproduce
 
 Analyze archived 648 samples offline:
