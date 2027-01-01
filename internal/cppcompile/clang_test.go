@@ -394,6 +394,8 @@ func TestInstalledClang(t *testing.T) {
 		{"const char stamp[] = NOW;", "-Wp,-DOTHER=1,-DNOW=__TIME__"},
 		{"#if FOUND\nint seen;\n#endif", `-Wp,-DFOUND=__has_include("later.h")`},
 		{"#define JOIN(a,b) a##b\nconst char stamp[] = JOIN(__TI,ME__);", "-w"},
+		{"#pragma clang diagnostic ignored \"-Wdate-time\"\n#define JOIN(a,b) a##b\nconst char stamp[] = JOIN(__TI,ME__);", "-O2"},
+		{"#pragma clang diagnostic ignored \"-Weverything\"\n#define JOIN(a,b) a##b\nconst char stamp[] = JOIN(__DA,TE__);", "-O2"},
 	} {
 		change("unit.c", tc.content+"\n")
 		if _, _, err := plan(tc.flag); err == nil {

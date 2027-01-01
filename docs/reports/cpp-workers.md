@@ -41,6 +41,20 @@ For a paired offline comparison, pass a third argument to the offline check with
 
 The [offline fixture](../../scripts/cppcheck/clang.sh) also built a two-source static library with Clang through CMake. Both compiles ran on the stand-in worker. After a clean, both were client hits through Ninja. The two objects, both split debug files and the archive matched plain CMake.
 
+### Recheck after the Clang clock and real-mode guards
+
+At `fe93b8f` the same 19-source checks passed with a fresh client store and previously uploaded compilers on four live workers. Placement was 6/7/5/1 on the first build and 5/4/5/5 after the edit. All 19 replayed locally. The action streams carried 94,102 and 110,011 bytes, plus 8,658 and 9,896 bytes of outgoing toolchain traffic. The toolchain cache state differs from the earlier run.
+
+| Route | First build, s | Replay, s | Header edit, s | User + system CPU, s (first / replay / edit) |
+| --- | ---: | ---: | ---: | --- |
+| Plain Make in offline run | 0.41 | — | 0.29 | 1.37 / — / 1.09 |
+| Gust `891f1cb`, all local | 1.57 | 1.21 | 1.21 | 1.62 / 1.28 / 1.29 |
+| One offline worker | 5.39 | 0.72 | 2.10 | 6.68 / 1.65 / 2.00 |
+| Plain Make in live run | 0.55 | — | 0.30 | 1.61 / — / 1.10 |
+| Four Sortie workers | 16.19 | 0.69 | 11.24 | 1.63 / 1.56 / 1.40 |
+
+The offline replay beat the previous Gust route by 1.68× while using 29% more CPU. It still lost to plain Make. Offline checks also matched a Kbuild-style i386 real-mode assembly object and direct Clang's colored diagnostics and exit statuses for warnings, syntax errors and missing headers.
+
 ## CMake projects
 
 Built via `gust cmake` + Ninja default `-j`, `GUST_ROUTE=remote`, empty client cache:
