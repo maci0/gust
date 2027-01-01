@@ -67,6 +67,26 @@ Two shared libraries and a PIE exercise TLS, weak imports, constructor order, ex
 
 Wild 0.11.0 weakened a strong undefined reference to a weak shared-library definition. It also coalesced repeated object paths and ran a constructor once. Direct mode uses the original linker for those cases. Add `-link-raw-wild` to expose the incompatibility directly. Instrumented mode requires the corresponding default-linker trace and unchanged behavior. No timing threshold can override a failed check.
 
+## Concurrent native links
+
+On 2027-01-01 two simultaneous C++ links used LLD 23.1.7 and an identical precompiled C object with 32 MiB of initialized data. Six paired rounds alternated order on Linux x86-64, GCC 16.2.1, Clang 23.1.7 and Go 1.27.5 with two CPUs and a 3 GiB cgroup. Both routes used warm probes and empty output paths. The [fixture](../../scripts/linkcheck/memory_test.go) checked each linker banner, trace without retry, executable hash and exit status.
+
+| Driver and revision | Median pair ms | Sum of CPU ms | Peak simultaneous linkers | Peak summed linker RSS KiB |
+| --- | ---: | ---: | ---: | ---: |
+| G++ before, `d266d59` | 51.125 | 82.151 | 2 | 239,718 |
+| G++ scheduled, `139a4ee` | 92.400 | 91.201 | 1 | 122,254 |
+| Clang++ before, `d266d59` | 69.542 | 115.685 | 2 | 238,938 |
+| Clang++ scheduled, `139a4ee` | 134.961 | 135.815 | 1 | 122,168 |
+
+Each column is the median of the paired launches. Peak counts and RSS sample LLD processes every 2 ms, can miss short peaks and can double-count shared pages. They exclude drivers, file cache and other work. Under pressure, sampled peak RSS fell 49.0% for G++ and 48.9% for Clang++. Wall time grew 1.81× and 1.94×. The [admission rule](../designs/linking.md#memory-pressure-on-c-and-c-links) trades parallelism for lower concurrent memory use. Neither stretch target was reached.
+
+To repeat with a Go-only baseline at `.scratch/baseline` built from `d266d59`, use a host with cgroup v2, a systemd user session and CPUs 0 and 1 available.
+
+```sh
+scripts/headless.sh go build -trimpath -o .scratch/candidate ./cmd/gust
+GOMAXPROCS=2 GUST_HEADLESS_MEMORY=3G scripts/headless.sh taskset -c 0-1 go test -count=1 -timeout=120s -v ./scripts/linkcheck -run '^TestConcurrentLinkMemory$' -args -link-drivers=gcc,clang -link-rounds=6 -link-memory-baseline="$PWD/.scratch/baseline" -link-gust="$PWD/.scratch/candidate"
+```
+
 ## Archive order
 
 The [driver regression](../../internal/traditional/linker_test.go) compares native GCC and Clang against Gust. It needs Linux, GNU `ar`, LLD and the compiler drivers. Check that both driver subtests ran.
