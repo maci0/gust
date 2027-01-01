@@ -29,6 +29,8 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Go 1.27 on Linux amd64 | `gust go build -trimpath ./...` when the build already uses `-trimpath` |
+| Bazel | `gust bazel build //:app` |
+| Buck2 | `gust buck2 build //:app` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
 | Hare | `gust hare build` (Linux x86-64, Hare 0.26.3). Check `harec` and `qbe` events. Native Hare cache hits start no compiler. Assembly and linking stay local. |
 | C3 | `gust c3c build` (static Linux x64 0.8.7 freestanding programs). For [portable objects](../../docs/cookbook/traditional.md#c3) use `GUST_ROUTE=remote` and verify `remote` with `command: "c3c"`. |
@@ -39,6 +41,8 @@ For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the exp
 For Go, check `remote` events for `go compile` and `go asm`. A warm Go cache can suppress both. Go owns cgo, links and any `GOCACHEPROG`. Explicit `-toolexec` and builds without `-trimpath` stay local.
 
 Use `gust update --check` to inspect the latest release and `gust update` or `gust upgrade` to install it.
+
+Bazel and Buck2 emit one `pass` event under `--trace=json`. Verify placement with the native tool. Its own remote configuration still applies under Gust's `--local` and `--no-cache`.
 
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 

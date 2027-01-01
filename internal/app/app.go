@@ -41,6 +41,8 @@ USAGE
   gust [options] bitbake [arguments...]
   gust [options] cargo [arguments...]
   gust [options] go [arguments...]
+  gust [options] bazel [arguments...]
+  gust [options] buck2 [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] hare [arguments...]
   gust [options] c3c [arguments...]
@@ -74,6 +76,8 @@ TOOLS
   bitbake        Let BitBake manage its isolated task environment
   cargo          Use enrolled Rust workers or select installed sccache
   go             Distribute eligible Go package builds with -trimpath
+  bazel          Keep Bazel's native cache and execution settings
+  buck2          Keep Buck2's native cache and execution platform
   rebrew         Run installed Rebrew with its own compiler and isolation
   hare           Cache Hare modules and distribute eligible compiler stages
   c3c            Cache C3 programs and distribute selected objects
@@ -141,6 +145,8 @@ EXAMPLES
   gust go build -trimpath ./...      Compile Go packages on workers
   gust hare build                    Build with the installed Hare driver
   gust c3c build                     Build a C3 project
+  gust bazel build //:app            Build the Bazel app target
+  gust buck2 build //:app            Build the Buck2 app target
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust ./gradlew build               Use the project's Gradle wrapper
@@ -209,6 +215,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runC3(ctx, opts, args), true
 	case "gradle", "./gradlew", "mvn", "./mvnw", "sbt", "./sbt":
 		return runJVM(ctx, opts, name, args), true
+	case "bazel", "buck2":
+		return runExecutionClient(opts, name, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":

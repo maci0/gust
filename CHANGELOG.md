@@ -19,6 +19,7 @@
 - `gust c3c` caches eligible [C3 freestanding programs and objects](docs/cookbook/traditional.md#c3). Portable compile-only actions can run on Bubblewrap workers.
 - On Linux, Gust caches Zig executable links to project shared objects, including `-rpath` and versioned filenames. [Verification](docs/cookbook/verification.md#shared-library-consumers) covers loader paths, library edits and clean rebuilds.
 - `gust upgrade` is an alias for [`gust update`](docs/cookbook/update.md).
+- `gust bazel` and `gust buck2` preserve native executor and cache settings. [Verify offline C builds](docs/cookbook/traditional.md#bazel-and-buck2). Gust workers do not yet serve these clients' Remote Execution API.
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.
 - Prefix Gradle, Maven, sbt and their project launchers with Gust. A trace explains why these tools keep control of compilation and caching.

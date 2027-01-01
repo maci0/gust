@@ -29,6 +29,8 @@ for command in 'make check' 'make containercheck' 'make ccodecheck' 'make cosmoc
     'make harecheck' 'scripts/headless.sh bash scripts/harecheck/check.sh bin/gust' \
     'scripts/headless.sh bash scripts/harecheck/coverage.sh bin/gust .scratch/coverage.out' \
     'make c3check' 'scripts/headless.sh bash scripts/c3check.sh bin/gust' \
+    'make nativeclientscheck' 'scripts/headless.sh bash scripts/nativeclients/check.sh --pinned' \
+    'bash scripts/nativeclients/fixture.sh' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-bench.py' \
     'scripts/headless.sh uv run --offline --no-project scripts/rebrew-cli-check.py' \
     'make rebrew-stock-check' 'scripts/headless.sh uv run --offline --no-project scripts/rebrew-stock-check.py' \

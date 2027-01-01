@@ -27,6 +27,16 @@ Read 2026-12-31 (summarized): [distcc manual](https://github.com/distcc/distcc/b
 
 Matches Gust's content-addressed model (missing-blob upload → execute → output hashes), differing in that: the cluster schedules internally (one Gust endpoint with many slots), outputs can stay remote (enabling [builds larger than client bandwidth](../designs/large-fleets.md#what-more-machines-cannot-do)), compilers must be inputs or preinstalled, and standard gRPC adds heavy dependencies.
 
+### Bazel and Buck2 as clients
+
+Checked 2027-01-01. [Bazel](https://bazel.build/remote/rbe) schedules actions over gRPC. A [remote cache](https://bazel.build/remote/caching) can serve action results without executing anything. [Buck2](https://buck2.build/docs/users/remote_execution/) uses the same API, with separate execution, action-cache and content-store addresses in `.buckconfig`. The execution platform can also permit local execution. Its TLS credentials, headers and instance settings belong to the selected client.
+
+The [execution service](https://github.com/bazelbuild/remote-apis/blob/main/build/bazel/remote/execution/v2/remote_execution.proto) consumes an action digest, a command and input tree from the content store, then streams operation state. Gust's [worker protocol](../../internal/worker/wire.go) exchanges a compiler identity and typed compiler requests over standard streams. Neither a Sortie session name nor a provider command implements that service. Service compatibility and authenticated action isolation remain unverified.
+
+Local Linux x86-64 checks used the [Bazel 8.4.2 checksum](https://releases.bazel.build/8.4.2/release/bazel-8.4.2-linux-x86_64.sha256) and the [Buck2 2027-01-01 release](https://github.com/facebook/buck2/releases/tag/2027-01-01) asset digest. The latter executable reports `2026-12-31-54f31e110b1148b4b6494e076cf0fa49b7851db5`. Its help confirms that `--isolation-dir` separates project daemons and affects output paths.
+
+An offline test in a private network namespace built a C object locally with [Bazel 7.6.1](https://releases.bazel.build/7.6.1/release/bazel-7.6.1-linux-x86_64.sha256) using `--noenable_bzlmod` and a genrule. With Bazel 8.4.2 the same isolated test needed external `rules_cc` in WORKSPACE mode or `platforms` from a registry in module mode. Neither was available offline. Buck2 built a custom Starlark action using `--local-only` without fetching a prelude. Buck2's daemon stayed inside its own namespace.
+
 ## Worker greetings
 
 Read 2027-01-01. [RFC 9113 §3.4](https://www.rfc-editor.org/rfc/rfc9113.html#section-3.4) describes how HTTP/2 clients can send frames before receiving a peer's preface while still respecting its subsequent settings. Gust has its own framing. The relevant question is when the receiver owns a window and which data can precede verification.

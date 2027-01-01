@@ -41,6 +41,7 @@ audience: users, operators, contributors
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
+| Native Bazel and Buck2 actions | [Client verification](reports/native-clients.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | Go archive and binary parity on Sortie | [Go package measurements](reports/go-builds.md) |

@@ -28,6 +28,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
 | `gust go` | [Distribute supported Go builds](../cookbook/traditional.md#go-packages) with an existing `-trimpath`. Pass other commands to Go |
+| `gust bazel`, `gust buck2` | [Delegate to the installed client](../designs/providers.md#bazel-and-buck2). Preserve native caches, execution platforms, startup flags and target arguments. Gust workers do not serve the Remote Execution API |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust hare build` | [Cache Hare compiler outputs](../cookbook/traditional.md#hare) and send eligible `harec` and QBE misses to workers. Other `gust hare` subcommands run locally |
 | `gust c3c` | [Cache supported C3 programs and objects](../cookbook/traditional.md#c3) and offer portable objects to enrolled workers with `GUST_ROUTE=remote` |
@@ -100,6 +101,8 @@ For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when
 Tested on Zig 0.17.1 and 0.16.0. `hit` = cache restore; `local` = Gust-driven local compile; `pass` = delegated to Zig with `reason`.
 
 For `gust zig build` on Linux x86-64, a direct Zig 0.17.1 installation can [bootstrap Maker](../designs/hot-path.md#first-maker-compilation) with its self-hosted backend on first use. Project backend, optimization and target choices stay unchanged. Explicit runner, library and debug selections keep their usual paths. A failed bootstrap returns to Zig discovery before the graph starts.
+
+For Bazel and Buck2, `pass` describes delegation of the whole invocation and `command` identifies the client. Gust's `--local` and `--no-cache` cannot disable a client's own executor or cache. Use native logs to determine where actions ran.
 
 Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinks, out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 

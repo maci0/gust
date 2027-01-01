@@ -69,6 +69,8 @@ var commands = []command{
 	{name: "bitbake", about: "Run BitBake with its own task environment", tool: true},
 	{name: "cargo", about: "Run Cargo with sccache", tool: true},
 	{name: "go", about: "Run Go with package workers", tool: true},
+	{name: "bazel", about: "Run Bazel with its native cache and executor", tool: true},
+	{name: "buck2", about: "Run Buck2 with its native execution platform", tool: true},
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},
 	{name: "hare", about: "Run Hare with verified compiler caching and workers", tool: true},
 	{name: "c3c", about: "Cache C3 programs and distribute selected objects", tool: true},
