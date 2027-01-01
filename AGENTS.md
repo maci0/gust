@@ -11,6 +11,8 @@ Gust means **Give Us Spare Threads**. Zig is the first priority: prefix an ordin
 
 **Document the whole experiment.** Before benchmarking, record the question, prior implementation, comparison metric, planned repetitions, environment, workload, cache state and acceptance checks. The [worker cache comparison](docs/reports/worker-cache-discovery.md) has an explicit 100-pair commitment. Keep it visible in `make plan` until the full evidence and public report are verified.
 
+**Prove the intended path before measuring it.** Every distribution experiment must declare its routing mode, observable workload and success criteria in advance. Require a machine-checked pilot on each revision before the full run. For automatic distributed compilation, verify ordinary defaults and count successful uncached remote compiler actions by distinct enrolled worker. Reservations, lookups, cache hits, forced routes and simulated workers cannot establish this. Check the measured cohort again in the runner and publication CI. Retain local-only trials and failed pilots. Never select trials by hit rate or speed. Label any sample that misses the criteria as inconclusive and keep the task open.
+
 **Do not stop while authorized tasks remain open.** Releases, passing checks, and context changes are checkpoints. Mark tasks complete only with linked evidence.
 
 **Write new instructions down before acting on them:** requirements in the brief, rules here, tasks in the plan, and designs in [docs/designs](docs/INDEX.md#designs). Write and push a design before features that change behavior or span packages. For documentation requests, do them first, edit with a visible edit tool (never a script), confirm the push, and reply with the commit link.
