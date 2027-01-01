@@ -119,7 +119,7 @@ Workers also accept [selected stripped release-mode C objects](../designs/zig-wo
 
 For local C compilation on Linux, Gust tracks [quoted include macros](../designs/zig-c-code.md#header-operands) defined in source or with `-D`. Adding a file beside the including source or in an earlier search directory invalidates a hit. A path used only as a string creates no dependency. Unresolved names, conflicting definitions and computed operands produce a `local` event with a reason and leave the result uncached.
 
-Gust [tracks header aliases](../designs/zig-c-code.md#header-paths-and-aliases) because `#pragma once` can process two identical copies differently from two names for one file. A `..` component in a header operand leaves the compilation uncached. Explicit C inputs and search directories with `..` pass through to Zig. Runtime paths such as `$ORIGIN/../lib` keep their original spelling and eligibility.
+Gust [tracks header aliases](../designs/zig-c-code.md#header-paths-and-aliases) because `#pragma once` can process two identical copies differently from two names for one file. Leading parents such as `../config.h` require the actual lookup to agree with the cleaned path for each file found. Interior parents such as `sub/../config.h` leave the compilation uncached. Explicit C inputs and search directories with `..` pass through to Zig. Runtime paths such as `$ORIGIN/../lib` keep their original spelling and eligibility.
 
 On misses with C, C++ or assembly sources, Gust gives Zig a fresh local compiler cache. This prevents a [previous manifest](../research/zig-c-inputs.md#a-shadow-with-zigs-cache-retained) from hiding a new header. The global tool cache and requested output locations are unchanged.
 

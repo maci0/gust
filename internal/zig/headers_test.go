@@ -253,6 +253,36 @@ func TestUncertainHeaderOperands(t *testing.T) {
 	}
 }
 
+func TestHeaderParentResolution(t *testing.T) {
+	dir := scratch(t)
+	put(t, dir, "src/arch/a.c", "#include \"../../config.h\"\n")
+	put(t, dir, "config.h", "#define CONFIG 1\n")
+	put(t, dir, "other/config.h", "#define CONFIG 2\n")
+	if err := os.MkdirAll(filepath.Join(dir, "other/base/child"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	p, err := foreignPlan(t, dir, "build-obj", "src/arch/a.c", "-Isub/child")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Foreign.Search = p.Foreign.Search[:1]
+	facts, err := observed(t, p, "", "src/arch/a.c", "config.h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(facts, func(f Fact) bool {
+		return f.Path == dir+"/sub/child/../../config.h" && f.Hash == ""
+	}) {
+		t.Fatal("missing search path was cleaned before lookup")
+	}
+	if err := os.Symlink("other/base", filepath.Join(dir, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := observed(t, p, "", "src/arch/a.c", "config.h"); err == nil {
+		t.Fatal("a parent crossed a directory symlink")
+	}
+}
+
 func TestMacroBudget(t *testing.T) {
 	o := observer{definitions: maxFacts - 1, macros: map[string]string{}}
 	if err := o.directives([]byte("#define SAME 1\n#define SAME 1\n"), "src", false); err == nil {

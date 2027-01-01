@@ -99,7 +99,7 @@ func TestRetainedCManifestShadow(t *testing.T) {
 func TestCHeaderIdentity(t *testing.T) {
 	const header = "#pragma once\n#ifdef VALUE\n#undef VALUE\n#define VALUE 2\n#else\n#define VALUE 1\n#endif\n"
 	const answer = "int answer(void) {return VALUE;}\n"
-	for _, mode := range []string{"hardlink", "symlink", "copy", "parent"} {
+	for _, mode := range []string{"hardlink", "symlink", "copy", "parent", "leading-parent"} {
 		t.Run(mode, func(t *testing.T) {
 			zig := setupCObject(t)
 			must := func(err error) {
@@ -113,12 +113,23 @@ func TestCHeaderIdentity(t *testing.T) {
 				must(os.Remove("b.h"))
 				write("b.h", header)
 			}
-			if mode == "parent" {
+			args := []string{"build-obj", "-OReleaseSmall", "-fstrip", "-femit-bin=main.o"}
+			source := "main.c"
+			switch mode {
+			case "parent":
 				write("optional.h", "")
-				write("main.c", "#if __has_include(\"sub/../optional.h\")\n#define VALUE 2\n#else\n#define VALUE 1\n#endif\n"+answer)
+				write(source, "#if __has_include(\"sub/../optional.h\")\n#define VALUE 2\n#else\n#define VALUE 1\n#endif\n"+answer)
 				change = func() { must(os.Mkdir("sub", 0700)) }
-			} else {
-				write("main.c", "#include \"a.h\"\n#include \"b.h\"\n"+answer)
+			case "leading-parent":
+				must(os.Mkdir("src", 0700))
+				must(os.Mkdir("inc", 0700))
+				source = "src/main.c"
+				args = append(args, "-Iinc/sub")
+				write("inc/optional.h", "")
+				write(source, "#if __has_include(\"../optional.h\")\n#define VALUE 2\n#else\n#define VALUE 1\n#endif\n"+answer)
+				change = func() { must(os.Mkdir("inc/sub", 0700)) }
+			default:
+				write(source, "#include \"a.h\"\n#include \"b.h\"\n"+answer)
 				write("a.h", header)
 				switch mode {
 				case "hardlink":
@@ -133,7 +144,7 @@ func TestCHeaderIdentity(t *testing.T) {
 					}
 				}
 			}
-			args := []string{"build-obj", "main.c", "-OReleaseSmall", "-fstrip", "-femit-bin=main.o"}
+			args = append(args, source)
 			object := func() []byte {
 				data, err := os.ReadFile("main.o")
 				must(err)

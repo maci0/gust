@@ -117,8 +117,12 @@ func parentTraversal(path string) bool {
 }
 
 func headerName(name string) bool {
+	rest := name
+	for strings.HasPrefix(rest, "../") {
+		rest = rest[3:]
+	}
 	// On Linux a backslash inside a header name is a literal path byte.
-	return name != "" && len(name) < 256 && utf8.ValidString(name) && !parentTraversal(name) &&
+	return rest != "" && len(name) < 256 && utf8.ValidString(name) && !parentTraversal(rest) &&
 		!strings.ContainsAny(name, "\x00\r\n") && !strings.HasSuffix(name, "\\")
 }
 

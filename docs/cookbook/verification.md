@@ -36,7 +36,7 @@ The [retained-cache test](../../internal/app/cobject_test.go) seeds a Zig manife
 scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/app -run '^TestRetainedCManifestShadow$' -count=1
 ```
 
-Check [header identity](../../internal/app/cobject_test.go) with fresh Zig project caches and a retained Gust store. Each change between linked and separate headers must match fresh plain Zig, then replay from Gust. The `sub/../optional.h` existence test must compile locally each time, including after creating `sub`.
+Check [header identity](../../internal/app/cobject_test.go) with fresh Zig project caches and a retained Gust store. Each change between linked and separate headers must match fresh plain Zig, then replay from Gust. The `sub/../optional.h` existence test must compile locally each time. The `../optional.h` probe must detect a new search directory and hit on replay.
 
 ```sh
 for compiler in zig zig16; do

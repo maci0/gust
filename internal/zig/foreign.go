@@ -407,6 +407,11 @@ func look(path string, known *Fact) (Fact, error) {
 		now.Hash = notFile
 		return now, nil
 	}
+	if parentTraversal(path) {
+		if real, err := filepath.EvalSymlinks(path); err != nil || real != filepath.Clean(path) {
+			return now, errors.New("ambiguous header parent path")
+		}
+	}
 	stamp := store.StampOf(info)
 	now.id = fileID{stamp.Dev, stamp.Ino}
 	if known != nil && known.Hash != "" && known.Stamp == stamp {
@@ -575,6 +580,13 @@ func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[
 			}
 		}
 		for dir := range dirs {
+			if strings.HasPrefix(name, "../") {
+				// The directory must exist for the original lookup, even
+				// when Join would cancel it against the first parent.
+				if err := o.probe(dir + "/" + name); err != nil {
+					return nil, err
+				}
+			}
 			if err := o.probe(filepath.Join(dir, name)); err != nil {
 				return nil, err
 			}
@@ -594,7 +606,7 @@ func (p Plan) Observe(t Tool, r Report, log []byte, start time.Time, before map[
 
 // library reports whether the request already covers a file of Zig itself.
 func (o *observer) library(path string) bool {
-	return strings.HasPrefix(path, o.t.Lib+"/")
+	return strings.HasPrefix(path, o.t.Lib+"/") && !parentTraversal(path)
 }
 
 // file notes a file that the result used.
