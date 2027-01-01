@@ -25,10 +25,7 @@ func nativeShim(t *testing.T) string {
 	return shim
 }
 
-// Exercise argv[0] dispatch in the real native payload. A fake wrapper
-// records exactly which compiler it received and replaces itself with it.
-// Both stages must see a clean environment and the compiler must keep the
-// original PID, argument boundaries, stdio and exit status.
+// Verify real native shim argv[0] dispatch: clean env, original PID, arg boundaries, stdio, and exit status.
 func TestNativeDelegation(t *testing.T) {
 	shim := nativeShim(t)
 	f := setup(t)

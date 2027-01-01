@@ -7,45 +7,28 @@ date: 2026-12-31
 
 # Caching Zig programs that use C
 
-**A new checkout of a small Zig program with two C files builds in 50 ms instead of 820 ms, and the public zstd package in 0.13 instead of 2.5 seconds.** Four public packages of C libraries were restored completely and byte for byte.
+**Clean rebuilds dropped from 827 to 49 ms on a 2-file C+Zig program and from 2.5 to 0.13 s on zstd; all four public C packages restored byte-for-byte.**
 
 ## Results
 
 | Project | Zig | Build | Zig alone | With Gust |
 | --- | --- | --- | ---: | ---: |
-| Program with two C files and the C library | 0.17.1 | New checkout | 827 ms | **49 ms** |
-| The same | 0.17.1 | Nothing changed | 18.3 ms | **15.4 ms** |
-| [lz4](https://github.com/allyourcodebase/lz4), 1 compilation | 0.17.1 | New checkout | 2,191 ms | **61 ms** |
-| [zstd](https://github.com/allyourcodebase/zstd), 10 compilations | 0.17.1 | New checkout | 2,473 ms | **129 ms** |
-| [libpng](https://github.com/allyourcodebase/libpng), 2 compilations | 0.16.0 | New checkout | 1,438 ms | **993 ms** |
-| [libxml2](https://github.com/allyourcodebase/libxml2), 3 compilations | 0.16.0 | New checkout | 2,467 ms | **1,109 ms** |
+| 2 C files + libc | 0.17.1 | Clean | 827 ms | **49 ms** |
+| Same | 0.17.1 | Unchanged | 18.3 ms | **15.4 ms** |
+| [lz4](https://github.com/allyourcodebase/lz4) (1 compile) | 0.17.1 | Clean | 2,191 ms | **61 ms** |
+| [zstd](https://github.com/allyourcodebase/zstd) (10 compiles) | 0.17.1 | Clean | 2,473 ms | **129 ms** |
+| [libpng](https://github.com/allyourcodebase/libpng) (2 compiles) | 0.16.0 | Clean | 1,438 ms | **993 ms** |
+| [libxml2](https://github.com/allyourcodebase/libxml2) (3 compiles) | 0.16.0 | Clean | 2,467 ms | **1,109 ms** |
 
-Every compilation of the four packages came from the cache. For the last two, the rest of the time is Zig 0.16 compiling `build.zig`, which [Gust cannot cache](../architecture/build.md#the-build-script) in that version. All installed files were identical to those of Zig alone.
-
-The first build with Gust takes 8 to 28% longer than Zig alone, because Gust hashes everything the result depends on. zstd took 2.7 instead of 2.5 seconds and libpng 1.8 instead of 1.4.
+All package compiles hit Gust's cache; remaining time on 0.16.0 is uncached `build.zig` compilation ([build.md](../architecture/build.md#the-build-script)). Cold first builds added 8–28% hashing overhead (zstd 2.7 vs 2.5 s; libpng 1.8 vs 1.4 s).
 
 ## What the public packages revealed
 
-Three problems did not show up in the generated project:
+Three gaps found and fixed with tests:
+- C-only Zig modules without a `.zig` file fell back to Zig.
+- Module-level macros arrived outside C flags (also destabilizing downstream cache dirs until the static lib itself cached).
+- Linked static libraries appeared in Zig's read list and failed header scanning.
 
-- Packages of C libraries use Zig modules without a Zig file. Gust returned them to Zig.
-- Macros for a whole module arrive outside the list of C options. Gust returned those too.
-- Zig lists a linked static library among the files it read. Gust searched it for header names and could not store what it found.
+## Setup, limits & reproduce
 
-All are fixed and have a test. The second one also affected programs that link such a library. Zig gives the library another cache directory in each clean build, so their arguments changed. With the library in Gust's cache, its directory stays the same.
-
-## Setup
-
-An AMD Ryzen 9 7950X with 32 hardware threads, no workers and optimization turned off. "New checkout" means that `.zig-cache` and `zig-out` were deleted before the build. The small program was built three to five times per tool, and the table shows medians. The packages were built once or twice in a sandbox without network access or a home directory.
-
-## Limits
-
-These are small samples from one computer. Zig's Debug builds are not reproducible for every program, so equal bytes can be expected only where two plain builds agree. The [design](../designs/zig-c-code.md#what-stays-with-zig) lists what is not cached.
-
-## Reproduce
-
-The [checker](../cookbook/verification.md) builds a similar program and compares it with Zig alone.
-
-```sh
-make ccodecheck
-```
+32-thread Ryzen 9 7950X, no workers, debug mode; "Clean" deletes `.zig-cache` and `zig-out` (3–5 medians for small program; 1–2 sandboxed offline runs for packages). Small single-host samples; Zig debug builds match byte-for-byte only where plain Zig is deterministic ([exclusions](../designs/zig-c-code.md#what-stays-with-zig)). Verify via `make ccodecheck` ([verification.md](../cookbook/verification.md)).

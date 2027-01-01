@@ -6,13 +6,13 @@ audience: users, contributors
 
 # Gust implementation plan
 
-Gust means **Give Us Spare Threads**. Prefix a normal command with `gust`. The [brief](../brief.md) records the owner's requirements. This page turns them into tasks with acceptance checks. Preserve the project's build graph, compiler, linker, targets, flags, exit status, diagnostics and tests. Reuse successful compilations locally. Schedule independent misses on trusted Sortie workers and recover locally if a machine disappears. Keep the tool useful with zero workers. Zig comes first.
+Gust (**Give Us Spare Threads**) turns [the brief](../brief.md) into ordered tasks with acceptance checks. Prefix builds with `gust` while preserving build graph, compiler, linker, targets, flags, exit status, diagnostics, and tests; cache locally, distribute independent misses to trusted Sortie workers with local fallback, and remain useful with zero workers. **Zig first.**
 
 ## Milestones
 
-Work through these in order. Each one ends in a verified release. The version numbers are targets, and a smaller release can ship in between. Do not wait for a milestone to push tested work.
+Target releases in priority order (push tested work immediately; intermediate releases allowed):
 
-| Release | What users get | Tasks | Design | Done when |
+| Release | Scope | Tasks | Design | Done when |
 | --- | --- | --- | --- | --- |
 | **0.6.0** Everyday use | Update, doctor, cache care, completion, fast repeat connections and automatic routing | **Self-describing command line**, **Operational path**, **Install and update**, **Human and agent experience**, **Release checks**, **Local and remote scheduling** | [Command line](../designs/cli.md) · [Scheduling](../designs/scheduling.md) · [Sessions](../designs/sessions.md) · [Install](../designs/install.md) | A new user can install, build, connect workers and update by following the README alone |
 | **0.7.0** Less overhead | Warm builds start faster, transfers shrink and workers run multiple jobs | **Efficient transfers and routing**, **Parallel worker streams**, **Zig startup**, **Hot cache**, **Coordinator overhead** | [Zig workers](../designs/zig-workers.md) · [Worker slots](../designs/worker-slots.md) · [Hot path](../designs/hot-path.md) | Warm builds use less time and CPU than 0.6.0 |
@@ -28,77 +28,40 @@ Work through these in order. Each one ends in a verified release. The version nu
 
 ### Next steps
 
-For 0.6.0, in this order:
-
-1. ~~Install public releases with `curl`, without a checkout or GitHub login.~~ Done.
-2. ~~Give `gust update` the same public route, with the GitHub CLI as the fallback.~~ Done.
-3. ~~Add `gust schema`, JSON errors, suggestions, `--dry-run` and `version --json`.~~ Done.
-4. ~~Repeat the worker steps on the four allocated VMs, including `gust workers disconnect`.~~ Done.
-5. ~~Add local slots, overflow to workers, and let an idle client overtake busy workers.~~ Done as `GUST_ROUTE=auto`.
-6. ~~Compare the routes with paired builds on the VMs, then make `auto` the default.~~ Done. See the [measurements](../reports/routing.md).
-7. ~~Hash each shared source once per build.~~ Done.
-8. ~~Tag, publish and check the released files.~~ Done.
-9. ~~Install 0.6.0 over an existing 0.5.0, and test `gust update` with the published files.~~ Done, including a rollback to 0.5.0.
-
-For 0.7.0, in this order:
-
-1. ~~Remember `zig env`, the CPU query and the build runner under complete keys.~~ Done on Linux. See the [measurements](../reports/startup.md).
-2. ~~Skip restoring outputs that are already correct.~~ Done. See the [measurements](../reports/outputs.md).
-3. ~~Measure copy-on-write clones for a first restore.~~ Done on Linux, with a normal copy wherever the file system cannot clone.
-4. ~~Cache the compiled `build.zig`.~~ Done for Zig 0.17 on Linux. It was the largest remaining cost of a build with an empty project cache.
-5. ~~Bring the Rust workers forward, with a default that never makes Cargo slower.~~ Done.
-6. ~~Compare cached builds with Zig alone again.~~ Done. See the [measurements](../reports/warm-builds.md).
-7. ~~Free workers whose client was killed.~~ Done with a [heartbeat](../designs/large-fleets.md).
-8. Record CPU, memory and I/O against 0.6.0 and publish the report. This moves to 0.10.0 as **Resource evidence**.
-
-For 0.8.0, in this order:
-
-1. ~~Cache Zig compilations with C files on the client.~~ Done on Linux. See the [measurements](../reports/zig-c-code.md).
-2. ~~Cache compilations with system libraries on the client.~~ Done.
-3. ~~Store local Rust results, keep sessions between Cargo builds and send links from Ubuntu.~~ Done. See the [measurements](../reports/rust-rebuilds.md).
-
-For 0.9.0, in this order:
-
-1. ~~Compile C and C++ with GCC on workers.~~ Done. See the [measurements](../reports/cpp-workers.md).
-2. ~~Cache Cosmopolitan builds.~~ Done.
-3. ~~Send only what changed.~~ Done. See the [measurements](../reports/wire.md).
-4. ~~Check that builds are reproducible, and run that check for every push.~~ Done.
-5. ~~Review the contributed changes for stale results, and fix what the review finds.~~ Done, with a test for each case.
-
-For 0.10.0, in this order:
-
-1. Write the generated Zig project and its coverage table.
-2. Survey more public Zig projects, and rank what still falls back to Zig by lost time. The first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed).
-3. Send Zig compilations with C files for an explicit target to workers.
-4. Cache `translate-c` steps, which replace `@cImport` in Zig 0.17.
-5. Add cache limits for workers.
-
-More work on C, C++ and Rust follows after that. **Zig stays first.**
+- **0.6.0 (done):** unauthenticated `curl` installer & `gust update` (`gh` fallback), `gust schema`/JSON errors/suggestions/`--dry-run`/`version --json`, 4-VM `workers disconnect`, `GUST_ROUTE=auto` + live [routing measurements](../reports/routing.md), per-build shared source hashing, 0.6.0 release + upgrade/rollback check over 0.5.0.
+- **0.7.0 (done except resource report → 0.10.0):** Linux startup memoization ([startup.md](../reports/startup.md)), skip unchanged outputs ([outputs.md](../reports/outputs.md)), Linux reflinks, Zig 0.17 `build.zig` cache, auto-routed Rust workers, [warm build report](../reports/warm-builds.md), worker silence timeout ([large-fleets.md](../designs/large-fleets.md)).
+- **0.8.0 (done):** Linux client Zig C-source & system-lib caching ([zig-c-code.md](../reports/zig-c-code.md)), local Rust library caching, kept Cargo sessions, Ubuntu/Debian GCC Rust links ([rust-rebuilds.md](../reports/rust-rebuilds.md)).
+- **0.9.0 (done):** GCC C/C++ workers ([cpp-workers.md](../reports/cpp-workers.md)), Cosmopolitan caching, delta wire transfers ([wire.md](../reports/wire.md)), CI reproducibility checks, stale-cache audit fixes + tests.
+- **0.10.0 (next, Zig first):**
+  1. Build generated Zig project + coverage table.
+  2. Survey more public Zig projects to rank fallback time (first four [found three gaps](../reports/zig-c-code.md#what-the-public-packages-revealed)).
+  3. Distribute explicit-target Zig C-code builds.
+  4. Cache Zig 0.17 `translate-c` steps.
+  5. Add worker cache limits.
 
 ### Risks
 
-| Risk | Response |
+| Risk | Mitigation |
 | --- | --- |
-| A shortcut returns a stale result | Each remembered value gets a complete key and an invalidation test before it ships |
-| Workers make a build slower | Scheduling compares routes. `--local` always works |
-| A test overloads the development machine | [Enforced resource limits](../cookbook/headless.md#resource-limits) |
-| The allocated machines disappear | Every protocol check also runs offline. Nothing important lives on a worker |
-| A new Zig version changes its protocol | Unknown versions run uncached. Add support behind the same compatibility checks |
-| Hosted release checks are unavailable | The [local release process](../../RELEASES.md) performs the same verification |
+| Stale cache hit | Complete keys + invalidation tests before shipping |
+| Workers slow builds | Local-first scheduling + `--local` escape hatch |
+| Runaway test OOM | [Headless resource limits](../cookbook/headless.md#resource-limits) |
+| Ephemeral test VMs | Offline protocol suites; nothing durable on workers |
+| Breaking Zig protocol | Unknown versions stay uncached until verified |
+| Unavailable hosted CI | [Local release process](../../RELEASES.md) runs identical verification |
 
 ## Work queue
 
-Use `make plan` at the start of work, after each checkpoint and after restoring context. Pick the next open item, update its code, tests and documentation together, then commit and push that unit. Keep going through the queue after releasing. The checkboxes below are the durable state of this implementation, including work in the current session. Mark an item complete only with linked evidence. Record a blocked dependency alongside the affected item and continue independent work.
+Run `make plan` at session start, after every checkpoint, and on context resume. Finish code, tests, and docs per task, commit and push, and mark `[x]` only with linked evidence.
 
 ### 1. Compiler boundary and correctness
 
-- [x] **Language split**. Use one small universal Zig shim for every frequent invocation and a Go coordinator and worker in one release binary. Retain a Go fallback. The [boundary decision](../decisions/0001-compiler-boundary.md), [language decision](../decisions/0002-implementation.md) and [eight measured combinations](../reports/engines.md) explain the split.
-- [x] **Zig first**. Intercept `gust zig build`, direct compile, test and run commands on 0.17.1 and 0.16.0. Keep the build runner local. Verify graph dependencies, cache invalidation, native execution, error status and cross-target artifacts in [real compiler checks](../cookbook/verification.md).
-- [x] **Verified input and output cache**. Key compiler identity, target, options, imports and embedded files. Stage complete outputs, validate hashes, discard overlapping edits and pass unsupported work to Zig. See [architecture](../architecture/build.md) and [the fleet fixture](../cookbook/fleet.md).
-- [ ] **Project coverage**. [Design](../designs/project-coverage.md). Exercise a larger multi-module Zig project with generated sources, tests, a library and consumer, and independent artifacts. Compare with a direct build. Track exact accelerated and deferred actions, edits, deleted outputs, diagnostics, paths with spaces, concurrency and foreign object formats.
-
-- [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). Cache Zig compilations that include C files on the client, then [run them on workers](../designs/zig-workers.md#2-c-sources-and-cimport). Key every header, flag and bundled C library source. Test changed, added, removed and shadowed headers. **Done on Linux clients**, with [measurements](../reports/zig-c-code.md) and a [checker](../../scripts/ccodecheck/main.go). **Next:** workers for explicit targets, `translate-c` steps and macOS clients.
-- [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md). Cache compilations that link system libraries on the client only. The [checker](../../scripts/ccodecheck/main.go) replaces a library and compares every file the compiler opens with the notes. [Tests](../../internal/zig/foreign_test.go) cover search paths, linker scripts and missing files.
+- [x] **Language split**. Universal Zig shim + Go coordinator/worker in one binary (with Go fallback); see [ADR 0001](../decisions/0001-compiler-boundary.md), [ADR 0002](../decisions/0002-implementation.md), and [engines.md](../reports/engines.md).
+- [x] **Zig first**. Intercept `gust zig build`, direct compile, test, and run on Zig 0.17.1 and 0.16.0 with local build runner and [verification checks](../cookbook/verification.md).
+- [x] **Verified input and output cache**. Key compiler, target, flags, imports, and embeds; verify outputs, reject concurrent edits, pass through unsupported work ([build.md](../architecture/build.md), [fleet.md](../cookbook/fleet.md)).
+- [ ] **Project coverage**. [Design](../designs/project-coverage.md): multi-module Zig project with codegen, tests, libs, edits, diagnostics, spaces, concurrency, and foreign object checks comparing plain vs Gust with fixed coverage counts.
+- [ ] **Zig with C sources**. [Design](../designs/zig-c-code.md). **Done on Linux clients** ([zig-c-code.md](../reports/zig-c-code.md), [ccodecheck](../../scripts/ccodecheck/main.go)). **Next:** explicit-target [workers](../designs/zig-workers.md#2-c-sources-and-cimport), `translate-c`, and macOS clients.
+- [x] **Zig with system libraries**. [Design](../designs/zig-c-code.md): client-only system-lib caching verified by [ccodecheck](../../scripts/ccodecheck/main.go) and [foreign_test.go](../../internal/zig/foreign_test.go) (search paths, linker scripts, negative paths).
 
 ### 2. Sortie distribution
 
@@ -119,14 +82,14 @@ Use `make plan` at the start of work, after each checkpoint and after restoring 
 
 ### 3. Performance and resource use
 
-The stretch targets are **10,000× lower wall time** and **99% lower resource use**. Always name the comparison, workload and resource. A faster microbenchmark cannot establish a faster build. A cache hit that sends zero bytes says nothing about peak memory. Publish the actual ratios, including regressions and misses. Never trade away source checks, diagnostics or tests to meet a number.
+Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify workload, baseline, and resource; publish regressions too; never weaken verification.
 
-- [ ] **Go 1.27**. The complete changelog has been [reviewed](../research/go-1.27.md). The version pin, SIMD and leak checks are done. **Remaining:** the open items on the [Go adoption page](go.md).
-- [ ] **Zig startup**. [Design](../designs/hot-path.md). Measure compiler discovery, native CPU probing, fingerprint scans, Maker, shim dispatch and parallelism separately. Check exact target and CPU feature parity on both supported lines. Preserve cold builds and cache invalidation after changing the compiler or its library. **Done:** the CPU query runs alongside `zig env`, which cut a warm object build from 11.4 to 8.6 ms. On Linux, later builds then reuse all startup answers, and the toolchain check uses several threads. That cut the object to 3.9 ms and a warm graph to 8.9 ms. See the [first](../reports/native.md) and [second measurements](../reports/startup.md) and the [invalidation tests](../../internal/zig/startup_test.go). **Next:** give macOS its own key.
-- [ ] **Hot cache**. [Design](../designs/hot-path.md). Profile hashing, source scanning, manifest handling, staging and restoration. Reduce repeated reads, allocations and writes. Verify digest corruption, concurrent edits, symlinks, hard links, mismatched modes, deleted files and output isolation. Never use a writable hard link into the cache. **Done:** correct outputs [stay in place](../../internal/store/restore.go), with [tests for edits, replacements and symlinks](../../internal/store/restore_test.go). A first restore clones large files where the file system can. **Next:** profile again with the resource report.
-- [x] **SIMD**. The Zig source scanner uses Go 1.27's vector instructions and is about 42 times faster, with a table as the portable fallback. See the [decision](../decisions/0004-simd-scanner.md), the [report](../reports/scanner.md) and the [equivalence tests](../../internal/zig/scan_test.go). Go already accelerates hashing and byte search. Look for further candidates in profiles as part of **Hot cache**.
-- [ ] **Coordinator overhead**. [Design](../designs/hot-path.md). Count processes, file reads and system calls per warm action. Remove work repeated between actions of the same build. Preserve the final input check. **Done:** a [shared table](../../internal/zig/shared.go) reads each source once per build, with [invalidation tests](../../internal/zig/shared_test.go). **Next:** count the remaining processes and system calls.
-- [ ] **Resource evidence**. Run alternating paired comparisons with a released baseline, ordinary compilers and candidate. Cover cold, warm, edited and distributed builds. Measure elapsed and CPU time, peak resident memory, disk I/O, allocation counts and transfers where available. Save sanitized results with hardware, versions, sample counts and limits.
+- [ ] **Go 1.27**. [go-1.27.md](../research/go-1.27.md) reviewed; pin, SIMD, and leak checks done. **Remaining:** open items in [go.md](go.md).
+- [ ] **Zig startup**. [Design](../designs/hot-path.md). **Done:** parallel CPU query (11.4→8.6 ms warm obj, [native.md](../reports/native.md)), Linux startup memoization + parallel toolchain walk (3.9 ms obj / 8.9 ms graph, [startup.md](../reports/startup.md), [startup_test.go](../../internal/zig/startup_test.go)). **Next:** macOS key.
+- [ ] **Hot cache**. [Design](../designs/hot-path.md). **Done:** skip unchanged outputs ([restore.go](../../internal/store/restore.go), [restore_test.go](../../internal/store/restore_test.go)) and Linux reflinks (no hard links into cache). **Next:** re-profile with resource report.
+- [x] **SIMD**. ~42× faster AVX2 Zig source scanner with table fallback ([ADR 0004](../decisions/0004-simd-scanner.md), [scanner.md](../reports/scanner.md), [scan_test.go](../../internal/zig/scan_test.go)).
+- [ ] **Coordinator overhead**. [Design](../designs/hot-path.md). **Done:** per-build [shared source table](../../internal/zig/shared.go) + [shared_test.go](../../internal/zig/shared_test.go). **Next:** count remaining processes and syscalls.
+- [ ] **Resource evidence**. Paired baseline/plain/candidate runs across cold, warm, edit, and distributed builds measuring wall/CPU time, peak RSS, disk I/O, allocs, and wire bytes (sanitized with hardware, versions, sample counts, limits).
 
 ### 4. Make, CMake, Ninja, C and C++
 
@@ -143,13 +106,13 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 ### 5. More compilers
 - [ ] **Stock Rebrew workers**. Preserve the existing Rebrew project and runner settings through `gust cmake` and `gust rebrew verify`. The [stock OCI check](../reports/rebrew.md#stock-runtime-boundary) covers both commands with a synthetic frontend and proves that Wine's shared prefix lock serializes CMake dispatch. Find an execution boundary that preserves native fallback and allows concurrent dispatch, then qualify real worker placement before a full Guild comparison.
 
-- [ ] **Go builds**. `go build` accepts a tool wrapper with `-toolexec` and an external cache with `GOCACHEPROG`. Send `compile` and `asm` steps with the sources, embedded files and export data named by their import configuration. Go's own cache, `cgo` steps and the final link stay on the client. Compare archives and executables with a plain build.
-- [ ] **C3 builds**. `c3c` compiles all modules of a program in one process, so there is no command per source file to send. First cache a whole program by its sources, libraries, project file and compiler. Then test whether `compile-only` with `--emit-only` can split large programs across workers without changing the objects.
-- [ ] **Fil-C builds**. Its compiler is based on Clang and brings its own C library and runtime. Support it after Clang workers, with the compiler, its headers and runtime sent by hash. Never mix its objects with those of another compiler.
-- [ ] **Hare builds**. `hare build` runs `harec`, `qbe`, the assembler and the linker as separate commands and has its own cache. Find out whether its tool variables can select a wrapper, then send the compile steps with the module's sources and type definitions.
-- [ ] **Build tool support**. Support these tools, or explain in the [wrapper guide](../cookbook/traditional.md) why one cannot gain from Gust. Each tool needs a public example or redistributable fixture, a comparison with its plain build and a traced reason for every step that stays local.
+- [ ] **Go builds**. Distribute `compile`/`asm` via `-toolexec` (and `GOCACHEPROG`) using importcfg sources/embeds/exports while keeping Go cache, `cgo`, and link local; compare archives/binaries.
+- [ ] **C3 builds**. Whole-program caching by sources/libs/project/compiler, then evaluate `compile-only --emit-only` distribution.
+- [ ] **Fil-C builds**. After Clang workers, ship Fil-C compiler/headers/runtime by hash (strictly isolated from Clang objects).
+- [ ] **Hare builds**. Investigate tool variables for wrapping `harec`/`qbe`/`as` with module sources and typedefs.
+- [ ] **Build tool support**. Support or document non-applicability in [traditional.md](../cookbook/traditional.md) with public fixtures, plain comparisons, and traced local reasons:
 
-  | Tools | Route to workers |
+  | Tools | Route |
   | --- | --- |
   | Zig, Cargo, Make, CMake, Ninja | In use for the languages listed in the [wrapper guide](../cookbook/traditional.md) |
   | Autotools, Meson, SCons | Compiler names on `PATH` or in `CC` and `CXX`, as for Make. SCons starts with a clean environment and needs its own setting |
@@ -166,24 +129,24 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 
 ### 6. Cargo and Rust
 
-- [x] **Compiler wrapper**. Select sccache for `gust cargo` and `gust rustc` where appropriate. Preserve explicit wrappers and incremental builds. Verify with [installed tools](../cookbook/traditional.md).
-- [ ] **Direct Rust workers**. [Design](../designs/rust-workers.md). Keep Cargo in charge and run build scripts locally. The first change covers reachable externs, generated files, native archives, automatic handling of incremental profiles, the client's compiler and consumers of locally linked proc macros. Support saving an explicit compiler with the worker enrollment for clients whose system compiler requires CPU instructions the workers lack. Use metadata files wherever rustc already reads metadata, and reuse the compiler files by digest across connections. Preserve Cargo-provided compile-time values and defer reads of private client environment values. Verify artifact parity, replay, dependency and environment edits, failed compiles, worker loss and interruption. **Done:** the client compiles first and workers get the overflow, so a build with workers is [no slower than plain Cargo](../reports/rust-routing.md) by default. Libraries compiled on the client are stored too, and sessions stay open between Cargo builds. See the [measurements](../reports/rust-rebuilds.md). Links from Debian and Ubuntu clients with GCC match direct ones byte for byte. **Next:** use this cache without workers and without a higher job count, and send the sysroot libraries together with the compiler.
-- [ ] **Procedural macros and Rust links**. Supported executables, build scripts and proc macros link with the client's verified GNU driver, linker, startup files and native libraries. The [offline fixture](../cookbook/development.md) compares their bytes with direct Cargo links and checks macro loading on the client and worker. **Remaining:** compare complete workspace builds.
-- [ ] **Large Cargo workspaces**. Verify concurrent builds on eight enrolled workers. Bound per-worker compiler concurrency and memory use during LTO. Limit dependency scans and fallback compiles separately so either can proceed while the other is busy. Coordinate per-worker blob uploads and place jobs near existing inputs. Measure clean builds with cold caches and with only worker runtimes warm. Report scan and queue time, compiler and transfer time, compressed bytes, connection and toolchain setup, job counts, local reasons and wall time.
-- [ ] **Parallel Rust transfers**. Open up to four Sortie connections per worker as Rust jobs need them. Reuse idle streams and keep one scheduler and one set of worker cache and compiler locks per machine. Verify connection reuse, worker-wide limits, shared uploads and connection failure offline. Compare the transport on one worker and in an eight-worker workspace build.
+- [x] **Compiler wrapper**. Auto `sccache` for `gust cargo`/`rustc` preserving explicit wrappers and incremental builds ([traditional.md](../cookbook/traditional.md)).
+- [ ] **Direct Rust workers**. [Design](../designs/rust-workers.md). **Done:** local-first overflow ([rust-routing.md](../reports/rust-routing.md)), local library caching, kept Cargo sessions ([rust-rebuilds.md](../reports/rust-rebuilds.md)), saved portable `--rustc`, Debian/Ubuntu GCC links. **Next:** local cache without workers/high `-j` and bundled sysroot upload.
+- [ ] **Procedural macros and Rust links**. Verified GNU driver/linker/startup/lib links checked by [offline fixture](../cookbook/development.md) (including client/worker macro loading). **Remaining:** full workspace comparisons.
+- [ ] **Large Cargo workspaces**. Verify 8-worker concurrency, LTO memory/concurrency caps, independent scan/compile limits, coordinated uploads, and cold vs runtime-warm full telemetry.
+- [ ] **Parallel Rust transfers**. Up to 4 on-demand Sortie connections/worker sharing locks/cache; verify offline fault handling and 1- vs 8-worker scaling.
 
 ## Release readiness
 
-- [x] **Documentation coverage**. Keep the [brief](../brief.md), [PRD](../prds/0001-gust.md), [designs, research and templates](../INDEX.md), [configuration](../contracts/configuration.md), [trust model](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development guide](../cookbook/development.md) and [agent skill](../../skills/gust/SKILL.md) complete. [Tests](../docs_test.go) reject undocumented commands, settings, trace events, Make targets and packages.
-- [ ] **Install and update**. [Design](../designs/install.md). One command installs a public release without a checkout or login. `gust update` supports checks, pinned versions, local packages, rollback and JSON. Tests cover custom directories, damaged packages and keeping a working installation. See [the guide](../cookbook/update.md). **Remaining:** update a real installation to a published release, script the README's installation for every release, and add `gust uninstall`.
-- [x] **Diagnostics**. [`gust doctor`](../contracts/cli.md#installation-check) shows tools, versions, shim, cache and worker configuration without a network request. It has JSON output and a next step for each problem. [Tests](../../internal/app/commands_test.go) cover missing and broken tools, invalid settings and the absence of worker contact.
-- [x] **Cache care**. [`gust cache`](../contracts/cli.md#cache-maintenance) shows usage, verifies content and bounds disk use. [Tests](../../internal/store/maintain_test.go) cover corrupt records and contents, shared outputs, running builds, abandoned writes and unrelated files.
-- [ ] **Worker cache care**. Show and bound the cache on enrolled workers. Consider an automatic client limit only if it cannot delay a build.
-- [x] **Shell completion**. [Bash, Zsh and Fish scripts](../contracts/cli.md#shell-completion) come from one command table. [Tests](../../internal/app/commands_test.go) compare it with the help and dispatcher and run the Bash and Fish completions.
-- [ ] **Self-describing command line**. [Design](../designs/cli.md). `gust schema`, JSON errors with kinds and hints, suggestions, `--dry-run` and `version --json` come from one command table, with [tests](../../internal/app/commands_test.go). **Remaining:** shorten the agent skill and try the public checker for the CLI Spec.
-- [ ] **Reproducible releases**. [Design](../designs/cli.md#implementation-steps). Build twice from separate clean directories and compare the bytes. Publish a list of the components in each release.
-- [ ] **Human and agent experience**. The README, [troubleshooting](../cookbook/troubleshooting.md) and [agent skill](../../skills/gust/SKILL.md) are in place. **Remaining:** a fresh installation test that follows the README and skill exactly as written. Put quick start first in a polished README. Provide a command reference, useful aligned help and examples. Document local and gateway Sortie flows, prerequisites, privacy, direct and delegated routes, cache limits and how to verify actual execution.
-- [ ] **Release checks**. Test from a clean tagged checkout. Check native behavior and inspect foreign artifacts, checksums and provenance for all four Linux and macOS targets. Reproduce local, staging and live checks. Publish and verify the exact downloaded assets, then check the installation and update path. Record any hosted checks blocked by infrastructure.
+- [x] **Documentation coverage**. Complete handbook ([brief](../brief.md), [PRD](../prds/0001-gust.md), [INDEX](../INDEX.md), [config](../contracts/configuration.md), [trust](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development](../cookbook/development.md), [SKILL](../../skills/gust/SKILL.md)) enforced by [docs_test.go](../docs_test.go).
+- [ ] **Install and update**. [Design](../designs/install.md), [update.md](../cookbook/update.md). **Remaining:** live release update test, automated README install script per release, `gust uninstall`.
+- [x] **Diagnostics**. Offline [`gust doctor`](../contracts/cli.md#installation-check) with JSON and fixes ([commands_test.go](../../internal/app/commands_test.go)).
+- [x] **Cache care**. [`gust cache`](../contracts/cli.md#cache-maintenance) stats/verify/prune/clear ([maintain_test.go](../../internal/store/maintain_test.go)).
+- [ ] **Worker cache care**. Inspect and prune worker caches (automatic client cap only if zero build delay).
+- [x] **Shell completion**. Unified Bash/Zsh/Fish [completion](../contracts/cli.md#shell-completion) ([commands_test.go](../../internal/app/commands_test.go)).
+- [ ] **Self-describing command line**. [Design](../designs/cli.md), [commands_test.go](../../internal/app/commands_test.go). **Remaining:** trim agent skill and test against CLI Spec checker.
+- [ ] **Reproducible releases**. [Design](../designs/cli.md#implementation-steps): clean cross-directory byte-parity builds and release component list.
+- [ ] **Human and agent experience**. README, [troubleshooting](../cookbook/troubleshooting.md), and [SKILL](../../skills/gust/SKILL.md) in place. **Remaining:** automated clean-`$HOME` walkthrough following README/skill verbatim.
+- [ ] **Release checks**. Clean tagged checkout testing native behavior, foreign binary inspection, checksums, provenance, staging, live checks, upload verification, and install/update; document hosted CI blockers.
 
 ### 6. Real projects and reproducible builds
 
@@ -194,7 +157,7 @@ The stretch targets are **10,000× lower wall time** and **99% lower resource us
 
 ## Rules for every task
 
-- Start with [the brief](../brief.md) and [AGENTS.md](../../AGENTS.md). Record new instructions there before acting on them. Apply [reusable tooling](../../AGENTS.md#reusable-tools-first) and [deterministic automation](../../AGENTS.md#deterministic-automation-is-the-default) to every task, subtask, release and benchmark. Reuse maintained tools. Add deterministic checks wherever possible. Timings are evidence, never correctness gates.
-- Run [headlessly](../cookbook/headless.md) from the first command, including delegated work. No desktop windows or Wine. Inspect foreign binaries without executing them. Only use headless Gamescope if a compositor is essential.
-- Only use explicitly allocated `gust-` sessions. Respect active fleet, time and delegation limits. Launch serially when authorized. Keep durable results locally. Never transfer credentials, personal details, an entire checkout or the launcher environment.
-- Every change updates its authoritative docs and tests. Check the trace and artifacts. Work through the outstanding items even after a successful milestone. Commit and push tested changes frequently and cut verified releases. Keep [the documentation index](../INDEX.md), [changelog](../../CHANGELOG.md) and this list current.
+- Start with [the brief](../brief.md) and [AGENTS.md](../../AGENTS.md); apply [reusable tooling](../../AGENTS.md#reusable-tools-first) and [deterministic automation](../../AGENTS.md#deterministic-automation-is-the-default) everywhere (timings are evidence, never correctness gates).
+- Run [headlessly](../cookbook/headless.md) (no desktop windows/Wine; foreign binaries compile-only; headless Gamescope only if essential).
+- Use only allocated `gust-*` sessions serially within limits; keep durable results locally; never send credentials, private data, wholesale checkouts, or launcher env.
+- Update owning docs, [docs/INDEX.md](../INDEX.md), [CHANGELOG.md](../../CHANGELOG.md), and this plan with every change; assert traces and artifacts; commit/push frequently and cut verified releases ([RELEASES.md](../../RELEASES.md)).

@@ -12,19 +12,15 @@ import (
 	"strings"
 )
 
-// A provider says how to run a script on a machine with its input and output
-// connected. It is a command line with the placeholders {name} and {script},
-// or the name of a built-in one. The words are never passed to a shell, so a
-// placeholder always stays inside its argument.
-//
-// Nothing outside this file knows how a machine is reached.
+// Provider defines how to run a stdio-connected script on a worker via a built-in
+// name or a direct argv template containing {name} and {script} (never via shell).
+// Nothing outside this file knows how workers are reached.
 const (
 	sortieProvider = "sortie"
 	sshProvider    = "ssh"
 )
 
-// Sortie sessions of other projects must stay out of reach, so their names
-// need the prefix. Other names must be safe as one argument.
+// Sortie requires the gust- prefix to protect other projects; other providers accept safe single-arg names.
 var machinePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@:/-]{0,252}$`)
 
 func (c Config) provider() string {
@@ -66,8 +62,7 @@ func (c Config) validName(name string) bool {
 	return machinePattern.MatchString(name)
 }
 
-// arguments is the command that runs a script on one enrolled machine, on
-// this computer or on the gateway.
+// arguments builds the provider command for one worker (locally or on gateway).
 func (c Config) arguments(name, script string) ([]string, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
@@ -94,8 +89,7 @@ func (c Config) arguments(name, script string) ([]string, error) {
 	return words, nil
 }
 
-// Exec prepares a script for one enrolled machine, through the gateway if
-// there is one.
+// Exec prepares the worker script command, via gateway if configured.
 func (c Config) Exec(ctx context.Context, name, script string) (*exec.Cmd, error) {
 	args, err := c.arguments(name, script)
 	if err != nil {

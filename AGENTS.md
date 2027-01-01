@@ -1,89 +1,98 @@
 # Working on Gust
 
-Gust means **Give Us Spare Threads**. Zig is the first priority. The user should be able to prefix an ordinary build with `gust`, reuse verified outputs and distribute eligible work without changing the project.
+Gust means **Give Us Spare Threads**. Zig is the first priority: prefix an ordinary build with `gust` to reuse verified outputs and distribute eligible work without modifying the project.
 
 ## Start here every session
 
-1. Read [the brief](docs/brief.md). It holds the owner's requirements and standing instructions. **Never make the owner repeat one.** The [PRD](docs/prds/0001-gust.md) turns them into numbered requirements with their current state. Update that state together with the work.
-2. Run `make plan`. Run it again **during the current session after every checkpoint** and when resuming after a context change.
-3. Take the next open task in order of dependency, with Zig first. Finish its code, tests, documentation and roadmap entry together.
-4. Commit, push and return to step 2.
+1. Read [the brief](docs/brief.md) (owner requirements and standing instructions; **never make the owner repeat one**) and update numbered requirement states in [PRD 0001](docs/prds/0001-gust.md) alongside the work.
+2. Run `make plan`. Rerun it **during the session after every checkpoint** and after any context change.
+3. Take the next open task in dependency order, Zig first. Complete its code, tests, docs, and roadmap entry together.
+4. Commit, push, and return to step 2.
 
-**Do not stop while authorized tasks remain open.** A release, a passing check or a context change is a checkpoint. Mark a task complete only with linked evidence.
+**Do not stop while authorized tasks remain open.** Releases, passing checks, and context changes are checkpoints. Mark tasks complete only with linked evidence.
 
-**Write new instructions down before acting on them.** Put requirements in the brief, working rules in this file, tasks in the plan and feature designs in [docs/designs](docs/INDEX.md#designs). Write the design before a feature that changes behavior or spans several packages. Push that change first. When the owner asks for documentation, do it before any other work and reply with the commit link. Edit documents with a visible edit tool, never through a script, and confirm the push before calling them done.
+**Write new instructions down before acting on them:** requirements in the brief, rules here, tasks in the plan, and designs in [docs/designs](docs/INDEX.md#designs). Write and push a design before features that change behavior or span packages. For documentation requests, do them first, edit with a visible edit tool (never a script), confirm the push, and reply with the commit link.
 
-**Never use agent memory for this project.** Work happens on several machines, and memory stays on one of them. Everything worth remembering goes into a committed document: requirements in the brief, rules here, tasks in the plan, findings in [research](docs/INDEX.md#research) or reports. [.claude/settings.json](.claude/settings.json) turns Claude Code's automatic memory off. Other agents follow the same rule.
+**Never use agent memory for this project.** Work spans machines; commit everything worth keeping to the brief, this file, the plan, [research](docs/INDEX.md#research), or reports. [.claude/settings.json](.claude/settings.json) disables Claude Code memory; other agents follow the same rule.
 
-**Research before writing a design.** Read current primary sources, record them with links and dates under `docs/research/`, and mark anything unverified. Test a claim on this code where possible.
+**Research before designing.** Read current primary sources, record them with links and dates under `docs/research/`, mark anything unverified, and test claims on this codebase where possible.
 
-Read the [current plan and acceptance checks](docs/roadmaps/plan.md) and [language decision](docs/decisions/0002-implementation.md) before the first change. The [development guide](docs/cookbook/development.md) has the code map, every Make target and the checks required for each kind of change. Check the working tree, recent commits and [changelog](CHANGELOG.md) before choosing the next task. Preserve unrelated work. Use the [quick start](README.md#quick-start) and [documentation index](docs/INDEX.md) to find the relevant contract and verification instructions.
+Read [the plan and acceptance checks](docs/roadmaps/plan.md), [decision 0002](docs/decisions/0002-implementation.md), the working tree, recent commits, and [CHANGELOG.md](CHANGELOG.md) before making changes; preserve unrelated work. Use [development.md](docs/cookbook/development.md) (code map, Make targets, required checks), [Quick start](README.md#quick-start), and [docs/INDEX.md](docs/INDEX.md) to locate contracts and verification procedures.
 
-- Keep **one small universal Zig shim and one Go coordinator** in one release executable. Go owns policy, scheduling, hashing, caches, transfers and Sortie workers. The shim forwards compiler calls or executes the selected tool. Preserve the actual compiler and project settings. Benchmark changes against the existing route.
-- Apply [headless operation](docs/cookbook/headless.md), [reusable tooling](#reusable-tools-first), [deterministic checks](#deterministic-automation-is-the-default) and [reproducible builds](#reproducible-builds-are-non-negotiable) from the first command, including investigations, benchmarks and delegated subtasks. Carry those requirements into every task and handoff.
-- Use at most two subagents unless the owner grants more. Use only the allocated `gust-` sessions. Respect the user's current time, fleet and delegation limits. Time-limited permissions end with the task they covered. Never treat a historical allocation, benchmark size or example as new authorization.
-- Protect personal details, credentials and private project data. Use only authorized destinations and repository contexts. Keep local identities, secrets, gateway names and session state out of committed fixtures and logs.
-- Keep the [roadmap](docs/roadmaps/plan.md) accurate as work lands. Distinguish implemented behavior, verified results and future work. Record unfinished changes and specific blockers so a fresh session can resume without relying on chat history.
+- Keep **one small universal Zig shim and one Go coordinator** in one release binary. Go owns policy, scheduling, hashing, caches, transfers, and Sortie workers; the shim forwards compiler calls or runs the selected tool. Preserve actual compiler and project settings, and benchmark changes against the existing route.
+- Apply [headless operation](docs/cookbook/headless.md), [reusable tooling](#reusable-tools-first), [deterministic checks](#deterministic-automation-is-the-default), and [reproducible builds](#reproducible-builds-are-non-negotiable) from the first command, including investigations, benchmarks, and delegated tasks.
+- Use at most two subagents unless granted more, and only allocated `gust-` sessions. Respect current time, fleet, and delegation limits; time-limited permissions end with their task. Never treat historical allocations, benchmark sizes, or examples as new authorization.
+- Protect personal data, credentials, and private project data. Use only authorized destinations and repository contexts; keep local identities, secrets, gateway names, and session state out of committed fixtures and logs.
+- Keep [the roadmap](docs/roadmaps/plan.md) accurate: separate implemented behavior, verified results, and future work; record unfinished changes and specific blockers so fresh sessions resume without chat history.
 
 ## Background work
 
-**Every command that can take longer than 30 seconds runs as a background task.** This covers test suites, smoke and fleet checks, benchmarks, fuzzing, live worker runs and release steps. Start it, keep working or answer the owner, and read the result when it finishes. Never sit in a foreground command while the owner is waiting.
+**Every command that can exceed 30 seconds MUST run as a background task** (test suites, smoke/fleet checks, benchmarks, fuzzing, live worker runs, release steps). Start it, continue working or reply, and collect results when done; never block in the foreground while the owner waits.
 
-- In Claude Code, set `run_in_background`. A [hook](scripts/hooks/require-background.sh) refuses known slow commands and any foreground time limit above 30 seconds. `make check` tests the hook.
-- In Paseo or another agent, use its background task or terminal feature. The same limit applies.
-- Give each background command its own time limit and log. Keep the [resource limits](docs/cookbook/headless.md#resource-limits). Run independent checks at the same time only if the machine has room.
-- Before finishing a task, collect every result and check for leftover processes. A background task that was started is not a check that passed.
-
-When a new slow command appears, add it to the hook and its test in the same change.
+- Claude Code: set `run_in_background`. [scripts/hooks/require-background.sh](scripts/hooks/require-background.sh) blocks known slow commands and foreground limits >30 s (`make check` tests it). Add new slow commands to the hook and its test in the same change.
+- Paseo or other agents: use their background task or terminal feature under the same 30 s limit.
+- Give each background command its own timeout and log, keep [resource limits](docs/cookbook/headless.md#resource-limits), and run independent checks in parallel only if the machine has headroom.
+- Before finishing a task, collect all results and verify no leftover processes remain. Starting a background task is not a passing check.
 
 ## Build and verify
 
-- **Run all checks headlessly**, including subagent and release checks. Use [scripts/headless.sh](scripts/headless.sh) for ad hoc tests. It also enforces [memory and process limits](docs/cookbook/headless.md#resource-limits). Never bypass them for anything that starts processes, and check for leftovers after a failed run. Keep Windows and other foreign targets compile-only. Never open Wine or a window on the desktop. If a compositor is essential, use [Gamescope with the headless backend](docs/cookbook/headless.md). If that fails, report the limitation without a visible retry.
-
-- Use the Go and Zig standard libraries where practical. Keep the Go fallback interoperable. Tool-specific code belongs under `internal/`.
-- Run `make enginecheck` on Linux x86-64 for changes to the benchmark engines or shim protocol. Run `make shimcheck` after building the native payload and `make traditional-smoke` for Make, Ninja, CMake and Cargo. Follow the [wrapper verification guide](docs/cookbook/traditional.md#verify-the-integration) for installed tools. Never use a timing threshold as a correctness gate. Archive verified measurements only after removing local paths and machine-specific personal data. This repository is public.
-- Run `make check` for formatting, vet and race tests. For compiler changes run `make smoke` with Zig 0.17.1, then the [compatibility checks](docs/cookbook/verification.md) for affected versions. Follow the [fleet checks](docs/cookbook/fleet.md) for worker changes. Run `make reprocheck` (and `--self` for build or release changes) to verify [reproducible-builds.org](https://reproducible-builds.org/) compatibility. A successful build can hide a local retry. Assert the trace as well as the outputs.
-- For changes to the [distcc Sortie transport](docs/cookbook/distcc.md), use `make distcccheck` with the installed tools and repeat the opt-in live check within the assigned fleet. Keep this transport on one-shot standard streams. Never open a distccd listener.
-- Keep generated data, personal paths, credentials and VM session state out of the repository. Use `.scratch/` for experiments. If using Python, run it through uv.
+- **Run all checks headlessly** (including subagent and release checks) via [scripts/headless.sh](scripts/headless.sh), which enforces [memory and process limits](docs/cookbook/headless.md#resource-limits). Never bypass limits for anything spawning processes; check for leftovers after failures. Keep Windows and other foreign targets compile-only; never open Wine or desktop windows. If a compositor is essential, use [Gamescope's headless backend](docs/cookbook/headless.md); if that fails, report the limitation without a visible retry.
+- Prefer Go and Zig standard libraries. Keep the Go fallback interoperable. Put tool-specific code under `internal/`.
+- Verification targets:
+  - `make check`: formatting, vet, and race tests.
+  - `make smoke` (Zig 0.17.1) and [compatibility checks](docs/cookbook/verification.md) for affected versions on compiler changes.
+  - `make enginecheck` (Linux x86-64) for benchmark engines or shim protocol changes.
+  - `make shimcheck` after building the native payload.
+  - `make traditional-smoke` (Make, Ninja, CMake, Cargo) and [wrapper verification](docs/cookbook/traditional.md#verify-the-integration) for installed tools.
+  - [Fleet checks](docs/cookbook/fleet.md) for worker changes.
+  - `make distcccheck` plus the opt-in live check within the assigned fleet for [distcc Sortie transport](docs/cookbook/distcc.md) changes; keep it on one-shot standard streams and never open a `distccd` listener.
+  - `make reprocheck` (and `--self` for build/release changes) for [reproducible-builds.org](https://reproducible-builds.org/) compatibility.
+- Assert traces as well as outputs (a successful build can hide a local retry). Never use timing thresholds as correctness gates. Strip local paths and machine-specific personal data before archiving measurements (this repository is public).
+- Keep generated data, personal paths, credentials, and VM session state out of the repo. Use `.scratch/` for experiments. Run Python via `uv`.
 
 ## Compiler and worker boundaries
 
-- Preserve compiler arguments, exit codes, stdout and stderr. Keep the local build runner in charge of dependent steps. Cache only successful compilation. Never replay a program or test result.
-- Treat source discovery, compiler identity, target selection and output validation as one cache contract. Change the key format when interpretation changes. Add an invalidation test for every new input type.
-- Use only explicitly allocated Sortie sessions named `gust-*`. Never touch another project's machine. Provision serially within the allocation. Keep durable results on the host and never rely on a VM surviving.
-- Never send the checkout wholesale, the launcher environment or credentials to a worker. Remote output is executable code. Use trusted workers only.
+- Preserve compiler arguments, exit codes, stdout, and stderr. Keep the local build runner in charge of dependent steps. Cache only successful compilation; never replay program or test results.
+- Treat source discovery, compiler identity, target selection, and output validation as one cache contract. Bump the key format when interpretation changes and add an invalidation test for each new input type.
+- Use only explicitly allocated `gust-*` Sortie sessions; never touch another project's machine. Provision serially within the allocation. Keep durable results on the host; never assume VM survival.
+- Never send the checkout wholesale, launcher environment, or credentials to a worker. Remote output is executable code; enroll trusted workers only.
 
 ## Change discipline
 
-- Keep one home for each fact. Follow [the docs map](docs/INDEX.md) and update the relevant guide, contract, roadmap and changelog with each user-visible change. Update the [agent skill](skills/gust/SKILL.md) when a command or trace changes. `make check` fails when a command, setting, trace event, Make target or package is undocumented. Separate intended behavior, decisions, running code and measurement reports. Add a page to the index when it first becomes useful.
-- Use a quick start immediately after a README title. Put explanations before executable-only fenced blocks. Keep CLI reference sections and examples aligned.
-- **Commit and push very frequently.** Every finished document, fix or tested step gets its own path-scoped commit and an immediate push. Documentation never waits for code. Do not start a second unit while a finished one is uncommitted. Without direct push access, push to a fork and open a pull request. If a push is rejected, fetch, read the new commits, rebase and push again. Never force. Cut verified releases regularly using the [release process](RELEASES.md) with matching notes and checksums. Never move a released tag or add attribution trailers. Keep the structure aligned with Gauntlet, Batoneer, Turbopaseo and Coppiz, and use Raftz and Shoreless as additional documentation references.
-- **Comment on every pull request you fix or change.** When you correct, port or leave out something while reviewing or merging, say so on that pull request, before or right after the merge. Name each problem, how it shows, the fixing commit and the test. The author must never have to discover a change in the history. Keep names, hosts and local paths out of the comment.
-- For an ongoing implementation request, publishing is a checkpoint. Recheck the [open acceptance checks](docs/roadmaps/plan.md#release-readiness) after each release and continue through the authorized work. Keep installation, upgrades, diagnostics and the agent workflow usable alongside compiler changes. Report a real blocker and keep working on independent items.
+- **One home per fact.** Follow [docs/INDEX.md](docs/INDEX.md); update the relevant guide, contract, roadmap, and changelog with every user-visible change, and [skills/gust/SKILL.md](skills/gust/SKILL.md) when commands or traces change. `make check` fails on undocumented commands, settings, trace events, Make targets, or packages. Separate intended behavior, decisions, running code, and measurement reports; index new pages when useful.
+- Put a quick start right after a README title, place explanations before executable-only fenced blocks, and keep CLI references aligned with examples.
+- **Condense documentation and comments.** Evaluate every added or modified Markdown file and code comment against these rules before completing a task (scoped to affected content and relevant dependencies, not repository-wide scans):
+  - Maximize information density: cut filler, redundancy, and verbose phrasing; consolidate overlapping statements without altering meaning, scope, applicability, or precedence.
+  - Preserve all constraints, invariants, requirements, prohibitions, exceptions, normative distinctions (`MUST`/`SHOULD`/`MAY`), meaningful qualifiers, ordering, dependencies, commands, paths, references, statuses, and decisions.
+  - Preserve functional code, machine-readable directives (`//go:`, build tags, front matter, shebangs), annotations, and tooling-sensitive comments unchanged.
+  - Leave content unchanged when already concise or when semantic equivalence is uncertain; prioritize accuracy, completeness, and clarity over arbitrary brevity.
+- **Commit and push very frequently.** Give each finished document, fix, or tested step its own path-scoped commit and immediate push; docs never wait for code, and do not start a second unit while a finished one is uncommitted. Without push access, push to a fork and open a PR. On rejected push, fetch, read new commits, rebase, and push again—never force. Cut verified releases regularly via [RELEASES.md](RELEASES.md) with matching notes and checksums; never move a released tag or add attribution trailers. Align structure with Gauntlet, Batoneer, Turbopaseo, and Coppiz (with Raftz and Shoreless as secondary doc references).
+- **Comment on every PR you fix or change.** Before or right after merging, document each correction, port, or omission on the PR: state the problem, symptom, fixing commit, and test, without personal names, hosts, or local paths.
+- Publishing is a checkpoint in ongoing work: recheck [open acceptance checks](docs/roadmaps/plan.md#release-readiness) after each release and continue authorized tasks. Keep install, upgrade, diagnostics, and agent workflows healthy alongside compiler changes. Report real blockers and continue independent items.
 
 ## Reusable tools first
 
-Always prefer reusable, general-purpose tooling and scripts wherever practical. This applies to **every task and subtask**, including investigations, VM setup, benchmarks, smoke tests, migrations, packaging and release verification.
+Prefer reusable, general-purpose tooling across **every task and subtask** (investigations, VM setup, benchmarks, smoke tests, migrations, packaging, release checks).
 
-- Look for an existing command, library, test fixture or script first. Extend it when that keeps the behavior in one place.
-- When a step can recur, turn it into a maintained command, script or automated test in the same change. Take paths, commands, worker lists and versions as inputs. Choose sensible defaults and avoid assumptions about a particular workstation, account, checkout or fleet.
-- Include a repeatable example, useful failure diagnostics and a way to verify the result. Test the reusable entry point instead of maintaining a separate hand-run procedure.
-- Include reuse and headless operation in delegated tasks and completion checks. Scratch probes are fine for exploration. Move useful findings into maintained tests or tools before closing the task.
+- Extend existing commands, libraries, fixtures, or scripts first to keep behavior in one place.
+- Turn recurring steps into maintained commands, scripts, or tests in the same change: parameterize paths, commands, worker lists, and versions with sensible defaults and no workstation/account/checkout/fleet assumptions.
+- Include repeatable examples, clear failure diagnostics, and verification; test the reusable entry point rather than maintaining hand-run procedures.
+- Carry reuse and headless requirements into delegated work and completion checks. Explore in scratch probes, then promote useful findings into maintained tools or tests before closing.
 
 ## Deterministic automation is the default
 
-**If a task or a check can be expressed deterministically, implement it that way and use it every time.** This applies equally to agents, people, delegated work and CI. Do not rely on an agent improvising the same procedure each run or eyeballing output that a program can check.
+**Implement every deterministically expressible task or check in code and run it every time**—for agents, humans, delegated work, and CI. Never rely on improvisation or eyeballing output a program can assert.
 
-1. Define explicit inputs and observable success and failure conditions. Prefer stable ordering, isolated fixtures, fixed or reported seeds, exact tool versions where compatibility matters and bounded waits.
-2. Encode the procedure once in production code, a reusable tool or a test. Wire repeatable checks into the appropriate Make target and CI. Fail with a useful nonzero status when an invariant breaks.
-3. Check the result itself. For a distributed build, prove which workers compiled which actions, compare output behavior or file contents, and detect unintended local fallback. Keep timing measurements separate from correctness gates.
-4. Document how to reproduce the result and any remaining judgment calls. If a check requires live infrastructure, provide a deterministic local test for the protocol and a separate opt-in live check.
+1. Define explicit inputs and observable pass/fail conditions with stable ordering, isolated fixtures, fixed or reported seeds, exact tool versions where compatibility matters, and bounded waits.
+2. Encode the procedure once in production code, a reusable tool, or a test; wire it into Make targets and CI and fail nonzero on invariant violations.
+3. Verify the result itself: for distributed builds, prove which workers compiled which actions, compare output behavior or file contents, and detect unintended local fallback. Keep timing measurements separate from correctness gates.
+4. Document reproduction steps and remaining judgment calls. Where live infrastructure is required, pair a deterministic local protocol test with an opt-in live check.
 
 ## Reproducible builds are non-negotiable
 
-Compatibility with [reproducible-builds.org](https://reproducible-builds.org/) is a **non-negotiable requirement** for both Gust itself and the builds it accelerates.
+[reproducible-builds.org](https://reproducible-builds.org/) compatibility is **non-negotiable** for Gust and the builds it accelerates.
 
-- **Self-reproducible releases:** Gust's native shims and all four release executables must build bit-for-bit identically across different checkout paths, `TZ`, `LC_ALL`, `umask`, usernames and cache directories. Verify with `scripts/headless.sh go run ./scripts/reprocheck --self --all-targets` before changing build or release packaging. Never introduce timestamps, build-host paths, unsorted maps or nondeterministic metadata into release outputs or manifests.
-- **Honor the specifications:** Parse and validate `SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` via `internal/repro`. Forward validated `SOURCE_DATE_EPOCH` to compilers (and include it in portable cache keys and worker requests without leaking worker-host env). Defer malformed `SOURCE_DATE_EPOCH` values to the underlying compiler so its exact diagnostic and exit code are preserved. Preserve `SOURCE_DATE_EPOCH`, `BUILD_PATH_PREFIX_MAP`, `TZ`, `LC_ALL`, `ZERO_AR_DATE`, `PYTHONHASHSEED` and `-f*-prefix-map` / `--remap-path-prefix` flags unchanged for traditional tools.
-- **Byte-for-byte cache and worker parity:** Cached hits and remote worker outputs must match local builds byte-for-byte for every reproducible compiler mode. Never leak local paths (such as `BUILD_PATH_PREFIX_MAP` source prefixes) or launcher environment variables to remote workers. Sort manifests and inputs deterministically.
-- **Prove it with `diffoscope`:** Wire reproducible checks into `make reprocheck` and CI. Compare SHA-256 hashes (never timing thresholds) and use `diffoscope` to diagnose any mismatch. Document upstream compiler limits (such as unstripped Zig debug info or multi-threaded `-Odebug` ID ordering) explicitly in [the reproducible builds guide](docs/cookbook/reproducible-builds.md).
+- **Self-reproducible releases:** Native shims and all four release binaries MUST build bit-for-bit identically across checkout paths, `TZ`, `LC_ALL`, `umask`, usernames, and cache directories. Verify with `scripts/headless.sh go run ./scripts/reprocheck --self --all-targets` before changing build or release packaging. Never emit timestamps, build-host paths, unsorted maps, or nondeterministic metadata in release outputs or manifests.
+- **Honor specifications:** Parse and validate `SOURCE_DATE_EPOCH` and `BUILD_PATH_PREFIX_MAP` via `internal/repro`. Forward validated `SOURCE_DATE_EPOCH` to compilers (and include it in portable cache keys and worker requests without leaking worker-host env); defer malformed values to the compiler to preserve exact diagnostics and exit codes. Preserve `SOURCE_DATE_EPOCH`, `BUILD_PATH_PREFIX_MAP`, `TZ`, `LC_ALL`, `ZERO_AR_DATE`, `PYTHONHASHSEED`, and `-f*-prefix-map` / `--remap-path-prefix` flags unchanged for traditional tools.
+- **Byte-for-byte cache and worker parity:** Cache hits and worker outputs MUST match local builds byte-for-byte for every reproducible compiler mode. Never leak local paths (such as `BUILD_PATH_PREFIX_MAP` source prefixes) or launcher env vars to workers. Sort manifests and inputs deterministically.
+- **Prove with `diffoscope`:** Wire checks into `make reprocheck` and CI; compare SHA-256 hashes (never timing thresholds) and diagnose mismatches with `diffoscope`. Document upstream compiler limits (e.g., unstripped Zig debug info or multi-threaded `-Odebug` ID ordering) in [reproducible-builds.md](docs/cookbook/reproducible-builds.md).

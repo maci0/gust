@@ -22,16 +22,14 @@ import (
 const (
 	defaultRoute = "auto"
 	MaxLocalJobs = 1024
-	// A Zig compiler rarely needs more than this. The limit keeps a client
-	// with many CPUs and little free memory from swapping.
+	// Keeps high-CPU / low-RAM clients from swapping.
 	compilerMemory = 1 << 30
 )
 
 // ErrLocal says that a local slot was available before any worker.
 var ErrLocal = errors.New("compile on the client")
 
-// Slots is the number of compilers the client runs beside its workers. One per
-// CPU matches Zig's own limit, so a build is never narrower than without Gust.
+// Slots returns local compiler concurrency (1/CPU matches Zig's default).
 func (c Config) Slots() int {
 	if c.LocalJobs > 0 {
 		return c.LocalJobs
@@ -74,16 +72,14 @@ func freeMemory() int64 {
 	return -1
 }
 
-// limit hands out local slots. An idle request is served only while no other
-// request waits, so duplicated work never delays an action's first attempt.
+// limit allocates local slots, starving idle overtakes behind queued first attempts.
 type limit struct {
 	mu          sync.Mutex
 	free        int
 	first, idle []chan struct{}
 }
 
-// LocalSlots shares the scheduler's local capacity with calls Cargo runs
-// itself, including invocations that have no verified worker action.
+// LocalSlots shares local capacity with Cargo's own uncached/local compiles.
 type LocalSlots struct{ limit }
 
 func NewLocalSlots(jobs int) *LocalSlots {
@@ -138,27 +134,22 @@ func (l *limit) withdraw(ready chan struct{}) {
 	l.release()
 }
 
-// Done is one finished action. Worker is empty if the client compiled it.
-// Overtook names a worker that was still busy with the same action.
+// Done describes a finished action (empty Worker = local; Overtook = overtaken worker).
 type Done struct {
 	worker.Outcome
 	Worker, Overtook string
 }
 
-// Do runs one action where it can start first. When the client has nothing
-// left to start, it also compiles an action a worker still holds and uses the
-// result that arrives first. A slow worker therefore costs no time. Do calls
-// retry when a worker fails, before the action continues on the client.
+// Do schedules an action locally or remotely, racing idle local slots against
+// slow remote jobs and invoking retry before local fallback on worker failure.
 func (p *Pool) Do(plan zig.Plan, local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
 	return p.do(plan.Files, func(c *worker.Conn) (worker.Outcome, error) {
 		return c.Submit(p.s, plan)
 	}, local, retry)
 }
 
-// DoRust is Do for a Rust action. Once local starts, Cargo's own process has
-// become the compiler and writes its outputs in place. The worker's result can
-// then no longer be used. Instead of racing, an idle client takes the action
-// over only after the worker has held it for a while.
+// DoRust schedules a Rust action; because local Cargo writes outputs in place
+// (preventing racing), idle clients overtake only after a worker hold delay.
 func (p *Pool) DoRust(action rustcompile.Action, local func(context.Context) (store.Result, error), retry func(worker string, err error)) (Done, error) {
 	return p.do(action.Files, func(c *worker.Conn) (worker.Outcome, error) {
 		return c.SubmitRust(p.s, action)

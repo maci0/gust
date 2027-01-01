@@ -7,38 +7,27 @@ date: 2026-12-31
 
 # Leaving correct outputs alone
 
-**A warm build of eight debug programs fell from 60.8 to 10.3 ms, and its CPU time from 124 to 32 ms.** Version 0.6.0 copied and hashed every output again, even if the right file was already in the project's cache.
+**Warm 8-binary debug builds fell from 60.8 to 10.3 ms (CPU 124→32 ms)** by leaving verified project-cache outputs untouched instead of recopying and rehashing them. Once an existing file is ≥2 s old and hashes cleanly, Gust records its metadata note and skips rewriting while metadata matches.
 
-The first build after an output appears hashes it. Once the file is at least two seconds old, Gust writes a note with its hash and metadata. Later builds only compare the metadata.
+## One 12.6 MB output
 
-## One output of 12.6 MB
-
-| Step | Btrfs, client | Memory, client | ext4, worker VM |
+| Step | Btrfs (client) | tmpfs (client) | ext4 (worker VM) |
 | --- | ---: | ---: | ---: |
-| Copy from the cache and hash | 8.3 ms | 9.7 ms | 26.4 ms |
-| Clone from the cache and hash | 6.7 ms | Not supported | Not supported |
-| Hash the existing file | Not measured | 5.7 ms | 9.6 ms |
-| Compare metadata with the note | Not measured | **0.008 ms** | See below |
+| Copy + hash | 8.3 ms | 9.7 ms | 26.4 ms |
+| Reflink clone + hash | 6.7 ms | Unsupported | Unsupported |
+| Hash existing file | — | 5.7 ms | 9.6 ms |
+| Stat vs note | — | **0.008 ms** | 0.37 ms avg (incl. initial hash) |
 
-**Leaving a file in place works on every file system and saves the most.** Cloning is an extra for a first restore on file systems such as Btrfs and XFS. It also avoids a second copy on disk. Everywhere else, the clone request fails at once and Gust copies as before. The worker VMs use ext4 and passed the same tests that way. Their short benchmark averaged 0.37 ms for the last step, which includes the one hash that writes the note.
+In-place verification works on every filesystem; cloning is a bonus on Btrfs/XFS that falls back cleanly to copy on error (verified on ext4 VMs).
 
-## Method
+## Method & limits
 
-The client was an AMD Ryzen 9 7950X. Set `TMPDIR` to a directory on the file system to test.
+Ryzen 9 7950X, Zig 0.17.1 on Btrfs (two alternating rounds × 20 builds of 8 programs via [routebench](../../scripts/routebench/main.go): 0.6.0 medians 60.6/61.0 ms vs 10.2/10.4 ms, including ~7 ms from [faster startup](startup.md); an earlier draft citing 35.4→11.2 ms accidentally ran on `/tmp` tmpfs):
 
 ```sh
 mkdir -p .scratch/bench
 scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go test -run '^$' -bench Output -benchmem ./internal/store
-```
-
-The complete build had eight independent Zig 0.17.1 programs on Btrfs. The [route benchmark](../../scripts/routebench/main.go) ran twice per version, in alternating order, with two projects and 20 timed builds each. The medians were 60.6 and 61.0 ms for 0.6.0 and 10.2 and 10.4 ms for the new version. The saving also contains the [faster startup](startup.md), which accounts for about 7 ms.
-
-```sh
 scripts/headless.sh env TMPDIR="$PWD/.scratch/bench" go run ./scripts/routebench --routes none --parts 8 --rounds 2 --repeat 20
 ```
 
-An earlier version of this report gave 35.4 and 11.2 ms and named Btrfs. That run had used `/tmp`, which is in memory on this computer.
-
-## Limits
-
-An output is only trusted while its device, inode, size, permissions, modification time and change time all stay the same. The [tests](../../internal/store/restore_test.go) edit, replace, delete and redirect outputs, including an edit with the old size and modification time. Restoring into an empty project cache still reads and hashes every file.
+Trust requires unchanged `(dev, ino, size, mode, mtime, ctime)` ([restore_test.go](../../internal/store/restore_test.go) tests edits, same-size/same-mtime swaps, symlinks, and deletion). Clean restores into an empty cache still read and hash every file.

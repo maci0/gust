@@ -11,8 +11,7 @@ import (
 	"time"
 )
 
-// Grace protects files that a running build may have written but not yet
-// recorded in an action. An hour comfortably exceeds the job time limit.
+// Grace protects in-flight files not yet referenced by an action (exceeds job timeout).
 const Grace = time.Hour
 
 // touchAfter limits usage updates to one small write per action and day.
@@ -30,8 +29,7 @@ type entry struct {
 	used       time.Time
 }
 
-// entries lists only files Gust could have created. A mistaken cache path
-// therefore cannot make maintenance report or delete unrelated files.
+// entries lists only Gust-created files so misconfigured cache paths spare unrelated files.
 func (s *Store) entries(kind string, visit func(entry) error) error {
 	base := filepath.Join(s.Dir, kind)
 	dirs, err := os.ReadDir(base)
@@ -96,8 +94,7 @@ func (s *Store) Usage() (Usage, error) {
 	})
 }
 
-// Verify rehashes every blob and checks every record. It removes damaged
-// entries, which turns them into ordinary cache misses.
+// Verify rehashes blobs and validates records, deleting corrupt entries so they miss.
 func (s *Store) Verify() (damaged int, err error) {
 	if err := s.entries("blobs", func(e entry) error {
 		if e.temporary() {
@@ -127,9 +124,8 @@ func (s *Store) Verify() (damaged int, err error) {
 	})
 }
 
-// Prune keeps the most recently used actions whose distinct contents fit in
-// limit bytes. A concurrent build that loses an entry compiles it again. It
-// returns the bytes removed, or only what would be removed in a dry run.
+// Prune retains MRU actions whose distinct blobs fit in limit bytes (safe during builds;
+// dryRun reports removable bytes without deleting).
 func (s *Store) Prune(limit int64, now time.Time, dry bool) (freed int64, err error) {
 	remove := remover(dry, &freed)
 	var actions []entry
@@ -162,8 +158,7 @@ func (s *Store) Prune(limit int64, now time.Time, dry bool) (freed int64, err er
 				size += f.Size
 			}
 		}
-		// Stop at the first action that does not fit. Skipping ahead would
-		// keep old small results in preference to a newer large one.
+		// Stop at first overflow to avoid keeping older small entries over newer large ones.
 		full = full || size > limit-total
 		if !ok || full {
 			if err := remove(a); err != nil {

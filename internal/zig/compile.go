@@ -29,9 +29,7 @@ func (a Action) Compile(ctx context.Context, t Tool, dir, cache string, s *store
 	return result, err
 }
 
-// captureOutputs captures compiler artifacts from a digest directory while
-// omitting LLVM's intermediate <stem>_zcu.o / <stem>_zcu.obj scratch objects
-// whenever the corresponding primary artifact is present alongside them.
+// captureOutputs collects digest-dir artifacts, skipping LLVM *_zcu.o/*_zcu.obj scratch beside primary outputs.
 func captureOutputs(s *store.Store, dir string) ([]store.File, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

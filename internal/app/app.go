@@ -1,5 +1,4 @@
-// Package app coordinates a build. The CLI waits for the original build tool
-// and propagates its status. A cache failure never turns a failed build green.
+// Package app coordinates builds, propagating tool exit codes (cache errors never mask failures).
 package app
 
 import (
@@ -272,8 +271,7 @@ func Main(ctx context.Context, args []string, version, revision string) int {
 // pages holds the longer help of commands that have one.
 var pages = map[string]string{"workers": workersHelp, "cache": cacheHelp, "doctor": doctorHelp, "completion": completionHelp}
 
-// own runs one of Gust's commands. Every failure returns through here, so
-// it always has a kind, a hint and the right exit code.
+// own dispatches Gust management commands, normalizing errors to kind/hint/exit code.
 func own(ctx context.Context, opts options, args []string, version, revision string) (int, error) {
 	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
 		page, ok := pages[args[0]]
@@ -477,8 +475,7 @@ func (b *build) compile(p zig.Plan) ([]byte, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		// Recheck the inputs before staging a reply or saving this action.
-		// On an edit, let Zig start over with the original arguments.
+		// Recheck inputs before staging/saving; concurrent edits fall back to plain Zig.
 		if err := p.VerifySources(b.dir); err != nil {
 			return nil, "", err
 		}
@@ -538,8 +535,7 @@ func (b *build) restore(p zig.Plan, result store.Result, stage, cached bool) ([]
 		if cached {
 			result.Reply = report.Cached(result.Reply)
 		}
-		// Zig writes the script's result here and expects its compiler to have
-		// created the directory.
+		// Zig expects the compiler to create the script output directory.
 		if p.Script {
 			if err := os.MkdirAll(filepath.Join(p.Cache, "tmp"), 0755); err != nil {
 				return nil, "", err

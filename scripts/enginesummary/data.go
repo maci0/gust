@@ -99,9 +99,7 @@ func workloads() []workload {
 	return out
 }
 
-// Require the same host set, job shapes and slot count across the matrix.
-// Hosts may have different repetition counts. A single host/size pair must
-// have the same complete rounds for every scenario, profile and variant.
+// Require uniform hosts, job shapes, and slots across the matrix (identical rounds per host/size across variants).
 func (d dataset) validate() (int, error) {
 	if len(d) == 0 {
 		return 0, errors.New("no samples")

@@ -12,10 +12,8 @@ import (
 	"gust/internal/cosmo"
 )
 
-// Make expands CC and CXX differently across projects. PATH shims also cover
-// recipes spelling gcc or clang directly, without editing variables, flags,
-// MAKEFLAGS, or the recursive jobserver. Already wrapped commands get a direct
-// route to the real launcher so it finds the original compiler on PATH.
+// PATH shims intercept bare gcc/clang calls without editing Make variables,
+// flags, MAKEFLAGS, or jobservers; already-wrapped commands route directly to real tools.
 func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	var names []string
 	if c.program != "" {
@@ -45,8 +43,7 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 	}
 	payload := opts.payload()
 	var aliases []string
-	// Run an ordinary CMake configuration against the original compiler
-	// paths. CMake persists absolute paths beyond this build's lifetime.
+	// Pass original compiler PATH to CMake so persisted absolute paths outlive this build.
 	for _, name := range slices.Concat(names, launchers, []string{"cmake"}) {
 		target := optional(name)
 		if target == "" {
@@ -86,21 +83,18 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 			return "", err
 		}
 	}
-	// A generated Ninja or Make graph may also call CMake's persistent
-	// launcher directly, even in a source build with shell PATH shims.
+	// Generated Ninja/Make graphs may invoke CMake's persistent launcher directly.
 	c.route(cmd, "C", opts)
 	cmd.Env = append(cmd.Env, routePrefix+"DIR="+dir)
 	cmd.Env = append(cmd.Env, aliases...)
-	// An absolute /path/to/ccache in a recipe bypasses our ccache alias.
-	// Its own lookup of a bare "cc" must still find the actual compiler.
+	// Absolute /path/to/ccache bypasses our alias; ensure its bare "cc" lookup finds the real compiler.
 	if _, explicit := os.LookupEnv("CCACHE_PATH"); !explicit && optional("ccache") != "" {
 		cmd.Env = append(cmd.Env, "CCACHE_PATH="+cleanPath())
 	}
 	return dir, nil
 }
 
-// packageEnv covers the CMake projects that a package build configures. Their
-// own command lines and environment settings still take precedence.
+// packageEnv configures CMake inside package builds without overriding explicit project settings.
 func (c compiler) packageEnv(cmd *exec.Cmd, opts Options) {
 	launcher := opts.launcher("gust-cc")
 	if launcher == "" {
@@ -118,9 +112,7 @@ func (c compiler) packageEnv(cmd *exec.Cmd, opts Options) {
 	}
 }
 
-// PrepareCompilerShims configures cmd with Gust's temporary compiler aliases
-// when an eligible C/C++ wrapper is available. Callers must remove the
-// returned directory (when non-empty) after cmd completes.
+// PrepareCompilerShims wires temporary compiler aliases onto cmd; caller removes returned dir if non-empty.
 func PrepareCompilerShims(cmd *exec.Cmd, opts Options) (string, error) {
 	cmd.Env = buildEnv()
 	if opts.NoCache {

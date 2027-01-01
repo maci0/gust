@@ -9,54 +9,35 @@ date: 2026-12-31
 
 ## Sources
 
-Read on 2026-12-31:
+Read 2026-12-31: [cli-anything](https://github.com/maci0/cli-anything) (`6b8dcbd`, PRD-03/CLI reference/Gauntlet summary; code unread; derived largely from [Gauntlet](https://github.com/maci0/gauntlet)), [CLI Spec 0.3 candidate](https://clispec.dev/) (asks tools not to ship `"clispec": "0.3"` yet; 0.2 frozen page unreachable), and selected [clig.dev](https://clig.dev/) sections.
 
-- [cli-anything](https://github.com/maci0/cli-anything) at commit `6b8dcbd`: its CLI requirements (PRD-03), CLI reference and Gauntlet summary. Its code was not reviewed.
-- [The CLI Spec](https://clispec.dev/), version 0.3. **It is a candidate.** The text asks tools not to ship `"clispec": "0.3"` yet, because it can still change. Version 0.2 is frozen, but its page could not be found at the address tried.
-- [Command Line Interface Guidelines](https://clig.dev/), selected sections
+## Command split
 
-cli-anything generates command line programs for websites, apps and APIs. Many of its rules come from [Gauntlet](https://github.com/maci0/gauntlet), which is already a model for Gust.
-
-## The important difference
-
-Gust has two kinds of commands.
-
-| Kind | Examples | Who owns the output and exit status |
-| --- | --- | --- |
-| Build commands | `gust zig build`, `gust make` | The build tool. Gust must not change either |
-| Gust's own commands | `workers`, `cache`, `doctor`, `update`, `version` | Gust |
-
-Most of these standards apply only to the second kind. The CLI Spec has a name for the first: *opaque* output, passed through unchanged.
+- **Build commands** (`gust zig build`, `gust make`): *opaque* output—the wrapped tool owns output and exit status.
+- **Gust commands** (`workers`, `cache`, `doctor`, `update`, `version`): Gust owns output and exit status; standards below apply here.
 
 ## Adopt
 
-| Idea | Why it helps Gust |
+| Idea | Reason |
 | --- | --- |
-| A `schema` command that lists every command, option, effect, output field and error as JSON, without network or configuration | An agent can learn Gust from the installed program, in the version it really has |
-| One error object on the last line of stderr when JSON was requested, with a kind, a hint and whether a retry can help | Scripts no longer have to match error text |
-| JSON errors even when the arguments are wrong | The request for JSON is recognized before the rest is checked |
-| One table that defines error kinds and exit codes, used by the program and its schema | The two cannot disagree |
-| Each command states whether it only reads, can be repeated safely, or can have another effect | An agent knows what it may run without asking |
-| `--dry-run` for commands that delete | A look before `cache prune` and `cache clear` |
-| "Did you mean" for mistyped commands, without running the guess | Quicker recovery for people and agents |
-| `version --json`, with the kind of build | A measurement from a development build cannot be mistaken for a release |
-| Tests that compare commands, options, defaults, exit codes and variables with help and documentation in both directions | Gust has [part of this](../docs_test.go) |
-| A size limit for the agent skill | Every word costs an agent context in every session |
-| Two clean builds that must be identical, and a list of the components in a release | Users can verify where a program came from. Gauntlet has both |
+| Offline `gust schema` JSON of commands, options, effects, outputs, errors | Agents inspect the exact installed version without prose |
+| Single-line JSON error object last on stderr (`kind`, `hint`, `retryable`, `exit_code`), even on bad args (`--json` scanned early) | Eliminates brittle stderr scraping |
+| Unified command/error table driving code, help, completion, schema, and bidirectional tests ([docs_test.go](../docs_test.go)) | Prevents drift |
+| Effect annotations (`read_only`/`idempotent`/`non_idempotent`) + `--dry-run` on destructive cache commands | Safe agent execution |
+| "Did you mean" typo suggestions without auto-running | Faster recovery |
+| `version --json` with build kind + reproducible-build checks & release component list | Distinguishes release vs dev builds |
+| Word limit on agent skill | Protects agent context budgets |
 
 ## Do not adopt
 
 | Idea | Reason |
 | --- | --- |
-| JSON by default when output goes to a pipe | The spec allows an existing tool to keep text. Gust keeps text and says so in its schema |
-| YAML and TOON output | JSON is enough, and each format is more code to maintain |
-| Login and profiles | Gust has no accounts |
-| A built-in MCP server | Agents can already run the command. Reconsider if someone needs it |
-| Pagination | Gust's lists are short |
-| Confirmation prompts | Gust never prompts. The cache can always be rebuilt, so `--dry-run` is enough |
-| A separate exit code for every kind of error | Build commands need the whole range for the tool's own status. The error kind carries the detail |
+| Auto-JSON on non-TTY pipes | Spec allows keeping text; Gust keeps text and declares it in schema |
+| YAML / TOON output | JSON suffices; avoids maintenance cost |
+| Login/profiles, pagination, prompts | No accounts; short lists; cache is rebuildable (`--dry-run` suffices) |
+| Built-in MCP server | CLI already works for agents; revisit if demanded |
+| Per-error exit codes | Build tools need full exit-code range; `kind` carries detail |
 
 ## Not verified
 
-- The text of version 0.2 of the CLI Spec.
-- Whether the `clispec` checker accepts Gust's output. The [design](../designs/cli.md) includes this as a step.
+- CLI Spec 0.2 text; `clispec` checker compatibility (tracked in [cli.md](../designs/cli.md)).

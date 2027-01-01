@@ -7,21 +7,19 @@ date: 2026-12-31
 
 # Zig build internals, scheduling and file copies
 
-Sources were read on 2026-12-31. **Tested** marks a local experiment.
+Read 2026-12-31. **Tested** = local experiment.
 
 ## Zig
 
-| Finding | Source | What follows for Gust |
+| Finding | Source | Implication |
 | --- | --- | --- |
-| Since 0.16, packages unpack into `zig-pkg/` beside `build.zig`. The global cache keeps only the archive | [0.16 release notes](https://ziglang.org/download/0.16.0/release-notes.html) | Packages are project files. Gust already caches them. Tested |
-| Zig invites users to edit files in `zig-pkg`, and reuses an existing directory without checking its content | Release notes, Maker source in 0.17.1 | The directory name proves nothing. Hash every file, as Gust does |
-| `-j` limits build steps. Each compiler still uses as many threads as there are CPUs | Maker and compiler source, 0.17.1 | Raising `-j` multiplies compiler threads on the client |
-| Zig's own code generators use separate threads. With LLVM, analysis, code generation and linking share one | [Compiler source](https://codeberg.org/ziglang/zig/src/tag/0.17.1/src) | Local slots need a different weight for each backend |
-| `--maxrss` defaults to total memory, and only steps that declare a limit count | Maker source | Zig does not protect the client from too many parallel compilers |
-| Module paths become absolute in debug information | Compiler source | Compare builds at the same path |
-| The build runner of 0.17 is built once per Zig installation, independent of `build.zig` | [0.17 release notes](https://ziglang.org/download/0.17.0/release-notes.html) | Its location can be remembered per installation |
-| `zig build --listen=-` is now a protocol for editors | 0.17 release notes | Pass it through |
-| Incremental compilation needs `--watch` | 0.17 release notes | Both stay with Zig |
+| 0.16+ unpacks packages into `zig-pkg/` beside `build.zig` (global cache keeps archive only) | [0.16 notes](https://ziglang.org/download/0.16.0/release-notes.html) | Cached as normal project files (**tested**) |
+| Zig allows editing `zig-pkg/` and reuses dirs without content checks | 0.16 notes, 0.17.1 Maker | Hash every file; dir name proves nothing |
+| `-j` caps steps, not per-compiler threads; Zig backends parallelize while LLVM serializes analysis/codegen/link | [0.17.1 source](https://codeberg.org/ziglang/zig/src/tag/0.17.1/src) | Raising `-j` multiplies threads; backends differ in slot weight |
+| `--maxrss` defaults to total RAM and counts only annotated steps | Maker source | Zig does not prevent client OOM |
+| Debug info embeds absolute module paths | Compiler source | Compare debug builds at identical paths |
+| 0.17 builds its runner once per Zig install (independent of `build.zig`) | [0.17 notes](https://ziglang.org/download/0.17.0/release-notes.html) | Safe to memoize runner per install |
+| `zig build --listen=-` (editor protocol) and `--watch` (incremental) | 0.17 notes | Pass through to Zig |
 
 ## How other tools choose between local and remote
 
@@ -42,15 +40,10 @@ The [GNU Make maintainer's jobserver description](https://make.mad-scientist.net
 
 ## Copying files
 
-| Finding | Source | What follows for Gust |
-| --- | --- | --- |
-| Cloning a file is atomic with respect to writers | [ioctl_ficlonerange](https://man7.org/linux/man-pages/man2/ioctl_ficlonerange.2.html) | Clone first, hash the clone, then rename it |
-| Btrfs, XFS and several network file systems support it. ext4 does not | Linux source | Try it and fall back. Do not decide by name |
-| Go uses `copy_file_range` only for a direct copy between two files | Go 1.27.5 source | Gust hashes while copying, so it never benefits today |
-| On macOS, `clonefile` needs a new destination and copies attributes | Apple's manual page | Set permissions afterwards |
+- [ioctl_ficlonerange](https://man7.org/linux/man-pages/man2/ioctl_ficlonerange.2.html) is atomic vs writers (supported on Btrfs/XFS/some NFS, not ext4): try clone → hash clone → rename; fall back to copy on error.
+- Go 1.27.5 uses `copy_file_range` only on direct copies (not while hashing).
+- macOS `clonefile` requires a new path and copies attributes (reset permissions after).
 
 ## Not verified
 
-- Identical Zig output across machines and paths in general.
-- Whether cleaning Zig's cache removes the build runner.
-- icecream's 70% rule in its scheduler source. It appears in the README.
+Cross-host Zig byte determinism; whether cleaning Zig's cache removes the 0.17 runner; icecream's 70% threshold in source (README only).

@@ -29,14 +29,12 @@ func LookupClean(name string) (string, error) {
 	return lookup(name)
 }
 
-// CleanEnv returns the current process environment with Gust internal shim
-// routing variables removed and PATH restored.
+// CleanEnv strips Gust internal shim routing vars and restores original PATH.
 func CleanEnv() []string {
 	return buildEnv()
 }
 
-// A nested gust invocation has its own options. The enclosing Make process
-// still needs its shims, so undo its changes only for lookups and the child.
+// Undo enclosing Make's shims only for lookups/child so outer Make keeps its own shims.
 func lookup(name string) (string, error) {
 	resolved, err := exec.LookPath(name)
 	parent := os.Getenv(routePrefix + "DIR")
@@ -86,8 +84,7 @@ func (o Options) payload() string {
 	return ""
 }
 
-// CMake records the launcher in its generated tree. Give it a stable name
-// alongside the immutable shim, never a path in the build's temporary PATH.
+// Give persisted CMake launchers a stable cache path beside the shim, never a temp PATH dir.
 func (o Options) launcher(alias string) string {
 	payload := o.payload()
 	if payload == "" {
@@ -141,9 +138,7 @@ func (c compiler) direct(cmd *exec.Cmd, exe, tool string, args []string, opts Op
 	cmd.Args = append([]string{cmd.Path, exe}, args...)
 }
 
-// Source builds without a Zig toolchain use a fixed fallback for CMake.
-// It stores neither a project's arguments nor a user's wrapper paths.
-// Outside Gust a configured tree always invokes its original compiler.
+// Non-Zig fallback CMake launcher stores no project args or user paths; runs original compiler outside Gust.
 const cmakeFallback = `#!/bin/sh
 set -eu
 case "${1##*/}" in

@@ -6,11 +6,11 @@ audience: contributors, agents
 
 # Keep tests off the desktop
 
-**Run all development and verification work headlessly.** A foreign executable can start a GUI even when its parent is a terminal command. On Linux, the kernel's binary format handlers can launch Wine automatically when a process tries to execute a Windows program. A temporary home directory alone still leaves the desktop connection available.
+**Run all development and verification headlessly.** Foreign binaries can launch GUIs or trigger Linux `binfmt_misc` Wine handlers; a temporary `$HOME` alone still exposes the desktop session.
 
 ## Normal tests
 
-Use the wrapper for ad hoc checks. It disconnects the X11, Wayland and desktop session variables, selects dummy SDL drivers and gives the command a private runtime directory and Wine prefix. Make's test targets and the Zig smoke script use the wrapper automatically.
+`scripts/headless.sh` clears X11/Wayland/desktop vars, sets dummy SDL drivers, and isolates runtime dir and Wine prefix (Make test targets and `zig-smoke.sh` use it automatically):
 
 ```sh
 scripts/headless.sh go test ./...
@@ -18,21 +18,19 @@ scripts/headless.sh go test ./...
 
 ## Resource limits
 
-On Linux with a systemd user session, the wrapper also confines the command to its own scope. The defaults are a quarter of the machine's memory, 1 GiB of swap and 4,000 processes and threads. If a command exceeds the memory limit, only that scope is killed. When the wrapper exits, it kills everything still running in the scope, including detached processes.
+On Linux with a systemd user session, the wrapper confines commands to a dedicated scope (defaults: 25% host RAM, 1 GiB swap, 4,000 PIDs/threads). Exceeding memory kills only that scope; exiting kills all remaining processes, including detached ones.
 
-**Never run a test binary outside this wrapper if it can start processes.** A test once restarted its own executable without end and exhausted the machine's memory.
-
-Set `GUST_HEADLESS_MEMORY` or `GUST_HEADLESS_TASKS` to change a limit for one command.
+**Never run a process-spawning test binary outside this wrapper** (prevents runaway OOMs). Override per command with `GUST_HEADLESS_MEMORY` or `GUST_HEADLESS_TASKS`:
 
 ```sh
 GUST_HEADLESS_MEMORY=4G scripts/headless.sh go test ./internal/fleet
 ```
 
-Without a systemd user session, the wrapper runs the command without these limits.
+Without a systemd user session, the command runs without cgroup limits.
 
 ## Cross-compilation
 
-Compile foreign targets without running them. Inspect the files with a format reader. For example, use this check from the project root after building Gust.
+Compile foreign targets without executing them and inspect via `file` (never run `zig run`, `zig build run`, or Windows artifacts; use `--test-no-exec` for test binaries; no Wine needed):
 
 ```sh
 out=$(mktemp -d)
@@ -40,14 +38,12 @@ scripts/headless.sh bin/gust --local zig build-exe examples/zig/src/north.zig -t
 file "$out/north.exe"
 ```
 
-Expect a PE executable. Never use `zig run`, `zig build run`, executing `zig test` or a direct launch of a Windows artifact for these checks. Use `--test-no-exec` for a test binary. No Wine session is needed to inspect output.
-
 ## When a compositor is essential
 
-Use the explicit **headless** backend of Gamescope with the same wrapper. This example verifies that a nested command can start. The wrapper never retries with a visible backend if Gamescope is unavailable.
+Use Gamescope's explicit **headless** backend via the wrapper (never retries visibly if unavailable):
 
 ```sh
 scripts/headless.sh --gamescope true
 ```
 
-If a graphical test cannot run headlessly, stop that test and report what could not be verified. Do not attach to the owner's desktop. These constraints apply to our checks. Gust leaves the environment of the user's own local applications alone.
+If a graphical check cannot run headlessly, stop and report the gap without attaching to the desktop. These constraints apply to Gust's checks only, not user applications.

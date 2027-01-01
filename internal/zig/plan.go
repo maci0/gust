@@ -15,8 +15,7 @@ import (
 	"gust/internal/store"
 )
 
-// Action is the portable part of a compile. Only this data travels to a worker.
-// Every argument containing a machine-local directory is handled separately.
+// Action is the portable compile request sent to workers (local paths handled separately).
 type Action struct {
 	ToolID  string
 	Version string
@@ -39,8 +38,7 @@ type Plan struct {
 	Output           string
 	Run              bool
 	RunArgs          []string
-	// Script marks the program Zig builds from build.zig. It only ever runs
-	// on this machine, so it is never sent to a worker.
+	// Script marks build.zig compilation (local-only, never dispatched to workers).
 	Script bool
 	// Foreign is set if the program uses C code or native libraries.
 	Foreign *Foreign
@@ -49,9 +47,8 @@ type Plan struct {
 // ErrScript leaves the build script to Zig, as on every system but Linux.
 var ErrScript = errors.New("project build script")
 
-// The root of the build script belongs to the Zig library, which the toolchain
-// fingerprint covers. No project path can begin with two dots, so this
-// argument is unmistakable. Compile replaces it with the real location.
+// Build-script root lives in Zig's fingerprinted lib dir; ".." prefix is unmistakable
+// because project paths never start with "..". Compile restores the real path.
 const scriptRoot = "-Mroot=../compiler/configurer.zig"
 
 func (t Tool) scriptRoot() string { return filepath.Join(t.Lib, "compiler", "configurer.zig") }
@@ -90,8 +87,7 @@ func (shared *Sources) Plan(t Tool, id, dir string, args []string, listen bool) 
 	return shared.plan(t, id, dir, args, listen, epoch)
 }
 
-// PlanWorker plans a client's action again on a worker, without reading
-// SOURCE_DATE_EPOCH from the worker's own environment.
+// PlanWorker replans a client action on a worker without reading worker SOURCE_DATE_EPOCH.
 func PlanWorker(t Tool, a Action, dir string) (Plan, error) {
 	if err := repro.ValidateSourceDateEpoch(a.SourceDateEpoch); err != nil {
 		return Plan{}, err
@@ -151,8 +147,7 @@ func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, 
 		if !hasTarget {
 			p.Args = append(p.Args, "-target", t.Target)
 		}
-		// Zig accepts repeated -target switches. Only the last one selects
-		// the default CPU, and an explicit -mcpu can appear on either side.
+		// Last -target sets default CPU; explicit -mcpu may appear anywhere.
 		if (!hasTarget || nativeTarget) && !hasCPU {
 			p.Args = append(p.Args, "-mcpu", t.CPU)
 		}
@@ -312,8 +307,7 @@ func (shared *Sources) plan(t Tool, id, dir string, args []string, listen bool, 
 			if err != nil {
 				return p, err
 			}
-			// Normalizing ./@file.zig or ./-flag.zig would turn a literal
-			// filename into a response file or an option on the worker.
+			// Keep "./" on @file or -flag filenames so workers do not parse them as flags.
 			if strings.HasPrefix(path, "@") || strings.HasPrefix(path, "-") {
 				return p, errors.New("response file or option-like source name")
 			}
@@ -371,8 +365,7 @@ func portableFlag(arg string) bool {
 	if strings.ContainsAny(arg, "/\\") {
 		return false
 	}
-	// Admit standalone options by spelling. An open "-f" prefix would
-	// also accept -framework, which consumes a separate library argument.
+	// Exact flag allowlist (open "-f" prefix would match arg-taking -framework).
 	switch arg {
 	case "--build-id=uuid":
 		return false
@@ -410,8 +403,7 @@ func portableFlag(arg string) bool {
 	return false
 }
 
-// HasGenerated reports whether the files that Zig generated in its global
-// cache for this result still exist. Zig opens them when it runs the script.
+// HasGenerated checks that Zig's global-cache generated files for this script still exist.
 func (r Report) HasGenerated(t Tool) error {
 	for _, input := range r.Inputs {
 		if input[0] == 4 {
@@ -423,8 +415,7 @@ func (r Report) HasGenerated(t Tool) error {
 	return nil
 }
 
-// CheckInputs requires that the staged manifest cover every project file Zig
-// says it actually read. The global cache may also hold generated builtins.
+// CheckInputs verifies Zig's reported project reads are a subset of the staged manifest.
 func (a Action) CheckInputs(r Report, dir, cache string) error {
 	known := make(map[string]bool, len(a.Files))
 	for _, f := range a.Files {
@@ -457,8 +448,7 @@ func (a Action) CheckInputs(r Report, dir, cache string) error {
 	return nil
 }
 
-// Primary selects the user-facing artifact. LLVM can retain intermediate
-// objects such as app_zcu.o next to the requested file in the digest folder.
+// Primary selects the requested artifact (skipping LLVM scratch like app_zcu.o).
 func (p Plan) Primary(files []store.File) (store.File, error) {
 	name := p.Name
 	var candidates []string

@@ -1,7 +1,5 @@
-// Package delta implements a deterministic, pure-Go binary delta encoder and
-// decoder built on the standard library. It combines a linear-time anchor hash
-// index with bsdiff-style byte-difference runs and raw flate compression to
-// shrink similar compiler artifacts and executables by 99%+ over the wire.
+// Package delta implements a deterministic stdlib-only binary delta codec
+// (hash-anchored COPY/DIFF/EXTRA/SEEK + raw flate) for compiler artifacts.
 package delta
 
 import (
@@ -19,8 +17,7 @@ const (
 	// FormatVersion identifies the encoded delta framing.
 	FormatVersion = 1
 
-	// MaxBytes caps in-memory delta encoding and decoding to bound memory use.
-	// Larger blobs fall back to streaming compression.
+	// MaxBytes caps in-memory delta coding; larger blobs stream compressed.
 	MaxBytes = 64 << 20
 
 	anchorLen  = 16
@@ -574,8 +571,7 @@ func inflateBounded(src []byte, compressed bool, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// Decode applies patch to base and verifies that the reconstructed output
-// length matches wantSize (when wantSize >= 0) and does not exceed MaxBytes.
+// Decode applies patch to base, verifying length == wantSize (if >=0) and <= MaxBytes.
 func Decode(base, patch []byte, wantSize int64) ([]byte, error) {
 	return DecodeInto(nil, base, patch, wantSize)
 }
@@ -621,9 +617,7 @@ func DecodeInto(dst, base, patch []byte, wantSize int64) ([]byte, error) {
 		return nil, ErrCorrupt
 	}
 
-	// Cap decompressed streams so hostile inputs cannot exhaust memory.
-	// Worst-case ctrl is bounded relative to targetLen; diff and extra each
-	// cannot exceed targetLen bytes.
+	// Bound decompressed streams against hostile inputs (diff/extra <= targetLen).
 	ctrlLimit := min(int64(MaxBytes), int64(targetLen)*4+1024)
 	ctrl, err := inflateBounded(rem[:lCtrl], flags&flagCtrlFlate != 0, ctrlLimit)
 	if err != nil {
@@ -709,9 +703,8 @@ func DecodeInto(dst, base, patch []byte, wantSize int64) ([]byte, error) {
 	return out, nil
 }
 
-// PickBestBase selects the candidate file path with the highest estimated
-// similarity to target using fast ReadAt anchor sampling without loading losing
-// candidates into memory. Returns the index into paths, or -1 if none qualify.
+// PickBestBase selects the most similar candidate path via ReadAt anchor
+// sampling without loading losers (-1 if none qualify).
 func PickBestBase(target []byte, paths []string) int {
 	if len(paths) == 0 || len(target) < anchorLen {
 		return -1

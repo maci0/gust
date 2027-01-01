@@ -8,8 +8,6 @@ date: 2026-12-30
 
 # 0001 · Distribute whole compiler invocations
 
-Zig analyzes a root module and its imported modules together. A file import does not introduce an independent object build. Treating every Zig file like a C translation unit would change compilation semantics.
+Zig analyzes a root module and its imports together rather than as independent C-style translation units, so splitting individual Zig files would alter compilation semantics.
 
-The build runner already orders separate libraries, executables, tools and tests according to their dependencies. Intercept its calls to the compiler. This preserves ordering and permits parallel work across independent artifacts. A single executable with a thousand imports is still one job unless its project defines additional compilation steps.
-
-A wrapper placed first on `PATH` alone misses the absolute compiler path passed by the runner. Starting the installed runner with a private shim preserves the project and avoids system-wide installation changes. See [the implementation map](../architecture/build.md).
+Instead, intercept the build runner's compiler calls, preserving dependency ordering while parallelizing independent artifacts (a single executable with 1,000 imports stays one job unless the project splits compilation steps). Because Zig invokes compilers by absolute path, a `PATH` wrapper alone misses them; launching the runner with a private shim preserves both the project and the Zig installation ([build.md](../architecture/build.md)).

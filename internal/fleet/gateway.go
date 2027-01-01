@@ -17,8 +17,7 @@ import (
 	"gust/internal/worker"
 )
 
-// gateway is a build's connection to the relay on the SSH host that runs
-// Sortie. All worker streams share it, whatever the size of the fleet.
+// gateway holds one shared SSH relay connection for all worker streams.
 type gateway struct {
 	mu     sync.Mutex
 	t      *transport
@@ -27,13 +26,10 @@ type gateway struct {
 	failed error
 }
 
-// errLogin means that SSH could not reach or enter the gateway. No worker
-// behind it can be reached in another way.
+// errLogin marks an SSH gateway auth/reachability failure (blocks all workers behind it).
 var errLogin = errors.New("cannot log in to the gateway")
 
-// relay returns the shared connection and opens it on first use. It returns
-// nil if there is no gateway or no relay can run there, and every worker then
-// gets its own connection. A lost connection is opened again once.
+// relay lazily opens the shared gateway connection (nil if direct; reconnects once on loss).
 func (p *Pool) relay() (*relay.Client, error) {
 	g := &p.gateway
 	if p.rustLinks != nil {
@@ -98,8 +94,7 @@ func (c Config) openRelay(ctx context.Context, bin binary) (*transport, *relay.C
 	})
 }
 
-// machine is the connection to one worker process, which carries all jobs of
-// a build on that machine.
+// machine holds the connection to one worker process carrying all jobs on that host.
 type machine struct {
 	mu          sync.Mutex
 	t           *transport
@@ -112,8 +107,7 @@ type machine struct {
 
 const rustSortieConnections = 4
 
-// RustLinks shares physical Sortie sessions across a Cargo build's toolchain
-// pools. Each pool still schedules its own logical conversations.
+// RustLinks shares physical Sortie sessions across Cargo toolchain pools.
 type RustLinks struct {
 	mu      sync.Mutex
 	workers map[string]*rustWorker
@@ -257,9 +251,8 @@ func (w *rustWorker) closedError() error {
 	return w.closed
 }
 
-// Close follows Close on every pool using these links.
-// Close leaves healthy sessions open for the next build, whether it uses Cargo
-// or Zig. The keeper holds one per machine, and a relay holds all of them.
+// Close (called after every pool) parks healthy sessions for reuse by Cargo or Zig
+// (keeper holds one per host; relay holds all).
 func (r *RustLinks) Close() {
 	var closing sync.WaitGroup
 	for name, w := range r.workers {
@@ -341,8 +334,7 @@ func (m *machine) close(c Config, name string) {
 	m.t.close()
 }
 
-// converse starts a job slot on a connected machine. The worker checks its
-// toolchain for every conversation.
+// converse opens one job slot on a connected worker (verifies toolchain per slot).
 func converse(ctx context.Context, m *relay.Client, name string, h worker.Hello) (*transport, error) {
 	s, _, err := m.Open(ctx, relay.Request{Name: name, Fresh: true})
 	if err != nil {
@@ -356,8 +348,7 @@ func converse(ctx context.Context, m *relay.Client, name string, h worker.Hello)
 	return t, nil
 }
 
-// through reaches a machine by a stream on the gateway's relay. The relay may
-// still run its worker from an earlier build.
+// through opens a worker stream on the gateway relay (may reuse an idle worker).
 func (c Config) through(ctx context.Context, r *relay.Client, name string, bin binary) (*transport, *relay.Client, error) {
 	args, err := c.arguments(name, bootstrap(bin, len(relay.Hello()), "__worker"))
 	if err != nil {
@@ -385,8 +376,7 @@ func (c Config) through(ctx context.Context, r *relay.Client, name string, bin b
 	}
 }
 
-// dial starts a session process, or takes over the one that the keeper holds
-// for exactly this command.
+// dial launches a session process or borrows a matching one from the keeper.
 func (c Config) dial(ctx context.Context, bin binary, command func(context.Context) (*exec.Cmd, error)) (*transport, *relay.Client, error) {
 	cmd, err := command(ctx)
 	if err != nil {
@@ -403,8 +393,7 @@ func (c Config) dial(ctx context.Context, bin binary, command func(context.Conte
 	}
 	var client *relay.Client
 	t, err := c.login(ctx, func() (*transport, error) {
-		// A kept session outlives this build, so cancellation applies while
-		// connecting and compiling, not to the process itself.
+		// Kept sessions outlive this build; cancel operations, not the process.
 		child, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		cmd, err := command(child)
 		if err != nil {
@@ -433,8 +422,7 @@ func (c Config) dial(ctx context.Context, bin binary, command func(context.Conte
 	return t, client, err
 }
 
-// greet starts to use a connection. A new one has to install and start Gust
-// first. A kept one already runs it.
+// greet initializes a connection (bootstrapping Gust if new, skipping if kept).
 func (t *transport) greet(ctx context.Context, bin binary, running bool) (client *relay.Client, err error) {
 	hello, limit := relay.Hello(), openTimeout
 	if running {
@@ -458,8 +446,7 @@ func (t *transport) greet(ctx context.Context, bin binary, running bool) (client
 	return client, err
 }
 
-// Relay serves one client on a gateway. The client chose the command from the
-// user's configuration, and could run it there over SSH just as well.
+// Relay serves one client on a gateway using commands from user config.
 func Relay(ctx context.Context, in io.Reader, out io.Writer) error {
 	return relay.Serve(ctx, in, out, func(r relay.Request) (*relay.Command, error) {
 		cmd, err := command(ctx, r.Args)
@@ -470,8 +457,7 @@ func Relay(ctx context.Context, in io.Reader, out io.Writer) error {
 	})
 }
 
-// prepare starts the program on the other side. A cached one has received the
-// hello already. Otherwise the shell discarded it to receive the program.
+// prepare bootstraps remote Gust (cached binary reads initial hello; miss discards it).
 func (t *transport) prepare(bin binary, hello []byte) (in *bufio.Reader, sent bool, err error) {
 	if _, err := t.in.Write(hello); err != nil {
 		return nil, false, err

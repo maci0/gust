@@ -10,17 +10,13 @@ import (
 	"gust/internal/store"
 )
 
-// The scheduler never looks at the whole fleet. A machine has no state until
-// a job needs it. Machines in use are indexed by their number of jobs, and
-// waiting jobs stand in one queue. Placing a job therefore costs the same
-// with four machines and with millions.
+// O(1) scheduler: unused workers allocate no state, active workers bucket by
+// load, and waiters share one FIFO queue.
 
-// sample is how many equally loaded machines are compared for the inputs
-// they already hold.
+// sample bounds affinity comparisons among equally loaded workers.
 const sample = 16
 
-// index groups machines by load. Each machine is in at most one index and
-// knows its position, so it can be moved without a search.
+// index buckets active workers by load with O(1) swap-remove positions.
 type index struct{ byLoad [][]*host }
 
 func (x *index) add(h *host) {
@@ -44,8 +40,7 @@ func (h *host) remove() {
 	h.in = nil
 }
 
-// best returns a machine with the lowest load, and among several the one
-// that holds most of the inputs, then the one configured first.
+// best picks the least-loaded worker, breaking ties by known input bytes then config order.
 func (x *index) best(inputs []store.File, skip *host) *host {
 	for _, group := range x.byLoad {
 		var best *host
@@ -97,8 +92,7 @@ func (h *host) idle() *slot {
 	return found
 }
 
-// file puts a machine where the next search has to find it, or nowhere if it
-// cannot take another job.
+// file moves a worker to its load bucket, or removes it when saturated/failed.
 func (p *Pool) file(h *host) {
 	h.remove()
 	switch s := h.idle(); {
@@ -116,9 +110,8 @@ func (p *Pool) host() *host {
 	return h
 }
 
-// reserve chooses a stream under the pool mutex: a connected one on an idle
-// machine, then an unused machine, then the machine with the lowest load.
-// Automatic routing and retries take only streams that are connected.
+// reserve selects a stream under pool mutex: idle connected -> unused -> least loaded
+// (auto/retry take connected streams only).
 func (p *Pool) reserve(inputs []store.File, skip *host, readyOnly bool) *slot {
 	h := p.ready.best(inputs, skip)
 	if !readyOnly && (h == nil || h.active > 0) {
@@ -150,8 +143,7 @@ func (p *Pool) reserveSlot(h *host, s *slot) *slot {
 	return s
 }
 
-// waiter is one job without a machine. It leaves both queues when it is
-// served, and wants stays set until it has caused one connection to open.
+// waiter represents a queued job (wants stays set until it triggers one dial).
 type waiter struct {
 	inputs []store.File
 	got    chan *slot // receives nil once every worker has failed
@@ -170,8 +162,7 @@ func (p *Pool) leave(w *waiter) {
 	}
 }
 
-// dispatch serves waiting jobs in order. Everything that frees a stream or
-// allows another one ends here, with the pool mutex held.
+// dispatch assigns freed/new streams to waiters in FIFO order (caller holds mutex).
 func (p *Pool) dispatch() {
 	for p.waiting.Len() > 0 {
 		w := p.waiting.Front().Value.(*waiter)
@@ -182,8 +173,7 @@ func (p *Pool) dispatch() {
 		p.leave(w)
 		w.got <- s
 	}
-	// The automatic route opens connections in the background, at most one
-	// for each waiting job, so that no job has to wait for a connection.
+	// Auto mode dials asynchronously (≤1 dial per waiter) without blocking jobs.
 	for p.wanting.Len() > 0 {
 		w := p.wanting.Front().Value.(*waiter)
 		s := p.reserve(w.inputs, nil, false)
@@ -203,8 +193,7 @@ func (p *Pool) dispatch() {
 			}
 			if err != nil && p.spare.Err() == nil {
 				p.Unavailable(s.host.name, err)
-				// In a large fleet some machine is always down. Try another
-				// one if the job still waits.
+				// Fail over to another worker if this waiter still needs one.
 				p.mu.Lock()
 				if w.queued != nil && w.wants == nil {
 					w.wants = p.wanting.PushBack(w)
@@ -216,8 +205,7 @@ func (p *Pool) dispatch() {
 	}
 }
 
-// take returns a reserved stream, or ErrLocal with ownership of a local slot.
-// Any other error comes with the worker that failed last, if there is one.
+// take returns a reserved stream, ErrLocal (owning a local slot), or error + last failed worker.
 func (p *Pool) take(inputs []store.File) (*slot, error) {
 	if err := p.ctx.Err(); err != nil {
 		return nil, err
@@ -281,8 +269,7 @@ func (p *Pool) take(inputs []store.File) (*slot, error) {
 	return nil, err
 }
 
-// release returns a stream, or retires it if it failed, and remembers which
-// files its machine now holds.
+// release returns or retires a stream and records known worker blobs.
 func (p *Pool) release(s *slot, failed error, inputs, outputs []store.File) {
 	link := s.link
 	lost := failed != nil && link != nil && link.connectionError() != nil

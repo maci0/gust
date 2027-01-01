@@ -10,22 +10,20 @@ make check
 make plan
 ```
 
-You need Go 1.27.5, Git, Make and Bash. Add Zig 0.17.1 for the compiler tests.
+Requires Go 1.27.5, Git, Make, and Bash (plus Zig 0.17.1 for compiler tests).
 
 ## Before you start
 
-1. Read the [product requirements](docs/prds/0001-gust.md) for what Gust must do, and [the brief](docs/brief.md) for how the owner wants the work done.
-2. Pick an open task from the [milestones](docs/roadmaps/plan.md#milestones).
-3. Read its [design](docs/INDEX.md#designs). Write or update one before a larger change.
+1. Read [PRD 0001](docs/prds/0001-gust.md) (requirements) and [the brief](docs/brief.md) (working rules).
+2. Pick an open task from [milestones](docs/roadmaps/plan.md#milestones).
+3. Read its [design](docs/INDEX.md#designs); write or update one before a larger change.
 
 ## Make the change
 
-The [development guide](docs/cookbook/development.md) lists the code map and the checks for each kind of change. Run tests through the [headless wrapper](docs/cookbook/headless.md), which also limits memory and processes.
+See [development.md](docs/cookbook/development.md) for the code map and required checks. Run tests via the [headless wrapper](docs/cookbook/headless.md) (enforces memory/process limits).
 
-Update the tests, documentation, roadmap and changelog together with the code. `make check` rejects undocumented commands, settings, trace events, Make targets and packages.
+Update tests, docs, roadmap, and changelog together. `make check` rejects undocumented commands, settings, trace events, Make targets, and packages.
 
 ## Send it
 
-Keep one topic per commit. Describe the change in the message and leave out tool attribution. State which checks you ran, and on which platform.
-
-Report security problems as described in the [security policy](SECURITY.md). Agents working in this repository follow [AGENTS.md](AGENTS.md).
+Keep one topic per commit, omit tool attribution, and state which checks ran and on which platform. Report security issues per [SECURITY.md](SECURITY.md). Agents follow [AGENTS.md](AGENTS.md).

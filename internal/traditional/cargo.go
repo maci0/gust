@@ -10,8 +10,7 @@ import (
 )
 
 func selectRust(o Options) compiler {
-	// sccache rejects even compiler version probes when incremental
-	// compilation is explicitly enabled by Cargo.
+	// sccache rejects even version probes when Cargo enables incremental compilation.
 	if o.Local || os.Getenv("CARGO_INCREMENTAL") == "1" {
 		return compiler{}
 	}
@@ -48,8 +47,7 @@ func configureCargo(cmd *exec.Cmd, args []string, o Options) {
 		cmd.Env = append(cmd.Env, "RUSTC_WRAPPER="+c.program)
 		cmd.Env = append(cmd.Env, c.settings...)
 	}
-	// Incremental rustc invocations are not cacheable by sccache. Override
-	// Cargo's development default only if the user has made no other choice.
+	// Incremental rustc cannot use sccache; override dev default only when unset by user.
 	if !settings.incremental {
 		cmd.Env = append(cmd.Env, "CARGO_INCREMENTAL=0")
 		label += " CARGO_INCREMENTAL=0"
@@ -79,9 +77,7 @@ func CargoAllowsRustc(args []string) bool {
 	return !cargoSettings(args).rustc
 }
 
-// CargoJobs is the number of compilers Cargo starts at once, given its
-// arguments, its environment and the CPU count it uses by default.
-// ponytail: ignores build.jobs in Cargo's config, which would need a TOML parser.
+// CargoJobs resolves Cargo concurrency from args, env, and CPUs (ignores build.jobs in TOML).
 func CargoJobs(args []string, cpus int) int {
 	setting := os.Getenv("CARGO_BUILD_JOBS")
 	for i, arg := range args {
@@ -144,8 +140,7 @@ func cargoSettings(args []string) cargoConfig {
 		}
 	}
 
-	// Cargo starts configuration lookup at the invocation directory, but a
-	// --manifest-path in another tree can select a different workspace profile.
+	// --manifest-path may select a workspace profile outside the current directory.
 	for {
 		c.readConfig(filepath.Join(dir, ".cargo"))
 		if parent := filepath.Dir(dir); parent == dir {

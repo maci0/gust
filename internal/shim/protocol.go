@@ -9,9 +9,7 @@ import (
 	"strings"
 )
 
-// The length prefix is little endian, like Zig's compiler protocol. A zero
-// response length explicitly requests native execution. Exact reads matter:
-// closing a Unix socket with an unread delimiter can reset the other end.
+// Little-endian length prefix (0 = exec original compiler); exact reads avoid Unix socket RSTs.
 const (
 	MaxRequest = 4 << 20
 	MaxReply   = 32 << 20
@@ -66,9 +64,7 @@ func ReadRequest(r io.Reader) (string, []string, error) {
 
 func ReadReply(r io.Reader) ([]byte, error) { return read(r, MaxReply) }
 
-// Reply waits for proof that the shim delivered the bytes to the build
-// runner. A disconnected shim cannot silently turn a measured hit into a
-// second compiler invocation.
+// Reply waits for delivery ack so a dead shim cannot silently retry a logged hit.
 func Reply(c io.ReadWriter, data []byte) error {
 	if err := write(c, data, MaxReply); err != nil {
 		return err

@@ -1,5 +1,4 @@
-// Go selects the toolchain once. These aliases only rebuild argv and the
-// child environment, then replace the current image without an extra process.
+// Go selects the route once; aliases rebuild argv/env and exec without extra processes.
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Env = std.process.Environ.Map;
@@ -51,9 +50,7 @@ const Command = struct {
         try env.put(key, value);
     }
 
-    // A successful exec cannot return here. An actual compiler or wrapper
-    // failure therefore never starts a second compile. Only a disappeared
-    // automatic launcher is retried, with the original recipe environment.
+    // Successful exec never returns; retry only a missing automatic wrapper, never a compiler error.
     fn fallback(self: *const Command, env: *Env, err: std.process.ReplaceError) ![]const []const u8 {
         if (!self.wrapped or (err != error.FileNotFound and err != error.NotDir)) return err;
         for (self.saved[0..self.saved_count]) |saved| {
@@ -112,8 +109,7 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
         if (tail.len == 0 or tail[0].len == 0) return error.MissingCompiler;
         // CC="gust cc" already routes its compiler.
         if (std.mem.eql(u8, path.basename(tail[0]), "gust")) alias.role = .direct;
-        // A project may already prepend its own cache. Preserve its argv,
-        // resolving an explicit path to one of our aliases before cleanup.
+        // Preserve project-prepended cache argv, resolving explicit paths to our aliases first.
         if (identify(tail[0])) |first| {
             if (first.original == null) return error.RecursiveTool;
             if (first.role == .direct or first.role == .cosmo) {
@@ -153,8 +149,7 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
             }
             if (alias.role == .c) {
                 inline for (.{ "CCACHE_PREFIX", "CCACHE_PREFIX_CPP", "CCACHE_REMOTE_STORAGE" }) |key| {
-                    // Recipe overrides win over automatic defaults. An empty
-                    // setting explicitly clears the variable for local mode.
+                    // Recipe overrides win; empty value explicitly clears var for local mode.
                     if (env.get(prefix ++ "SET_" ++ key)) |v| {
                         if (v.len == 0 or !env.contains(key)) try result.set(a, env, key, v);
                     }
@@ -183,9 +178,7 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
 fn replace(io: std.Io, env: *const Env, argv: []const []const u8) std.process.ReplaceError {
     if (std.mem.findScalar(u8, argv[0], '/') != null)
         return std.process.replace(io, .{ .argv = argv, .environ_map = env });
-    // std.process.replace searches the parent's original PATH. When an
-    // unwrapped launcher receives a bare compiler name, search the cleaned
-    // PATH explicitly while preserving the caller's argv[0].
+    // std.process.replace searches parent PATH; search cleaned PATH explicitly while keeping argv[0].
     var entries = std.mem.splitScalar(u8, env.get("PATH") orelse std.Io.Threaded.default_PATH, ':');
     var buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
     var failure: std.process.ReplaceError = error.FileNotFound;

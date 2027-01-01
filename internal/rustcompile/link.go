@@ -88,8 +88,7 @@ func (m *linkerManifest) add(path string) (string, error) {
 		return real, nil
 	}
 	m.files[real] = true
-	// lld does not print every member named in a linker script in its
-	// trace. Hash the script and follow its absolute inputs as well.
+	// lld omits some linker-script members from traces; hash script and follow absolute inputs.
 	if strings.HasSuffix(real, ".so") {
 		info, err := os.Stat(real)
 		if err != nil {
@@ -134,9 +133,8 @@ func (m *linkerManifest) dynamic(ctx context.Context, path string, t Tool, env [
 	return nil
 }
 
-// planNativeLink asks the installed driver which files it actually selects
-// on a minimal link with the same linker flavor and native library names.
-// This also resolves linker scripts such as libc.so and their real inputs.
+// planNativeLink probes the local driver with a minimal link to discover real
+// startup files, libraries, and linker-script targets (e.g., libc.so).
 func planNativeLink(ctx context.Context, t Tool, p Invocation, env []string, deps []string) (*NativeLink, error) {
 	request := Environment(env)
 	for _, key := range []string{"GCC_EXEC_PREFIX", "COMPILER_PATH", "LIBRARY_PATH", "LD_RUN_PATH", "GNUTARGET"} {
@@ -272,8 +270,7 @@ func planNativeLink(ctx context.Context, t Tool, p Invocation, env []string, dep
 		flags = append(flags, "-shared")
 	}
 	for _, name := range slices.Compact(names) {
-		// Linker traces omit empty compatibility archives because there
-		// are no members to report, even though the link opens the file.
+		// Linker traces omit empty compatibility archives even though they are opened.
 		for _, ext := range []string{".so", ".a"} {
 			out, err := tool("-print-file-name=lib" + name + ext).Output()
 			if err != nil {
@@ -364,8 +361,7 @@ func findLinkProgram(name, search string) (string, error) {
 	return "", fmt.Errorf("native link program %q unavailable", filepath.Base(name))
 }
 
-// Cargo retains build-script directives in its private build directory.
-// Restrict this lookup to package names in rustc's reachable dependency set.
+// Read Cargo build-script directives only for packages in rustc's reachable deps.
 func cargoLinkLibraries(p Invocation, deps []string) []string {
 	build := p.cargoBuildDir()
 	if build == "" {

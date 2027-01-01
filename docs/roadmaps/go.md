@@ -6,41 +6,37 @@ audience: contributors, release engineers
 
 # Go 1.27 adoption
 
-Gust builds with **Go 1.27.5**, released on 2026-12-08 and the newest version when the official feed was checked on 2026-12-31. The [research note](../research/go-1.27.md) covers the complete release notes and every 1.27 patch. This page tracks what Gust does with them. The [main plan](plan.md) decides when.
+Gust builds with **Go 1.27.5** (released 2026-12-08; latest as of 2026-12-31; see [go-1.27.md](../research/go-1.27.md) and [plan.md](plan.md)).
 
 ## Done
 
 | Item | Result | Evidence |
 | --- | --- | --- |
-| Newest patch everywhere | The module, Make, CI and the release tool use 1.27.5. A mismatch fails | [Release checks](../../RELEASES.md#check-the-toolchain) |
-| Check for newer versions | `make go-latest` compares the pin with the official feed | [Release tests](../../scripts/release/main_test.go) |
-| SIMD | The Zig source scanner is about 42 times faster | [Decision 0004](../decisions/0004-simd-scanner.md), [report](../reports/scanner.md) |
-| Goroutine leak profile | Session tests fail if a goroutine can never continue | [Leak test](../../internal/fleet/leak_test.go) |
-| Processor and macOS requirements | Release files are checked for x86-64 v1, ARM64 v8.0 and macOS 13 | Release checks |
-| New vet checks | `go test` and `make check` run them | [Makefile](../../Makefile) |
+| Pin 1.27.5 everywhere | `go.mod`, Make, CI, release tool fail on drift | [RELEASES.md](../../RELEASES.md#check-the-toolchain) |
+| Feed check | `make go-latest` compares pin vs official feed | [release/main_test.go](../../scripts/release/main_test.go) |
+| SIMD | ~42× faster Zig source scanner | [ADR 0004](../decisions/0004-simd-scanner.md), [scanner.md](../reports/scanner.md) |
+| Goroutine leak profile | Session tests fail on blocked leaks | [leak_test.go](../../internal/fleet/leak_test.go) |
+| Baseline/macOS checks | Verifies amd64 v1, arm64 v8.0, macOS 13 | Release checks |
+| New vet checks | Run by `go test` / `make check` | [Makefile](../../Makefile) |
 
 ## To do
 
-- [ ] Review each `go fix` suggestion. Apply those that make the code simpler, then let `make check` fail on new ones.
-- [ ] Use `testing/synctest` for the clock in the [scheduler](../designs/scheduling.md) tests.
-- [ ] Use `encoding/json/v2` for the next new file format. It rejects duplicate names and invalid text.
-- [ ] Measure allocations and memory of a warm build. The faster allocator and garbage collector are already active, so look for avoidable allocations. Checking the toolchain alone makes about 15,000.
-- [ ] Repeat the [transfer benchmark](../reports/codecs.md). Compression became faster in 1.27, which can change the best level.
-- [ ] Look at SIMD for ARM64 again when the portable package can report the position of a match.
-- [ ] Run the macOS builds on real machines when a matching runner is available.
+- [ ] Review `go fix` suggestions; apply simplifications and gate new ones in `make check`.
+- [ ] Adopt `testing/synctest` for [scheduler](../designs/scheduling.md) clock tests.
+- [ ] Use `encoding/json/v2` for the next new file format (rejects duplicate keys/invalid text).
+- [ ] Profile warm-build allocations (~15,000 in toolchain check alone).
+- [ ] Rerun [codecs.md](../reports/codecs.md) benchmark under Go 1.27's faster compression.
+- [ ] Revisit ARM64 SIMD once portable `simd` supports match-index lookup.
+- [ ] Run macOS tests on real hardware when available.
 
 ## Rules
 
-- **Existing cache keys and messages keep their JSON format.** Go preserves the bytes of version 1.
-- **Compressed bytes may differ between Go versions.** Gust always compares the original content.
-- **Allow one experiment.** Releases use `simd` on x86-64 and nothing else.
-- **No path or file name in a goroutine label.** Error traces now print labels.
-- **No profiling port.** Tests read profiles inside the process.
+- Preserve JSON v1 bytes for existing cache keys/messages; compare uncompressed content across Go versions (compressed bytes may vary).
+- Allow only `GOEXPERIMENT=simd` on x86-64 in releases.
+- Never put paths/filenames in goroutine labels (printed in traces); read profiles in-process (no HTTP pprof port).
 
 ## When a new Go version appears
 
-1. Read its release notes and patch history. Update the [research note](../research/go-1.27.md), or start one for a new minor version.
-2. Change the version in `go.mod` and the release tool together.
-3. Build with and without the SIMD experiment, and run the full checks.
-4. Compare [performance](../cookbook/performance.md) with the previous version.
-5. Record the change in the [changelog](../../CHANGELOG.md).
+1. Read release notes/patches; update [go-1.27.md](../research/go-1.27.md) (or start new minor page).
+2. Update `go.mod` and release tooling together.
+3. Run full checks with and without `GOEXPERIMENT=simd`, benchmark per [performance.md](../cookbook/performance.md), and update [CHANGELOG.md](../../CHANGELOG.md).

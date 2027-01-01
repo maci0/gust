@@ -7,137 +7,90 @@ status: in progress
 
 # Compile Zig on Gust workers
 
-**This is Gust's main feature, and it has priority over every other worker type.** It is released and runs on the project's Sortie machines. This page explains how it works and what comes next.
+**Gust's highest-priority feature**, shipped on Sortie workers.
 
 ## Goal
 
-`gust zig build` uses every machine the user enrolled, without changes to the project. Results are identical to a local build, and a lost machine never breaks one.
+Run `gust zig build` across enrolled workers without project changes, producing local-equivalent outputs and surviving worker loss.
 
 ## Current behavior
 
 | Capability | State |
 | --- | --- |
-| `zig build`, `build-exe`, `build-lib`, `build-obj`, `test` and `run` | Released |
-| Zig 0.17.1 and 0.16.0 | Released |
-| Cross-compilation for other systems and processors | Released |
-| Local cache and a cache on each worker | Released |
-| Automatic Zig installation on a worker, verified by checksum | Released |
-| Local retry when a worker fails | Released |
-| Sessions that stay open between builds | [Implemented](sessions.md) |
-| Parallel jobs on one worker | [Implemented](worker-slots.md) |
-| Modules, generated Zig files, embedded files and fetched packages | Works |
-| The compiled `build.zig`, with its imports and packages | [Cached on the client](../architecture/build.md#the-build-script) with Zig 0.17 on Linux |
-| C sources, the C library and system libraries | [Cached on Linux clients](zig-c-code.md), never sent to a worker |
-| `@cImport` in Zig 0.16 and `translate-c` steps | Zig handles these locally, without caching |
-| Clients other than Linux x86-64 | Local cache only |
-
-A local test on 2026-12-31 fetched a package with `zig fetch`, built the project and deleted Zig's outputs. The second build was a full cache hit. Zig 0.16 and later unpack packages into `zig-pkg` inside the project, so Gust sees them as ordinary project files.
+| `zig build`, `build-exe`, `build-lib`, `build-obj`, `test`, `run` | Released |
+| Zig 0.17.1 & 0.16.0; cross-compilation; client & worker caches; checksummed Zig bootstrap; local retry | Released |
+| Kept sessions; multi-job workers | [Implemented](sessions.md), [Implemented](worker-slots.md) |
+| Modules, generated Zig files, `@embedFile`, `zig-pkg` fetched packages (verified 2026-12-31) | Works |
+| Compiled `build.zig` (Zig 0.17, Linux) | [Client-cached](../architecture/build.md#the-build-script) |
+| C sources, libc, system libraries | [Linux client cache](zig-c-code.md) only |
+| `@cImport` (Zig 0.16), `translate-c` | Uncached local pass-through |
+| Non-Linux-x86-64 clients | Local cache only |
 
 ## Design
 
-### How a job runs
-
-1. Zig's build runner starts a compiler for one program, library, object or test. The [shim](../architecture/build.md#delivering-a-compiler-reply) passes the call to the coordinator.
-2. Gust resolves the native target into an explicit one, so a worker cannot compile for its own processor by mistake.
-3. It finds and hashes every source, then calculates the action key.
-4. The local cache answers if it can. No worker is contacted.
-5. Otherwise a worker receives the arguments and the hashes of the inputs. It asks only for files it does not have.
-6. The worker recreates the sources in an empty directory and checks that it arrives at the same key.
-7. It compiles and returns the compiler's reply with every output file.
-8. The client checks its sources again, verifies each output, stores the result and hands the original reply to Zig.
-
-Linking, installing and running tests stay on the client. One compilation always runs on one machine, because Zig analyzes a module and its imports together. [Decision 0001](../decisions/0001-compiler-boundary.md) has the details.
-
-### What makes a result reusable
-
-The key covers the ordered compiler arguments, the target and processor features, each input path and its content, the Zig version and the fingerprint of the compiler and its library. Zig's own list of the files it read must match the planned files. Anything else goes back to Zig.
+1. Zig's runner invokes the [shim](../architecture/build.md#delivering-a-compiler-reply), forwarding to the coordinator.
+2. Gust resolves native targets to explicit triples/CPUs, scans/hashes sources, and computes the action key (ordered flags, target/CPU, input paths/hashes, Zig version, toolchain fingerprint; compiler-reported inputs must match).
+3. Local cache hits return immediately without network.
+4. On misses, workers receive args + input hashes, fetch only missing blobs, verify the action key in a fresh dir, compile, and return the compiler reply + outputs.
+5. Client rechecks inputs, verifies outputs, caches, and returns the reply to Zig. Linking, install, and tests stay local; single compiles never split ([Decision 0001](../decisions/0001-compiler-boundary.md)).
 
 ## Next improvements
 
-In order of expected value for real projects:
-
 ### 1. Use workers only when they help
-
-**Done.** The client compiles first, and only the overflow goes to workers. See the [scheduling design](scheduling.md).
+**Done** ([scheduling.md](scheduling.md)).
 
 ### 2. C sources and `@cImport`
-
-The [design for C code](zig-c-code.md) covers the first step, a cache on the client. The points below remain for workers.
-
-Only programs for an explicit target can travel. A native one uses the client's own C library.
-
-- Treat C files listed on the command line as inputs, along with their flags.
-- Find their headers with the method from the [C and C++ design](cpp-workers.md#finding-inputs), using the project's own Zig as the compiler.
-- Extend the toolchain fingerprint to Zig's bundled C library sources, but only for these jobs. Reading them for every build would slow down pure Zig projects.
-- Start with C code that includes only project headers and Zig's own C library. Add system headers later, for the local cache only.
+Client cache covered in [zig-c-code.md](zig-c-code.md). For workers (explicit targets only, since native uses host libc): include C files/flags, discover headers per [cpp-workers.md](cpp-workers.md#finding-inputs) via project Zig, extend toolchain fingerprint with Zig's bundled libc only for C jobs, starting with project headers + Zig libc (system headers stay client-only).
 
 ### 3. System libraries
-
-Linking against a system library reads files that a worker may not have. Hash the library files that Zig reports and use the local cache. Never send them to a worker or take the worker's version.
+Hash Zig-reported system libs in client cache only (never send to or trust worker copies).
 
 ### 4. More than one job per worker
-
-Workers now run several compiles within a CPU-based limit. The [worker slots design](worker-slots.md) describes how streams and compile capacity are limited separately. Measure compile memory and thread use on larger projects before adding weighted slots.
+Implemented per [worker-slots.md](worker-slots.md); measure compile memory/threads on larger projects before adding weighted slots.
 
 ### 5. Less traffic
-
-- Announce output hashes before sending, so the client can skip files it already has.
-- Check a reused session together with its first job, which saves one round trip.
-- Compress large debug outputs only as much as the connection justifies.
+Output-hash announcements (fetch missing only), piggybacked toolchain check on reused sessions (saves 1 RTT), and connection-appropriate compression for debug outputs.
 
 ### 6. More clients
-
-A macOS or ARM64 client can use the same Linux workers if both have the same Zig version and an identical library directory. The compiler programs differ between platforms, so the fingerprint must compare the library and version, plus a checksum of the official archive for each platform. Zig must also produce identical output on both. This needs proof before it is offered.
+Allow macOS/ARM64 clients to use Linux workers once cross-host Zig output parity is proven (matching library digest + platform official-archive checksum).
 
 ### 7. New Zig versions
-
-A new version needs its archive checksum, a check of the compiler protocol and the full test suite. The [cookbook](../cookbook/zig-version.md) describes the steps. Development versions run without caching.
+Follow [zig-version.md](../cookbook/zig-version.md); dev builds remain uncached.
 
 ### 8. Cache limits on workers
-
-`gust cache` manages the client only. Add a way to show and limit the cache on each enrolled worker.
+Extend `gust cache` to inspect and prune worker caches.
 
 ## Settings
 
-The existing [worker settings](../contracts/configuration.md) apply. `GUST_ROUTE` and `GUST_LOCAL_JOBS` control the split.
+Existing [configuration.md](../contracts/configuration.md) settings (`GUST_ROUTE`, `GUST_LOCAL_JOBS`).
 
 ## Failure handling
 
-| Event | Result |
-| --- | --- |
-| The worker disappears | The job runs on the client |
-| The worker's Zig differs | It receives no source, and the check names the difference |
-| A source changes during the job | The result is discarded, and Zig compiles the new version |
-| The compiler reports an error | Zig runs the original command, so the user sees the normal message |
-| A stored file is damaged | It is requested or compiled again |
-| Zig read a file Gust did not expect | The result is discarded, and Zig compiles locally |
+Lost worker → local retry; Zig mismatch → no sources sent; mid-build edit or unexpected Zig input → discard and run plain Zig; compiler error → rerun plain Zig for exact diagnostics; corrupt blob → refetch or recompile.
 
 ## Implementation steps
 
-1. ~~Local and remote scheduling, with live measurements.~~ Done.
-2. The [larger Zig project](project-coverage.md) as a test, with expected coverage for each case above.
-3. C sources with project headers on the local cache, then on workers.
-4. System libraries on the local cache.
-5. Transfer improvements and a second job slot, if the measurements support them.
+1. ~~Local/remote scheduling + live measurements.~~ Done.
+2. [project-coverage.md](project-coverage.md) harness with expected coverage.
+3. C sources + project headers (local cache, then workers).
+4. System libraries (local cache).
+5. Transfer optimizations & weighted slots if justified.
 6. Worker cache limits.
-7. macOS and ARM64 clients.
+7. macOS/ARM64 clients.
 
 ## Checks
 
-- The [fleet checker](../cookbook/fleet.md) proves where each job ran, compares results and covers every failure above. It runs offline by default and on live workers on request.
-- Each new input type gets a test that changes, adds and removes such an input.
-- Both supported Zig versions run every check.
-- Outputs from workers match local ones, including debug information.
+[fleet.md](../cookbook/fleet.md) (offline + live); invalidation test per input type; both supported Zig versions; worker/local output parity including debug info.
 
 ## Measurement
 
-Compare plain Zig, Gust without workers, and Gust with one and four workers. Use the generated project at three sizes and at least one public project. Report time, client CPU, transferred bytes and the share of cached jobs.
+Compare plain Zig, local Gust, and 1/4 workers across 3 generated sizes + ≥1 public project (time, client CPU, wire bytes, cache hit rate).
 
 ## Out of scope
 
-Splitting one compilation between machines, remote test execution, and `--watch` or incremental builds.
+Splitting one compile, remote test execution, `--watch`, incremental builds.
 
 ## Open questions
 
-- Does Zig produce identical bytes on different host platforms for the same target?
-- What share of public Zig projects includes C code? The project survey should answer this.
+- Does Zig emit byte-identical outputs across host OS/architectures for the same target?
+- What fraction of public Zig projects contain C code?

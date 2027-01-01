@@ -15,10 +15,8 @@ import (
 // grace is how long a command may take to end after its input closed.
 const grace = time.Second
 
-// Serve is the relay. It runs until the connection closes, the context ends or
-// the client falls silent, then ends every command it started. The caller
-// should exit when it returns, because a silent connection can still block a
-// read or a write. The command function starts what a request asks for.
+// Serve runs the relay until EOF, cancel, or client silence, then stops all child commands.
+// Callers should exit on return since a silent peer may still block reads/writes.
 func Serve(ctx context.Context, in io.Reader, out io.Writer, command func(Request) (*Command, error)) error {
 	s := &server{w: newWire(in, out), command: command, streams: map[uint32]*session{}, idle: map[string][]*process{}}
 	expired := make(chan struct{})
@@ -271,8 +269,7 @@ func (s *server) forget(p *process) {
 	}
 }
 
-// farewell confirms that no frame follows. Streams the client did not close
-// end here.
+// farewell confirms no further frames follow and ends unclosed streams.
 func (s *server) farewell() error {
 	s.mu.Lock()
 	open := slices.Collect(maps.Values(s.streams))

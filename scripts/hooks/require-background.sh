@@ -1,9 +1,6 @@
 #!/bin/sh
-# Claude Code runs this before every Bash call. It refuses a slow command in
-# the foreground, so the owner never has to wait for one to reply.
-#
-# The call arrives as JSON on standard input. Quotes inside the command are
-# escaped there, so an unescaped key can only be a real field.
+# Claude Code PreToolUse hook blocking slow foreground Bash commands (>30 s).
+# Reads JSON on stdin; quotes inside commands are escaped, so unescaped keys are top-level fields.
 set -eu
 limit=30000
 call=$(cat)

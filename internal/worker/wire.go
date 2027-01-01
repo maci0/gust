@@ -1,6 +1,5 @@
-// Package worker exchanges one-shot compiler actions over a full-duplex byte
-// stream. Remote methods never accept arbitrary shell commands or file paths
-// to read from the client.
+// Package worker runs one-shot compiler actions over a full-duplex byte stream
+// (never accepts arbitrary remote shell commands or undeclared client paths).
 package worker
 
 import (
@@ -47,8 +46,7 @@ const (
 	blobSolid       byte = 4
 )
 
-// ErrAction marks a complete worker rejection. The next action can safely
-// reuse this connection. Other errors can leave a partially consumed frame.
+// ErrAction marks a clean rejection leaving the stream reusable; other errors break framing.
 var ErrAction = errors.New("worker rejected action")
 
 type Hello struct {
@@ -57,8 +55,7 @@ type Hello struct {
 	Compiler        string `json:",omitempty"`
 }
 
-// Frame prepares the ordinary handshake for a transport that can queue it
-// before the worker executable starts. It contains no build or source data.
+// Frame encodes the pipelined handshake frame (contains no build/source data).
 func (h Hello) Frame() ([]byte, error) {
 	var buf bytes.Buffer
 	c := NewConn(nil, &buf)
@@ -418,8 +415,7 @@ func (c *Conn) writeFile(path string, f store.File) error {
 	return c.writeOutputBlob(nil, path, f, nil)
 }
 
-// writeOutputBlob sends f using the smallest representation among raw, flate,
-// and binary delta against the best matching candidate base present in s.
+// writeOutputBlob sends f as the smallest of raw, flate, or delta against s.
 func (c *Conn) writeOutputBlob(s *store.Store, path string, f store.File, baseCandidates []string) error {
 	if f.Size > delta.MaxBytes {
 		in, err := os.Open(path)
@@ -670,8 +666,7 @@ func (c *Conn) readBlob(s *store.Store, f store.File, allowedBases map[string]st
 	}
 }
 
-// inputPath returns where to read an input. System compilers are often links,
-// such as cc or, on Debian, gcc and as. The hash still decides what is sent.
+// inputPath resolves the source path (allowing symlinked system compilers; hash still governs).
 func inputPath(root *os.Root, f store.File) (string, error) {
 	if root.Name() != "/" {
 		return f.Path, nil
@@ -708,9 +703,7 @@ func snapshotSmall(root *os.Root, f store.File) ([]byte, error) {
 	return data[:n], nil
 }
 
-// The checkout may change while a VM boots. Verify a stable snapshot before
-// sending any bytes of the file. Large embeds use an anonymous temporary file
-// so that the client never keeps an extra source cache or buffers gigabytes.
+// Verify a stable snapshot before sending; spill large embeds to an unlinked temp file.
 func (c *Conn) upload(s *store.Store, root *os.Root, f store.File) error {
 	path, err := inputPath(root, f)
 	if err != nil {
@@ -862,8 +855,7 @@ func (c *Conn) Start(h Hello) error {
 	return c.AwaitReady(h)
 }
 
-// AwaitReady validates the worker identity after the caller sent Hello.
-// No action can be submitted until this succeeds.
+// AwaitReady verifies worker identity after Hello before accepting actions.
 func (c *Conn) AwaitReady(h Hello) error {
 	var ready Ready
 	if err := c.recv(&ready); err != nil {
@@ -893,8 +885,7 @@ type Outcome struct {
 	Send, Receive, Queue, Compile, Schedule, Stage time.Duration
 }
 
-// Submit is serialized per connection. A worker can request only hashes that
-// appeared in this action, never a path of its own choosing.
+// Submit serializes one action; workers may fetch only declared action hashes.
 func (c *Conn) Submit(s *store.Store, p zig.Plan) (Outcome, error) {
 	return c.submit(s, p.Action, p.Dir, p.Files, func(result store.Result) error {
 		return checkReply(p.Action, result.Reply)
@@ -918,8 +909,7 @@ func (c *Conn) SubmitRust(s *store.Store, a rustcompile.Action) (Outcome, error)
 	return out, err
 }
 
-// PrepareNative gives the worker the client's compiler, unless this
-// connection already did. The first time on a machine can take minutes.
+// PrepareNative uploads client compiler files once per connection (cold upload may take minutes).
 func (c *Conn) PrepareNative(s *store.Store, id string, t any, files []store.File) error {
 	if c.nativeID == id {
 		return nil
@@ -1143,9 +1133,7 @@ func (c *Conn) receiveAnswer(s *store.Store, dir string, files []store.File, out
 	return response, nil
 }
 
-// Validate the compiler report independently of the worker. Zig 0.16 reports
-// some absolute paths inside the disposable job directory. Resolve those
-// relative to the worker's source root without accessing the client's disk.
+// Validate Zig's report independently (resolve Zig 0.16 job-dir paths without client disk I/O).
 func checkReply(a zig.Action, data []byte) error {
 	report, err := zig.Parse(data, a.Version)
 	if err != nil {

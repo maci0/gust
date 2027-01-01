@@ -1,5 +1,4 @@
-// Command ccodecheck builds a Zig project with C code, changes everything its
-// result depends on, and checks that Gust notices each change and nothing else.
+// Command ccodecheck verifies Zig C-code cache invalidation against all input changes.
 package main
 
 import (
@@ -418,8 +417,7 @@ func (c *check) mistakes() error {
 var opened = regexp.MustCompile(`^(\d+) (?:openat|open)\([^"]*"([^"]+)".*?(?:= (\d+)|<unfinished)`)
 var executed = regexp.MustCompile(`^(\d+) execve\("([^"]+)".*= 0`)
 
-// traced compares the files Zig opens with the notes, to find out whether a
-// new version of Zig reads something that it does not mention.
+// traced cross-checks strace-opened Zig files against stored notes.
 func (c *check) traced() error {
 	if _, err := exec.LookPath("strace"); err != nil {
 		fmt.Println("  strace is missing                  skipped")
@@ -497,8 +495,7 @@ func (c *check) traced() error {
 			missing = append(missing, real)
 		}
 	}
-	// Threads and the C compiler share this trace. Its own libraries are
-	// loaded by the dynamic linker and are not inputs of the program.
+	// Shared trace includes CC's dynamic-linker libs, which are not program inputs.
 	missing = slices.DeleteFunc(missing, func(path string) bool {
 		return regexp.MustCompile(`/(libisl|libmpc|libmpfr|libgmp|libzstd|libz)\.so`).MatchString(path)
 	})

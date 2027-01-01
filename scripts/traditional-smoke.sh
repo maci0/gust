@@ -65,8 +65,7 @@ mkdir -p "$HOME" "$DISTCC_DIR" "$stage/project with spaces/src" "$stage/tools"
 export PATH="$stage/tools:$PATH" RECORD="$stage/launchers.log" EXPLICIT="$stage/explicit.log"
 : > "$RECORD"
 : > "$EXPLICIT"
-# Non-Zig projects must only need their own compilers. Make even a
-# successful, silently ignored probe of an external Zig visible to this test.
+# Non-Zig builds must never invoke external zig (fail even on ignored probes).
 cat > "$stage/tools/zig" <<'DENY'
 #!/bin/sh
 printf 'unexpected Zig invocation\n' >> "${0%/*}/zig-called"
@@ -116,8 +115,7 @@ cc_calls(){
     if ((installed)); then
         ccache --print-stats | awk '/^(direct_cache_hit|preprocessed_cache_hit|cache_miss)[[:space:]]/ {n+=$2} END {print n+0}'
     else
-        # Count compilations only. A Ninja link command can go through
-        # a compiler alias too, but ccache has no cacheable input for it.
+        # Count compiles only (Ninja links may hit aliases without cacheable input).
         awk '/^compile / {n++} END {print n+0}' "$RECORD"
     fi
 }
@@ -200,8 +198,7 @@ check_calls "$before" 1 direct.log
 if ((require_shim)); then verify 'gust: .*ccache \+ distcc on misses \[Zig shim\]' direct.log; fi
 cmp direct.o control.o
 if ((installed)); then
-    # A recipe using an absolute ccache path must not discover our cc alias
-    # and route a second time through the automatic distcc prefix.
+    # Absolute ccache must not hit our cc alias and re-enter auto distcc.
     export REAL_CCACHE
     REAL_CCACHE=$(command -v ccache)
     cat > absolute.mk <<'MAKE'
@@ -233,8 +230,7 @@ runlog cmake.log "$gust" cmake --build build --verbose
 check_wrapped "$before" cmake.log
 check_native build/gust-native
 
-# A persistent launcher in the generated build must bypass Gust when called
-# outside Gust, even after all temporary PATH shims have gone away.
+# Persisted CMake launcher must run original compiler outside Gust without PATH shims.
 before=$(cc_calls)
 runlog plain-clean.log cmake --build build --target clean
 test ! -e build/gust-native
@@ -331,8 +327,7 @@ verify 'gust: +cargo +preserved explicit Cargo settings' cargo-custom.log
 verify '^rustc$' "$EXPLICIT"
 test -s target/debug/libgust_fixture.rlib
 
-# Cargo can hide stderr from a successful rustc. Exercise the same launcher
-# directly to check the trace emitted by the native shim itself.
+# Cargo hides stderr on success; invoke launcher directly to check native shim trace.
 runlog rustc.log "$gust" rustc --crate-type=lib --crate-name gust_direct src/lib.rs -o direct.rlib
 if ((require_shim)); then verify 'gust: +gust-rustc +sccache \[Zig shim\]' rustc.log; fi
 test -s direct.rlib

@@ -1,9 +1,5 @@
-// Package relay carries any number of worker streams over one connection.
-//
-// The client asks for a stream to a named machine. The relay on the gateway
-// starts a command for it and copies bytes in both directions. Each direction
-// of each stream has its own window, so a slow reader stops only its own
-// stream. The package knows nothing about compilers or Sortie.
+// Package relay multiplexes worker command streams over one connection with
+// per-direction flow windows (agnostic to compilers and Sortie).
 package relay
 
 import (
@@ -25,9 +21,7 @@ const (
 	maxFrame = 1 << 20 // control frames carry a bootstrap script
 	maxData  = 32 << 10
 
-	// A client that was killed does not always close the connection at the
-	// far end. The relay ends after this long without a frame, so that nothing
-	// it runs keeps a lock forever.
+	// Exit after silence so killed clients cannot leave remote locks held forever.
 	beat    = 15 * time.Second
 	silence = time.Minute
 )
@@ -49,8 +43,7 @@ const (
 
 type greeting struct{ Version int }
 
-// Request names the command for a stream. The relay can hand out an idle
-// command that an earlier stream with the same key left behind.
+// Request names the stream command (may reuse an idle command with the same key).
 type Request struct {
 	Key   string
 	Name  string
@@ -77,8 +70,7 @@ func newWire(in io.Reader, out io.Writer) *wire {
 	return &wire{in: bufio.NewReaderSize(in, 128<<10), out: bufio.NewWriterSize(out, 64<<10)}
 }
 
-// send writes a frame. A frame that belongs to a stream passes its flow and is
-// dropped if the stream has ended, so nothing can follow a bye.
+// send writes a frame, dropping frames for already-ended streams so nothing follows bye.
 func (w *wire) send(k kind, id uint32, body []byte, f *flow) error {
 	var head [9]byte
 	head[0] = byte(k)
@@ -204,8 +196,7 @@ func (f *flow) Write(p []byte) (int, error) {
 	return sent, nil
 }
 
-// push stores received bytes. The sender must respect the window, so more
-// than that means a broken or hostile peer.
+// push buffers received bytes; exceeding the window signals a broken or hostile peer.
 func (f *flow) push(body []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

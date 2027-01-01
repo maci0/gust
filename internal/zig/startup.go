@@ -18,10 +18,7 @@ import (
 	"gust/internal/store"
 )
 
-// Zig answers three questions at the start of each build: its environment,
-// the native CPU and target, and where its build runner is. The answers stay
-// the same until something below changes, so one build can use what an earlier
-// one learned. Any doubt means asking Zig again.
+// Memoizes zig env, host CPU/target, and build runner path until any keyed input changes.
 
 // Zig reads the C library version of the machine from these files.
 var libcFiles = []string{
@@ -33,15 +30,13 @@ var libcFiles = []string{
 	"/usr/lib/x86_64-linux-gnu/libc.so.6", "/usr/lib/aarch64-linux-gnu/libc.so.6",
 }
 
-// The boot and the kernel's list of CPU features change if this system moves
-// to another processor, for example as a virtual machine.
+// Boot ID and kernel CPU features catch live VM CPU migrations.
 var systemFiles = []string{
 	"/proc/sys/kernel/random/boot_id", "/proc/sys/kernel/osrelease", "/proc/sys/kernel/version",
 	"/sys/devices/system/cpu/modalias",
 }
 
-// startupKey covers everything the answers depend on. It is empty if they
-// must not be remembered. The path comes from directCompiler.
+// startupKey hashes all discovery inputs (empty = do not memoize; path from directCompiler).
 func startupKey(path string) string {
 	if path == "" || runtime.GOOS != "linux" || os.Getenv("ZIG_LIB_DIR") != "" {
 		return ""
@@ -125,8 +120,7 @@ func rememberTool(cache, key string, t Tool) {
 	}
 }
 
-// A build runner belongs to one compiler and library, and to one file that
-// Zig may delete when its own cache is cleaned.
+// Build runner belongs to one compiler+lib and a file Zig may prune on cache clean.
 type runnerRecord struct {
 	Path  string
 	Stamp store.Stamp

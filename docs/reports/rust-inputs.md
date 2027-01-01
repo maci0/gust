@@ -7,47 +7,32 @@ date: 2026-12-30
 
 # What Rust dependency files can tell Gust
 
-**A cache keyed by compiler arguments and the files listed in Rust dep-info can return a stale library.** Replacing an external crate at the same path left the entire dep-info file unchanged while both consumer outputs changed. A separate failed compilation still wrote and announced dep-info.
-
-This experiment describes ordinary rustc dep-info. The direct Rust worker uses a separate scan with binary dependency reporting to discover reachable external crates. See [Traditional compiler tools](../cookbook/traditional.md) for current eligibility.
+**A cache keyed solely on compiler flags and ordinary `rustc` dep-info can return stale libraries.** Replacing an `--extern` `.rlib` at the same path left `consumer.d` byte-identical while changing both `.rmeta` and `.rlib`; a failed compile still wrote and emitted a JSON artifact event for `consumer.d`. (The direct Rust worker avoids this using binary dependency reporting; see [traditional.md](../cookbook/traditional.md).)
 
 ## Reproduce offline
 
-Run the [probe](../../scripts/rustcheck/main.go) from the Gust root with Go and a locally installed Rust compiler. It creates a private temporary directory, compiles synthetic libraries and removes the directory on exit. It uses no Cargo project and never executes the libraries.
+Runs [scripts/rustcheck/main.go](../../scripts/rustcheck/main.go) in an isolated temp dir without Cargo or executing outputs (`-rustc` selects direct binary if `PATH` uses a proxy; `-tmp` sets temp parent):
 
 ```sh
 GOTOOLCHAIN=local GOPROXY=off scripts/headless.sh go run ./scripts/rustcheck
-```
-
-Use `-rustc` to select a compiler executable and `-tmp` to choose the parent directory. The compiler receives a fresh home and a minimal environment. If your usual command is a proxy that relies on your home directory, select the installed compiler binary directly.
-
-To test the JSON checks, environment isolation and fixture cleanup with the installed compiler, run the package tests.
-
-```sh
 GUST_TEST_RUSTC=rustc GOTOOLCHAIN=local GOPROXY=off scripts/headless.sh go test -race -count=1 ./scripts/rustcheck
 ```
 
 ## Results
 
-Linux x86-64, Go 1.27.5, rustc 1.100.1 (`20ddd0171`). The probe builds a crate exporting a constant, removes its source and passes the compiled library to a consumer with `--extern dep=libdep.rlib`. A repeat with unchanged inputs reproduced all three consumer files. Changing the constant from 1 to 2 replaced the external library. The consumer source, arguments, environment and paths stayed fixed. Every consumer build started with an empty output directory.
+Linux x86-64, Go 1.27.5, `rustc` 1.100.1 (`20ddd0171`), empty output dir per run, remapped temp path (SHA-256 prefixes; full 256-bit comparison):
 
-The table shows SHA-256 prefixes from that run. The check compares all 256 bits and remaps the temporary directory to a stable path in compiler metadata. Other compiler builds can produce different hashes.
-
-| File | Original | Replacement | Result |
+| File | Original | Replacement (`const 1→2`) | Result |
 | --- | --- | --- | --- |
-| External library `libdep.rlib` | `b7fdb8fe00cd` | `732ed474dbbe` | Changed |
-| Dependency file `consumer.d` | `81ac0ba1515e` | `81ac0ba1515e` | Same |
-| Metadata `libconsumer.rmeta` | `6fd38706e037` | `75b88e5c4502` | Changed |
-| Library `libconsumer.rlib` | `f2b8b7cf53b6` | `ac6b6a6099dc` | Changed |
+| `libdep.rlib` | `b7fdb8fe00cd` | `732ed474dbbe` | Changed |
+| `consumer.d` | `81ac0ba1515e` | `81ac0ba1515e` | Same |
+| `libconsumer.rmeta` | `6fd38706e037` | `75b88e5c4502` | Changed |
+| `libconsumer.rlib` | `f2b8b7cf53b6` | `ac6b6a6099dc` | Changed |
 
-The dependency file listed `consumer.rs` and the generated file `generated/generated.rs` loaded by `include!`. Its `env-dep` entries recorded `OUT_DIR=generated` and `GUST_CHECK_VALUE=alpha`. It omitted the external library and its source.
+`consumer.d` listed `consumer.rs`, `generated/generated.rs` (`include!`), and `env-dep` entries (`OUT_DIR=generated`, `GUST_CHECK_VALUE=alpha`), omitting `libdep.rlib` and its source. Unsetting `GUST_CHECK_VALUE` caused `env!` to exit 1 while still writing `consumer.d` and emitting its JSON artifact event.
 
-Removing `GUST_CHECK_VALUE` made `env!` fail. Rust reported an error naming the variable and exited 1. The fresh output directory still contained `consumer.d`, and the compiler's JSON stream included an artifact event for that same file.
+## Implications
 
-## Implications for a future worker
-
-- Include the contents of each external crate in the cache key, alongside generated inputs and relevant compile-time environment values. A stable `--extern` path can point to different bytes.
-- Treat dep-info as potentially sensitive because it can contain actual environment values. This probe uses synthetic values only.
-- Stage files privately and check the compiler exit status and expected output set before publishing a cache entry. A file or JSON artifact event alone cannot establish success.
-
-The probe covers direct library compilation. Cargo scheduling, build scripts, procedural macros and cross-target compilation need separate checks.
+- Hash external crate contents alongside generated inputs and compile-time env vars (stable `--extern` paths can change bytes).
+- Treat dep-info as sensitive (contains env values).
+- Stage privately and require exit 0 plus expected outputs before caching (file/artifact events alone do not prove success). Cargo scheduling, build scripts, proc macros, and cross-targets require separate checks.

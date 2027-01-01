@@ -19,11 +19,9 @@ import (
 	"gust/internal/store"
 )
 
-// Opening a Sortie session takes seconds. A keeper process holds verified
-// worker streams between builds. It never reads or proxies them. A build
-// borrows the pipe descriptors over a private Unix socket and talks to the
-// worker directly. The keeper drops a stream unless the build returns it at a
-// message boundary, so an interrupted build cannot corrupt the next one.
+// A keeper process parks verified worker pipe FDs between builds over a private
+// Unix socket without proxying data; unreturned streams close so interrupted
+// builds cannot corrupt framing.
 
 const (
 	defaultIdle  = 10 * time.Minute
@@ -69,8 +67,7 @@ func parseIdle(text string) (time.Duration, error) {
 	return d, nil
 }
 
-// linkKey covers the complete remote command, including the hash of the
-// worker executable. Any toolchain can use the connection.
+// linkKey hashes the full remote command and worker binary (toolchain-agnostic).
 func linkKey(cmd *exec.Cmd) string {
 	return store.Sum([]byte(cmd.Path + "\x00" + strings.Join(cmd.Args, "\x00")))
 }
@@ -216,9 +213,8 @@ func lease(key string) *transport {
 	return t
 }
 
-// KeeperCommand is the Gust executable that implements __keep. Only the real
-// program sets it. Any other executable, such as a test binary, would ignore
-// the argument, run itself again and start further keepers without end.
+// KeeperCommand is set only by the real gust binary (prevents go test binaries
+// from recursively re-executing themselves on __keep).
 var KeeperCommand string
 
 // startKeeper is a variable so tests can run a keeper in their own process.
@@ -270,8 +266,7 @@ func (t *transport) hand(workers []string, via string, idle time.Duration) bool 
 	if err != nil || !reply.OK {
 		return false
 	}
-	// The session process outlives this build. It exits once the keeper
-	// closes the last copy of its input.
+	// Outlives this build; exits when keeper closes the last stdin FD.
 	t.once.Do(func() { closeAll(t.files) })
 	return true
 }
@@ -287,8 +282,7 @@ func Links() []Link {
 	return reply.Links
 }
 
-// Disconnect closes every kept stream. A build that borrowed one finishes
-// normally. The machines keep running.
+// Disconnect closes kept streams (in-flight builds finish normally; VMs keep running).
 func Disconnect() (int, error) {
 	c, err := dialKeeper()
 	if err != nil {

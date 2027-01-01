@@ -1,35 +1,39 @@
 # Matched engine comparison
 
-This fixture compares the paths that handle frequent compiler actions. The same external driver launches either implementation of each role. Both engines implement the following identical workload and use only their standard libraries. Linux x86-64 with Zig 0.17.1. All paths passed as arguments are absolute unless noted.
+Compares Go and Zig implementations of the coordinator and worker roles under an identical stdlib-only workload on Linux x86-64 with Zig 0.17.1. Path arguments are absolute unless noted.
 
 ## Coordinator
 
-Arguments after the executable are `coordinator SOCKET PROJECT CLIENT_CACHE WORKER_EXE WORKER_CACHE SLOTS JOBS`. PROJECT is the working directory containing single-file Zig inputs, and the cache paths are precreated directories. Start SLOTS threads or concurrent tasks. Each owns one persistent subprocess launched as `WORKER_EXE worker WORKER_CACHE SLOT` with stdin and stdout pipes, inherited stderr and environment. SLOT is a decimal index starting at 0. WORKER_EXE may be a compatible engine from either language or an external transport command. Send jobs to available slots, never more than one per slot at a time.
+CLI: `coordinator SOCKET PROJECT CLIENT_CACHE WORKER_EXE WORKER_CACHE SLOTS JOBS` (`PROJECT` holds single-file Zig inputs; cache dirs are precreated). Spawn `SLOTS` concurrent workers, each running persistent `WORKER_EXE worker WORKER_CACHE SLOT` (decimal `SLOT` from `0`, stdin/stdout pipes, inherited stderr/env; `WORKER_EXE` may be either engine or an external transport). Dispatch at most one job per slot concurrently.
 
-Listen on the Unix stream socket SOCKET and write the single line `READY` on stdout when ready. Accept JOBS requests from actual Gust shims. The driver submits at most SLOTS concurrent requests. The script must fail on any malformed request. After handling JOBS requests, close the workers' stdin, wait for zero exit and exit successfully. No background processes survive the run.
+Listen on Unix stream socket `SOCKET`, print `READY` on stdout, and accept `JOBS` requests from real Gust shims (at most `SLOTS` concurrent). Fail on malformed requests. After `JOBS` requests, close workers' stdin, require exit 0 from all workers, leave no background processes, and exit 0.
 
-The [Gust shim protocol](../../internal/shim/protocol.go) uses a little-endian u32 byte length followed by NUL-separated strings. This benchmark's request has exactly four fields in this order. The first is PROJECT, then the literal `build-obj`, a basename matching `unit[0-9]+.zig`, and finally `--listen=-`. There is no trailing NUL.
+The [Gust shim protocol](../../internal/shim/protocol.go) sends a little-endian `u32` byte length followed by NUL-separated strings (no trailing NUL). Requests contain exactly four fields: `PROJECT`, `build-obj`, a basename matching `unit[0-9]+.zig`, and `--listen=-`.
 
-Read that regular source file under PROJECT and hash its bytes with SHA-256. The compile command, compiler and target are constant for this test, with an isolated cache per experiment. The key is the raw 32-byte digest. On a client cache miss send one request to the worker. On either path verify the object bytes and store the client result if new. Reply to the shim with the standard length-prefixed Zig compiler reply, read one acknowledgment byte 1 and close. Only the compiler reply travels to the shim. The driver reads the object from CLIENT_CACHE for validation.
+Read that regular source file under `PROJECT` and SHA-256 hash its bytes as the raw 32-byte key (command, compiler, and target are fixed; caches are isolated per run). On client cache miss, query a worker. On hit or miss, verify object bytes and store new client entries. Reply to the shim with the length-prefixed Zig compiler reply, read ack byte `1`, and close (only the compiler reply goes to the shim; the driver validates objects from `CLIENT_CACHE`).
 
 ## Worker
 
-Arguments are `worker WORKER_CACHE SLOT`. Read zero or more frames until clean EOF. A request is a little-endian u32 length followed by a 32-byte key and then the complete source bytes. Verify the key. Maximum source size 16 MiB. On a worker cache miss create a fresh working directory under WORKER_CACHE, write `unit.zig`, and run this exact child command with that directory as cwd. Inherit PATH and ZIG_GLOBAL_CACHE_DIR.
+CLI: `worker WORKER_CACHE SLOT`. Loop until clean EOF. Each request is a little-endian `u32` length, 32-byte key, and source bytes (max 16 MiB); verify the key. On cache miss, create a fresh subdir under `WORKER_CACHE`, write `unit.zig`, inherit `PATH` and `ZIG_GLOBAL_CACHE_DIR`, and run in that subdir:
 
 ```sh
 printf '\001%015d' 0 | tr '0' '\000' | zig build-obj -Odebug -target x86_64-linux-musl -mcpu baseline -Mroot=unit.zig --name unit --cache-dir cache --build-root . --listen=- >reply.bin
 ```
 
-Write the ordinary 16-byte update+exit input, i.e. one byte 1 followed by 15 zeroes, then close stdin. Require exit 0. Parse stdout as Zig messages with little-endian u32 tag and u32 body length. Require the same version `0.17.1` (tag 0), a tag 2 with 17-byte body (skip the first byte then use the last 16 as lowercase hex digest) and a final tag 1 with exactly eight zero bytes. Read `cache/o/DIGEST/unit.o`. Preserve stdout as the compiler reply. Remove the temporary work directory. Never execute an object.
+Send the 16-byte update+exit input (`0x01` + 15 zero bytes), close stdin, and require exit 0. Parse stdout Zig frames (`u32` LE tag, `u32` LE length): require tag `0` version `0.17.1`, tag `2` 17-byte body (last 16 bytes lowercase hex = `DIGEST`), and final tag `1` with 8 zero bytes. Read `cache/o/DIGEST/unit.o`, preserve stdout as the reply, delete the temp dir, and never execute objects.
 
-Worker response is a u32 frame length followed by one cache-hit byte (0 miss, 1 hit), then one cache record, detailed below. The coordinator verifies the checksum before storing a result. The worker emits no other text on stdout.
+Respond with `u32` frame length, hit byte (`0` miss / `1` hit), and one cache record (below). The coordinator verifies checksums before storing; the worker writes nothing else to stdout.
 
 ## Cache and verification
 
-Both stores use the exact same format. A record is the 32-byte SHA-256 of the following payload, then the payload itself. Payload is a u32 little-endian reply length, raw compiler reply, then raw object bytes to the end. File name is the lowercase 64-hex key with no suffix. Validate checksum and lengths on hits. Use a unique temporary file alongside the destination and rename on publication. Never silently use a corrupted entry or an empty object. Cap cache records and worker responses at 64 MiB. The fixture never mutates the set of inputs during a run.
+Both caches share one format: `32-byte SHA-256(payload) || payload`, where `payload = u32 LE reply_len || reply || object_bytes`. Filename is the lowercase 64-hex key (no extension). Verify checksums and lengths on hits; write via sibling temp file + atomic rename; reject corrupted entries or empty objects; cap records and worker responses at 64 MiB. Inputs never mutate mid-run.
 
-After all jobs and workers finish, the coordinator prints exactly one additional line with four decimal counters separated by single spaces. In order these are client hits, worker hits, real compiler launches and total object bytes validated. A hit is counted in just one category.
+After all jobs and workers finish, the coordinator prints one line of four space-separated decimals: `client_hits worker_hits compiler_launches validated_object_bytes` (each hit counted once).
 
 ## Standalone component tests
 
-Both binaries also accept `hash FILE COUNT` and `gzip FILE COUNT`. In hash mode read the whole file afresh on each iteration and verify it with SHA-256. Write the last raw 32-byte hash to stdout. In gzip mode read the file once, then compress the bytes in memory into a fresh gzip member COUNT times using the fastest standard library compression level, writing only the last complete gzip stream to stdout. The driver verifies both results. These are separate component checks. Object transfer in the matched engine test always sends uncompressed bytes, so compressor choice does not bias worker comparisons.
+Both binaries also support:
+- `hash FILE COUNT`: reread `FILE` each iteration, SHA-256 hash it, and write the final raw 32-byte digest to stdout.
+- `gzip FILE COUNT`: read `FILE` once, compress in memory `COUNT` times at fastest stdlib level into fresh gzip members, and write the final gzip stream to stdout.
+
+The driver verifies both outputs. Matched engine object transfers remain uncompressed so compressor choice does not bias worker comparisons.

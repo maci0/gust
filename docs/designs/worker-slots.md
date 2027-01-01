@@ -7,13 +7,13 @@ status: implemented
 
 # Run several jobs per worker
 
-**One worker process per machine carries all of its jobs.** `sortie exec` takes about 3.5 seconds, so Gust pays it once per machine. Jobs are numbered [streams](../../internal/relay/stream.go) on that session, and another one starts within a network round trip.
+**One worker process per machine handles all its jobs** as numbered [streams](../../internal/relay/stream.go), paying ~3.5 s `sortie exec` once per host and opening extra slots in one RTT.
 
-The worker reports its effective CPU count when a job slot starts. The client uses one slot on each machine first. When there is more work, it adds slots on demand, up to twice the reported CPU count by default. The worker limits compiles independently so uploads and result downloads can overlap compilation. A failed stream retires its slot for the build and leaves the other jobs on that machine alone. A lost session ends all of its slots.
+Workers report effective CPU count at slot start. The client assigns one slot per worker first, scaling on demand up to 2× worker CPUs by default (`GUST_WORKER_SLOTS`). Workers cap active compiles independently so transfers overlap compilation. A failed stream retires only its slot; a lost session ends all slots on that host.
 
-The client ranks workers by active jobs first and known input bytes second. It remembers verified inputs from new compilations and outputs from both new and cached results. The worker still checks every requested input. Jobs sharing a store, also those of different clients, reserve missing blobs in digest order. On Linux, each transfer uses a single file descriptor with [open-file-description byte-range locks](https://man7.org/linux/man-pages/man2/F_OFD_SETLK.2const.html). On macOS, the worker uses a separate lock file per digest. If a stream dies mid-upload, its locks are released and a waiting stream asks for what is still missing.
+Client ranks workers by active jobs first, then known input bytes (tracking verified inputs and outputs while workers still verify all inputs). Shared stores reserve missing blobs in digest order via [Linux OFD byte-range locks](https://man7.org/linux/man-pages/man2/F_OFD_SETLK.2const.html) on one FD (per-digest lock files on macOS); dying uploads release locks so waiters retry.
 
-Behind a gateway, all machines share [one SSH connection](large-fleets.md#one-connection-many-streams). The rest of this paragraph applies if the relay cannot run there and each machine needs its own. There is no limit on simultaneous logins. OpenSSH refuses some at random once ten are in progress, because of its `MaxStartups` default. Gust tries exactly those again after a short random pause that grows each time, so 64 machines can connect at once. Without this, a live test with 32 jobs on four machines behind one gateway sent seven jobs back to the client. A gateway for a large fleet connects faster with a higher `MaxStartups`.
+Gateways normally share [one SSH relay](large-fleets.md#one-connection-many-streams). If the relay cannot run and direct SSH hits OpenSSH's default `MaxStartups` (10), Gust retries rejected logins with randomized exponential backoff (fixing 7/32 local fallbacks in a 4-worker live test; higher `MaxStartups` speeds large fleets).
 
 After a failed open, the client stops opening streams to that worker for the rest of the build. Existing healthy streams remain available. A transport failure can retry once on an already open free stream at a different worker before returning to the local compiler.
 

@@ -53,9 +53,7 @@ func illegalInstruction(err error, stderr string, nativeLink bool) bool {
 	return false
 }
 
-// Compile uses the original absolute paths in an otherwise empty mount
-// namespace. Only the declared files, verified toolchain and output
-// directory are visible to rustc.
+// Compile runs rustc inside an empty mount namespace exposing only declared inputs, toolchain, and outdir.
 func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTime *time.Duration) (store.Result, error) {
 	var result store.Result
 	p, err := a.Validate()
@@ -161,9 +159,7 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 	}
 	defer envFile.Close()
 	args = append(args, "--args", "3", "--", a.Compiler)
-	// The loader finds rustc_driver through the runtime mount. Use the
-	// client's resolved sysroot even when rustc would infer a different
-	// directory from the mounted driver's physical location.
+	// Force client's resolved sysroot so mounted rustc_driver location does not skew sysroot inference.
 	args = append(args, "--sysroot", t.Root)
 	args = append(args, p.Args...)
 	cmd := exec.CommandContext(ctx, "/usr/bin/bwrap", args...)
@@ -205,9 +201,7 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 	return a.collect(s, p, out, Reply{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()})
 }
 
-// Local reports whether a compilation outside the sandbox can be stored. A
-// procedural macro can read anything, and a linker can pick other libraries,
-// without either showing up among the dependencies.
+// Local reports whether an unsandboxed compile is safe to cache (excludes proc macros and links).
 func (a Action) Local() bool {
 	return a.Link == nil && !slices.ContainsFunc(a.Files, func(f store.File) bool { return strings.HasSuffix(f.Path, ".so") })
 }

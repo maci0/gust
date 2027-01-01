@@ -6,18 +6,18 @@ audience: users, operators, contributors
 
 # Configuration
 
-Gust works without a configuration file. The worker file records trusted workers, how to reach them, and their optional Rust compiler.
+Gust needs no config file; the worker file stores enrolled workers, routing, and optional `rustc` path.
 
 ## Order of precedence
 
-For worker selection, the first match wins.
+First match wins for worker selection:
 
-1. `--workers` and `--via` on the command line
-2. `GUST_WORKERS`, `GUST_VIA` and `GUST_SORTIE`
-3. The saved worker file
-4. No workers, which means local compilation
+1. `--workers` and `--via` CLI flags
+2. `GUST_WORKERS`, `GUST_VIA`, and `GUST_SORTIE`
+3. Saved worker file
+4. None (local compilation)
 
-Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, including its gateway and Sortie path. Supply those again if you need them. Cargo continues to use the saved Rust compiler. Gust never reads worker settings from a project, so a checkout cannot choose where its source is sent.
+Setting `GUST_WORKERS` or `--workers` replaces the saved list, gateway, and Sortie path (resupply if needed); Cargo still uses the saved `rustc`. Gust never reads worker settings from project checkouts.
 
 ## Environment variables
 
@@ -48,23 +48,17 @@ Setting `GUST_WORKERS` or `--workers` replaces the saved list and route, includi
 | `REBREW_ACTION_SOCKET` | unset | Upstream Rebrew's private action socket. The experimental Gust coordinator passes it to the child process tree and respects an inherited launcher socket |
 | `GUST_DISTCCD` | `distccd` | Absolute path of distccd on those sessions |
 
-Gust also respects the usual settings of the tools it wraps, such as `DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRAPPER` and `ZIG_GLOBAL_CACHE_DIR`. The [wrapper guide](../cookbook/traditional.md) explains how each one affects the selected route.
+Gust respects wrapped-tool settings (`DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRAPPER`, `ZIG_GLOBAL_CACHE_DIR`; see [traditional.md](../cookbook/traditional.md)). Never set `GUST_INTERNAL_*` variables. See [development.md](../cookbook/development.md#test-settings) for build/test variables.
 
-Variables beginning with `GUST_INTERNAL_` pass state between Gust's own processes. Never set them. The [development guide](../cookbook/development.md#test-settings) covers variables used by builds and tests.
+Make, Ninja, and CMake use workers when `-j` exceeds local CPUs or `GUST_ROUTE=remote` (otherwise installed `ccache`/`sccache`). `gust makepkg` always enables the worker route since package config sets `-j`.
 
-Make, Ninja and CMake builds follow the same rule: ask for more jobs than you have CPUs, or set `GUST_ROUTE=remote`. Below that, Gust uses ccache or sccache if installed. `gust makepkg` always uses the workers' route, because the job count is set in the package configuration.
+In `auto` mode, Cargo uses workers only when `-j` or `CARGO_BUILD_JOBS` exceeds local CPUs (`build.jobs` in Cargo config is not read); otherwise it uses installed `sccache`. Gust still caps local concurrency and overtakes any remote job held >1 min while the client is idle. Rust builds open up to four on-demand Sortie connections per worker (sharing cache, compile capacity, and `GUST_WORKER_SLOTS`), retained for `GUST_KEEPALIVE`.
 
-Cargo starts one compiler per CPU, and the client can run that many itself. With `auto`, workers therefore join a Cargo build only if you ask Cargo for more jobs than you have CPUs, for example with `gust cargo build -j 32`. `CARGO_BUILD_JOBS` works too, but Gust does not read `build.jobs` from Cargo's config. Otherwise the build uses installed sccache, as it does without workers. Gust still limits how many jobs compile locally. If a worker holds a job for more than a minute while the client is idle, the client compiles it instead.
-
-Rust builds open up to four Sortie connections per worker on demand and reuse idle connections. `GUST_WORKER_SLOTS` still limits concurrent job streams on the worker. All connections share the worker's cache and compile capacity. Like those of Zig builds, they stay open for the next build for the time in `GUST_KEEPALIVE`.
-
-`gust workers set --rustc=/absolute/path/to/rustc NAME...` records a Rust compiler with the enrollment. `GUST_RUSTC` overrides the saved path for one invocation. Gust passes the selected path as `RUSTC`, including with `--local`, `--no-cache`, or `GUST_ROUTE=local`. The path must name an executable file on the client.
-
-Explicit Cargo choices take precedence. Gust leaves `RUSTC`, `CARGO_BUILD_RUSTC`, `RUSTUP_TOOLCHAIN`, and a leading `+toolchain` argument to Cargo. It also defers to compiler declarations in Cargo config, explicit `--config` or `-C` arguments, and config files with includes, escapes, or unreadable contents. Implicit Rustup overrides and `rust-toolchain.toml` are outside this check. Use `+toolchain` to make such a choice explicit.
+`gust workers set --rustc=/abs/path/to/rustc NAME...` saves a `rustc` path (`GUST_RUSTC` overrides per call); Gust passes it as `RUSTC` even with `--local`, `--no-cache`, or `GUST_ROUTE=local`. Explicit Cargo choices take precedence: `RUSTC`, `CARGO_BUILD_RUSTC`, `RUSTUP_TOOLCHAIN`, leading `+toolchain`, Cargo config compiler keys, `--config`/`-C`, and configs with includes/escapes/unreadable files (implicit rustup overrides and `rust-toolchain.toml` are not inspected; pass `+toolchain` explicitly).
 
 ## Worker file
 
-`gust workers set` writes this file and `gust workers clear` empties it. A new enrollment without `--rustc` clears any saved compiler. This example uses a gateway.
+Written by `gust workers set` (without `--rustc`, clears saved compiler) and emptied by `gust workers clear`:
 
 ```json
 {
@@ -82,21 +76,13 @@ Set `"rebrew": true` in the trusted worker configuration to enable the experimen
 
 ## Files
 
-| Location on Linux | Contents |
+| Linux path | Contents |
 | --- | --- |
 | `~/.config/gust/workers.json` | Enrolled workers |
-| `~/.cache/gust/actions` | Records of successful compilations |
-| `~/.cache/gust/blobs` | Verified compiler outputs, stored by SHA-256 |
-| `~/.cache/gust/shims` | The compiler shim, stored by its hash |
-| `~/.cache/gust/support` | Small Zig helper sources and remembered answers about the toolchain |
-| `~/.cache/gust/tmp` | Reserved for temporary files |
+| `~/.cache/gust/actions` | Successful action records |
+| `~/.cache/gust/blobs` | SHA-256 verified outputs |
+| `~/.cache/gust/shims` | Hash-keyed compiler shims |
+| `~/.cache/gust/support` | Zig helper sources and memoized toolchain startup data |
+| `~/.cache/gust/tmp` | Temporary files |
 
-macOS uses the matching directories under `~/Library/Application Support` and `~/Library/Caches`. `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` apply on Linux.
-
-Sessions kept between builds use a private socket in `$XDG_RUNTIME_DIR/gust`, or `gust-UID` in the temporary directory.
-
-Inside a Zig project, `gust` in the project's own Zig cache holds notes about outputs that Gust has verified. Deleting it is safe.
-
-A worker keeps its executable, toolchains and own cache below `~/.cache/gust/worker` in its home directory. A gateway keeps only the executable there, for the [relay](../decisions/0005-relay.md).
-
-The cache has no automatic size limit. [`gust cache`](cli.md#cache-maintenance) shows, verifies, prunes and clears it.
+Linux honors `XDG_CONFIG_HOME`/`XDG_CACHE_HOME`; macOS uses `~/Library/Application Support` and `~/Library/Caches`. Kept-session sockets live in `$XDG_RUNTIME_DIR/gust` (or `$TMPDIR/gust-UID`). Per-project `gust` notes inside Zig's cache directory are safe to delete. Workers store their binary, toolchains, and cache under `~/.cache/gust/worker`; gateways store only the [relay](../decisions/0005-relay.md) binary there. Cache has no automatic size limit—use [`gust cache`](cli.md#cache-maintenance).

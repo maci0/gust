@@ -29,9 +29,7 @@ func IsCPPShim() bool { return filepath.Base(os.Args[0]) == cppLauncher }
 
 func CPPShim(args []string) int { return compilerShim(args, cppSocket) }
 
-// outerCPP removes the route of an enclosing Gust build from the environment
-// and returns it. Without a socket, that build has already decided to run the
-// current compiler on the client.
+// outerCPP strips and returns an enclosing Gust build's route (no socket = local only).
 func outerCPP() (launcher, sock string) {
 	launcher, sock = os.Getenv("CCACHE_PREFIX"), os.Getenv(cppSocket)
 	if filepath.Base(launcher) != cppLauncher {
@@ -96,8 +94,7 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		}
 	}
 	if launcher, sock := outerCPP(); launcher != "" {
-		// This Gust runs inside another one's build. Its settings are not the
-		// user's, and its workers, slots and session serve this command too.
+		// Nested Gust inherits outer workers, local slots, and session.
 		if opts.local || opts.bypass || sock == "" {
 			return run()
 		}
@@ -205,8 +202,7 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 	return code
 }
 
-// configureProbe recognizes the small checks that configure tools run one
-// after another. Their latency matters more than the client's time.
+// configureProbe detects tiny sequential configure checks (latency-bound, keep local).
 func configureProbe(p cppcompile.Invocation) bool {
 	if strings.HasPrefix(strings.TrimPrefix(filepath.Base(p.Source), "tmp."), "conftest") || p.Object == "/dev/null" {
 		return true
@@ -297,8 +293,7 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 	}
 	reply, err := b.produce(t, p, action, unchanged, start, report, run)
 	if err == nil && reply != nil && len(reply.Stderr) != 0 && req.Terminal != nil {
-		// Most compilations are silent, so only one with messages needs a
-		// variant for this terminal.
+		// Silent compiles share one cache entry; only diagnostic output keys terminal width/color.
 		reply, err = b.produce(t, p, action.OnTerminal(*req.Terminal), unchanged, time.Now(), report, run)
 	}
 	if err != nil {
@@ -319,8 +314,7 @@ func (b *cppBuild) remember(p cppcompile.Invocation, key string, unchanged func(
 	return err
 }
 
-// produce restores or compiles one action. A nil reply without an error says
-// that the client ran the original command.
+// produce restores or compiles one action (nil reply + nil err = ran original command locally).
 func (b *cppBuild) produce(t *cppTool, p cppcompile.Invocation, a cppcompile.Action, unchanged func() error, start time.Time,
 	report func(event), run func(context.Context) (*rustcompile.Reply, error)) (*rustcompile.Reply, error) {
 	key := a.Key()

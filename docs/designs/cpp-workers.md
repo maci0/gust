@@ -9,11 +9,11 @@ status: in progress
 
 ## Goal
 
-`gust make`, `gust cmake --build` and `gust ninja` should use the enrolled Sortie machines without distcc, with the same trust and caching rules as Zig.
+Distribute `gust make`, `gust cmake --build`, and `gust ninja` C/C++ compiles across enrolled Sortie workers without `distcc`, sharing Zig's trust and caching guarantees.
 
 ## Current behavior
 
-The [shim](../architecture/build.md#one-shim-for-several-compilers) passes C and C++ calls to an installed ccache, distcc or sccache. [distcc over Sortie](../cookbook/distcc.md) works, but it needs matching compilers and distccd on every worker, opens a session for each miss and sends preprocessed source. [Preprocessing can change the program or hide an error](../reports/cpp-preprocessing.md).
+The [shim](../architecture/build.md#one-shim-for-several-compilers) delegates to `ccache`/`distcc`/`sccache`; [distcc over Sortie](../cookbook/distcc.md) requires matching remote compilers + `distccd`, opens a session per miss, and sends preprocessed source (which [can alter behavior or diagnostics](../reports/cpp-preprocessing.md)).
 
 ## Design
 
@@ -27,133 +27,69 @@ Reuse the Zig worker's connection, cache and safety checks. Add an adapter that 
 
 ### Eligible commands
 
-Accept a command that compiles one C or C++ file to one object with `-c`. Every option must be on a list of known options, grouped by effect:
+Accept single-source `-c` compiles whose expanded `@file` args all belong to known option families:
 
 | Group | Examples | Treatment |
 | --- | --- | --- |
-| Code generation | `-O2`, `-g`, `-fPIC`, `-std=` | Part of the key, passed on unchanged |
-| Input paths | `-I`, `-isystem`, `-iquote`, `-include` | Part of the key, rewritten for the worker |
-| Definitions | `-D`, `-U` | Part of the key |
-| Dependency files | `-MD`, `-MMD`, `-MF`, `-MT`, `-MQ` | Created on the client from the known inputs |
-| Diagnostics | `-W…`, `-fdiagnostics-color` | Part of the key, because the messages are replayed |
+| Codegen | `-O2`, `-g`, `-fPIC`, `-std=` | Keyed, passed unchanged |
+| Input paths | `-I`, `-isystem`, `-iquote`, `-include` | Keyed, rewritten for worker |
+| Defines | `-D`, `-U` | Keyed |
+| Depfiles | `-MD`, `-MMD`, `-MF`, `-MT`, `-MQ` | Generated on client from known inputs |
+| Diagnostics | `-W…`, `-fdiagnostics-color` | Keyed (messages replay) |
 
-Expand `@file` arguments first, including nested ones. Decide on the full command.
-
-These stay on the existing route: preprocessing or assembly only, several sources, standard input, precompiled headers, modules, plugins, profile data, coverage, split debug files, save-temps, an unresolved `-march=native` or `-mtune=native`, assembler with `.include` or `.incbin`, and any unknown option.
+Ineligible (stay on existing route): `-E`/`-S`, multiple sources, stdin, PCH, modules, plugins, profile/coverage, split DWARF, `-save-temps`, unresolved `-march=native`/`-mtune=native`, `.include`/`.incbin`, and unknown flags.
 
 ### Finding inputs
 
-The [research](../research/cpp-and-linkers.md#finding-what-a-compilation-reads) shows that compiler dependency output is not complete on its own.
+Per [cpp-and-linkers.md](../research/cpp-and-linkers.md#finding-what-a-compilation-reads), `-M` alone is incomplete:
 
-1. Run the local compiler with `-M` and the original options, without `-o`, `-MD`, `-MMD`, `-MF` and similar output options. Leaving those in can overwrite the object file. The result lists each header and `#embed` file that was read.
-2. Ask the compiler for its search directories, including `--embed-dir`.
-3. For each `#include`, `#include_next`, `__has_include` and `__has_embed`, record every earlier place where the file was **not** found. With GCC, also record the missing `header.gch` beside each candidate. A file created in one of these places later must cause a miss.
-4. If a header exists but was only tested with `__has_include`, add it. GCC leaves it out of its list.
-5. Hash every input. System headers count as inputs too.
+1. Run local compiler with `-M` and original flags (stripping `-o`/`-MD`/`-MMD`/`-MF` so outputs are not clobbered) to list read headers and `#embed` files.
+2. Query compiler search directories including `--embed-dir`.
+3. For `#include`, `#include_next`, `__has_include`, and `__has_embed`, record earlier negative search paths (plus missing `.gch` siblings for GCC) so later additions invalidate.
+4. Add existing files tested only via `__has_include` (omitted by GCC `-M`).
+5. Hash every input, including system headers. Skip caching if any input's mtime/ctime ≥ scan start; memoize input lists per source/option set until an input or negative path changes.
 
-Do not cache a compilation if an input's modification or change time is at or after the moment Gust started looking. An edit in that window could go unnoticed.
+### Environment, compiler identity, and execution
 
-Remember the list per source and option set. If no input and no missing path has changed, the next build skips step 1.
-
-### Environment
-
-These variables are part of the key: `CPATH`, `C_INCLUDE_PATH`, `CPLUS_INCLUDE_PATH`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `SOURCE_DATE_EPOCH`, `LANG` and `LC_*`. Send them to the worker as well. `DEPENDENCIES_OUTPUT` and `SUNPRO_DEPENDENCIES` add outputs, so a command that has them set is not eligible.
-
-`__DATE__`, `__TIME__` and `__TIMESTAMP__` make a result depend on the clock. A source or header that contains one is not cached.
-
-### Compiler identity
-
-Hash all of these:
-
-- the driver, and the programs it reports through `-print-prog-name`, resolved through `PATH` when only a name is returned
-- the shared libraries those programs load, such as `libLLVM`
-- its built-in headers, version output and target
-- GCC's specs, and Clang's automatically loaded configuration files
-
-Resolve `-march=native` and `-mtune=native` with `-###`. Keep everything the compiler adds, including GCC's cache size parameters and Clang's feature list.
-
-### Compiler on the worker
-
-1. **Zig's C compiler first.** Workers already have a verified Zig, so `zig cc` and `zig c++` need no further installation. This covers projects that use Zig as their C compiler.
-2. **GCC and Clang** next. The worker needs the same compiler identity. Report a mismatch in `gust workers check`. Do not install system packages on a worker.
-
-### Running a job
-
-Recreate the inputs under a private root that mirrors their absolute paths. Run the compiler in its own mount namespace with that root, so it sees exactly the client's paths. icecream and sccache-dist work the same way.
-
-If a worker does not allow namespaces, use `-ffile-prefix-map`. It corrects debug information, `__FILE__` and assertions. Warnings still show the worker's path, so Gust has to discard a result that produced any and compile locally.
-
-Pass only the environment variables in the key. Disable network access where the system allows it.
-
-Return the object, diagnostics and exit status. Cache successful results only. If the worker reports a compiler error, run the original command locally and show that result.
+- Key and forward `CPATH`, `C_INCLUDE_PATH`, `CPLUS_INCLUDE_PATH`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, `SOURCE_DATE_EPOCH`, `LANG`, `LC_*`; exclude `DEPENDENCIES_OUTPUT`/`SUNPRO_DEPENDENCIES` and files containing `__DATE__`/`__TIME__`/`__TIMESTAMP__`.
+- Hash driver, `-print-prog-name` tools (resolved on `PATH`), loaded shared libs (e.g., `libLLVM`), built-in headers, version, target, GCC specs, and Clang auto-loaded configs; expand `-march=native`/`-mtune=native` via `-###`.
+- Worker compilers: `zig cc`/`zig c++` first (already verified), then matching GCC/Clang (never install system packages; report mismatch in `workers check`).
+- Materialize inputs at original absolute paths inside a networkless mount namespace (or fall back to `-ffile-prefix-map` and discard results with warnings); forward only keyed env vars; cache successes only; rerun compiler errors locally.
 
 ## Settings
 
-| Setting | Effect |
-| --- | --- |
-| `GUST_CC=auto` | Use the native route for eligible commands, then the existing wrappers |
-| `GUST_CC=wrappers` | Use only ccache, distcc and sccache, as today |
-
-The first release keeps `wrappers` as the default. The trace shows the route and the reason for each ineligible command.
-
-An explicitly configured ccache, sccache or distcc always wins.
+Planned: `GUST_CC=auto` (native first, then wrappers) vs `GUST_CC=wrappers` (default initially); explicit `ccache`/`sccache`/`distcc` always wins.
 
 ## Failure handling
 
-| Event | Result |
-| --- | --- |
-| The option parser is unsure | The existing route handles the command |
-| A header changes during the job | The result is discarded and the original command runs |
-| The worker's compiler differs | That worker is skipped for C and C++, and still serves Zig |
-| The worker is lost | The [scheduler](scheduling.md) returns the action to the queue |
-| The object differs from a local build in a test | The option or construct involved becomes ineligible |
+Unknown options fall back to existing wrappers; mid-build header edits discard results and run locally; compiler mismatch skips worker for C/C++ only; worker loss requeues via [scheduling.md](scheduling.md); any object mismatch marks the construct ineligible.
 
 ## Implementation steps
 
-The first milestone is GCC on Linux x86-64 and is [in use](../cookbook/traditional.md#workers-for-c-and-c). It differs from the plan above:
+**Milestone 1 (shipped for GCC on Linux x86-64, see [traditional.md](../cookbook/traditional.md#workers-for-c-and-c)):** accepts options by family while rejecting undeclared-file flags (mount namespace catches gaps and falls back locally); runs `-M` per compile with per-build file/stat caching and `__has_include` resolution; worker writes depfiles directly; replaces `-march=native` via GCC specs; compiles PCH consumers from header text; captures PTY colors on terminals (silent compiles share cache); enabled by enrolled workers without `GUST_CC`.
 
-- The parser accepts options by family and refuses those with undeclared files. The private root catches the rest: a missing input or an extra output fails the job, and the original command runs on the client.
-- Each compilation is scanned with `-M`. File contents and their existence checks are remembered for one build. Names inside `__has_include`, also through macros, are resolved in every search directory. The missing places are not recorded across builds, because the scan runs again each time.
-- The worker writes the dependency file with GCC's own options.
-- `-march=native` is replaced on the worker through GCC's specs, so recorded options stay the same.
-- A source with a precompiled header is compiled from the header's text. The objects are the same. The dependency file then names every header.
-- Messages come from a pseudo-terminal if the client has a terminal. Silent compilations share one cache entry.
-- Enrolled workers select the route. There is no `GUST_CC` setting.
-
-The second milestone is `gust makepkg`. The steps below remain for local caching without workers and for Clang.
-
-1. Write the option parser, with a table of options and tests. It changes nothing yet.
-2. Add input discovery and action keys. Log what would have been a hit and compare it with ccache.
-3. Add the local cache behind `GUST_CC=auto`.
-4. Add worker execution with Zig's C compiler.
-5. Add matching GCC and Clang.
-6. Compare with ccache and distcc on real projects, then decide on the default.
-
-Local caching comes before remote execution. It proves the key while the network is still out of the picture.
+**Milestone 2 (`gust makepkg` shipped).** Remaining steps (local cache without workers, Clang):
+1. Option parser table and tests.
+2. Input discovery/action keys logged against `ccache`.
+3. Local cache behind `GUST_CC=auto`.
+4. `zig cc` worker execution.
+5. Matching GCC and Clang.
+6. Benchmark vs `ccache`/`distcc` on real projects before changing default.
 
 ## Checks
 
-- Compare machine code, symbols, relocations and debug information with a local build, for C and C++, `x86_64` and `aarch64`, with and without optimization.
-- Edit, add, delete and shadow a header. Cover system headers and a header reached through a symlink.
-- Add and delete a file that is only tested with `__has_include`, and add a `.gch` file beside a header.
-- Edit a header immediately before and during the compilation.
-- Change each environment variable in the key.
-- Check `__FILE__`, `assert`, `__COUNTER__`, `__has_include`, line directives and macros that depend on the include path.
-- Compare warnings, errors, colors and exit codes byte for byte.
-- Check dependency files with Make and Ninja, including paths with spaces, `$` and `#`.
-- Lose a worker at every stage of a job.
-- Run the [existing wrapper tests](../cookbook/traditional.md#verify-the-integration) unchanged with `GUST_CC=wrappers`.
+Verify machine code, symbols, relocations, and debug info across C/C++, `x86_64`/`aarch64`, and opt levels; test header edit/add/delete/shadow (including system headers, symlinks, `__has_include`, `.gch`, mid-compile edits); vary every keyed env var; test `__FILE__`, `assert`, `__COUNTER__`, `#line`, byte-exact diagnostics/colors/exit codes, Make/Ninja depfiles (with spaces/`$`/`#`), worker loss at every stage, and unchanged wrapper tests under `GUST_CC=wrappers`.
 
 ## Measurement
 
-Build at least two public projects, one in C and one in C++. Compare plain, ccache, distcc over Sortie and Gust on a clean build, a full hit and an edited header. Report time, client CPU and transferred bytes.
+Compare plain, `ccache`, `distcc` over Sortie, and Gust on at least one public C and one C++ project across clean, warm, and single-header-edit builds (wall time, client CPU, wire bytes).
 
 ## Out of scope
 
-Distributed linking, Windows compilers, Objective-C, CUDA and C++ modules.
+Distributed linking, Windows compilers, Objective-C, CUDA, C++ modules.
 
 ## Open questions
 
-- Is running `-M` cheap enough, or should Gust scan includes itself? Measure on the larger project.
-- Do GCC and Clang produce identical C++ objects when only the working directory differs, given prefix mapping? One C file did in a local test.
-- Does `zig cc` report dependencies and map paths as completely as Clang?
+- Is `-M` cheap enough on large projects, or does Gust need its own include scanner?
+- Do GCC and Clang emit identical C++ objects across working directories with prefix maps?
+- Does `zig cc` match Clang's dependency reporting and prefix mapping?

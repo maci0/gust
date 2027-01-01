@@ -14,9 +14,8 @@ import (
 	"syscall"
 )
 
-// Discover finds every source and header file read by inv. For fat drivers it
-// probes both the x86_64 and aarch64 legs in parallel so architecture-guarded
-// includes (#ifdef __x86_64__ / #ifdef __aarch64__) are captured completely.
+// Discover finds all read sources/headers (probing x86_64 and aarch64 in parallel
+// for fat drivers to capture arch-guarded includes).
 func Discover(ctx context.Context, exe string, inv Invocation, env []string) ([]string, error) {
 	bin := filepath.Dir(exe)
 	root := filepath.Dir(bin)
@@ -56,8 +55,7 @@ func Discover(ctx context.Context, exe string, inv Invocation, env []string) ([]
 			}
 			out, err := run(cc, args...)
 			if errors.Is(err, syscall.ENOEXEC) {
-				// These programs are also shell scripts. Without the ape loader,
-				// the kernel refuses them and only a shell can start them.
+				// APE binaries double as shell scripts; invoke via sh when kernel lacks ape loader.
 				out, err = run("/bin/sh", append([]string{cc}, args...)...)
 			}
 			if err != nil {
@@ -93,8 +91,7 @@ func Discover(ctx context.Context, exe string, inv Invocation, env []string) ([]
 	return slices.Compact(all), nil
 }
 
-// probeCommand constructs the exact underlying compiler command for -M
-// dependency scanning of one architecture leg, mirroring cosmocc / cosmocross.
+// probeCommand builds one arch leg's underlying compiler -M scan command.
 func probeCommand(bin, root string, inv Invocation, arch, depFile string) (string, []string) {
 	var cc string
 	var args []string
@@ -157,8 +154,7 @@ func probeCommand(bin, root string, inv Invocation, arch, depFile string) (strin
 	return cc, args
 }
 
-// ParseDepfile parses a GCC/Clang Makefile dependency file and returns the
-// normalized absolute prerequisite paths.
+// ParseDepfile parses a GCC/Clang depfile into normalized absolute prerequisite paths.
 func ParseDepfile(data []byte, dir string) ([]string, error) {
 	// Join backslash-newline continuations (both LF and CRLF).
 	text := strings.ReplaceAll(string(data), "\\\r\n", " ")
@@ -237,9 +233,7 @@ func splitMakeTokens(s string) []string {
 	return tokens
 }
 
-// traceable rejects a file whose result depends on more than the files that
-// the scan lists. The clock is one case. The others name files that -M never
-// mentions: those only tested for, and those read by the assembler.
+// traceable rejects files depending on clocks, existence queries, or assembler includes (omitted by -M).
 func traceable(data []byte) error {
 	for _, tok := range []string{"__DATE__", "__TIME__", "__TIMESTAMP__", "__has_include", "__has_embed", "incbin", ".include"} {
 		if bytes.Contains(data, []byte(tok)) {

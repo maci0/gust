@@ -116,9 +116,8 @@ func libraryFiles(lib string, all bool) ([]libraryFile, error) {
 	return files, nil
 }
 
-// Fingerprint hashes the executable and eligible library files. Reuse the
-// result while every path, size, mode and change timestamp stays the same.
-// The fingerprint itself is content based so it also works on another host.
+// Fingerprint hashes the compiler and eligible stdlib files (content-based across hosts;
+// memoized while path/size/mode/ctime match).
 func (t Tool) Fingerprint(cache string) (string, error) { return t.fingerprint(cache, false) }
 
 func (t Tool) fingerprint(cache string, all bool) (string, error) {

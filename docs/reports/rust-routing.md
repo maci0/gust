@@ -7,35 +7,25 @@ date: 2026-12-31
 
 # When workers make a Cargo build faster
 
-**By default, a Cargo build with workers takes as long as without them. With a higher job count, a client with 4 CPUs finished 32 crates in 24 to 27 instead of 32 seconds, once the workers had the compiler.** The first such build was slower, because every worker had to receive the Rust compiler and its libraries.
+**Default Cargo builds with workers match plain Cargo; with `-j 32`, a 4-CPU client built 32 release crates in 24.2–27.0 s vs 32.0 s once workers held `rustc`.**
 
 ## Results
 
-32 independent crates and one program, release profile, on a client limited to 4 CPUs:
+32 independent release crates + 1 binary, 4-CPU client (`taskset` on Ryzen 9 7950X), four 4-CPU Sortie VMs, `rustc` 1.100.1, cold caches:
 
-| Command | Workers | Time | Compiled by workers |
+| Command | Workers | Time | Remote |
 | --- | --- | ---: | ---: |
-| `cargo build` | None | 32.0 s and 32.0 s | |
+| `cargo build` | None | 32.0 s, 32.0 s | — |
 | `gust cargo build` | Enrolled | 32.6 s | 0 |
-| `cargo build -j 32` | None | 38.9 s | |
-| `gust cargo build -j 32` | Two of four without the Rust libraries | 42.6 s | 18 |
-| `gust cargo build -j 32` | Ready | **24.2 s and 27.0 s** | 22 |
+| `cargo build -j 32` | None | 38.9 s | — |
+| `gust cargo build -j 32` | 2/4 cold (missing libs) | 42.6 s | 18 |
+| `gust cargo build -j 32` | Ready | **24.2 s, 27.0 s** | 22 |
 
-Sending every crate away was the worst choice. With 16 crates and 16 jobs, `GUST_ROUTE=remote` did not finish within a minute, while plain Cargo took 16.1 s. That run also hit a worker that was [blocked by a killed client](../designs/large-fleets.md), so its time says little about the route alone.
+`GUST_ROUTE=remote` was worst (16 crates timed out >60 s vs 16.1 s plain, compounded by a [worker lock left by a killed client](../designs/large-fleets.md); a separate 8-worker all-remote test took 1,394 s vs 727 s plain on 4 CPUs).
 
-## What follows from this
+## Conclusions & limits
 
-- **The client compiles first.** Sending every crate to a worker was the default during development. It left the client's CPUs idle.
-- **Without a higher job count, workers get nothing.** Cargo starts one compiler per CPU. Gust then uses the ordinary route with sccache.
-- **A worker gets its first job only when it has the compiler.** Until then, the client keeps compiling. A worker still receives about 24 MB of Rust libraries with its first job, which took 18 seconds here.
-- **An idle client leaves a job at its worker for a minute** before it takes over. In an earlier version it took over at once and threw away jobs that were seconds from finishing. A build with 16 jobs then used no worker result at all.
-
-## Setup
-
-The client was an AMD Ryzen 9 7950X, limited to 4 hardware threads with `taskset`. Four Sortie virtual machines with 4 CPUs each served as workers over the internet. Every build had new sources, an empty target directory and an empty client cache, so nothing was cached anywhere. The compiler was rustc 1.100.1. Each program was run and printed the same result.
-
-## Limits
-
-The crates are small and independent, which suits distribution. A project with one long chain of crates gains less. Opening the connections takes 4 to 11 seconds in every build, because Cargo builds do not reuse [kept sessions](sessions.md) yet. Builds shorter than that gain nothing. There were only one or two runs of each kind. Runs that overlapped with another one were discarded.
-
-A larger test by the author of the Rust workers took 1,394 seconds on eight workers and 727 seconds with plain Cargo on one 4-CPU machine. It sent every crate away, which is no longer the default.
+- Local-first routing prevents idle client CPUs; default `-j` stays on `sccache`.
+- Workers receive jobs only after toolchain upload (~24 MB Rust libs took ~18 s on first job).
+- Idle clients wait 1 min before overtaking remote jobs (immediate takeover discarded nearly finished remote work).
+- Independent crates favor distribution; deep chains gain less. At measurement time Cargo opened fresh 4–11 s sessions each build (before [kept sessions](sessions.md) extended to Cargo). Only 1–2 runs per cell.
