@@ -14,6 +14,7 @@
 ### Added
 
 - Opt into verified native GCC and Clang linker choices with [`GUST_LINKER`](docs/cookbook/traditional.md#native-links). Explicit project choices win and a failed accelerated link retries with the project driver.
+- [`gust doctor`](docs/contracts/cli.md#installation-check) checks requested linkers with fresh native C and C++ probes and identifies the drivers that passed.
 
 - `go run ./scripts/routebench --fresh-global` measures the first use of Zig with separate compiler caches for each route and round.
 - A [native linker check](docs/reports/linkers.md) compares GCC and Clang links with LLD, mold and Wild and checks the resulting symbols and program behavior.

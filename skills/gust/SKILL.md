@@ -86,6 +86,7 @@ Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview 
 ## When something goes wrong
 
 1. Run `gust doctor --json` and follow `fix` for any `status: "problem"` check.
+   With `GUST_LINKER` enabled, read each `linker.*` detail for driver-specific results. A pass with GCC does not guarantee that Clang passed.
 2. Rerun with `--trace` and inspect the reason.
 3. Rerun with `--no-cache`; if that fails, fix the project or toolchain.
 4. Run `gust workers check` if remote work is missing.

@@ -23,6 +23,10 @@ Inactive unless `GUST_LINKER` is set. `auto` selects the first installed linker 
 
 Use the [driver's own selection mechanism](../research/cpp-and-linkers.md#native-link-selection). Check host ELF architecture and native target before running generated code. Link isolated, header-free inputs with `-Wl,-v`, require the requested linker banner and native ELF, then run only those probes. Memoize successful checks under Gust's cache by compiler, linker, search environment and probe version. Never cache a project's link output or test result.
 
+### Local diagnosis
+
+With the default policy, `gust doctor` does no linker work. When requested through `GUST_LINKER`, check the setting and run the same [native driver probes](../research/cpp-and-linkers.md#native-link-selection) against installed GCC and Clang drivers on PATH. Give all checks a shared time budget. Ignore saved successes and leave the probe cache unchanged, so a broken installation is visible even after a successful build. Show which drivers passed. A named linker that fails with all available drivers needs a fix. When `auto` finds no candidate the default is still usable.
+
 ### Eligible links
 
 Native Linux ELF program/shared-lib links via GCC or Clang (link-only or compile+link) with: no `-fuse-ld`, `--ld-path`, `-B`, `-T`, `-Wl,-T`, `-specs`, `-r`, `-static-pie`, or linker plugin flags (after `@file` expansion); no linker-script inputs; no LTO; no linker env vars.

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gust/internal/fleet"
+	"gust/internal/linker"
 	"gust/internal/shim"
 	"gust/internal/store"
 	"gust/internal/zig"
@@ -23,7 +24,8 @@ const doctorHelp = `USAGE
 
 Checks the local installation without contacting a worker or the network.
 Exit status 1 means something needs fixing. Missing optional tools are listed
-as information.
+as information. With GUST_LINKER enabled, GCC and Clang on PATH link and
+run temporary native probes. The checks leave saved probe results alone.
 
 NEXT
   gust workers check  Connect to enrolled workers and compare compilers
@@ -57,6 +59,7 @@ func doctor(ctx context.Context, opts options, p parsed, version, revision strin
 	d.cache()
 	d.workers(opts)
 	d.tools()
+	d.linkers(ctx, os.Getenv("GUST_LINKER"), linker.Check)
 	if p.json {
 		if err := json.NewEncoder(out).Encode(d); err != nil {
 			return 0, err
