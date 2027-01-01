@@ -85,6 +85,8 @@ Each JSON trace line has an `event` field (filter stderr for lines starting with
 
 With `GUST_LINKER` enabled, `linker` events identify the compiler driver in `command`, the linker in `name` and the decision in `reason`. A `selected` event marks an attempted link. A later `default` with a retry reason means the project linker ran instead.
 
+For [native C and C++ links](../cookbook/traditional.md#native-links), `default` with reason `preserve archive order` keeps the project linker before any probe. This protects archive selection when a later input could introduce a new reference or whole-archive mode remains active.
+
 | Event | Meaning |
 | --- | --- |
 | `hit` | Restored from client cache |

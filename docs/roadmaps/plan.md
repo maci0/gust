@@ -150,7 +150,7 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### Native C and C++ linker selection
 
-- [ ] **Preserve archive order**. [GNU ld and LLD selected different definitions](../research/cpp-and-linkers.md#archive-search-order). Check successful and failing links, named archives, response files, whole archives and the ordinary trailing archive through the [native selection policy](../designs/linking.md#eligible-links).
+- [x] **Preserve archive order**. [GCC and Clang regression tests](../../internal/traditional/linker_test.go) and [eligibility checks](../../internal/linker/run_test.go) verify the [native guard](../reports/linkers.md#archive-order). Competing definitions, missing symbols and named archives in response files retain project behavior. Whole archives and a trailing archive still allow LLD.
 
 [Doctor](../contracts/cli.md#installation-check) verifies opt-in linkers with [fresh probes](../../internal/linker/probe_test.go) and [per-driver diagnostics](../../internal/app/doctor_linker_test.go).
 
