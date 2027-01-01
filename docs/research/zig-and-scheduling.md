@@ -11,6 +11,14 @@ Read 2026-12-31. **Tested** = local experiment.
 
 ## Zig
 
+### Timing a delegated action
+
+Checked 2027-01-01 against the [Zig build system guide](https://ziglang.org/learn/build-system/) and the installed release sources, [0.16.0 build runner](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/compiler/build_runner.zig) and [0.17.1 Maker](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/compiler/Maker.zig).
+
+Gust [reports a pass](../../internal/app/trace.go) before the shim executes Zig. On the [Capstone graph](https://github.com/allyourcodebase/capstone/blob/d4e27853155e7b52605100aa4b63ad7865cceffc/build.zig) with dynamic linking, the `cstool` pass reported zero milliseconds. Zig's `--summary all` reported 108 ms for that executable. The [Gifsicle graph](https://github.com/allyourcodebase/gifsicle/blob/76e9f4c4ecbc37bc1d42be91be6d2e571249ade9/build.zig) exposed a different cause, an unsupported versioned shared object argument.
+
+Both runners truncate successful step durations to whole units from nanoseconds through minutes. Treat 108 ms as at least 108 ms and less than 109 ms. A reused dependency can appear repeatedly in the tree. Only a unique timed compile line can be attributed to a named pass. Step times can overlap and include any work before delegation.
+
 ### Archive paths
 
 Checked 2027-01-01 with Zig 0.16.0 and 0.17.1. The [GNU ar manual](https://sourceware.org/binutils/docs/binutils/ar-cmdline.html) describes member paths and the archive index. Inspecting the generated static library with `ar tv` showed a relative `.zig-cache/o/…` member in a local build. On simulated workers Zig wrote the absolute per-job cache path into the archive when that cache was outside the compile directory. This changes both the member name and the index offset. The worker must keep its private library cache inside the staged tree and separate from every staged input.
