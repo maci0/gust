@@ -16,6 +16,7 @@ var shellTools = []string{
 	"zig",
 	"make", "ninja", "cmake", "cargo", "rustc",
 	"cc", "c++", "gcc", "g++", "clang", "clang++",
+	"turbo",
 }
 
 var knownShells = []string{

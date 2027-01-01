@@ -35,6 +35,7 @@ USAGE
   gust [options] ninja [arguments...]
   gust [options] makepkg [arguments...]
   gust [options] cargo [arguments...]
+  gust [options] turbo [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
@@ -56,6 +57,7 @@ TOOLS
   ninja          Wrap C and C++ drivers found on PATH
   makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
+  turbo          Cache eligible native compiles inside Turborepo tasks
   rebrew         Run installed Rebrew with its own compiler and isolation
   compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
@@ -112,6 +114,7 @@ EXAMPLES
   gust ninja -C build                Run Ninja in a build directory
   gust makepkg -s                    Build an Arch Linux package
   gust cargo build --release         Build a release with Cargo
+  gust turbo run build               Build a Turborepo workspace
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust doctor                        Check this installation
@@ -156,6 +159,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		}
 	}
 	switch name {
+	case "turbo":
+		return runTurbo(ctx, opts, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":

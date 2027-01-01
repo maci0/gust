@@ -85,7 +85,12 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		RebrewSocket:       rebrewSocket,
 		RebrewActionSocket: actionSocket,
 	}
-	run := func() int { return traditional.Run(ctx, name, args, o) }
+	run := func() int {
+		if name == "turbo" {
+			return turboCommand(ctx, opts, args, o)
+		}
+		return traditional.Run(ctx, name, args, o)
+	}
 	if !opts.bypass && slices.Contains([]string{"make", "cmake", "ninja", "makepkg"}, name) && usesCosmo(args) {
 		// Cosmopolitan's compilers have their own cache beside any other route.
 		if wrapper, cleanup, err := prepareCosmoWrapper(); err == nil {
@@ -103,7 +108,7 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 			return run()
 		}
 	}
-	if opts.local || opts.bypass || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+	if opts.local && name != "turbo" || opts.bypass || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		return run()
 	}
 	for _, explicit := range []string{"CCACHE_PREFIX", "CCACHE_PREFIX_CPP", "DISTCC_HOSTS", "GUST_DISTCC"} {
@@ -116,13 +121,19 @@ func runCPPBuild(ctx context.Context, opts options, name string, args []string, 
 		fmt.Fprintln(os.Stderr, "gust: GUST_CPP_SCAN_JOBS must be between 1 and 1024")
 		return 2
 	}
-	cfg, err := fleet.Load(opts.names, opts.via)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "gust:", err)
-		return 2
+	var cfg fleet.Config
+	if !opts.local {
+		cfg, err = fleet.Load(opts.names, opts.via)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "gust:", err)
+			return 2
+		}
 	}
 	if len(cfg.Workers) == 0 {
-		return run()
+		if name != "turbo" {
+			return run()
+		}
+		cfg.Route = "local"
 	}
 	cpus := runtime.GOMAXPROCS(0)
 	var buildJobs int
@@ -343,6 +354,9 @@ func (b *cppBuild) produce(t *cppTool, p cppcompile.Invocation, a cppcompile.Act
 	switch b.config.Route {
 	case "local":
 		reason = "GUST_ROUTE=local"
+		if len(b.config.Workers) == 0 {
+			reason = "local compiler cache"
+		}
 	case "auto", "":
 		reason = "automatic route selected the client"
 	}

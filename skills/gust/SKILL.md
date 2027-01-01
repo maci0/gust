@@ -24,6 +24,7 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Ninja | `gust ninja` |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
+| Turborepo with native GCC tasks | `gust turbo run build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
 
 For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
@@ -82,6 +83,8 @@ gust workers set gust-1 gust-2
 Use `gust cache stats --worker gust-1 --json` with a saved worker name. Preview a budget with `gust cache prune --worker gust-1 --max-size 10G --dry-run --json`. Check `worker`, `dry_run` and `removed_bytes`. Only omit `--dry-run` for an authorized eviction. After an interrupted request, inspect usage before retrying. `clear` and `verify` apply only to the client.
 
 ## When something goes wrong
+
+Turborepo replays task logs on a whole-task hit. Use `gust --trace=json turbo run build --cache=local:w` to run the task again and check live `gcc` events for native object hits and local links.
 
 1. Run `gust doctor --json` and follow `fix` for any `status: "problem"` check.
 2. Rerun with `--trace` and inspect the reason.
