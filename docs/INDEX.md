@@ -9,7 +9,9 @@ audience: users, operators, contributors
 | Task | Page |
 | --- | --- |
 | Run a complete example | [Quick start](../README.md#quick-start) |
-| Follow a Zig compile to a worker and back | [Distributed compilation diagram](../README.md#how-distributed-compilation-works) |
+| See two workers build one executable | [Distributed compilation diagram](../README.md#how-distributed-compilation-works) |
+| Structure Zig code for parallel compilation | [Build one Zig executable on two workers](guides/zig.md) |
+| Follow one compiler call to a worker and back | [Transfers, verification and recovery](architecture/build.md#one-compilation-across-the-network) |
 | Check which languages and compilers Gust can cache or distribute | [Supported programming languages](contracts/languages.md) |
 | Find out what was asked for and how to work | [The brief](brief.md) |
 | Use Gust from an agent | [Agent skill](../skills/gust/SKILL.md) |
@@ -169,6 +171,7 @@ Primary-source notes with dates and takeaways for Gust.
 | Design | [templates/design.md](templates/design.md) |
 | Decision | [templates/decision.md](templates/decision.md) |
 | Cookbook | [templates/cookbook.md](templates/cookbook.md) |
+| Project guide | [templates/guide.md](templates/guide.md) |
 | Report | [templates/report.md](templates/report.md) |
 | Incident | [templates/incident.md](templates/incident.md) |
 | Research | [templates/research.md](templates/research.md) |

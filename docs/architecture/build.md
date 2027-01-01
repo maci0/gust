@@ -78,7 +78,7 @@ Maker's [translation step](../../internal/zig/translate.go) goes through both sh
 
 ### One compilation across the network
 
-The [README overview](../../README.md#how-distributed-compilation-works) shows the worker's two paths. The sequence below shows which side requests and verifies each transfer.
+The [README overview](../../README.md#how-distributed-compilation-works) shows two workers compiling parts of [one Zig executable](../guides/zig.md). This sequence follows one of those compiler calls. Gust chooses a worker by load and the files it already has. A worker cache hit skips source uploads and compilation. On a miss the worker requests only missing files by hash. The client verifies the result and runs tests and programs locally. If an input changed, Gust discards the result and lets Zig rebuild locally.
 
 ```mermaid
 sequenceDiagram
