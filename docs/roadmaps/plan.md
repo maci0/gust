@@ -119,6 +119,8 @@ Stretch targets: **10,000× faster** and **99% fewer resources**. Always specify
 
 #### Native C and C++ linker selection
 
+[Doctor](../contracts/cli.md#installation-check) verifies opt-in linkers with [fresh probes](../../internal/linker/probe_test.go) and [per-driver diagnostics](../../internal/app/doctor_linker_test.go).
+
 [`GUST_LINKER`](../cookbook/traditional.md#native-links) opts into local GCC and Clang links. [Probe tests](../../internal/linker/probe_test.go) and [driver tests](../../internal/traditional/linker_test.go) cover linker identity, project choices, Make, Ninja and CMake forwarding. [Failure tests](../../internal/linker/run_test.go) cover retry, cancellation and library exclusions. End-to-end ELF qualification and paired measurements remain open.
 
 ### 5. More compilers

@@ -171,6 +171,14 @@ gust doctor
 
 Reports `ok`, `info` (missing optional tools), or `problem` (with fix; exits 1). `--json` outputs `version`, `revision`, `platform`, `healthy`, and `checks` (`name`, `status`, `detail`, `fix`). Runs `zig version` locally without contacting workers; use `gust workers check` for workers.
 
+With `GUST_LINKER` unset or set to `default`, doctor skips linkers. To test all three candidates with local GCC and Clang on PATH, run
+
+```sh
+GUST_LINKER=auto gust doctor --json
+```
+
+Each `linker.mold`, `linker.lld` or `linker.wild` result names the drivers tested. If neither named driver exists, doctor tries `cc`. The drivers link and run temporary native C and C++ programs under a shared 15-second budget. They ignore previous probe results and leave them unchanged. A pass with any driver is `ok`. No pass is informational for `auto` and a problem for an explicitly named linker. Invalid settings produce a `linker` problem. Project flags and compiler overrides still affect actual selection.
+
 ## Shell completion
 
 Bash (`~/.bashrc`), Zsh (`~/.zshrc` after `compinit`), and Fish:
