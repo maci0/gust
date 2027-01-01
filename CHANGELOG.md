@@ -30,6 +30,7 @@
 
 ### Added
 
+- [`gust uninstall`](docs/contracts/cli.md#uninstall) previews the running Linux user installation. With `--yes` it removes only a verified `~/.local/bin/gust`, preserving settings, caches and worker state.
 - `gust workers set --ranges gust-01..gust-04` enrolls a numeric interval without discovering sessions. Native worker pools resolve names on demand. Existing names with dots stay literal.
 - Eligible stripped Zig C objects can use [project-local `-I` directories](docs/designs/zig-workers.md#project-include-directories) on workers. Gust verifies header selection again before restoring a hit or publishing a new object.
 
