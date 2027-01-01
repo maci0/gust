@@ -26,6 +26,14 @@ Add worker capacity without ever making a build slower than compiling locally.
 
 Workers never block scheduling: they join once connected, abandoned if the build finishes first, and failed opens log `unavailable` once and skip for the build. Routing never alters action keys or validation.
 
+### Short Zig queues on a cold gateway
+
+In automatic Zig builds over an SSH gateway, defer the first connection for up to [one second after first overflow](../research/zig-and-scheduling.md#short-queues-on-a-cold-gateway) while the queue fits one more batch of local work, capped at two waiting jobs. A longer queue starts workers immediately. This protects bursts of independent compilations even on a many-core client. The trade-off is up to one second later startup for a few long jobs.
+
+Use a single cancellable timer per pool. Keep local requests live and preserve FIFO order. Never reset the deadline on new arrivals. On expiry, dispatch only remaining requests. Skip the window for existing worker reservations, a possible kept gateway session, direct connections, native compiler pools and forced routes. A keeper socket is only a hint to try connecting sooner. Retain every lease, handshake and output check.
+
+Report the number of distinct workers reserved by the scheduler in Zig summaries with an enrolled pool. This counts cancelled attempts as well as successful ones. A zero proves no worker startup request. Verify actual SSH launches separately. Use the simulated clock for queue transitions and the live suite for placement and output parity.
+
 ### Local slots & parallelism
 
 Default local slots = `max(1, min(CPUs, avail_GiB))`. Empirical 32-thread benchmark ([routebench](../cookbook/performance.md#3-compare-complete-builds), 32 debug programs, median of 3; [zig-and-scheduling.md](../research/zig-and-scheduling.md#zig)):
