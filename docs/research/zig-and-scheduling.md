@@ -11,6 +11,12 @@ Read 2026-12-31. **Tested** = local experiment.
 
 ## Zig
 
+### Measuring simultaneous compilation
+
+Checked 2027-01-02. [Gust's capacity calculation](../../internal/fleet/route.go) adds the client slots and the configured capacity of each enrolled worker. With 32 local slots and four single-slot workers this gives a default budget of 36 jobs. [Argument handling](../../internal/app/app.go) preserves an explicit job count. Growing a graph can extend the queue without widening it. The [160-program study](../reports/worker-cache-discovery.md#where-the-work-ran) found 229 new worker completions against 16,053 local ones with discovery. These totals cannot establish overlap or CPU cost.
+
+Linux [process accounting](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) exposes CPU ticks and process start time. [Control groups](https://docs.kernel.org/admin-guide/cgroup-v2.html) report cumulative CPU usage for a group, including children that have exited. A whole VM's CPU includes unrelated work. Sampling only surviving Zig processes can miss short compilations. Use [monotonic intervals](https://man7.org/linux/man-pages/man2/clock_gettime.2.html) on the controller. Different kernels have different clock origins. A shared interval needs bounded observations from each participant. Trace durations include waiting and transfer. Whether four VMs sustain compilation on this workload remains unverified.
+
 ### Concatenated embed paths
 
 Checked 2027-01-01 in both installed language references, [Zig 0.16.0](https://ziglang.org/documentation/0.16.0/#embedFile) and [Zig 0.17.1](https://ziglang.org/documentation/0.17.1/#embedFile). `@embedFile` takes a compile-time byte slice and resolves relative paths from the containing source. Both releases document `++` as array concatenation when both lengths are known at compile time. [Zig string literals](https://ziglang.org/documentation/0.17.1/#String-Literals-and-Unicode-Code-Point-Literals) contain UTF-8 bytes. Joining the contents of plain, unescaped quoted strings preserves those exact bytes.
