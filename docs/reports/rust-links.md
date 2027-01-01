@@ -61,6 +61,8 @@ Arch provides symlinks to distribution LLD and normally omits the prefix. Only t
 
 Local verification passed `make check`, `make traditional-smoke`, Zig 0.17.1 `make smoke`, and `make coverage BASE=d266d59`. The strict change report covered all 56 statements in changed Go blocks. No live workers were used.
 
+The original bundle test incorrectly required selection when the driver was Clang. The [revised check](../../scripts/rustlink/check.sh) identifies rustc's actual driver from the printed link command. With Clang 23.1.7 behind the prefixed GCC alias, direct and Cargo links retained the original command and matched plain output bytes. The ordinary LLD loop and unresolved-symbol check also passed with the self-contained compiler adapter active throughout. Native GCC still had to report `Rust sysroot` before `selected`.
+
 Seven alternating direct builds per route after warming the probes used the ordinary PATH with system LLD available. Both Go-only executables linked the same small Rust input and produced matching bytes. Median wall time was 60 ms before and 50 ms after, a single 10 ms GNU time tick. This is insufficient evidence of a sustained speedup. Median CPU stayed at 60 ms, peak RSS rose from 130,056 to 130,460 KiB and median input/output blocks stayed at 0/912. No remote traffic or compiler cache hit occurred. The 10,000× speed and 99% resource targets remain open.
 
 To repeat the paired measurement, build the baseline from `d266d59` at `.scratch/gust-base` and the candidate at `.scratch/gust`. The comparison requires system LLD too. The correctness check skips the bundle case when the compiler lacks the target files or cannot generate the self-contained command.

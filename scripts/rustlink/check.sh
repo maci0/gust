@@ -45,6 +45,24 @@ build=(cargo build --quiet --offline)
 route=plain
 fail(){ echo "$route: $*" >&2; cat log >&2; exit 1; }
 event(){ grep -Fq "\"name\":\"$1\",\"reason\":\"$2\"" log; }
+rust_driver(){ sed -nE 's/^.*"(cc|gcc|x86_64-linux-gnu-gcc)" "-m64" .*/\1/p' "$1"; }
+native_gcc(){
+    local info
+    info=$("$1" -v 2>&1) || return 1
+    [[ $info == *"gcc version "* && $info != *"clang version "* ]] &&
+        grep -Eq '^Target: x86_64-.*linux-gnu$' <<<"$info" &&
+        grep -Eq 'Machine:.*X86[-_]64' <<<"$(readelf -h "$(command -v "$1")" 2>/dev/null)"
+}
+expect_original_bundle(){
+    event default 'bundled Rust LLD requires a native GCC driver' || fail 'missing original bundled driver decision'
+    if event lld selected || event lld 'Rust sysroot'; then fail 'changed an unsupported bundled driver'; fi
+}
+expect_selected_bundle(){
+    awk '/"name":"lld","reason":"Rust sysroot"/ { found=1 }
+         /"name":"lld","reason":"selected"/ { if (!found) exit 1; selected=1 }
+         END { if (!selected) exit 1 }' log || fail 'missing ordered Rust sysroot and selected events'
+    if event default 'retry after lld failure'; then fail 'unexpected bundled retry'; fi
+}
 normalize(){ sed -E '/^\{.*"event":"linker"/d;s@/rustc[A-Za-z0-9]{6}/@/rustc-TMP/@g' "$1"; }
 inspect(){
     readelf -Wld "$1" | grep -E 'Requesting program interpreter|NEEDED|R[U]?N?PATH|SONAME|FLAGS(_1)? ' | sed -E 's/^ +//'
@@ -68,8 +86,11 @@ build_one(){
         plain|default) [[ ! -s log ]] || fail "unexpected diagnostics" ;;
         wild) event default "Wild cannot preserve external library bindings" || fail "unguarded external bindings" ;;
         *)
-            event "$route" selected || fail "missing selection"
-            if event default "retry after $route failure"; then
+            if [[ $route == lld && $original_bundle == 1 ]]; then
+                expect_original_bundle
+            elif ! event "$route" selected; then
+                fail "missing selection"
+            elif event default "retry after $route failure"; then
                 grep -Eq '(unused library version requirement|strong library version for weak references)' log ||
                     fail "unexpected fallback"
             else
@@ -85,28 +106,51 @@ build_one(){
     fi
 }
 
+printf 'fn main(){println!("bundled");}\n' >bundle.rs
+rustc --print link-args bundle.rs -o reference >driver.log
+driver=$(rust_driver driver.log)
+rustbin=$(dirname "$(rustc --print target-libdir)")/bin
+original_bundle=0
+if grep -Fq -- "-B$rustbin/gcc-ld" driver.log && ! native_gcc "$driver"; then
+    original_bundle=1
+fi
 routes=(plain default wild)
 for linker in lld mold; do
     if command -v "ld.$linker" >/dev/null && printf 'int main(void){return 0;}' |
-        cc -x c - "-fuse-ld=$linker" -o probe >/dev/null 2>&1; then
+        "$driver" -x c - "-fuse-ld=$linker" -o probe >/dev/null 2>&1; then
         routes+=("$linker")
     fi
 done
+
+check_original_bundle() (
+    export PATH="$root/tools:$PATH" RUSTC="$1"
+    rustc bundle.rs -o original
+    GUST_LINKER=lld "$gust" --local --trace=json rustc bundle.rs -o direct 2>log || fail 'original bundled driver failed'
+    expect_original_bundle
+    cmp original direct || fail 'changed original bundled executable'
+    [[ $(./direct) == bundled ]] || fail 'original bundled program result'
+    cargo clean --offline --quiet
+    "${build[@]}" 2>log || fail 'plain Cargo with original driver'
+    cp "$app" original
+    cargo clean --offline --quiet
+    GUST_LINKER=auto "$gust" --local --trace=json "${build[@]}" 2>log || fail 'Cargo with original driver'
+    expect_original_bundle
+    cmp original "$app" || fail 'changed original Cargo executable'
+    [[ $("$app") == $((10 + $(cat src/input.rs))) ]] || fail 'original Cargo result'
+    echo 'Rust bundled LLD retained the original non-GCC driver for rustc and Cargo'
+)
 
 # Exercise rustc's own -B selection even on distributions that ship the
 # self-contained entries but choose the system linker by default.
 check_bundle() (
     route=bundled
-    local compiler rustbin status=0 plain_status=0
+    local compiler bundle_driver status=0 plain_status=0
     compiler=$(command -v rustc)
-    rustbin=$(dirname "$(rustc --print target-libdir)")/bin
     if [[ ! -x $rustbin/gcc-ld/ld.lld || ! -x $rustbin/rust-lld ]]; then
         echo 'SKIP Rust toolchain has no bundled LLD'
         return
     fi
-    printf 'fn main(){println!("bundled");}\n' >bundle.rs
     mkdir -p "$root/tools"
-    rustc --print link-args bundle.rs -o reference >driver.log
     if ! grep -Fq -- "-B$rustbin/gcc-ld" driver.log; then
         export FIXTURE_RUSTC="$compiler"
         cat >"$root/tools/rustc" <<'SH'
@@ -123,9 +167,27 @@ SH
         fi
     fi
     grep -Fq -- '-fuse-ld=lld' driver.log || fail 'missing rustc LLD selection'
+    bundle_driver=$(rust_driver driver.log)
+    if [[ -z $bundle_driver ]]; then
+        echo 'SKIP Rust bundle uses an unsupported driver name'
+        return
+    fi
+    if ! native_gcc "$bundle_driver"; then
+        check_original_bundle "$compiler"
+        return
+    fi
+    # Exercise Clang behind the actual alias rustc chose, including prefixed GCC.
+    if command -v clang >/dev/null; then
+        mkdir "$root/clang"
+        ln -s "$(command -v clang)" "$root/clang/$bundle_driver"
+        if PATH="$root/clang:$PATH" "$compiler" bundle.rs -o clang-probe 2>log; then
+            PATH="$root/clang:$PATH" check_original_bundle "$compiler"
+        else
+            echo 'SKIP installed Clang cannot link the plain Rust bundle'
+        fi
+    fi
     if ((rounds)) && [[ -n $baseline ]]; then
         (
-            export PATH="$root/tools:$PATH" GUST_LINKER=lld
             : >bundle-times
             local -a tools=("$baseline" "$gust")
             local -a labels=(baseline candidate)
@@ -133,7 +195,8 @@ SH
                 for ((j=0; j<2; j++)); do
                     local k=$(((i+j)%2)) metrics=bundle-times
                     if ((i==0)); then metrics=/dev/null; fi
-                    /usr/bin/time -a -o "$metrics" -f "${labels[k]} %e %U %S %M %I %O" \
+                    PATH="$root/tools:$PATH" GUST_LINKER=lld /usr/bin/time -a -o "$metrics" \
+                        -f "${labels[k]} %e %U %S %M %I %O" \
                         "${tools[k]}" --local --trace=json rustc bundle.rs -o direct 2>log || fail 'timed link failed'
                     event lld selected || fail 'timed link skipped LLD'
                     if event default 'retry after lld failure'; then fail 'timed link retried'; fi
@@ -152,8 +215,7 @@ SH
     chmod +x "$root/tools/ld.lld"
     export PATH="$root/tools:$PATH" RUSTC="$compiler"
     GUST_LINKER=lld "$gust" --local --trace=json rustc bundle.rs -o direct 2>log || fail 'direct bundled link'
-    event lld 'Rust sysroot' && event lld selected || fail 'missing direct bundle selection'
-    if event default 'retry after lld failure'; then fail 'unexpected direct retry'; fi
+    expect_selected_bundle
     cmp reference direct || fail 'changed self-contained Rust executable'
     [[ $(./direct) == bundled ]] || fail 'direct program result'
     cat >"$root/explicit-cc" <<'SH'
@@ -169,14 +231,15 @@ SH
     cp "$app" reference
     cargo clean --offline --quiet
     GUST_LINKER=auto "$gust" --local --trace=json "${build[@]}" 2>log || fail 'automatic bundled Cargo'
-    event lld 'Rust sysroot' && event lld selected || fail 'missing Cargo bundle selection'
-    if event default 'retry after lld failure'; then fail 'unexpected Cargo retry'; fi
+    expect_selected_bundle
     cmp reference "$app" || fail 'changed bundled Cargo executable'
     [[ $("$app") == $((10 + $(cat src/input.rs))) ]] || fail 'Cargo program result'
     printf 'extern "C" { fn gust_missing(); } fn main() { unsafe { gust_missing(); } }\n' > broken.rs
     rustc broken.rs 2>plain-error || plain_status=$?
     GUST_LINKER=lld "$gust" --local --trace=json rustc broken.rs 2>log || status=$?
-    [[ $status == 1 && $status == "$plain_status" ]] && grep -q gust_missing log && event default 'retry after lld failure' || fail 'lost bundled linker failure'
+    if [[ $plain_status != 1 || $status != "$plain_status" ]] || ! grep -q gust_missing log || ! event default 'retry after lld failure'; then
+        fail 'lost bundled linker failure'
+    fi
     diff -u <(normalize plain-error) <(normalize log) || fail 'bundled linker diagnostic changed'
     [[ ! -e $root/tools/wrong-linker ]] || fail 'used PATH linker instead of the Rust bundle'
     echo 'Rust bundled LLD direct, Cargo and failed-link retry passed'
@@ -258,8 +321,13 @@ if [[ " ${routes[*]} " == *" lld "* ]]; then
     rustc broken.rs 2>plain-error || plain_code=$?
     code=0
     GUST_LINKER=lld "$gust" --local --trace=json rustc broken.rs 2>log || code=$?
-    if [[ $plain_code != 1 || $code != "$plain_code" ]] || ! grep -q 'gust_missing' log || ! event default 'retry after lld failure'; then
+    if [[ $plain_code != 1 || $code != "$plain_code" ]] || ! grep -q 'gust_missing' log; then
         fail "lost original linker error or exit status"
+    fi
+    if ((original_bundle)); then
+        expect_original_bundle
+    else
+        event default 'retry after lld failure' || fail 'missing Rust link retry'
     fi
     diff -u <(normalize plain-error) <(normalize log) || fail 'original diagnostic changed'
 fi

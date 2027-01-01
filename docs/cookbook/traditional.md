@@ -584,6 +584,8 @@ GUST_LINKER=auto gust --trace=json cargo build
 
 `auto` tries LLD, mold and Wild in order. Rust 1.90 and later normally use LLD already. The [measured sample](../reports/rust-links.md) was fastest with Gust's default settings. Unset `GUST_LINKER` or use `default` to preserve the existing route.
 
+When rustc supplies a [self-contained LLD prefix](../reports/rust-links.md#bundled-lld-through-gcc), `auto` and `lld` keep that prefix after verifying the native GCC driver and the bundled linker. Look for `Rust sysroot` before `selected`. A failed probe leaves the original driver command intact. This includes `cc` backed by Clang, which reports `bundled Rust LLD requires a native GCC driver`.
+
 Changing the preference takes effect on the next actual link. Cargo resolves its configuration first. Explicit wrappers, `-Clinker`, link arguments, foreign targets, LTO, libraries and unsupported driver options bypass selection. Eligible binaries stay local even with workers enrolled. Only rustc sees the temporary driver directory in `PATH`. Keep the default if a program embeds that variable.
 
 Look for a `linker` event with reason `selected` and check for a later retry. Gust reports these traces after the command, outside rustc diagnostics. Wild with external libraries stays on the project linker. A staged output with unverifiable runtime requirements retries the original driver, as does an unsuccessful candidate unless interrupted. A missing explicitly requested linker fails an eligible link through rustc.
