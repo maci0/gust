@@ -562,6 +562,14 @@ flowchart LR
     class Worker worker;
 ```
 
+### Procedural macro inputs
+
+Rust procedural macros execute while compiling the package that uses them. They can read files and environment variables that the compiler never lists as dependencies. Missing a private value can produce a different, successful program. Gust therefore leaves these consumers with local rustc and skips Gust cache reuse, even with `GUST_ROUTE=remote`. Building the macro library itself can still use a worker.
+
+Use `GUST_RUST_HERMETIC_PACKAGES` only when every macro loaded by the named **consumer packages** uses only the staged package, declared dependencies and supported Cargo values. Set the exact package names in the environment that launches Gust. The setting applies to every matching package name, including other versions in the same build. Never opt in packages that need a private variable, an external file, the clock or another undisclosed input. Gust cannot verify this assertion for you.
+
+The [workspace fixture](../reports/rust-rebuilds.md#private-macro-inputs) opts in its pure consumer and checks that withdrawing permission prevents reuse. `GUST_RUST_LOCAL_PACKAGES` always wins. The opt-in grants no additional access to the client environment.
+
 ### Local Rust linker selection
 
 On Linux x86-64 with native GNU Rust, request a verified local linker for an ordinary Cargo program or direct rustc binary build.

@@ -85,6 +85,8 @@ For Rust link timings with `--trace=json`, compare `compile_ms` against `send_ms
 
 For opt-in local Rust links, `GUST_LINKER=auto` tries LLD first. Cargo freshness still applies. Check the final `linker` decision after Cargo exits. A retry or an unsupported selection uses the original linker.
 
+For Rust, `procedural macro inputs require local rustc` means the consuming package may read undeclared inputs. Leave it local unless the user has verified its macro inputs and explicitly selected the package with `GUST_RUST_HERMETIC_PACKAGES`. Never forward the private environment to a worker.
+
 Zig workers can compile stripped release-mode C objects for explicit x86-64 and AArch64 Linux musl targets. Host C dependencies, custom search paths and complex preprocessing remain local. With a built source checkout, use `scripts/headless.sh go run ./scripts/fleetcheck --c-objects` to verify the route offline.
 
 On Linux, Zig C compilations can hit with a bare include macro that resolves to one quoted header. For repeated `local` events, inspect `reason` for a computed include, conflicting definitions or a macro in a header existence test.

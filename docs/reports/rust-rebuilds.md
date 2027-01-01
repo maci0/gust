@@ -7,6 +7,20 @@ date: 2026-12-31
 
 # Cargo builds in a row
 
+## Private macro inputs
+
+On 2027-01-01 a Rust procedural macro using an inherited value [changed program output](../research/rust.md#unreported-procedural-macro-inputs) under forced distribution. The worker compiled its default value of 1 instead of the client's 2. A clean replay also returned 1. The worker had no access to the private value.
+
+At `636d226` the [Cargo fixture](../../scripts/rustcheck/workspace_test.go) checked the fix with three independent libraries, a macro crate and a consumer on Linux x86-64. The isolated worker compiled the pure macro workload and all five actions hit on clean replay. Removing permission produced four hits and one local consumer even with a cached result present. Replacing the macro with one reading a private environment variable then produced three hits, one remote macro producer and one local consumer. Changing only that variable produced four hits and one local consumer. Both binaries printed the plain Cargo values, 2 and 3 respectively. All artifacts matched, including the mixed local LLD link, edits, compiler failure and simulated outage.
+
+Use an installed GNU Rust toolchain with LLD and Bubblewrap for this comparison.
+
+```sh
+make rustcheck RUSTCHECK_FLAGS="-rust-size=3 -rust-local-link"
+```
+
+Earlier measurements below include remote macro consumers. That placement now requires [explicit permission](../cookbook/traditional.md#procedural-macro-inputs). These checks do not establish that arbitrary macro code has declared every input.
+
 **Cleanly rebuilding 32 crates took 0.8 s vs [32 s plain Cargo](rust-routing.md)** once Gust began caching locally compiled libraries and reusing open sessions across Cargo builds:
 
 | `gust cargo build --release -j 32` | Wall | Hits | Remote | Local | Max connect |

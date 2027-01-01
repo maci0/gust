@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Rust packages loading procedural macros now compile locally by default. This prevents silent changes when a macro uses a private input. [Self-contained consumers](docs/cookbook/traditional.md#procedural-macro-inputs) can opt in and rebuild once with fresh keys.
+
 - Cancelling a worker connection while its reply is already buffered no longer leaves a client without a transport. This fixes a panic when the build closes its worker pool.
 
 ### Changed

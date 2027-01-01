@@ -170,6 +170,8 @@ GUST_TEST_RUSTC=/usr/bin/rustc scripts/headless.sh go test ./internal/app -run '
 
 Compare clean release builds of 16 libraries, a procedural macro and a program with plain Cargo. One isolated offline worker is the default. Each phase checks SHA-256, executable bits, program output and placement. The error case checks Cargo exit 101 and the rendered diagnostic. The last phase repairs the source and simulates a lost worker.
 
+The controlled workspace grants permission for its pure macro consumer. The offline candidate also withdraws permission after a cache hit and compares two [private input values](../reports/rust-rebuilds.md#private-macro-inputs) against plain Cargo. Both consumer builds must stay local.
+
 ```sh
 make rustcheck
 ```
