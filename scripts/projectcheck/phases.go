@@ -31,7 +31,7 @@ func phases(size int, seed uint64, pkg string) []phase {
 	all := programs(size)
 	first := []string{"part0"}
 	return []phase{
-		{name: "cold", misses: append(all, "generator", "fixed", "dynamic", "capp")},
+		{name: "cold", misses: append(all, "generator", "fixed", "dynamic", "capp", "consumer")},
 		{name: "warm"},
 		{name: "clean"},
 		{name: "tests", test: true, misses: []string{"unit"}},
@@ -43,6 +43,8 @@ func phases(size int, seed uint64, pkg string) []phase {
 		{name: "add-module", file: "part0.zig", data: part(0, seed, true), extra: true, misses: first, delta: 1, option: true, first: 16},
 		{name: "remove-module", file: "part0.zig", data: part(0, seed, false), delta: 1, option: true, first: 10},
 		{name: "deleted", delta: 1, option: true, first: 10},
+		{name: "library", file: "dynamic.zig", data: "export fn dynamic() u8 { return 9; }\n", misses: []string{"dynamic", "consumer"}, delta: 1, option: true, first: 10},
+		{name: "relinked", delta: 1, option: true, first: 10},
 		{name: "fail-test", test: true, fail: true, misses: []string{"unit"}},
 		{name: "fail-again", test: true, fail: true},
 		{name: "syntax", file: "bad.zig", data: "const x = \"", fail: true},

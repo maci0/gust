@@ -322,6 +322,11 @@ func BenchmarkTranslation(b *testing.B) {
 
 func assertTranslationTrace(t testing.TB, label, want string, log []byte) {
 	t.Helper()
+	assertSingleZigAction(t, label, want, "api", "translate-c", log)
+}
+
+func assertSingleZigAction(t testing.TB, label, want, name, command string, log []byte) {
+	t.Helper()
 	var action, summary event
 	count := 0
 	for line := range bytes.SplitSeq(log, []byte{'\n'}) {
@@ -342,7 +347,7 @@ func assertTranslationTrace(t testing.TB, label, want string, log []byte) {
 		}
 	}
 	if count != 1 || action.Event != want || summary.Local+summary.Hits+summary.Pass != 1 || summary.Remote != 0 ||
-		(want != "pass" && (action.Name != "api" || action.Command != "translate-c" || action.Reason != "")) ||
+		(want != "pass" && (action.Name != name || action.Command != command || action.Reason != "")) ||
 		(want == "hit") != (summary.Hits == 1) || (want == "local") != (summary.Local == 1) || (want == "pass") != (summary.Pass == 1) {
 		t.Fatalf("%s: expected one %s action: %s", label, want, log)
 	}

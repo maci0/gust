@@ -53,6 +53,17 @@ scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.0
 scripts/headless.sh env GUST_TEST_ZIG=zig GOMAXPROCS=4 go test ./internal/app -run '^$' -bench '^BenchmarkTranslation$' -benchtime=12x -count=3 -translate-gust="$PWD/bin/gust" -translate-baseline="$baseline/gust"
 ```
 
+## Shared library consumers
+
+On Linux x86-64 the [generated project](#generated-zig-projects) links a program with `$ORIGIN/../lib`. The `library` phase edits the shared library. The consumer must relink locally, return the new value and hit in the `relinked` phase. Only the computed embed still passes through on a clean rebuild. The [planner tests](../../internal/zig/shared_object_test.go) also replace a versioned library under Zig's cache at the same size and modification time, remove it, restore it and check path order and unsafe inputs.
+
+Compare [direct links](../../internal/app/shared_object_test.go) with plain Zig, including a changed SONAME under the same filename, ordered RUNPATH edits and delegation of a text linker script disguised as a versioned shared object.
+
+```sh
+scripts/headless.sh env GUST_TEST_ZIG=zig go test ./internal/app -run '^TestSharedLinkELF$' -count=1
+scripts/headless.sh env GUST_TEST_ZIG=zig16 go test ./internal/app -run '^TestSharedLinkELF$' -count=1
+```
+
 ## Generated Zig projects
 
 On Linux x86-64, run the [mixed graph](../designs/project-coverage.md) with plain Zig, local Gust and four simulated workers. The default is eight programs, seed 1 and four jobs. The checker fetches a generated local archive and runs the real worker protocol offline. It shares Zig's global tool cache and gives each run fresh project, Gust and simulated worker directories.
@@ -99,6 +110,12 @@ To reproduce the [public measurements](../reports/zig-survey.md), install Zig 0.
 
 ```sh
 make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3"
+```
+
+To verify the [shared link cache](#shared-library-consumers), add `--check-shared`. Each pinned Capstone, Gifsicle and Expat action must compile locally and hit after deletion. The [checker](../../scripts/zigsurvey/shared.go) requires all eight named actions, including the three libraries, and identical installed trees between cold and clean Gust builds. A changed RUNPATH fails this comparison even if independent plain builds varied.
+
+```sh
+make zigsurvey ZIGSURVEY_FLAGS="--public --samples 3 --check-shared"
 ```
 
 After building Gust, use `--project` for a trusted source directory with dependencies already in `zig-pkg`. Build arguments go after `--`. The project must install files under `zig-out` and support read-only inputs. Top-level symlinks are refused. Keep secrets out of the source tree. The runner omits `.git`, `.scratch`, existing Zig outputs and host worker settings.

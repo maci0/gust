@@ -70,7 +70,7 @@ zigsurvey-public-coverage: build
 	@set -eu; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
 	scripts/headless.sh $(GO) test -count=1 -cover -covermode=atomic ./scripts/zigsurvey -args -test.gocoverdir="$$stage"; \
 	scripts/headless.sh $(GO) build -cover -covermode=atomic -o "$$stage/zigsurvey" ./scripts/zigsurvey; \
-	GOCOVERDIR="$$stage" scripts/headless.sh "$$stage/zigsurvey" --public; \
+	GOCOVERDIR="$$stage" scripts/headless.sh "$$stage/zigsurvey" --public --check-shared; \
 	scripts/headless.sh $(GO) tool covdata percent -i="$$stage" -pkg=gust/scripts/zigsurvey
 
 wirecheck: build

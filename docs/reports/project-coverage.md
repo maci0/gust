@@ -7,6 +7,43 @@ date: 2027-01-01
 
 # What Gust still delegates to Zig
 
+## After caching shared library consumers
+
+On 2027-01-01 the [generated graph](../cookbook/verification.md#generated-zig-projects) restored **13 of 14** compiler actions (92.86%) on Zig 0.16.0 and 0.17.1, with eight programs, seed 1 and three jobs on Linux x86-64. Only the computed embed passed through. Both local builds and builds with four simulated workers matched every installed byte and program exit value from plain Zig. No live workers participated in this comparison.
+
+The first worker build compiled 11 actions remotely and two on the client. Editing `dynamic.zig` sent the library back to a worker. The client relinked its consumer, which returned 16 instead of 15. The next build restored both from the client cache. The [route checker](../../scripts/projectcheck/coverage.go) verifies each action. The earlier counts and live results below predate this change.
+
+### Direct versioned library link
+
+On 2027-01-01, [the direct link fixture](../../internal/app/shared_object_test.go) compared the same stripped single-file executable with plain Zig, Gust at `891f1cb` and the new client cache. After one untimed build the fixture deleted the executable and project cache before each link. The global Zig cache and the route's Gust store stayed populated. Every executable matched plain Zig and each Gust trace showed the expected pass or hit.
+
+Medians of three eight-link means on a Ryzen 9 7950X, Linux x86-64, Go 1.27.5, `GOMAXPROCS=3`, Zig `-j1`, 3 GiB headless limit, no workers. Other checks ran concurrently. Times include the entire process. Trace and output checks ran outside the timer.
+
+| Zig | Route | Wall ms | CPU ms | Peak RSS KiB |
+| --- | --- | ---: | ---: | ---: |
+| 0.17.1 | Plain | 87.63 | 87.43 | 111296 |
+| 0.17.1 | Previous Gust | 85.40 | 94.98 | 111135 |
+| 0.17.1 | Client hit | 7.34 | 15.59 | 19678 |
+| 0.16.0 | Plain | 80.87 | 80.47 | 107664 |
+| 0.16.0 | Previous Gust | 88.51 | 97.23 | 107664 |
+| 0.16.0 | Client hit | 6.37 | 14.25 | 16539 |
+
+Compared with the previous Gust route, these restored links were 11.63× and 13.90× faster, used 83.6% and 85.3% less CPU and reduced peak RSS by 82.3% and 84.6%. This isolated action excludes project configuration and the library build. New links still run the compiler. A hit verifies inputs and restores checked outputs. The 10,000× and 99% targets remain open.
+
+Reproduce from the checkout root with [both Zig versions](../cookbook/verification.md#shared-library-consumers). Build the previous revision in a temporary directory, then measure the current binary against it.
+
+```sh
+baseline=$(mktemp -d)
+git archive 891f1cb | tar -x -C "$baseline"
+make -C "$baseline" build REVISION="$(git rev-parse --short=12 891f1cb)"
+make build
+for compiler in zig zig16; do
+    scripts/headless.sh env GOMAXPROCS=3 GUST_TEST_ZIG="$compiler" go test ./internal/app -run '^$' -bench '^BenchmarkSharedLink$' -benchtime=8x -count=3 -shared-baseline="$baseline/bin/gust" -shared-gust="$PWD/bin/gust"
+done
+```
+
+## Original 0.10.0 results
+
 **Two compiler actions passed through on every clean rebuild.** The trace identified `computed`, which constructs an `@embedFile` path, and `consumer`, which sets `-rpath` for the shared library. The C source and system library in `capp` compiled on the client and hit on rebuild.
 
 | Numbered programs | Client hits | Pass-throughs | Share restored |

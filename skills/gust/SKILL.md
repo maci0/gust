@@ -62,6 +62,8 @@ On Linux, Zig C compilations can hit with a bare include macro that resolves to 
 
 For `command` equal to `translate-c`, expect a local translation or a client hit on Linux with Zig 0.17.1. Header translation remains on the client even when workers are enrolled.
 
+Linux Zig executables linked to project shared libraries can show `local` followed by `hit`, even with workers enabled. Changing `-rpath` or the library's bytes invalidates the link. Use the [shared library checks](../../docs/cookbook/verification.md#shared-library-consumers) to verify this path.
+
 ## Use Sortie workers
 
 Inspect enrolled workers first, or enroll explicitly allocated `gust-*` sessions:

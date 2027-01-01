@@ -43,16 +43,17 @@ type Notes struct {
 
 // Foreign holds what a foreign compilation adds to its action.
 type Foreign struct {
-	Host    string   // the native system and its C compiler
-	Dir     string   // debug information contains it
-	Inputs  []string // files named in the arguments, except Zig sources
-	Search  []string // header directories
-	Libs    []string // names of native libraries
-	LibDir  []string
-	defines []string // command-line macros can supply quoted header names
-	links   bool     // the result comes from a linker
-	native  bool
-	whole   bool // the key covers the C and C++ parts of the Zig library
+	Host      string   // the native system and its C compiler
+	Dir       string   // debug information contains it
+	Inputs    []string // files named in the arguments, except Zig sources
+	Search    []string // header directories
+	Libs      []string // names of native libraries
+	LibDir    []string
+	defines   []string // command-line macros can supply quoted header names
+	linkCache string // shared consumers can embed Zig's cache directory
+	links     bool   // the result comes from a linker
+	native    bool
+	whole     bool // the key covers the C and C++ parts of the Zig library
 }
 
 // bundled are the libraries that Zig can build itself.
@@ -76,15 +77,21 @@ func foreignFile(arg string) bool {
 		return false
 	}
 	switch filepath.Ext(arg) {
-	case ".c", ".cc", ".cpp", ".cxx", ".C", ".s", ".S", ".o", ".a", ".so":
+	case ".c", ".cc", ".cpp", ".cxx", ".C", ".s", ".S", ".o", ".a":
 		return true
 	}
-	return false
+	return sharedObject(arg)
 }
 
 // foreignArg consumes one C/foreign arg, returning consumed count (0 if ordinary).
 func (p *Plan) foreignArg(args []string) (int, error) {
 	f, arg := p.Foreign, args[0]
+	if arg == "-rpath" {
+		if len(args) < 2 || !runtimePath(args[1]) {
+			return 0, errors.New("missing or unsupported -rpath operand")
+		}
+		return 2, nil
+	}
 	if foreignFile(arg) {
 		f.Inputs = append(f.Inputs, abs(p.Dir, arg))
 		return 1, nil
@@ -250,7 +257,8 @@ func (p Plan) Key() string {
 	data, _ := json.Marshal(struct {
 		Action
 		Host, Dir string
-	}{p.Action, p.Foreign.Host, p.Foreign.Dir})
+		LinkCache string `json:",omitzero"`
+	}{p.Action, p.Foreign.Host, p.Foreign.Dir, p.Foreign.linkCache})
 	// v2 could miss a shadow beside the use of a macro defined elsewhere.
 	return store.Sum(append([]byte("gust-zig-foreign-v3\x00"), data...))
 }
