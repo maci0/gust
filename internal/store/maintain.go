@@ -29,13 +29,10 @@ type entry struct {
 	used       time.Time
 }
 
-// entries lists only Gust-created files so misconfigured cache paths spare unrelated files.
-func (s *Store) entries(kind string, visit func(entry) error) error {
-	return entriesIn(filepath.Join(s.Dir, kind), os.ReadDir, visit)
-}
-
-func entriesIn(base string, readDir func(string) ([]os.DirEntry, error), visit func(entry) error) error {
-	dirs, err := readDir(base)
+// Only visit Gust-created files. Keep all lookups relative to the opened root.
+func rootedEntries(root *os.Root, visit func(entry) error) error {
+	tree := root.FS()
+	dirs, err := fs.ReadDir(tree, ".")
 	if err != nil {
 		return err
 	}
@@ -43,7 +40,7 @@ func entriesIn(base string, readDir func(string) ([]os.DirEntry, error), visit f
 		if !d.IsDir() || len(d.Name()) != 2 || strings.Trim(d.Name(), "0123456789abcdef") != "" {
 			continue
 		}
-		files, err := readDir(filepath.Join(base, d.Name()))
+		files, err := fs.ReadDir(tree, d.Name())
 		if err != nil {
 			return err
 		}
@@ -59,7 +56,7 @@ func entriesIn(base string, readDir func(string) ([]os.DirEntry, error), visit f
 			if err != nil {
 				return err
 			}
-			if err := visit(entry{f.Name(), filepath.Join(base, d.Name(), f.Name()), info.Size(), info.ModTime()}); err != nil {
+			if err := visit(entry{f.Name(), filepath.Join(d.Name(), f.Name()), info.Size(), info.ModTime()}); err != nil {
 				return err
 			}
 		}
@@ -68,13 +65,6 @@ func entriesIn(base string, readDir func(string) ([]os.DirEntry, error), visit f
 }
 
 func (e entry) temporary() bool { return strings.HasPrefix(e.name, ".gust-") }
-
-func remove(path string) error {
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
-}
 
 func (s *Store) Usage() (Usage, error) {
 	var u Usage
@@ -109,32 +99,60 @@ func (u *Usage) count(e entry, action bool) {
 
 // Verify rehashes blobs and validates records, deleting corrupt entries so they miss.
 func (s *Store) Verify() (damaged int, err error) {
-	if err := s.entries("blobs", func(e entry) error {
-		if e.temporary() {
-			return nil
-		}
-		f, err := Describe(e.path, e.name)
-		if errors.Is(err, fs.ErrNotExist) || (err == nil && f.Hash == e.name) {
-			return nil
-		}
+	records, blobs, err := s.dataRoots()
+	if err != nil {
+		return 0, err
+	}
+	defer records.Close()
+	defer blobs.Close()
+	for _, root := range []*os.Root{blobs, records} {
+		err = rootedEntries(root, func(e entry) error {
+			return verifyEntry(root, blobs, e, &damaged)
+		})
 		if err != nil {
+			break
+		}
+	}
+	return damaged, err
+}
+
+func verifyEntry(root, blobs *os.Root, e entry, damaged *int) error {
+	if e.temporary() {
+		return nil
+	}
+	file, err := root.Open(e.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if root == blobs {
+		f, err := describeOpen(file, e.name)
+		if err != nil || f.Hash == e.name {
 			return err
 		}
-		damaged++
-		return remove(e.path)
-	}); err != nil {
-		return damaged, err
+	} else if r, ok := readRecord(file, e.name); ok {
+		if !slices.ContainsFunc(r.Files, func(f File) bool {
+			info, err := blobs.Lstat(filepath.Join(f.Hash[:2], f.Hash))
+			return err != nil || !info.Mode().IsRegular() || info.Size() != f.Size
+		}) {
+			return nil
+		}
 	}
-	return damaged, s.entries("actions", func(e entry) error {
-		if e.temporary() {
-			return nil
-		}
-		if _, ok := s.Lookup(e.name); ok {
-			return nil
-		}
-		damaged++
-		return remove(e.path)
-	})
+	removed, err := removeEntry(root, e)
+	if removed {
+		*damaged++
+	}
+	return err
+}
+
+func removeEntry(root *os.Root, e entry) (bool, error) {
+	err := root.Remove(e.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // Prune retains MRU actions whose distinct blobs fit in limit bytes (safe during builds;
@@ -150,15 +168,11 @@ func (s *Store) PruneUsage(limit int64, now time.Time, dry bool) (u Usage, freed
 	if limit < 0 {
 		return u, 0, errors.New("negative cache size")
 	}
-	records, err := dataRoot(s.Dir, "actions")
+	records, blobs, err := s.dataRoots()
 	if err != nil {
 		return u, 0, err
 	}
 	defer records.Close()
-	blobs, err := dataRoot(s.Dir, "blobs")
-	if err != nil {
-		return u, 0, err
-	}
 	defer blobs.Close()
 	p := prune{dry: dry}
 	var actions []entry
@@ -189,10 +203,7 @@ type prune struct {
 
 func (p *prune) account(root *os.Root, e entry, action, evict bool) error {
 	if evict && !p.dry {
-		if err := root.Remove(e.path); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
+		if removed, err := removeEntry(root, e); !removed {
 			return err
 		}
 	}
@@ -277,31 +288,37 @@ func openSameDirectory(path string, info os.FileInfo) (*os.Root, error) {
 	return root, nil
 }
 
-func rootedEntries(root *os.Root, visit func(entry) error) error {
-	tree := root.FS()
-	return entriesIn(".", func(dir string) ([]os.DirEntry, error) {
-		return fs.ReadDir(tree, dir)
-	}, visit)
-}
-
-func remover(dry bool, freed *int64) func(entry) error {
-	return func(e entry) error {
-		if !dry {
-			if err := remove(e.path); err != nil {
-				return err
-			}
-		}
-		*freed += e.size
-		return nil
+// Check both trees before any removal, including when one has been linked
+// to an unrelated cache. Hold the descriptors until maintenance finishes.
+func (s *Store) dataRoots() (*os.Root, *os.Root, error) {
+	records, err := dataRoot(s.Dir, "actions")
+	if err != nil {
+		return nil, nil, err
 	}
+	blobs, err := dataRoot(s.Dir, "blobs")
+	if err != nil {
+		records.Close()
+		return nil, nil, err
+	}
+	return records, blobs, nil
 }
 
 // Clear removes every action, blob and interrupted write.
 func (s *Store) Clear(dry bool) (freed int64, err error) {
-	for _, kind := range []string{"actions", "blobs"} {
-		if err := s.entries(kind, remover(dry, &freed)); err != nil {
-			return freed, err
+	records, blobs, err := s.dataRoots()
+	if err != nil {
+		return 0, err
+	}
+	defer records.Close()
+	defer blobs.Close()
+	p := prune{dry: dry}
+	for _, root := range []*os.Root{records, blobs} {
+		err = rootedEntries(root, func(e entry) error {
+			return p.account(root, e, root == records, true)
+		})
+		if err != nil {
+			break
 		}
 	}
-	return freed, nil
+	return p.freed, err
 }

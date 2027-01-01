@@ -45,6 +45,17 @@ func TestMaintenanceRejectsLinkedDataRoots(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			s := newStore(t)
 			key := save(t, s, "safe", 24*time.Hour, "stay")
+			var damaged []string
+			for _, sub := range []string{"actions", "blobs"} {
+				file := filepath.Join(s.Dir, sub, "aa", strings.Repeat("a", 64))
+				if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte("unrelated"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				damaged = append(damaged, file)
+			}
 			path := filepath.Join(s.Dir, kind)
 			other := filepath.Join(t.TempDir(), kind)
 			if err := os.Rename(path, other); err != nil {
@@ -58,6 +69,19 @@ func TestMaintenanceRejectsLinkedDataRoots(t *testing.T) {
 			}
 			if _, err := s.Prune(0, time.Now(), false); err == nil || !has(s, key) {
 				t.Fatalf("unsafe prune: %v", err)
+			}
+			if _, err := s.Verify(); err == nil {
+				t.Fatal("verified through linked data root")
+			}
+			for _, dry := range []bool{true, false} {
+				if _, err := s.Clear(dry); err == nil {
+					t.Fatal("cleared through linked data root")
+				}
+			}
+			for _, file := range damaged {
+				if b, err := os.ReadFile(file); err != nil || string(b) != "unrelated" {
+					t.Fatal("touched unrelated file", err)
+				}
 			}
 		})
 	}
@@ -109,6 +133,15 @@ func TestPruneRaceAfterScan(t *testing.T) {
 	}
 	defer records.Close()
 	var p prune
+	var damaged int
+	for _, e := range []entry{{path: "gone"}, {name: ".gust-work"}} {
+		if err := verifyEntry(records, records, e, &damaged); err != nil || damaged != 0 {
+			t.Fatal(damaged, err)
+		}
+	}
+	if err := verifyEntry(records, records, entry{path: "../elsewhere"}, &damaged); err == nil {
+		t.Fatal("escaped the opened root")
+	}
 	// A record that disappeared must never count as ours to reclaim.
 	for _, limit := range []int64{0, 100} {
 		if _, err := p.retain(records, []entry{{path: "gone", size: 1}}, limit); err != nil || p.freed != 0 {
@@ -148,6 +181,12 @@ func TestPruneUnreadableShard(t *testing.T) {
 	}
 	if _, _, err := s.PruneUsage(0, time.Now(), false); err == nil {
 		t.Fatal("pruned with incomplete action set")
+	}
+	if _, err := s.Clear(false); err == nil {
+		t.Fatal("cleared unreadable shard")
+	}
+	if _, err := s.Verify(); err == nil {
+		t.Fatal("verified unreadable shard")
 	}
 }
 

@@ -113,6 +113,10 @@ func Describe(filename, name string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
+	return describeOpen(in, name)
+}
+
+func describeOpen(in *os.File, name string) (File, error) {
 	defer in.Close()
 	st, err := in.Stat()
 	if err != nil {

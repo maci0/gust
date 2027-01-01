@@ -8,7 +8,7 @@
 
 ### Changed
 
-- `gust cache prune` now counts retained bytes during eviction. Cache inspection and pruning reject symlinked action or blob directories. Cache commands reject `--workers` and `--via` to avoid cleaning the wrong store.
+- `gust cache prune` now counts retained bytes during eviction. All cache maintenance commands reject symlinked action or blob directories before any removal. Cache commands reject `--workers` and `--via` to avoid cleaning the wrong store.
 
 ## 0.10.0 - 2027-01-01
 
