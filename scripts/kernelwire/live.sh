@@ -50,12 +50,22 @@ for artifact in vmlinux vmlinux.o System.map .config; do
 done
 find . -type f -name '*.o' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | diff -u "$ref/objects.sha256" -
 printf 'Artifact parity verified for %s objects and four build outputs\n' "$(wc -l < "$ref/objects.sha256")" >&2
-jq -Rs --argjson workers "$workers" -e '
+cross_c_objects=null
+if [[ -n ${KERNEL_CROSS_COMPILE:-} ]]; then
+    cross_c_objects=$(awk '$1 == "CC" && $2 ~ /\.o$/ { count++ } END { print count+0 }' "$root/build.log")
+fi
+jq -Rs --argjson workers "$workers" --argjson cross_c_objects "$cross_c_objects" -e '
+    def c_source: (.name // "") | endswith(".c");
+    def config_embed: $cross_c_objects != null and .event == "local" and
+        .name == "configs.c" and .reason == "configs.c reads files that GCC does not report";
     split("\n") | map(select(startswith("{")) | fromjson) |
     if any(.[]; .event == "unavailable" or .event == "retry" or .event == "hit" or
         .event == "warning" or (.event == "local" and
-        (((.name // "") | endswith(".c")) or ((.reason // "") | test("^worker |native C worker unavailable")))))
+        ((c_source and (config_embed | not)) or ((.reason // "") | test("^worker |native C worker unavailable")))))
     then error("unexpected local C action, fallback or client hit") else . end |
+    if $cross_c_objects != null and
+       (map(select((.event == "remote" and c_source) or config_embed)) | length) != $cross_c_objects
+    then error("Kbuild CC object count differs from the trace") else . end |
     map(select(.event == "remote")) |
     if length < 1000 or (map(.worker) | unique) != ($workers | sort) or
        any(.[]; .command != "gcc" or .input_bytes <= 0 or .output_bytes <= 0)

@@ -27,7 +27,7 @@ Partial evidence is available for three flagships.
 
 - **Zig.** The [bootstrap probe](../reports/cpp-workers.md#zig-compiler-bootstrap-probe) matched two worker objects against direct GCC compiles with both loopback and live Sortie transport. The LLVM header scanner, generated C and the direct stage-three compiler invocation still limit coverage.
 - **LLVM, Clang and LLD.** The [CMake report](../reports/cpp-workers.md#cmake-projects) records worker execution and 200 matching sampled objects. The flagship configuration also requires MLIR and full artifact checks.
-- **Linux.** The [cold fixture](../reports/wire.md#kernel-build) and [four live Sortie workers](../reports/wire.md#live-kernel-placement) each handled 2,974 actions on the stock x86-64 `defconfig` kernel. All 3,043 objects matched the plain build. [AArch64 worker placement](../reports/wire.md#aarch64-kernel-cross-build) and `allyesconfig` remain open.
+- **Linux.** The [x86-64 `defconfig`](../reports/wire.md#live-kernel-placement) run verified four-worker placement and full artifact parity. The [AArch64 GCC `defconfig`](../reports/wire.md#aarch64-kernel-cross-build) run verified remote compilation and full artifact parity with relay fallback. A clean AArch64 placement run and `allyesconfig` remain open.
 
 | # | Project | Languages | Build system | Compilation bottleneck / Gust stress test |
 | --- | --- | --- | --- | --- |
