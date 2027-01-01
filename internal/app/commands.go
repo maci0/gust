@@ -54,6 +54,8 @@ var commands = []command{
 	{name: "cmake", about: "Run CMake with a compiler launcher", tool: true},
 	{name: "ninja", about: "Run Ninja with compiler wrappers", tool: true},
 	{name: "makepkg", about: "Build an Arch Linux package with compiler wrappers", tool: true},
+	{name: "dotnet", about: "Run dotnet with native compiler workers for builds", tool: true},
+	{name: "msbuild", about: "Run installed MSBuild with native compiler workers", tool: true},
 	{name: "cargo", about: "Run Cargo with sccache", tool: true},
 	{name: "rebrew", about: "Run installed Rebrew with its own compiler and isolation", tool: true},
 	{name: "reprotest", about: "Run reprotest with wrapped compilers", tool: true},

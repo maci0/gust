@@ -105,6 +105,20 @@ Offline Rust worker check (Linux x86-64 with Bubblewrap, native Rust, C toolchai
 scripts/headless.sh go run ./scripts/rustcheck -gust bin/gust -rustc /usr/bin/rustc -cargo /usr/bin/cargo
 ```
 
+## MSBuild
+
+The [mixed SDK checker](../../scripts/msbuildcheck/msbuild_test.go) uses a simulated Linux amd64 worker, GCC, Bubblewrap and the installed .NET SDK. It isolates SDK homes, clears project package feeds, disables telemetry and node reuse and compares native and managed outputs. The Go suite runs it on supported hosts.
+
+```sh
+scripts/headless.sh go test -count=1 -v ./scripts/msbuildcheck
+```
+
+To verify a specific installed SDK, pass its exact version. The checker pins it inside the temporary project.
+
+```sh
+scripts/headless.sh go test -count=1 -v ./scripts/msbuildcheck -args -sdk=8.0.134
+```
+
 ## Test settings
 
 | Variable | Effect |

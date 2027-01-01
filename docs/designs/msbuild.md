@@ -2,7 +2,7 @@
 kind: design
 topic: native compiler actions from MSBuild
 audience: contributors
-status: planned
+status: implemented
 ---
 
 # Native C and C++ from MSBuild

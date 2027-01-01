@@ -17,6 +17,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust zig version`, `env`, `fmt` and other commands | Pass directly to Zig |
 | `gust make`, `gust ninja` | Intercept C and C++ compiler names resolved on the build's search path and [use enrolled workers](../cookbook/traditional.md#workers-for-c-and-c) |
 | `gust makepkg` | [Build an Arch Linux package](../cookbook/traditional.md#arch-linux-packages) with the same compilers |
+| `gust dotnet build`, `gust dotnet msbuild`, `gust msbuild` | [Route GCC work from MSBuild](../cookbook/traditional.md#msbuild). Other `dotnet` verbs, managed compilers and links stay local |
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |

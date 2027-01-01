@@ -22,11 +22,14 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | AArch64 Linux Kbuild | `gust make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux` |
 | CMake | `gust cmake -S . -B build`, then `gust cmake --build build` |
 | Ninja | `gust ninja` |
+| MSBuild | `gust dotnet build`, `gust dotnet msbuild` or installed `gust msbuild` |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
 
 For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
+
+For MSBuild, the driver reports `local` for managed tools. Look for `remote` or `hit` on `gcc` actions from Unix tasks. MSVC and managed compilers have no worker route.
 
 `gust schema` emits every Gust option, result field, and error as JSON. With `--json`, failures print an error object containing a `hint` on the last line of stderr.
 

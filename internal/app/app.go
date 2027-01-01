@@ -34,6 +34,8 @@ USAGE
   gust [options] cmake [arguments...]
   gust [options] ninja [arguments...]
   gust [options] makepkg [arguments...]
+  gust [options] dotnet [arguments...]
+  gust [options] msbuild [arguments...]
   gust [options] cargo [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] compiler [arguments...]
@@ -55,6 +57,8 @@ TOOLS
   cmake          Configure compiler launchers or build an existing tree
   ninja          Wrap C and C++ drivers found on PATH
   makepkg        Build an Arch Linux package with wrapped compilers
+  dotnet         Route native compiles from dotnet build or dotnet msbuild
+  msbuild        Run installed MSBuild with native compiler workers
   cargo          Use enrolled Rust workers or select installed sccache
   rebrew         Run installed Rebrew with its own compiler and isolation
   compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
@@ -111,6 +115,9 @@ EXAMPLES
   gust cmake --build build           Build the configured project
   gust ninja -C build                Run Ninja in a build directory
   gust makepkg -s                    Build an Arch Linux package
+  gust dotnet build                  Build a .NET project or solution
+  gust dotnet msbuild build.proj     Run MSBuild through the SDK
+  gust msbuild build.proj            Use the standalone MSBuild driver
   gust cargo build --release         Build a release with Cargo
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
@@ -149,7 +156,7 @@ func getenv(key, def string) string {
 
 // runTool runs a build tool or compiler. It reports false for any other name.
 func runTool(ctx context.Context, opts options, name string, args []string) (int, bool) {
-	if slices.Contains([]string{"cargo", "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
+	if slices.Contains([]string{"cargo", "make", "cmake", "ninja", "makepkg", "dotnet", "msbuild", "cc", "c++", "gcc", "g++", "clang", "clang++", "rustc", "zig"}, name) {
 		if err := traditional.Enter(name); err != nil {
 			fmt.Fprintln(os.Stderr, "gust:", err)
 			return 126, true
@@ -160,6 +167,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		return runRebrew(ctx, opts, args), true
 	case "cargo":
 		return runCargo(ctx, opts, args), true
+	case "dotnet", "msbuild":
+		return runMSBuild(ctx, opts, name, args), true
 	case "make", "cmake", "ninja", "makepkg", "cc", "c++", "gcc", "g++", "clang", "clang++":
 		return runCPP(ctx, opts, name, args), true
 	case "cosmocc", "cosmoc++", "unknown-unknown-cosmo-cc", "unknown-unknown-cosmo-c++",

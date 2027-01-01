@@ -41,6 +41,7 @@ audience: users, operators, contributors
 | Zig shim vs Go binary | [Shim measurements](reports/shim.md) |
 | Eight-way Go/Zig engine comparison | [Engine measurements](reports/engines.md) |
 | Warm Make and Cargo dispatch | [Delegation measurements](reports/delegation.md) |
+| Native and managed MSBuild output parity | [MSBuild measurements](reports/msbuild.md) |
 | C/C++ preprocessing limits | [Preprocessing counterexamples](reports/cpp-preprocessing.md) |
 | Native Rust worker inputs/outputs | [Rust input checks](reports/rust-inputs.md) |
 | In-place output retention savings | [Output measurements](reports/outputs.md) |
@@ -103,7 +104,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Cache Cosmopolitan builds transparently](designs/cosmopolitan.md) | Implemented |
 | [Compile Rust crates on Gust workers](designs/rust-workers.md) | In progress |
 | [Rebrew command and compiler boundary](designs/rebrew.md) | Implemented |
-| [Native C and C++ from MSBuild](designs/msbuild.md) | Planned |
+| [Native C and C++ from MSBuild](designs/msbuild.md) | Implemented |
 
 ## Research
 

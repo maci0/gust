@@ -40,7 +40,8 @@ func (o Options) trace(tool, decision string) {
 
 // Run forwards all tool args unchanged (incl. make -j and Cargo --) with child-only env overrides.
 func Run(ctx context.Context, tool string, args []string, opts Options) int {
-	if tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
+	msbuild := tool == "msbuild" || tool == "dotnet"
+	if !msbuild && tool != "make" && tool != "ninja" && tool != "makepkg" && tool != "cmake" && tool != "cargo" && tool != "rustc" && !slices.Contains(compilers, tool) {
 		fmt.Fprintf(os.Stderr, "gust: unsupported build tool %q\n", tool)
 		return 2
 	}
@@ -84,7 +85,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		cmd.Env = append(cmd.Env, "CCACHE_PREFIX="+opts.CPPLauncher)
 	}
 	switch {
-	case opts.NoCache:
+	case opts.NoCache || msbuild && opts.CPPLauncher == "":
 		opts.trace(tool, "pass through")
 	case tool == "cargo":
 		configureCargo(cmd, args, opts)
@@ -123,7 +124,7 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			} else {
 				c.cmake(cmd, args, opts)
 			}
-		case tool == "make" || tool == "ninja" || tool == "makepkg":
+		case tool == "make" || tool == "ninja" || tool == "makepkg" || msbuild:
 			if c.program == "" && opts.CosmoWrapper == "" {
 				opts.trace(tool, "no eligible compiler wrapper")
 			} else if dir, err := c.shims(cmd, opts); err != nil {

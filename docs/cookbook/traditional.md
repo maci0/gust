@@ -146,6 +146,26 @@ Without workers (or below local CPU count), first matching row wins:
 
 Explicit `CCACHE_PREFIX` (even empty) overrides automatic prefixing; explicit `CCACHE_DISABLE` skips auto-caching. Gust sets `CCACHE_PATH` from the original `PATH` when unset. Enroll only trusted `distcc` hosts with matching compilers; Gust never opens a `distccd` listener.
 
+## MSBuild
+
+Prefix your SDK build. To try the [mixed C# and C example](../../examples/msbuild) from this repository, use the installed SDK's local reference packs.
+
+```sh
+DOTNET_CLI_TELEMETRY_OPTOUT=1 gust --trace dotnet build examples/msbuild/Mixed.csproj
+```
+
+For an explicit MSBuild target through the SDK, keep the original verb and switches.
+
+```sh
+DOTNET_CLI_TELEMETRY_OPTOUT=1 gust --trace dotnet msbuild examples/msbuild/Mixed.csproj -restore -t:Build
+```
+
+`gust msbuild` requires a standalone `msbuild` executable on `PATH`. Gust preserves the executable, arguments, restore policy, project properties, parallelism and incremental target decisions. Other `dotnet` commands receive no automatic compiler aliases.
+
+With [workers enrolled](sortie.md), the [native GCC route](#workers-for-c-and-c) can handle compile-only calls from Unix `Exec` tasks that resolve compiler names through the inherited `PATH`. Absolute compiler paths and tasks that replace the search path bypass those aliases. The usual `--local` and `--no-cache` switches leave compiler selection to the project. A lost worker triggers a local retry.
+
+An initial `local` trace explains that MSBuild owns the graph and managed tools. Check individual `gcc` events for `remote`, `hit` or a `local` reason. An up-to-date target may produce no compiler events. Restore, C#, F#, Visual Basic, analyzers, compiler servers, linking and tests remain outside this worker route. Gust has no MSVC or Windows worker support for these builds.
+
 ## Cosmopolitan (`cosmocc`)
 
 [Cosmopolitan](https://github.com/jart/cosmopolitan) fat `cosmocc -c` outputs both `foo.o` (x86_64) and `.aarch64/foo.o` (aarch64), and `cosmocc -M` undefines arch macros, so `ccache` breaks linking on hits. Gust caches all eight drivers (`cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc/c++`, `x86_64-unknown-cosmo-cc/c++`, `aarch64-unknown-cosmo-cc/c++`) directly in its local cache (never routing through `ccache`), on CLI and inside Make/Ninja/CMake:
