@@ -25,6 +25,7 @@ var measureFirst = flag.Int("measure-first", 1, "first numbered trial")
 var measureLast = flag.Int("measure-last", 100, "last numbered trial")
 var measureLive = flag.Bool("measure-live", false, "use four enrolled Sortie workers")
 var measureRemote = flag.Bool("measure-remote", false, "measure the separate live remote route")
+var measureSmall = flag.Bool("measure-small-control", false, "reproduce the eight-program live control without requiring distribution")
 
 type observation struct {
 	Trial                                                                           int
@@ -57,22 +58,53 @@ func (o *observation) count(raw []byte, names []string) error {
 	if err != nil {
 		return err
 	}
+	// Parse a nullable cache flag separately. A missing flag must never
+	// become evidence of a new compilation through Go's false zero value.
 	for line := range bytes.SplitSeq(raw, []byte("\n")) {
-		if bytes.HasPrefix(line, []byte("{")) {
-			var e struct{ Event string }
-			if json.Unmarshal(line, &e) == nil && e.Event == "summary" {
-				if err := json.Unmarshal(line, o); err != nil {
-					return err
-				}
+		line = bytes.TrimSpace(line)
+		if !bytes.HasPrefix(line, []byte("{")) {
+			continue
+		}
+		var e struct {
+			Event     string
+			Cached    *bool
+			Requested int64 `json:"workers_requested"`
+			Sent      int64 `json:"directory_sent_bytes"`
+			Received  int64 `json:"directory_received_bytes"`
+		}
+		if err := json.Unmarshal(line, &e); err != nil {
+			return fmt.Errorf("invalid measurement event: %w", err)
+		}
+		switch e.Event {
+		case "remote":
+			if e.Cached == nil {
+				return fmt.Errorf("remote action missing explicit cache status")
 			}
+		case "summary":
+			o.Requested, o.DirectorySent, o.DirectoryReceived = e.Requested, e.Sent, e.Received
 		}
 	}
+	sum := trace.Summary
+	o.DirectoryRequests, o.Lookups, o.Fetches, o.Stale, o.Found = sum.Directory, sum.Lookups, sum.Fetches, sum.Misses, sum.Found
 	o.Passes, o.Retries = len(trace.Passes), len(trace.Retries)
 	o.ClientHits, o.LocalCompiles = trace.Summary.Hits, trace.Summary.Local
 	workers := map[string]bool{}
+	var discovered int64
 	for _, a := range trace.Actions {
 		if a.Event != "remote" {
+			if a.Worker != "" || a.Discovered || a.Cached != (a.Event == "hit") {
+				return fmt.Errorf("invalid client result")
+			}
 			continue
+		}
+		if a.Discovered {
+			if !a.Cached {
+				return fmt.Errorf("discovery cannot report an uncached result")
+			}
+			discovered++
+		}
+		if a.Received <= 0 || a.Sent < 0 || a.WireSent < 0 || a.WireReceived < 0 {
+			return fmt.Errorf("invalid worker transfer")
 		}
 		position := slices.Index(names, a.Worker)
 		if position < 0 {
@@ -100,6 +132,9 @@ func (o *observation) count(raw []byte, names []string) error {
 		o.WireReceived += a.WireReceived
 	}
 	o.Workers = len(workers)
+	if o.Found != discovered || o.Requested < int64(o.Workers) || o.Requested > int64(len(names)) {
+		return fmt.Errorf("discovery or reservation summary disagrees with completed actions")
+	}
 	return nil
 }
 
@@ -114,13 +149,28 @@ func TestComparisonSeeds(t *testing.T) {
 	}
 }
 
-// TestCacheComparison compares real builds, including those that never
-// need a worker. Placement and cache hits are observations, not gates.
+func checkControl(live, remote, small bool) error {
+	if live && !remote && !small {
+		return fmt.Errorf("use TestAutomaticDistribution for automatic distribution or -measure-small-control for the eight-program control")
+	}
+	if !live && (remote || small) || remote && small {
+		return fmt.Errorf("choose exactly one live control, -measure-small-control or -measure-remote")
+	}
+	return nil
+}
+
+// TestCacheComparison reproduces the fixed eight-program controls only.
 func TestCacheComparison(t *testing.T) {
+	if err := checkControl(*measureLive, *measureRemote, *measureSmall); err != nil {
+		t.Fatal(err)
+	}
 	if *measureBin == "" {
+		if *measureLive || *measureLog != "" || *measureSide != "" {
+			t.Fatal("measurement binary required")
+		}
 		t.Skip("opt in with a binary and an output file")
 	}
-	if *measureLog == "" || (*measureSide != "baseline" && *measureSide != "candidate") || *measureFirst < 1 || *measureLast > 100 || *measureFirst > *measureLast {
+	if *studyRoot != "" || *pilotsOnly || *measureLog == "" || (*measureSide != "baseline" && *measureSide != "candidate") || *measureFirst < 1 || *measureLast > 100 || *measureFirst > *measureLast {
 		t.Fatal("invalid measurement request")
 	}
 	measureTrials(t, *measureBin, *measureLog, *measureSide, *measureFirst, *measureLast, 8, *measureLive, *measureRemote, false, false)
