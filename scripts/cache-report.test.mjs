@@ -53,6 +53,13 @@ test('offline report runs on all phases and routes without an external script',(
   elements.phase.value='fresh';
   runInNewContext(html.split('<script>')[1].split('</script>')[0],{document},{timeout:3000});
   assert.match(elements.cards.innerHTML,/actions reused/);
+  assert.match(elements.routesTable.innerHTML,/Fresh client/);
+  elements.scope.value='all';
+  elements.scope.onchange();
+  assert.match(elements.routesTable.innerHTML,/All four phases/);
+  assert.match(elements.routesTable.innerHTML,/46.43%/);
+  assert.doesNotMatch(elements.routesTable.innerHTML,/X570/);
+  elements.scope.value='phase';
   const matched=JSON.parse(html.match(/const data=(.*);/)[1]).fleet.candidate.length/4;
   const control=JSON.parse(html.match(/const data=(.*);/)[1]).control.candidate.length/4;
   assert.equal(elements.cards.innerHTML.split('>'+matched+' / 100 trials').length-1,2);

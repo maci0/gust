@@ -17,6 +17,7 @@ let route='fleet';
 const buttons=[...document.querySelectorAll('[data-route]')];
 for(const b of buttons) b.onclick=()=>{route=b.dataset.route;render()};
 byId('phase').onchange=render;
+byId('scope').onchange=compareRoutes;
 const armNames=Object.keys(labels);
 const link=arm=>'<a href="https://github.com/ywy50/gust/commit/'+data.revisions[arm]+'">'+labels[arm]+' · '+data.revisions[arm].slice(0,8)+'</a>';
 byId('revisions').innerHTML=armNames.filter(arm=>data.revisions[arm]).map(link).join('');
@@ -45,6 +46,27 @@ function plot(arm,rows){
 function table(caption,head,rows){
   return '<caption>'+caption+'</caption><thead><tr>'+head.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+
     rows.map(([name,...values])=>'<tr><th scope="row">'+name+'</th>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody>';
+}
+function compareRoutes(){
+  const phase=byId('phase').value;
+  const all=byId('scope').value==='all';
+  const rows=[];
+  for(const key of ['fleet','remote']){
+    const cohort=data[key];
+    const end=cohort.candidate?.length||cohort.baseline?.length;
+    for(const arm of armNames){
+      const actions=cohort[arm]?.slice(0,end).filter(r=>all||r.Phase===phase);
+      if(!actions?.length) continue;
+      const s=summary(actions);
+      const traffic=['WireSent','WireReceived','directory_sent_bytes','directory_received_bytes']
+        .reduce((n,k)=>n+s.total(k),0);
+      rows.push([key==='fleet'?'Automatic':'Distributed',labels[arm],actions.length,percent(s.hit),
+        fmt(s.client),fmt(s.worker),fmt(s.local+s.remote),fmt(s.worker+s.remote),fmt(traffic),
+        fmt(s.median('CPUUS')/1000),fmt(s.median('WallUS')/1000)]);
+    }
+  }
+  byId('routesTable').innerHTML=table((all?'All four phases':phases[phase][0])+' · Counts and bytes are totals. CPU and elapsed are medians per build. Scroll for all metrics.',
+    ['Route','Version','Builds','Reuse','Client hits','Worker hits','Misses','Worker results','Bytes','CPU ms','Elapsed ms'],rows);
 }
 function finding(phase,a,b){
   if(!a.length) return 'This experiment has no published trials yet. Choose the automatic route to see the first observations.';
@@ -88,6 +110,7 @@ const measures=[
 ];
 function render(){
   const phase=byId('phase').value;
+  compareRoutes();
   for(const b of buttons) b.setAttribute('aria-pressed',b.dataset.route===route);
   const rows=armNames.map(k=>(data[route][k]||[]).filter(r=>r.Phase===phase));
   const published=rows[0].length;
