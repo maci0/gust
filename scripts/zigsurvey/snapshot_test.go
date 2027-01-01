@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,17 @@ func TestSnapshot(t *testing.T) {
 	}
 	file := filepath.Join(dir, "bin", "a")
 	put(t, file, "one")
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(file, 0000); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := outputs(dir, ""); !errors.Is(err, os.ErrPermission) {
+			t.Fatalf("expected unreadable output, got %v", err)
+		}
+		if err := os.Chmod(file, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	sym := filepath.Join(dir, "link")
 	if err := os.Symlink("bin/a", sym); err != nil {
 		t.Fatal(err)
@@ -134,6 +146,18 @@ func TestRunpathNeedsPlainWitnessAndSameLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, filepath.Join(root, b, lib), string(content))
+	if os.Geteuid() != 0 {
+		path := filepath.Join(root, b, lib)
+		if err := os.Chmod(path, 0000); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := outputs(dir, lib); !errors.Is(err, os.ErrPermission) {
+			t.Fatalf("expected unreadable library, got %v", err)
+		}
+		if err := os.Chmod(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	got := read()
 	allowed := map[string]bool{}
 	if ref.compare(got, allowed, false) == nil {

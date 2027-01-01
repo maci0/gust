@@ -256,3 +256,27 @@ func TestStorageFailure(t *testing.T) {
 		t.Fatal("ignored temporary directory failure")
 	}
 }
+
+func TestReadOnlyWorkDirectory(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	src := fixture(t, fakeBuild)
+	for _, existing := range []bool{false, true} {
+		work := t.TempDir()
+		if err := os.Mkdir(filepath.Join(work, "zig"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if existing {
+			put(t, filepath.Join(work, ".zig-cache"), "previous")
+		}
+		if err := os.Chmod(work, 0500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(work, 0700) })
+		err := (options{samples: 1}).measure(t.Context(), project{dir: src, zig: "zig"}, work, ranking{}, io.Discard)
+		if !errors.Is(err, os.ErrPermission) {
+			t.Fatalf("expected permission error, got %v", err)
+		}
+	}
+}
