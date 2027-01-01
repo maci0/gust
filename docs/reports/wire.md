@@ -185,16 +185,33 @@ Set `RUN` to the printed directory to repeat the artifact, placement and no-op c
 scripts/headless.sh bash scripts/kernelwire/check.sh --verify-kbuild gcc "$RUN"
 ```
 
-Linux 6.19, GCC 16.2.1, separate output, 2027-01-01. The [local worker](#kernel-build) compiled 478 C and 31 assembly actions across three streams. All 566 objects and the module matched. The second build preserved object and module timestamps and inodes and compiled nothing. The kernel SHA-256 was `742e88305bbfb26509f8fa90ca57078030bd3e5203784d3548aa3c63f7856ede`.
+Linux 6.19 on 2027-01-01. The [isolated worker](#kernel-build) used three streams and fresh client and worker stores. All five builds matched plain Make, with no retries or hits. Every no-op preserved the object and module timestamps and inodes and compiled nothing.
 
-An in-tree build with the same compiler and configuration matched the same kernel digest and passed the same placement, inventory and no-op checks. One three-job run per layout gave the following results. The separate-output run included the inventory check in the wrapped times.
+| Compiler and target | Layouts | Objects | Modules | Remote C | Remote assembly | Local assembly |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| GCC 16.2.1 x86-64 | In-tree and separate | 566 | 1 | 478 | 31 | 1 |
+| Clang 23.1.7 x86-64 | In-tree and separate | 566 | 1 | 478 | 31 | 1 |
+| GCC 16.2.0 AArch64 | Separate | 525 | 1 | 455 | 26 | 2 |
 
-| Layout | Plain | Cold Gust | No-op Gust | Sent bytes | Received bytes | Unshared bytes | Saved |
+Each x86-64 compiler produced the same kernel SHA-256 across its two layouts. GCC used `a375b5c` and LLVM used `5b85ab2`. The [real-mode assembly check](../research/clang-workers.md#kbuild-real-mode-assembly) caught four silently local LLVM actions before the repeated target fix. The AArch64 test used the cross tools listed [below](#aarch64-kernel-cross-build).
+
+| Compiler and target | Kernel SHA-256 |
+| --- | --- |
+| GCC x86-64 | `742e88305bbfb26509f8fa90ca57078030bd3e5203784d3548aa3c63f7856ede` |
+| Clang x86-64 | `0b34b5212d27fbd060fe99959bc186ee250886d9b86260d656576d41ea04a0bf` |
+| GCC AArch64 | `a2bf5c9723d6f4deeb29580d143804434a2fbe915c186ad4ce1a95252ade5d9f` |
+
+One three-job run per row. The separate-output x86-64 GCC run included the inventory check in the wrapped times. The LLVM and AArch64 runs used a second Linux x86-64 machine. Compare each row with its own plain build.
+
+| Compiler and layout | Plain | Cold Gust | No-op Gust | Sent bytes | Received bytes | Unshared bytes | Saved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Separate | 38.57 s | 62.94 s | 1.26 s | 40,248,727 | 2,900,273 | 1,996,327,193 | 97.84% |
-| In-tree | 42.51 s | 61.33 s | 1.22 s | 40,264,377 | 3,171,461 | 1,975,660,678 | 97.80% |
+| GCC separate | 38.57 s | 62.94 s | 1.26 s | 40,248,727 | 2,900,273 | 1,996,327,193 | 97.84% |
+| GCC in-tree | 42.51 s | 61.33 s | 1.22 s | 40,264,377 | 3,171,461 | 1,975,660,678 | 97.80% |
+| LLVM separate | 51.32 s | 80.23 s | 1.56 s | 111,057,899 | 3,011,985 | 1,995,209,676 | 94.28% |
+| LLVM in-tree | 50.91 s | 78.36 s | 1.46 s | 111,116,736 | 3,277,281 | 1,977,729,314 | 94.22% |
+| AArch64 GCC separate | 64.28 s | 84.51 s | 1.17 s | 36,770,216 | 2,865,766 | 2,324,121,681 | 98.29% |
 
-The small comparison reports traffic separately from the full-size 99% gate above. New compilations still run GCC. Restoring a cache hit still verifies inputs and outputs. Neither the 10,000× speed nor the 99% resource target was met.
+The small comparison reports traffic separately from the full-size 99% gate above. Cold Gust builds took 1.31–1.63× the plain build time. New compilations still run the selected compiler. Restoring a cache hit still verifies inputs and outputs. Neither the 10,000× speed nor the 99% resource target was met.
 
 ### MIPS cross objects
 
