@@ -18,7 +18,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust make`, `gust ninja` | Intercept C and C++ compiler names resolved on the build's search path and [use enrolled workers](../cookbook/traditional.md#workers-for-c-and-c) |
 | `gust makepkg` | [Build an Arch Linux package](../cookbook/traditional.md#arch-linux-packages) with the same compilers |
 | `gust cmake` | [Configure a durable CMake launcher](../cookbook/traditional.md#cmake) or use a configured tree with `--build` |
-| `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
+| `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md). With enrolled workers and `GUST_ROUTE=remote`, offer eligible compiles to [C and C++ workers](../cookbook/traditional.md#workers-for-c-and-c). |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
 | `gust filcc`, `gust fil++` | Use the selected [Fil-C driver](../cookbook/traditional.md#fil-c) for C or C++ |
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |

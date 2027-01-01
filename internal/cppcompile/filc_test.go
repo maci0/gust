@@ -155,4 +155,14 @@ func TestInstalledFilC(t *testing.T) {
 	if seeded("1000") == seeded("2000") {
 		t.Fatal("Fil-C reused a clock expansion across epochs")
 	}
+	const hidden = `#pragma clang diagnostic ignored "-Wdate-time"
+#define JOIN(a,b) a ## b
+const char *stamp = JOIN(__TI,ME__);
+`
+	if err := os.WriteFile(filepath.Join(dir, "unit.c"), []byte(hidden), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := planner.Plan(t.Context(), tool, dir, args, nil, p); err == nil {
+		t.Fatal("cached an unseeded clock expansion hidden by a pragma and token pasting")
+	}
 }

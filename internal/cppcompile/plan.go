@@ -229,7 +229,7 @@ func inspect(data []byte) fact {
 	var f fact
 	f.clock, f.mtime = clock.Match(data), mtime.Match(data)
 	f.once = once.Match(data)
-	f.hidden = bytes.Contains(data, []byte("date-time"))
+	f.hidden = bytes.Contains(data, []byte("date-time")) || bytes.Contains(data, []byte("-Weverything"))
 	f.unsure = opaqueInput(data)
 	for _, m := range query.FindAllSubmatchIndex(data, -1) {
 		before := data[lineStart(data, m[0]):m[0]]
@@ -264,7 +264,8 @@ func traceable(args []string) error {
 			value = args[i+1]
 		}
 		_, value, _ = strings.Cut(value, "=")
-		if ok && (clock.MatchString(value) || mtime.MatchString(value) || strings.Contains(value, "__has_") || opaque.MatchString(value)) {
+		if ok && (clock.MatchString(value) || mtime.MatchString(value) || strings.Contains(value, "__has_") ||
+			strings.Contains(value, "date-time") || strings.Contains(value, "-Weverything") || opaque.MatchString(value)) {
 			return errors.New("macro reads the clock or a file")
 		}
 	}
@@ -566,6 +567,11 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		}
 		if f.unsure {
 			return a, nil, fmt.Errorf("%s reads files that %s does not report", filepath.Base(path), t.compilerName())
+		}
+		// A pragma can silence -Werror=date-time even for clock names
+		// constructed by token pasting, with no literal macro in any input.
+		if t.Clang && !dated && f.hidden {
+			return a, nil, errors.New("Clang clock diagnostic may be suppressed")
 		}
 		read = append(read, origin{filepath.Dir(at(path)), f})
 	}

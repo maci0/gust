@@ -44,8 +44,6 @@ out/%.o: src/%.cc
 	@clang++ $(target) -g -O2 -MMD -c $< -o $@
 out/unit.o: src/unit.S
 	@clang -Wp,-MMD,out/unit.d -c $< -o $@
-diagnose:
-	@clang -Wall -fcolor-diagnostics $(FLAGS) -c diagnostic.c -o diagnostic.o
 realmode.o: realmode.S
 	@clang --target=x86_64-linux-gnu --target=x86_64-linux-gnu -m16 -g -Os -march=i386 -mregparm=3 -mstack-alignment=4 -c $< -o $@
 EOF
@@ -149,11 +147,13 @@ EOF
     echo 'PASS real-mode assembly'
     diagnose() {
         local phase=$1 route=$2 status=$3 plain=0 actual=0
+        shift 3
+        local -a compiler=(clang -Wall -fcolor-diagnostics "$@" -c diagnostic.c -o diagnostic.o)
         rm -f diagnostic.o
-        make diagnose 2>plain.log || plain=$?
+        "${compiler[@]}" 2>plain.log || plain=$?
         [[ $plain == "$status" ]]
         if [[ $plain == 0 ]]; then mv diagnostic.o plain.o; fi
-        timeout 60 "$gust" --trace=json make diagnose 2>gust.log || actual=$?
+        timeout 60 "$gust" --trace=json "${compiler[@]}" 2>gust.log || actual=$?
         [[ $plain == "$actual" ]]
         sed '/^{"event":/d' gust.log | diff -u plain.log -
         if [[ $plain == 0 ]]; then cmp plain.o diagnostic.o; fi
@@ -165,11 +165,11 @@ EOF
     printf 'int f(void) { int unused; return 1; }\n' >diagnostic.c
     diagnose warning remote 0
     diagnose replay hit 0
-    FLAGS=-march=native diagnose cpu local 0
+    diagnose cpu local 0 -march=native
     printf 'int f(void) { return broken; }\n' >diagnostic.c
-    diagnose error local 2
+    diagnose error local 1
     printf '#include "missing.h"\n' >diagnostic.c
-    diagnose missing local 2
+    diagnose missing local 1
     touch down
     printf 'int f(void) { return 3; }\n' >diagnostic.c
     diagnose outage local 0
