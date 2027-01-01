@@ -10,7 +10,8 @@ const fields = ('Trial Seed Phase ClientHits WorkerHits RemoteCompiles LocalComp
   'WallUS CPUUS PeakKiB InBlocks OutBlocks').split(' ');
 
 const arms = ['baseline', 'candidate'];
-const sizes = [64, 128, 256, 512];
+const jsonSizes = [48, 96, 192, 384];
+const sizes = [64, 128, 256, 512, ...jsonSizes];
 const automaticFields = ['Arm','Mode','Programs','Pilot','Compiles','Hits'];
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const exactKeys = (obj, keys) => obj && typeof obj === 'object' &&
@@ -18,7 +19,9 @@ const exactKeys = (obj, keys) => obj && typeof obj === 'object' &&
 
 function validPlacement(r,side,size,pilot) {
   const e=r.automatic;
-  if (!exactKeys(e,automaticFields) || e.Arm!==side || e.Mode!=='default' ||
+  const json=jsonSizes.includes(size);
+  if (!exactKeys(e,json?[...automaticFields,'Workload']:automaticFields) ||
+      (json && e.Workload!=='json') || e.Arm!==side || e.Mode!=='default' ||
       e.Programs!==size || e.Pilot!==pilot) return false;
   for (const list of [e.Compiles,e.Hits]) {
     if (!Array.isArray(list) || list.length!==4 || !list.every(count)) return false;

@@ -15,6 +15,7 @@ function observations(arm,size,pilot,n=pilot?2:10) {
       const first=phase==='first', fresh=phase==='fresh';
       const automatic={Arm:arm,Mode:'default',Programs:size,Pilot:pilot,
         Compiles:first?[1,0,0,2]:[0,0,0,0],Hits:fresh?[1,0,0,1]:[0,0,0,0]};
+      if([48,96,192,384].includes(size))automatic.Workload='json';
       rows.push({...original,Trial:trial,Seed:seed,Phase:phase,automatic,workers_requested:4,
         ClientHits:phase==='warm'?size+6:0,WorkerHits:fresh?2:0,RemoteCompiles:first?3:0,
         LocalCompiles:size+6-(first?3:fresh?2:phase==='warm'?size+6:0),
@@ -87,6 +88,29 @@ test('select only the first jointly qualified size and retain prior pilot attemp
   assert.throws(()=>naturalStudy(pair(passingPilots(),128,false)),/invalid observation/);
   assert.throws(()=>naturalStudy(pair(new Map(),64,true,undefined,3)),/two pilot/);
   assert.throws(()=>naturalStudy(new Map([['pilot-1024-baseline.jsonl','']])),/out-of-order/);
+});
+
+test('a JSON workload cannot replace, skip, or be mixed with earlier pilots',()=>{
+  const files=new Map();
+  const fail=rows=>rows.forEach(local);
+  for(const size of [64,128,256,512])pair(files,size,true,fail);
+  for(const size of [48,96,192,384]) {
+    const matched=pair(pair(new Map(files),size,true),size,false);
+    const study=naturalStudy(matched);
+    assert.equal(study.pilots.at(-1).size,size);
+    assert.equal(study.natural.candidate[0].automatic.Workload,'json');
+    pair(files,size,true,fail);
+  }
+  assert.equal(naturalStudy(files).naturalStatus,'pilots');
+  const change=(size,workload)=>{
+    const trials=observations('baseline',size,true);
+    trials[1].automatic.Workload=workload;
+    return ()=>trialRows(lines(trials),'baseline','natural',size,true);
+  };
+  assert.throws(change(48,undefined),/invalid observation/);
+  assert.throws(change(96,'other'),/invalid observation/);
+  assert.throws(change(64,'json'),/invalid observation/);
+  assert.throws(()=>naturalStudy(pair(new Map(),48,true)),/out-of-order/);
 });
 
 test('cohort must independently demonstrate distribution including an early compilation',()=>{
