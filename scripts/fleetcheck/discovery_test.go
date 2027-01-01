@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,7 @@ var (
 	discoveryGust     = flag.String("discovery-gust", "", "prebuilt Gust for result discovery checks")
 	discoveryBaseline = flag.Bool("discovery-baseline", false, "measure the pre-discovery scheduler")
 	discoveryExec     = flag.Bool("discovery-exec", false, "count actual worker object compilers with strace")
+	discoveryCSV      = flag.String("discovery-csv", "", "append sanitized phase measurements to this CSV file")
 )
 
 // Install the two object files separately so each can be compared with plain Zig.
@@ -278,7 +280,40 @@ func measureDiscovery(t *testing.T, phase, streams string, tr trace, cmd *exec.C
 		t.Fatal(err)
 	}
 	u := cmd.ProcessState.SysUsage().(*syscall.Rusage)
-	t.Logf("%s elapsed=%d cpu=%d rss=%d io=%d/%d files=%d/%d action=%d/%d pipes=%d/%d sessions=%d", phase, elapsed.Milliseconds(), (cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()).Milliseconds(), u.Maxrss, u.Inblock*512, u.Oublock*512, upload, outputs, sent, received, pipes[0], pipes[1], len(sessions))
+	cpu := (cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()).Milliseconds()
+	t.Logf("%s elapsed=%d cpu=%d rss=%d io=%d/%d files=%d/%d action=%d/%d pipes=%d/%d sessions=%d", phase, elapsed.Milliseconds(), cpu, u.Maxrss, u.Inblock*512, u.Oublock*512, upload, outputs, sent, received, pipes[0], pipes[1], len(sessions))
+	if *discoveryCSV == "" {
+		return
+	}
+	file, err := os.OpenFile(*discoveryCSV, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	st, err := file.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Size() == 0 {
+		if _, err := fmt.Fprintln(file, "route,phase,add,mul,client_hits,worker_hits,misses,compiler_starts,elapsed_ms,cpu_ms,rss_kib,read_bytes,write_bytes,input_bytes,output_bytes,action_sent,action_received,pipe_sent,pipe_received,sessions,directory_requests,keys,fetches,stale,discovered"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	route, count := "candidate", ""
+	if *discoveryBaseline {
+		route = "baseline"
+	}
+	if *discoveryExec {
+		count = fmt.Sprint(starts)
+	}
+	sum := tr.Summary
+	_, err = fmt.Fprintf(file, "%s,%s,%s,%s,%d,%d,%d,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+		route, phase, tr.Actions["add"].Worker, tr.Actions["mul"].Worker, sum.Hits, sum.Remote-misses, misses, count,
+		elapsed.Milliseconds(), cpu, u.Maxrss, u.Inblock*512, u.Oublock*512, upload, outputs, sent, received, pipes[0], pipes[1], len(sessions),
+		sum.Directory, sum.Lookups, sum.Fetches, sum.Misses, sum.Found)
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (f *discoveryFixture) check(t *testing.T, phase string, names []string, tr trace, contacts []string, want map[string][]byte) {
@@ -324,7 +359,7 @@ func (f *discoveryFixture) check(t *testing.T, phase string, names []string, tr 
 	sum := tr.Summary
 	t.Logf("%s directory=%d lookups=%d fetches=%d stale=%d accepted=%d", phase, sum.Directory, sum.Lookups, sum.Fetches, sum.Misses, sum.Found)
 	if !*discoveryBaseline && (sum.Found != found || sum.Lookups != int64(sum.Remote) || sum.Fetches != found+sum.Misses ||
-		(phase == "damage") != (sum.Misses == 1) || phase == "warm" && sum.Directory != 0) {
+		(phase == "damage") != (sum.Misses == 1) || (phase == "warm") != (sum.Directory == 0)) {
 		t.Fatalf("%s: invalid discovery summary %+v", phase, sum)
 	}
 }
