@@ -129,6 +129,14 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 		if c.program == "" {
 			c = selectCompiler(opts, opts.sortieDistcc(cmd))
 		}
+		if linker.Enabled() && !slices.Contains(compilers, tool) {
+			dir, err := c.installLinkShim(cmd, opts, os.Executable)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "gust: cannot prepare linker:", err)
+				return 126
+			}
+			defer os.RemoveAll(dir)
+		}
 		switch {
 		case tool == "cmake":
 			if c.program == "" && opts.CosmoWrapper == "" {
@@ -151,12 +159,17 @@ func Run(ctx context.Context, tool string, args []string, opts Options) int {
 			} else {
 				opts.trace(tool, "compilers absent or already wrapped")
 			}
-		case c.program == "":
-			opts.trace(tool, "no eligible compiler wrapper")
 		case c.wrapped(exe):
 			opts.trace(tool, "existing compiler wrapper")
 		default:
-			c.direct(cmd, exe, tool, args, opts)
+			if code, ok := linker.Run(ctx, exe, args, linker.Options{Trace: opts.Trace, TraceJSON: opts.TraceJSON}); ok {
+				return code
+			}
+			if c.program == "" {
+				opts.trace(tool, "no eligible compiler wrapper")
+			} else {
+				c.direct(cmd, exe, tool, args, opts)
+			}
 		}
 	}
 	if tool == "makepkg" {

@@ -106,6 +106,39 @@ func TestRejectInvalidProbe(t *testing.T) {
 	}
 }
 
+func TestProbeIsolation(t *testing.T) {
+	if runtime.GOOS != "linux" || host == 0 {
+		t.Skip("native Linux")
+	}
+	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+	target := "Target: " + arch + "-linux-gnu\n"
+	for _, info := range []string{target + "unknown version", target + "clang version 18\nConfiguration file: x", target + "gcc version 14\nReading specs from x", "Target: " + arch + "-windows-gnu\ngcc version 14"} {
+		if _, err := identifyDriver(info, nil); err != errDriver {
+			t.Fatal(info, err)
+		}
+	}
+	dir := t.TempDir()
+	t.Setenv("GUST_CACHE_DIR", dir)
+	t.Setenv("PATH", dir)
+	if err := os.Symlink("/bin/false", filepath.Join(dir, "ld.lld")); err != nil {
+		t.Fatal(err)
+	}
+	driver := filepath.Join(dir, "driver")
+	if err := os.WriteFile(driver, []byte("#!/bin/sh\n/bin/cp /bin/false \"$7\"\necho LLD 1.0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := probe(t.Context(), driver, "lld", false); err == nil || !strings.Contains(err.Error(), "run probe failed") {
+		t.Fatal(err)
+	}
+	if _, err := probe(t.Context(), "/bin/true", "lld", false); err == nil || !strings.Contains(err.Error(), "link probe failed") {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", driver)
+	if _, err := probe(t.Context(), driver, "lld", false); err == nil {
+		t.Fatal("missing probe scratch directory")
+	}
+}
+
 func TestProbeMarker(t *testing.T) {
 	t.Setenv("GUST_CACHE_DIR", t.TempDir())
 	driver := filepath.Join(t.TempDir(), "cc")

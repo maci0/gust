@@ -160,6 +160,26 @@ fn prepare(a: Allocator, env: *Env, args: []const []const u8) !?Command {
             if (env.get(prefix ++ "SET_" ++ fallback)) |v| try result.set(a, env, fallback, v);
         }
     }
+    // A compile cannot link. Bypass only Gust's own link launcher so the
+    // usual cache, worker or direct compile keeps its single exec.
+    if (wrapped and alias.role == .c and std.mem.endsWith(u8, wrapper, "/gust-link-driver")) {
+        if (env.get("GUST_INTERNAL_LINK_WRAPPER")) |original| {
+            for (tail) |arg| {
+                if (!std.mem.eql(u8, arg, "-c")) continue;
+                if (original.len == 0) {
+                    result.argv = argv[1..];
+                    result.wrapped = false;
+                    result.label = null;
+                } else {
+                    argv[0] = try toolPath(a, original, dir);
+                    if (result.label != null) result.label = path.basename(argv[0]);
+                }
+                _ = env.swapRemove("GUST_INTERNAL_LINK_WRAPPER");
+                _ = env.swapRemove("GUST_INTERNAL_LINK_TRACE");
+                break;
+            }
+        }
+    }
     if (dir.len != 0) try cleanPath(a, env, dir);
     // A package build configures CMake with Gust's launcher, so its build
     // step still needs the route.
@@ -208,6 +228,34 @@ pub fn dispatch(init: std.process.Init, args: []const []const u8) !void {
 }
 
 const testing = std.testing;
+
+test "compile-only bypasses Gust link dispatch without changing the compiler route" {
+    for ([_][]const u8{ "", "/helpers/ccache" }) |original| {
+        for ([_]bool{ true, false }) |compile| {
+            var arena = std.heap.ArenaAllocator.init(testing.allocator);
+            defer arena.deinit();
+            var env = Env.init(arena.allocator());
+            try seed(&env);
+            try env.put(prefix ++ "TOOL_CC", "/real/cc");
+            try env.put(prefix ++ "C", "/helpers/gust-link-driver");
+            try env.put("GUST_INTERNAL_LINK_WRAPPER", original);
+            try env.put("GUST_INTERNAL_LINK_TRACE", "json");
+            const args: []const []const u8 = if (compile) &.{ "cc", "-c", "name with spaces.c" } else &.{ "cc", "one.o", "-o", "app" };
+            const cmd = (try prepare(arena.allocator(), &env, args)).?;
+            if (!compile) {
+                try expectArgs(&.{ "/helpers/gust-link-driver", "/real/cc", "one.o", "-o", "app" }, cmd.argv);
+            } else if (original.len == 0) {
+                try expectArgs(&.{ "/real/cc", "-c", "name with spaces.c" }, cmd.argv);
+                try testing.expect(!cmd.wrapped);
+            } else {
+                try expectArgs(&.{ original, "/real/cc", "-c", "name with spaces.c" }, cmd.argv);
+                try testing.expectEqualStrings("ccache", cmd.label.?);
+            }
+            try testing.expectEqual(!compile, env.contains("GUST_INTERNAL_LINK_WRAPPER"));
+            try testing.expectEqual(!compile, env.contains("GUST_INTERNAL_LINK_TRACE"));
+        }
+    }
+}
 
 fn expectArgs(want: []const []const u8, actual: []const []const u8) !void {
     try testing.expectEqual(want.len, actual.len);

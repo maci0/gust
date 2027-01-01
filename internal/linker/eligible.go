@@ -85,20 +85,27 @@ func linkOptions(value string) bool {
 
 // Wild 0.11 weakens a strong undefined reference to a weak DSO definition.
 // Check input positions only. A -soname or -o lib.so creates a DSO.
-func externalLibraries(args []string) bool {
+func wildRisk(args []string) string {
 	expanded, err := cppcompile.Expand(".", args)
 	if err != nil {
-		return true
+		return "unsupported response file"
 	}
+	objects := make(map[string]bool)
 	for i := 0; i < len(expanded); i++ {
 		arg := expanded[i]
 		if arg == "-o" {
 			i++
 		} else if strings.HasPrefix(arg, "-l") || (!strings.HasPrefix(arg, "-") && sharedName.MatchString(arg)) || strings.Contains(arg, ",-l") {
-			return true
+			return "Wild cannot preserve external library bindings"
+		} else if strings.HasSuffix(arg, ".o") && !strings.HasPrefix(arg, "-") {
+			key := filepath.Clean(arg)
+			if objects[key] {
+				return "Wild merges repeated object paths"
+			}
+			objects[key] = true
 		}
 	}
-	return false
+	return ""
 }
 
 func gcSections(args []string) bool {

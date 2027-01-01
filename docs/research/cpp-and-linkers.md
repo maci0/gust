@@ -57,6 +57,8 @@ Local GCC and G++ 16.2.1 with `-fuse-ld=lld` and Clang and Clang++ 23.1.7 with `
 
 Two exclusions emerged in local checks on 2027-01-01. Wild 0.11.0 weakened a strong undefined reference to a weak shared-library definition. GCC 16.2.1 with `-ffunction-sections -fdata-sections -Wl,--gc-sections` discarded an unused function calling `puts`. Only mold 3.0.0 retained the undefined `puts` import in `readelf -W --dyn-syms`. GNU BFD, LLD 23.1.7 and Wild 0.11.0 omitted it. Treat these as compatibility limits even when the test executable runs.
 
+Another Wild 0.11.0 difference affects repeated object paths. Linking the same constructor object twice by name executed its constructor once. GNU BFD, LLD and mold ran it twice. Two different names for the same inode also ran it twice with Wild. Check paths after response file expansion.
+
 ## AArch64 GCC for Kbuild
 
 Checked 2027-01-01. [Kbuild](https://docs.kernel.org/kbuild/kbuild.html#cross-compile) uses `ARCH` for the target architecture and `CROSS_COMPILE` for the tool prefix. Linux 6.19's Makefile invokes `$(CROSS_COMPILE)gcc` for the target and `gcc` for host programs. [GCC's developer options](https://gcc.gnu.org/onlinedocs/gcc/Developer-Options.html) expose the target and subprogram paths. On the x86-64 client, GCC 16.2.0 reports `aarch64-linux-gnu`, resolves the frontend under `/usr/lib/gcc` and uses binutils from `/usr/aarch64-linux-gnu/bin`. The compile-only Make probe produced an AArch64 ELF object before any changes to Gust's worker route.

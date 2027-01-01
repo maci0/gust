@@ -53,6 +53,27 @@ All six driver names also work directly after `gust`:
 printf 'int answer(void) { return 42; }\n' | gust --trace cc -x c -c -o /dev/null -
 ```
 
+## Native links
+
+Gust preserves the project linker by default. On Linux x86-64 or AArch64, opt into a local linker for eligible GCC and Clang executable or shared-library links. The linker must be installed on an absolute `PATH` entry. No worker needs it.
+
+Try the first verified candidate in the order mold, LLD, Wild. Check the [linker trace](../contracts/cli.md) for the choice and any retry.
+
+```sh
+GUST_LINKER=auto gust --trace make -j4
+```
+
+For CMake 3.21+ with Ninja or Makefiles, opt in at initial configuration and at build time. CMake caches separate C and C++ linker launchers. Existing project or user settings take precedence.
+
+```sh
+GUST_LINKER=lld gust cmake -S . -B build-fast
+GUST_LINKER=lld gust --trace cmake --build build-fast
+```
+
+Direct compiler commands and bare Make or Ninja driver calls use the same policy. `GUST_LINKER=default` or `--no-cache` preserves the original route. Setting `mold`, `lld` or `wild` requests that linker only. On eligible links, a missing candidate or failed C or C++ smoke probe gives a diagnostic and status 2. `auto` tries the next candidate and eventually keeps the project linker. Changing this setting does not force a build system to relink up-to-date outputs.
+
+Explicit linker selections, driver wrappers, cross targets, LTO flags, linker scripts, stdin, unsupported options and non-link steps keep the project route. Wild skips explicit libraries and repeated object paths. Mold skips `--gc-sections`. See [compatibility findings](../research/cpp-and-linkers.md#native-link-selection). If an attempted link fails, Gust retries the original driver once unless interrupted. A successful retry warns. If both fail, the original diagnostics and status win.
+
 ## Shells
 
 Wrap interactive or scripted shells (`sh`, `bash`, `zsh`, `dash`, `fish`, or any shell in `/etc/shells`):

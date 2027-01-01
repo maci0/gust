@@ -41,12 +41,35 @@ func TestEligibility(t *testing.T) {
 	if eligible(nil) == "" {
 		t.Fatal("no inputs")
 	}
+	for _, flag := range []string{"-Wl,libbase.so", "-Wl,@driver.rsp", "-Xlinker", "-Wl,one.o", "-Wl,--unknown", "--foo"} {
+		if eligible([]string{"main.c", flag}) == "" {
+			t.Fatal("admitted opaque forwarded flag", flag)
+		}
+	}
+	if err := os.WriteFile("gc.rsp", []byte("main.c -Wl,--gc-sections"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !gcSections([]string{"@gc.rsp"}) {
+		t.Fatal("section collection hidden in response file")
+	}
+	if gcSections([]string{"main.c", "-Wl,-z,now"}) {
+		t.Fatal("spurious section collection")
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod("one two.o", 0000); err != nil {
+			t.Fatal(err)
+		}
+		if linkInput("one two.o") {
+			t.Fatal("unreadable input")
+		}
+	}
 }
 
 func clearOverrides(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{"LD", "LD_PRELOAD", "LD_AUDIT", "LDEMULATION", "GNUTARGET", "COMPILER_PATH", "GCC_EXEC_PREFIX", "CCC_OVERRIDE_OPTIONS", "COLLECT_GCC", "LD_RUN_PATH"} {
 		t.Setenv(key, "")
+		os.Unsetenv(key)
 	}
 	t.Setenv("GUST_CACHE_DIR", t.TempDir())
 }
@@ -85,9 +108,14 @@ func TestRunDecisions(t *testing.T) {
 	t.Setenv("GUST_LINKER", "wild")
 	check(0, false, "Wild cannot preserve external library bindings", "-lbase")
 	check(0, false, "Wild cannot preserve external library bindings", "libother.so.1")
-	if externalLibraries([]string{"-shared", "base.o", "-Wl,-soname,libbase.so", "-o", "libbase.so"}) || !externalLibraries([]string{"@" + t.TempDir()}) {
+	if wildRisk([]string{"-shared", "base.o", "-Wl,-soname,libbase.so", "-o", "libbase.so"}) != "" || wildRisk([]string{"@" + t.TempDir()}) == "" {
 		t.Fatal("failed to distinguish output and input libraries")
 	}
+	response := filepath.Join(t.TempDir(), "objects.rsp")
+	if err := os.WriteFile(response, []byte("other.o ./copy.o"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(0, false, "Wild merges repeated object paths", "copy.o", "@"+response)
 	t.Setenv("GUST_LINKER", "auto")
 	t.Setenv("LD", "project-ld")
 	check(0, false, "explicit LD")
@@ -128,6 +156,12 @@ func TestRunNative(t *testing.T) {
 	}
 	if err := exec.CommandContext(ctx, "./app").Run(); err != nil {
 		t.Fatal(err)
+	}
+	trace.Reset()
+	opts.Rust = true
+	t.Setenv("GUST_LINKER", "auto")
+	if code, ok := Run(ctx, driver, []string{"main.c", "-o", "second"}, opts); !ok || code != 0 || !strings.Contains(trace.String(), "lld   selected") {
+		t.Fatal(code, ok, trace.String())
 	}
 }
 

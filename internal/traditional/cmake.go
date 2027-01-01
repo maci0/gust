@@ -7,10 +7,22 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"gust/internal/linker"
 )
 
 const cmakeC = "CMAKE_C_COMPILER_LAUNCHER"
 const cmakeCXX = "CMAKE_CXX_COMPILER_LAUNCHER"
+const cmakeLinkC = "CMAKE_C_LINKER_LAUNCHER"
+const cmakeLinkCXX = "CMAKE_CXX_LINKER_LAUNCHER"
+
+func launcherKeys() []string {
+	keys := []string{cmakeC, cmakeCXX}
+	if linker.Enabled() {
+		keys = append(keys, cmakeLinkC, cmakeLinkCXX)
+	}
+	return keys
+}
 
 // CMake 3.17+ persists compiler-launcher defaults at configure time; leave --build
 // untouched so existing trees work both inside and outside Gust.
@@ -34,7 +46,7 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 	for _, entry := range env {
 		key, value, _ := strings.Cut(entry, "=")
 		switch key {
-		case cmakeC, cmakeCXX:
+		case cmakeC, cmakeCXX, cmakeLinkC, cmakeLinkCXX:
 			skip[key] = true // Even an empty value is explicit.
 		case "CMAKE_GENERATOR":
 			generator = value
@@ -97,7 +109,7 @@ func configureCMake(cmd *exec.Cmd, args []string, launcher string, opts Options)
 	}
 
 	// Env defaults let CMake presets, cache entries, and target properties take precedence (unlike -D).
-	for _, key := range []string{cmakeC, cmakeCXX} {
+	for _, key := range launcherKeys() {
 		if skip[key] {
 			continue
 		}
@@ -124,10 +136,11 @@ func cmakeProjectChoices(source string, skip map[string]bool) bool {
 		}
 	}
 	skip[cmakeC], skip[cmakeCXX] = true, true
+	skip[cmakeLinkC], skip[cmakeLinkCXX] = true, true
 	return false
 }
 
-var cachedLauncher = regexp.MustCompile(`(?i)\bset\s*\(\s*CMAKE_([^\s()]+)_COMPILER_LAUNCHER\s[^)]*\bCACHE\b`)
+var cachedLauncher = regexp.MustCompile(`(?i)\bset\s*\(\s*CMAKE_([^\s()]+)_(COMPILER|LINKER)_LAUNCHER\s[^)]*\bCACHE\b`)
 
 func scanCMakeFiles(root *os.Root, skip map[string]bool) bool {
 	const fileLimit = 64
@@ -157,13 +170,12 @@ func scanCMakeFiles(root *os.Root, skip map[string]bool) bool {
 		text := string(data)
 		for _, m := range cachedLauncher.FindAllStringSubmatch(text, -1) {
 			switch m[1] {
-			case "C":
-				skip[cmakeC] = true
-			case "CXX":
-				skip[cmakeCXX] = true
+			case "C", "CXX":
+				skip["CMAKE_"+m[1]+"_"+m[2]+"_LAUNCHER"] = true
 			default:
 				if strings.Contains(m[1], "$") {
 					skip[cmakeC], skip[cmakeCXX] = true, true
+					skip[cmakeLinkC], skip[cmakeLinkCXX] = true, true
 				}
 			}
 		}

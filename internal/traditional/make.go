@@ -78,7 +78,13 @@ func (c compiler) shims(cmd *exec.Cmd, opts Options) (string, error) {
 				key, value, _ := strings.Cut(kv, "=")
 				fmt.Fprintf(&script, "export %s=%s\n", key, quote(value))
 			}
-			fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(c.program), quote(target))
+			if filepath.Base(c.program) == linkShim {
+				fmt.Fprintf(&script, "set -- %s \"$@\"\n", quote(target))
+				script.WriteString(compileFastPath)
+				fmt.Fprintf(&script, "exec %s \"$@\"\n", quote(c.program))
+			} else {
+				fmt.Fprintf(&script, "exec %s %s \"$@\"\n", quote(c.program), quote(target))
+			}
 		} else {
 			fmt.Fprintf(&script, "exec %s \"$@\"\n", quote(target))
 		}
@@ -109,7 +115,7 @@ func (c compiler) packageEnv(cmd *exec.Cmd, opts Options) {
 		}
 	}
 	cmd.Env = append(cmd.Env, routePrefix+"CMAKE=1")
-	for _, key := range []string{cmakeC, cmakeCXX} {
+	for _, key := range launcherKeys() {
 		if _, explicit := os.LookupEnv(key); !explicit {
 			cmd.Env = append(cmd.Env, key+"="+launcher)
 		}

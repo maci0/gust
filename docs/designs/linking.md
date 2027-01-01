@@ -31,7 +31,7 @@ Exception: recognize `rustc`'s own default `-fuse-ld=lld` / bundled `-B` so a se
 
 ### Applying the choice
 
-Keep the [Zig shim](../../internal/shim/delegate.zig) and fallback launchers as forwarders. Only when enabled, supply a Go launcher in front of automatic C wrappers. It passes compiles and unsupported calls to the existing route and appends one flag to eligible local driver links. Make and Ninja use the existing temporary aliases. CMake 3.21+ receives the stable launcher through `CMAKE_C_LINKER_LAUNCHER` and `CMAKE_CXX_LINKER_LAUNCHER` on first configure. Existing choices win. Outside Gust the launcher executes the original command.
+Keep the [Zig shim](../../internal/shim/delegate.zig) and fallback launchers as forwarders. Only when enabled, supply a Go launcher in front of automatic C wrappers. The shims [send `-c` directly to the usual compiler route](../reports/delegation.md#compile-only-dispatch-with-native-linker-selection). Go passes unsupported calls to that route and appends one flag to eligible local driver links. Make and Ninja use the existing temporary aliases. CMake 3.21+ receives the stable launcher through `CMAKE_C_LINKER_LAUNCHER` and `CMAKE_CXX_LINKER_LAUNCHER` on first configure. Existing choices win. Outside Gust the launcher executes the original command.
 
 | Compiler | LLD | mold | Wild |
 | --- | --- | --- | --- |

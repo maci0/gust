@@ -181,6 +181,9 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 }
 
 func Main(ctx context.Context, args []string, version, revision string) int {
+	if traditional.IsLinkShim() {
+		return traditional.LinkShim(ctx, args)
+	}
 	if len(args) == 2 && args[0] == "__keep" {
 		if fleet.Keep(args[1]) != nil {
 			return 1
