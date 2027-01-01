@@ -35,6 +35,8 @@ USAGE
   gust [options] ninja [arguments...]
   gust [options] makepkg [arguments...]
   gust [options] cargo [arguments...]
+  gust [options] bazel [arguments...]
+  gust [options] buck2 [arguments...]
   gust [options] rebrew [arguments...]
   gust [options] compiler [arguments...]
   gust [options] reprotest [arguments...]
@@ -56,6 +58,8 @@ TOOLS
   ninja          Wrap C and C++ drivers found on PATH
   makepkg        Build an Arch Linux package with wrapped compilers
   cargo          Use enrolled Rust workers or select installed sccache
+  bazel          Keep Bazel's native cache and execution settings
+  buck2          Keep Buck2's native cache and execution platform
   rebrew         Run installed Rebrew with its own compiler and isolation
   compiler       cc, c++, gcc, g++, clang, clang++, rustc, cosmocc, cosmoc++,
                  unknown-unknown-cosmo-cc, unknown-unknown-cosmo-c++,
@@ -112,6 +116,8 @@ EXAMPLES
   gust ninja -C build                Run Ninja in a build directory
   gust makepkg -s                    Build an Arch Linux package
   gust cargo build --release         Build a release with Cargo
+  gust bazel build //:app            Build the Bazel app target
+  gust buck2 build //:app            Build the Buck2 app target
   gust bash                          Start bash with automatic Gust tool shims
   gust reprotest 'make -j4' 'build/*' Check reproducibility through Gust
   gust doctor                        Check this installation
@@ -156,6 +162,8 @@ func runTool(ctx context.Context, opts options, name string, args []string) (int
 		}
 	}
 	switch name {
+	case "bazel", "buck2":
+		return runExecutionClient(opts, name, args), true
 	case "rebrew":
 		return runRebrew(ctx, opts, args), true
 	case "cargo":

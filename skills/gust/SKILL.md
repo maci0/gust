@@ -24,7 +24,11 @@ Exit status, compiler diagnostics, and test output match the original tool; judg
 | Ninja | `gust ninja` |
 | Cosmopolitan | `gust cosmocc …` or `gust make -j8` (verified local cache for fat/cross objects) |
 | Cargo | `gust cargo build` |
+| Bazel | `gust bazel build //:app` |
+| Buck2 | `gust buck2 build //:app` |
 | Rebrew | `gust rebrew …` (Rebrew owns the compiler and sandbox) |
+
+Bazel and Buck2 emit one `pass` event under `--trace=json`. Verify placement with the native tool. Its own remote configuration still applies under Gust's `--local` and `--no-cache`.
 
 For Rebrew, `--trace=json` reports delegation with `rebrew_delegate`. On the experimental worker route, check `rebrew_start` for concurrency and `rebrew_remote` or `rebrew_fallback` for the result. A successful build alone cannot prove placement.
 

@@ -21,6 +21,7 @@ Place Gust options before the tool; arguments after the tool belong to that tool
 | `gust cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` | [Select installed ccache, distcc or sccache wrappers](../cookbook/traditional.md) |
 | `gust cosmocc`, `cosmoc++`, `unknown-unknown-cosmo-cc`, `unknown-unknown-cosmo-c++`, `x86_64-unknown-cosmo-cc`, `x86_64-unknown-cosmo-c++`, `aarch64-unknown-cosmo-cc`, `aarch64-unknown-cosmo-c++` | [Cache Cosmopolitan multi-architecture and cross compilations](../cookbook/traditional.md#cosmopolitan-cosmocc) in Gust's verified local store |
 | `gust cargo`, `gust rustc` | [Use enrolled workers for eligible Cargo actions or sccache for local builds](../cookbook/traditional.md#cargo-and-rustc), preserving explicit Cargo settings |
+| `gust bazel`, `gust buck2` | [Delegate to the installed client](../designs/providers.md#bazel-and-buck2). Preserve native caches, execution platforms, startup flags and target arguments. Gust workers do not serve the Remote Execution API |
 | `gust rebrew` | [Run installed Rebrew](../cookbook/traditional.md#rebrew) with its original arguments and environment |
 | `gust reprotest` | [Wrap local `reprotest` builds](../cookbook/reproducible-builds.md#running-with-reprotest-and-diffoscope) for Zig, C, C++ and Rust while preserving all variations (non-`null` virtual servers pass through) |
 | `gust sh`, `bash`, `zsh`, `fish` and other shells | Run the shell normally with automatic Gust shims for installed tools |
@@ -87,6 +88,8 @@ For Rebrew, `--trace=json` writes a `rebrew_delegate` event with a `reason` when
 ## Eligibility
 
 Tested on Zig 0.17.1 and 0.16.0. `hit` = cache restore; `local` = Gust-driven local compile; `pass` = delegated to Zig with `reason`.
+
+For Bazel and Buck2, `pass` describes delegation of the whole invocation and `command` identifies the client. Gust's `--local` and `--no-cache` cannot disable a client's own executor or cache. Use native logs to determine where actions ran.
 
 Gust caches pure Zig sources, declared modules, generated Zig sources in-project, `zig-pkg` packages, literal imports, `@embedFile` and, on [Linux clients](../designs/zig-c-code.md), C/C++/asm sources, libc and system libraries. Computed paths, symlinks, out-of-project Zig files, `@cImport`, unsupported flags and watch/incremental/interactive build-server modes pass through to Zig. Unverifiable compiler replies rerun the original command so real diagnostics appear.
 

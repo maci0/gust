@@ -216,7 +216,7 @@ func TestDocumentationCoverage(t *testing.T) {
 	skill, guide := read(t, "../skills/gust/SKILL.md"), read(t, "cookbook/development.md")
 	help := strings.SplitN(app, "`", 3)[1]
 
-	for _, name := range mustMatch(t, help, `(?m)^  gust (?:\[options\] )?([a-z]+)`) {
+	for _, name := range mustMatch(t, help, `(?m)^  gust (?:\[options\] )?([a-z][a-z0-9]*)`) {
 		if name != "compiler" && name != "shell" && !strings.Contains(cli, "`gust "+name) {
 			t.Errorf("gust %s is missing from contracts/cli.md", name)
 		}
