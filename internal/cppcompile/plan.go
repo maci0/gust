@@ -259,7 +259,7 @@ func inspect(data []byte) fact {
 // traceable checks macros from the command line like the text of a file.
 func traceable(args []string) error {
 	for i, arg := range args {
-		value, ok := strings.CutPrefix(arg, "-D")
+		value, ok := strings.CutPrefix(strings.TrimPrefix(arg, "-Wp,"), "-D")
 		if ok && value == "" && i+1 < len(args) {
 			value = args[i+1]
 		}
@@ -459,7 +459,8 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		}
 		a.Native = &n
 	}
-	if err := traceable(args); err != nil {
+	// The scan list splits every -Wp group into its individual definitions.
+	if err := traceable(p.scan); err != nil {
 		return a, nil, err
 	}
 	started := time.Now()
@@ -473,7 +474,14 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		}
 		return cmd
 	}
-	cmd := preprocess("-M", "-MT", "gust-inputs", "-MF", "-", "-v")
+	dated := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SOURCE_DATE_EPOCH=") })
+	mode := []string{"-M"}
+	if t.Clang && !dated {
+		// -M suppresses warnings. Check the exit code even for pasted clock
+		// names or when the user's diagnostics omit the warning option.
+		mode = []string{"-E", "-MD", "-o", os.DevNull, "-Wno-error", "-Werror=date-time", "-Wsystem-headers"}
+	}
+	cmd := preprocess(append(mode, "-MT", "gust-inputs", "-MF", "-", "-v")...)
 	var output, log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &log
 	if err := cmd.Run(); err != nil {
@@ -565,9 +573,8 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	if t.Clang && a.Precompiled {
 		return a, nil, errors.New("Clang precompiled headers stay local")
 	}
-	dated := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SOURCE_DATE_EPOCH=") })
 	if slices.ContainsFunc(read, func(o origin) bool { return o.mtime || o.clock && !dated }) &&
-		(slices.ContainsFunc(read, func(o origin) bool { return o.hidden }) || readsClock(preprocess, p.scan, dated)) {
+		(slices.ContainsFunc(read, func(o origin) bool { return o.hidden }) || readsClock(preprocess, args, dated)) {
 		return a, nil, errors.New("source uses the clock")
 	}
 	if err := pl.queries(args, dirs, read, add); err != nil {
@@ -659,7 +666,7 @@ func readsClock(preprocess func(...string) *exec.Cmd, scan []string, dated bool)
 	if slices.Contains(scan, "-w") {
 		return true // It hides the answer.
 	}
-	cmd := preprocess("-E", "-o", os.DevNull, "-Wdate-time", "-Wsystem-headers", "-Wno-error")
+	cmd := preprocess("-E", "-o", os.DevNull, "-Wdate-time", "-Wsystem-headers", "-Wno-error", "-fdiagnostics-show-option")
 	var log strings.Builder
 	cmd.Stderr = &log
 	if cmd.Run() != nil {

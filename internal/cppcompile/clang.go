@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"gust/internal/repro"
 	"gust/internal/store"
 )
 
@@ -44,6 +45,10 @@ func (p *Invocation) ConfigureClang(env, raw []string) error {
 			p.home = kv
 		case name == "NO_COLOR" && value != "":
 			p.noColor = true
+		case name == "SOURCE_DATE_EPOCH":
+			if n, err := repro.ParseSourceDateEpoch(value); err != nil || n > repro.MaxCompilerEpoch {
+				return errors.New("unverified Clang SOURCE_DATE_EPOCH")
+			}
 		case name == "CLANG_FLAGS", name == "LLVM_IAS", name == "LLVM_PREFIX", name == "LLVM_SUFFIX":
 			// Kbuild expands these Make variables into the original argv.
 			continue

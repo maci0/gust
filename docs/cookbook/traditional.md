@@ -132,6 +132,8 @@ Gust checks the driver's dry run in the worker sandbox, including its target, re
 
 Linux Kbuild can repeat the same target. Its `-m16` assembly route requires `--target=x86_64-linux-gnu` and matching i386 code16 stages. The offline check compares a real-mode object with plain Clang and inspects its ELF machine.
 
+Without `SOURCE_DATE_EPOCH`, Clang's private dependency scan treats clock expansion as an error, including token-pasted names. Suppressed diagnostics and `-Wp,-D` definitions cannot hide the tested clock uses. The original compile keeps all warning settings. Invalid epochs stay local.
+
 Compare [the fixture](../reports/cpp-workers.md#clang-objects-and-dependency-files) against plain Make. It needs Clang, C++ system headers, Make, GNU time, readelf, jq and Bubblewrap. Run the offline variant first. It also needs CMake and Ninja, and checks split debug outputs, warnings, compiler errors, missing headers, unsupported options and worker loss.
 
 ```sh

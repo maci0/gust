@@ -126,6 +126,8 @@ func Parse(dir string, args []string) (Invocation, error) {
 		switch {
 		case arg == "-c":
 			compile = true
+		case arg == "-w":
+			// Private clock probes must see warnings. Leave argv untouched.
 		case arg == "-target", strings.HasPrefix(arg, "--target="):
 			previous := p.target
 			if arg == "-target" {
@@ -338,7 +340,7 @@ type Action struct {
 func (a Action) Key() string {
 	b, _ := json.Marshal(a)
 	if a.ClangPlan != "" {
-		return store.Sum(append([]byte("gust-cpp-clang-v1\x00"), b...))
+		return store.Sum(append([]byte("gust-cpp-clang-v2\x00"), b...))
 	}
 	return store.Sum(append([]byte("gust-cpp-"+Version+"\x00"), b...))
 }
