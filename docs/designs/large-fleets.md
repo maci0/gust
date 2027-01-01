@@ -19,7 +19,7 @@ Serve 4, 100,000, or 1,000,000,000 workers with identical commands and no fleet-
 | `sortie exec` | ~3.5 s vs ~0.2 s SSH | Paid [once per worker](#one-process-per-machine) |
 | Worker selection | ~6 µs/job at 100k and 1M workers | [Solved](#choose-without-looking-at-everyone) |
 | Shared source upload | Once per worker from client | Client upload bottleneck (open) |
-| Enrollment | Explicit list of names | Unusable at thousands (open) |
+| Enrollment | Explicit list of names | [One scan per pool](../reports/worker-setup.md#worker-command-preparation). Ranges remain open. |
 
 ## Design
 
@@ -41,7 +41,7 @@ Open workers lazily one waiting job at a time (50 waiting jobs in a 100k fleet o
 
 ### Choose without looking at everyone
 
-**Implemented** ([schedule.go](../../internal/fleet/schedule.go)). Unused workers allocate no state; active workers bucket by load with one wait queue, comparing ≤16 tied workers for input affinity and failing over on open errors. [scale_test.go](../../internal/fleet/scale_test.go) (20k jobs, Ryzen 9 7950X): 5.8 µs/job at both 1k and 1M workers (was 60 µs at 10k).
+**Implemented** ([schedule.go](../../internal/fleet/schedule.go)). Only reserved workers need scheduling state. Active workers share one wait queue and group by load, comparing ≤16 tied workers for input affinity and failing over on open errors. The original [scheduler benchmark](../../internal/fleet/scale_test.go) measured 5.8 µs/job at both 1k and 1M workers (20k jobs on Ryzen 9 7950X, previously 60 µs at 10k). It excludes connection setup.
 
 ### Validate the selected worker
 

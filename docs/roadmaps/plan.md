@@ -120,7 +120,9 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Worker reservations and enrollment
 
-The [handoff regression](../../internal/fleet/route_test.go) left one busy stream after cancellation in five of five runs before the fix. With the [slot returned before submission](../../internal/fleet/route.go), 100 race-enabled repetitions passed alongside queue and greeting cancellation. The [enrollment probe](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) found a full scan on every open. Validate the private enrollment once, check invalid destinations on both routes and measure first and repeated preparations separately.
+The [handoff regression](../../internal/fleet/route_test.go) left one busy stream after cancellation in five of five runs before the fix. With the [slot returned before submission](../../internal/fleet/route.go), 100 race-enabled repetitions passed alongside queue and greeting cancellation.
+
+The [pool validates its private enrollment once](../designs/large-fleets.md#validate-the-selected-worker). [Provider tests](../../internal/fleet/provider_test.go) cover caller mutation, invalid names, duplicates and index mismatches on direct and relay routes. [Measurements](../reports/worker-setup.md#worker-command-preparation) separate first and repeated commands. Symbolic ranges remain open to avoid copying and validating every name at startup.
 
 #### Short Zig queues on a cold gateway
 

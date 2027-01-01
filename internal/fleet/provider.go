@@ -62,46 +62,72 @@ func (c Config) validName(name string) bool {
 	return machinePattern.MatchString(name)
 }
 
-// arguments builds the provider command for one worker (locally or on gateway).
-func (c Config) arguments(name, script string) ([]string, error) {
+// A destination ties a worker to the configuration that authorized it.
+type destination struct {
+	config Config
+	name   string
+}
+
+// The scheduler retains the worker's index in the pool's private snapshot.
+func (p *Pool) destination(h *host) (destination, error) {
+	if err := p.validate(); err != nil {
+		return destination{}, err
+	}
+	if h.order < 0 || h.order >= len(p.config.Workers) || p.config.Workers[h.order] != h.name {
+		return destination{}, errors.New("unsafe machine name")
+	}
+	return destination{p.config, h.name}, nil
+}
+
+func (c Config) destination(name string) (destination, error) {
 	if err := c.Validate(); err != nil {
-		return nil, err
+		return destination{}, err
 	}
-	if !c.validName(name) || !slices.Contains(c.Workers, name) {
-		return nil, errors.New("unsafe machine name")
+	if !slices.Contains(c.Workers, name) {
+		return destination{}, errors.New("unsafe machine name")
 	}
+	return destination{c, name}, nil
+}
+
+func (d destination) arguments(script string) []string {
+	c, name := d.config, d.name
 	switch c.provider() {
 	case sortieProvider:
 		program := c.Sortie
 		if program == "" {
 			program = "sortie"
 		}
-		return []string{program, "exec", name, "--", script}, nil
+		return []string{program, "exec", name, "--", script}
 	case sshProvider:
 		// The login shell of the machine may not be a POSIX shell.
-		return append(slices.Clone(sshCommand), name, "sh -c "+quote(script)), nil
+		return append(slices.Clone(sshCommand), name, "sh -c "+quote(script))
 	}
 	words := strings.Fields(c.Provider)
 	fill := strings.NewReplacer("{name}", name, "{script}", script)
 	for i := range words {
 		words[i] = fill.Replace(words[i])
 	}
-	return words, nil
+	return words
 }
 
 // Exec prepares the worker script command, via gateway if configured.
 func (c Config) Exec(ctx context.Context, name, script string) (*exec.Cmd, error) {
-	args, err := c.arguments(name, script)
+	d, err := c.destination(name)
 	if err != nil {
 		return nil, err
 	}
-	if c.Via == "" {
+	return d.exec(ctx, script)
+}
+
+func (d destination) exec(ctx context.Context, script string) (*exec.Cmd, error) {
+	args := d.arguments(script)
+	if d.config.Via == "" {
 		return command(ctx, args)
 	}
 	for i := range args {
 		args[i] = quote(args[i])
 	}
-	return ssh(ctx, c.Via, strings.Join(args, " ")), nil
+	return ssh(ctx, d.config.Via, strings.Join(args, " ")), nil
 }
 
 // command runs here, on the client or on the gateway.

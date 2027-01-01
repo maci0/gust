@@ -21,6 +21,24 @@ Exercise both a fresh and a reused worker with a buffered response. The test req
 scripts/headless.sh go test -race -count=100 ./internal/fleet -run '^TestCancelledGreetingDiscardsBufferedClient$'
 ```
 
+## Worker command preparation
+
+The [pool](../../internal/fleet/pool.go) copies worker names once and shares one complete validation across opens. Each later [destination check](../../internal/fleet/provider.go) compares the selected name at its enrollment index. Standalone commands still check the entire list. Both paths now preallocate the duplicate-name table.
+
+[BenchmarkWorkerCommand](../../internal/fleet/scale_test.go) prepares the Sortie argument vector for the first name in an explicit list. Standalone validates every time, as the [previous worker path](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) did. First includes pool construction, the private copy, validation and cancellation. Repeat reuses the validated pool. All three exclude list generation, file parsing, compiler work, process startup and network traffic.
+
+Medians of five samples per case on a shared Ryzen 9 7950X, Linux x86-64, Go 1.27.5, three Go processors, 4 GiB headless scope. Each cell gives elapsed time and heap bytes allocated per command. At one million names, each full validation ran once per sample.
+
+| Enrolled names | Standalone | First in pool | Repeat in pool |
+| ---: | ---: | ---: | ---: |
+| 4 | 346 ns / 80 B | 1.45 µs / 1,200 B | 80 ns / 80 B |
+| 100,000 | 32.09 ms / 3,495,383 B | 32.72 ms / 5,102,186 B | 70 ns / 80 B |
+| 1,000,000 | 411.94 ms / 55,921,480 B | 356.44 ms / 71,930,072 B | 57 ns / 80 B |
+
+With four names, repeated preparation was 4.3× faster with the same allocation. At 100,000 and one million names, the repeat step alone exceeded 10,000× and cut allocation by over 99%. Startup still scales with enrollment. At one million names the private copy adds about 16 MB per pool, and first-command timings overlap. These measurements establish no whole-build speedup or savings on the wire.
+
+To reproduce, run the [worker setup benchmarks](../cookbook/fleet.md#measure-worker-setup).
+
 ## Setup costs
 
 Linux x86-64, Ryzen 9 7950X, Go 1.27.5, Zig 0.17.1, headless 5 GiB scopes and `GOMAXPROCS=4` for the benchmarks. Medians of five samples per revision. Ranges show wall time across those samples. The [benchmarks](../cookbook/fleet.md#measure-worker-setup) run without SSH or compiler processes.

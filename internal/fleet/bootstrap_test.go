@@ -159,6 +159,10 @@ func BenchmarkWorkerSetup(b *testing.B) {
 	ctx, cancel := context.WithTimeout(b.Context(), time.Minute)
 	defer cancel()
 	c := Config{Workers: []string{name}}
+	d, err := c.destination(name)
+	if err != nil {
+		b.Fatal(err)
+	}
 	bin := binary{id: store.Sum(nil)}
 	h := worker.Hello{Protocol: worker.Protocol, Version: "0.17.1", ToolID: store.Sum(nil)}
 	client, server := net.Pipe()
@@ -193,7 +197,7 @@ func BenchmarkWorkerSetup(b *testing.B) {
 	total.Add(-int64(len(hello))) // Exclude the gateway's reply.
 	b.ReportAllocs()
 	for b.Loop() {
-		session, machine, err := c.through(ctx, gateway, name, bin)
+		session, machine, err := d.through(ctx, gateway, bin)
 		if err != nil {
 			b.Fatal(err)
 		}
