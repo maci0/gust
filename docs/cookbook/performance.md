@@ -108,6 +108,16 @@ scripts/headless.sh env BINDIR="$baseline" scripts/release-install.sh v0.10.1
 scripts/headless.sh env GOMAXPROCS=4 go run ./scripts/routebench --gust "$PWD/bin/gust" --baseline "$baseline/gust" --parts 8 --routes plain-4,none-4@old,none-4 --rounds 3 --repeat 2 --fresh-global --out "$baseline/first-use.jsonl"
 ```
 
+### Compare native Linux linkers
+
+[The link fixture](../../scripts/linkcheck/link_test.go) compiles the inputs once and rotates native driver links through default, LLD, mold and Wild. It requires GCC, G++, Clang, Clang++, ar, `ld.lld`, `ld.mold`, `wild` and `ld.wild` on PATH. Run the checks from the repository root. A normal Go test run checks the installed GCC default only.
+
+```sh
+scripts/headless.sh go test -v -count=1 -timeout 8m ./scripts/linkcheck -link-drivers=gcc,clang -linkers=lld,mold,wild -link-sizes=1,64,512 -link-rounds=4
+```
+
+The driver comparison keeps the default consumer for a weak external import where Wild 0.11.0 changes binding. Add `-link-raw-wild` to reproduce that mismatch. For a build with linker selection enabled, append `-link-gust="$PWD/bin/gust"` to require a selection trace and check the original linker handles the incompatible input. The timing fixture uses only object inputs. It checks execution and ELF properties after each timed link.
+
 ## 4. Avoid common mistakes
 
 - **Idle host:** never run concurrent benchmarks.
