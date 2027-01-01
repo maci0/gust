@@ -41,7 +41,7 @@ For [worker cache maintenance](cli.md#worker-cache), `--worker` selects one entr
 | `GUST_TRACE` | off | `1` for readable traces, `json` for supported action and delegation events as JSON |
 | `GUST_CPP_SCAN_JOBS` | CPU count | C and C++ dependency scans at once, from 1 to 1024 |
 | `GUST_LINKER` | `default` | Preserve the project linker, or request `auto`, `mold`, `lld` or `wild` for [eligible native links](../designs/linking.md#eligible-links) |
-| `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS`, or its default | Local Rust compilers at once in a Cargo build with workers, from 1 to 1024 |
+| `GUST_RUST_LOCAL_JOBS` | `GUST_LOCAL_JOBS`, or its default | Local Rust compilers at once on Gust's direct Cargo route, with or without workers, from 1 to 1024 |
 | `GUST_RUST_SCAN_JOBS` | same as `GUST_RUST_LOCAL_JOBS` | Rust dependency scans at once, from 1 to 1024 |
 | `GUST_RUST_LOCAL_PACKAGES` | none | Comma-separated Cargo package names to compile locally, including packages whose macros require private inputs |
 | `GUST_RUSTC` | `rustc` in the worker enrollment, if set | Absolute path to the compiler Gust supplies to Cargo on local and distributed routes |
@@ -57,7 +57,7 @@ For automatic Zig builds using `--via` or a configured SSH gateway, a [short ini
 
 Make, Ninja, and CMake use workers when `-j` exceeds local CPUs or `GUST_ROUTE=remote` (otherwise installed `ccache`/`sccache`). `gust makepkg` always enables the worker route since package config sets `-j`.
 
-In `auto` mode, Cargo uses workers only when `-j` or `CARGO_BUILD_JOBS` exceeds local CPUs (`build.jobs` in Cargo config is not read); otherwise it uses installed `sccache`. Gust still caps local concurrency and overtakes any remote job held >1 min while the client is idle. Rust builds open up to four on-demand Sortie connections per worker (sharing cache, compile capacity, and `GUST_WORKER_SLOTS`), retained for `GUST_KEEPALIVE`.
+In `auto` mode, Cargo uses workers only when `-j` or `CARGO_BUILD_JOBS` exceeds local slots. Gust doesn't read `build.jobs` in Cargo config. With no workers or enough client slots, Cargo uses installed sccache or Gust's [local Rust cache](../cookbook/traditional.md#cargo-and-rustc). Gust caps local concurrency and overtakes any remote job held >1 min while the client is idle. Rust builds open up to four on-demand Sortie connections per worker (sharing cache, compile capacity, and `GUST_WORKER_SLOTS`), retained for `GUST_KEEPALIVE`.
 
 `gust workers set --rustc=/abs/path/to/rustc NAME...` saves a `rustc` path (`GUST_RUSTC` overrides per call); Gust passes it as `RUSTC` even with `--local`, `--no-cache`, or `GUST_ROUTE=local`. Explicit Cargo choices take precedence: `RUSTC`, `CARGO_BUILD_RUSTC`, `RUSTUP_TOOLCHAIN`, leading `+toolchain`, Cargo config compiler keys, `--config`/`-C`, and configs with includes/escapes/unreadable files (implicit rustup overrides and `rust-toolchain.toml` are not inspected; pass `+toolchain` explicitly).
 

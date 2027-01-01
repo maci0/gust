@@ -51,6 +51,8 @@ jobs:
             make projectcheck PROJECTCHECK_FLAGS="--size 64 --jobs 16"
             make reprocheck
           fi
+      - name: Verify local Cargo replay without sccache or workers
+        run: GUST_TEST_RUSTC="$(rustup which rustc)" scripts/headless.sh go test ./internal/app -run '^TestCargoLocalReplay$' -count=1
       - name: Check the generated graph on Zig 0.16.0
         shell: bash
         run: |

@@ -67,6 +67,7 @@ See [architecture/build.md](../architecture/build.md) for the end-to-end build f
 | `make distcccheck` | Test distcc over a simulated Sortie connection |
 | `make rebrew-stock-check` | Check the stock Rebrew OCI frontend with CMake and Verify using [synthetic inputs](../reports/rebrew.md#stock-runtime-boundary) |
 | `make traditional-smoke` | Test Make, Ninja, CMake and Cargo |
+| `make rustcheck` | Compare a [Cargo workspace](verification.md#cargo-workspace) with plain builds, including worker placement, edit invalidation, errors and worker loss |
 | `make shimcheck` | Test the embedded Zig shim |
 | `make reprocheck` | Compare outputs across directories, time zones, workers and tools for [reproducible builds](reproducible-builds.md) |
 | `make enginecheck` | Verify the comparison engines |

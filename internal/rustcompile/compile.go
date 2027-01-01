@@ -70,8 +70,16 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 	defer os.RemoveAll(work)
 	root := filepath.Join(work, "root")
 	out := filepath.Join(work, "out")
-	if err := s.Stage(a.Files, root); err != nil {
+	inputs := t.Inputs(a.Files)
+	if err := s.Stage(inputs, root); err != nil {
 		return result, err
+	}
+	var mounts []string
+	if len(inputs) != len(a.Files) {
+		mounts, err = t.sysroot.mounts(root)
+		if err != nil {
+			return result, err
+		}
 	}
 	originalOut := filepath.Join(root, p.OutDir)
 	if err := os.Rename(originalOut, out); err != nil && !os.IsNotExist(err) {
@@ -144,6 +152,7 @@ func (a Action) Compile(ctx context.Context, t Tool, s *store.Store, compilerTim
 		"--proc", "/proc", "--dev", "/dev", "--tmpfs", "/gust-runtime/tmp",
 		"--ro-bind", t.Staged, "/gust-toolchain", "--ro-bind", filepath.Join(t.Staged, a.Compiler), a.Compiler,
 		"--bind", out, p.OutDir, "--chdir", a.Dir}
+	args = append(args, mounts...)
 	var env []string
 	for _, v := range a.Env {
 		if v.Value != nil {

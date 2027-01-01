@@ -43,6 +43,9 @@ func TestLeafCompilerBoundary(t *testing.T) {
 	if err != nil || !removed || p.incremental || len(p.externs) != 2 || len(p.deps) != 1 {
 		t.Fatalf("remote invocation = %+v, %v", p, err)
 	}
+	if p.LocalCacheable() {
+		t.Fatal("a procedural macro must not be probed for local caching")
+	}
 }
 
 func TestProcMacroOutput(t *testing.T) {
