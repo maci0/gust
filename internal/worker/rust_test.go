@@ -1,15 +1,66 @@
 package worker
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gust/internal/rustcompile"
 	"gust/internal/store"
 )
+
+func TestRustLinkSlotBudget(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	s := testStore(t)
+	dir, err := lockDir(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"off", "thin", "fat"} {
+		want := 2
+		if mode == "off" {
+			want = 1
+		}
+		p, err := rustcompile.Parse([]string{"--crate-name", "app", "src/main.rs", "--crate-type", "bin",
+			"--error-format=json", "--json=artifacts", "--emit=dep-info,link", "-C", "lto=" + mode, "--out-dir", "/target/deps"})
+		if err != nil || p.WorkerSlots() != want {
+			t.Fatalf("lto=%s slots=%d, expected %d: %v", mode, p.WorkerSlots(), want, err)
+		}
+		_, err = withCompileSlots(ctx, s, p.WorkerSlots(), func() (store.Result, error) {
+			held := 0
+			for i := range compileSlots() {
+				f, err := tryLock(filepath.Join(dir, fmt.Sprintf("compile-%d", i)))
+				if err != nil {
+					return store.Result{}, err
+				}
+				if f == nil {
+					held++
+				} else {
+					f.Close()
+				}
+			}
+			if held != min(want, compileSlots()) {
+				t.Fatalf("lto=%s reserved %d compiler slots", mode, held)
+			}
+			if held > 1 {
+				heavy, err := tryLock(filepath.Join(dir, "compile-heavy"))
+				if err != nil || heavy != nil {
+					t.Fatal("a second LTO link could take a partial reservation", err)
+				}
+			}
+			return store.Result{}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 func TestRustCompilerAndSysrootOneUpload(t *testing.T) {
 	if _, err := os.Stat("/usr/bin/bwrap"); err != nil {

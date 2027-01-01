@@ -9,10 +9,36 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"gust/internal/fleet"
 	"gust/internal/store"
 )
+
+func TestRustScanAndCompileLimits(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	b := rustBuild{Context: ctx, localSlots: fleet.NewLocalSlots(1), scanSlots: make(chan struct{}, 2)}
+	if !b.acquire(b.scanSlots) {
+		t.Fatal("initial scan did not start")
+	}
+	_, err := b.localSlots.Run(ctx, func(context.Context) (store.Result, error) {
+		if !b.acquire(b.scanSlots) {
+			t.Fatal("a local compilation consumed a scan slot")
+		}
+		if len(b.scanSlots) != 2 {
+			t.Fatal("expected both scan slots occupied")
+		}
+		return store.Result{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if b.acquire(b.scanSlots) {
+		t.Fatal("cancelled scan entered a full queue")
+	}
+}
 
 func TestCargoCacheSelection(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
