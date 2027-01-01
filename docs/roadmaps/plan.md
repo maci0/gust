@@ -46,11 +46,11 @@ Target releases in priority order (push tested work immediately; intermediate re
   3. [Cold worker setup](../designs/hot-path.md#cold-worker-setup) queues greetings while streams open and shares a bounded patch base copy. [Ordering and cancellation tests](../../internal/relay/greeting_test.go) and [four-worker comparisons](../reports/worker-setup.md) cover placement, retries, resource use and wire traffic. In review. Separate binary uploads through the gateway remain possible.
   4. [First CPU query](../designs/hot-path.md#first-linux-x86-64-cpu-query) on Linux x86-64. [Parity tests](../../internal/zig/native_test.go) cover both Zig versions. With both caches empty, [first-object times](../reports/native.md#first-object-with-empty-compiler-and-gust-caches) fell from 2.19–2.40 s to 182 ms, still above plain Zig.
 
-[Combined cold measurements](../reports/cold-builds.md) include both [fresh compiler caches](../research/zig-and-scheduling.md#what-a-cold-graph-measures) and a populated global cache. A first native object improved up to 14×. The eight-program graph with a fresh global cache took 2.8% longer. Isolate Zig's first build runner setup and repeat the comparisons before claiming a graph speedup.
+[Combined cold measurements](../reports/cold-builds.md) include both [fresh compiler caches](../research/zig-and-scheduling.md#what-a-cold-graph-measures) and a populated global cache. A first native object improved up to 14×. The eight-program graph with a fresh global cache took 2.8% longer before the runner change.
 
 ### First Zig graph
 
-[Initial Maker setup](../designs/hot-path.md#first-maker-compilation) uses the self-hosted backend on eligible Linux x86-64 clients. [Selection and fallback tests](../../internal/zig/maker_test.go) include byte parity with direct AArch64 cross-compiles on Zig 0.16.0 and 0.17.1. Compare [the isolated probe](../cookbook/performance.md#measure-maker-without-a-project) and rotated complete graphs with empty and populated compiler caches.
+[Initial Maker setup](../designs/hot-path.md#first-maker-compilation) uses the self-hosted backend on eligible Linux x86-64 clients. [Selection and fallback tests](../../internal/zig/maker_test.go) include byte parity with direct AArch64 cross-compiles on Zig 0.16.0 and 0.17.1. [Two-host measurements](../reports/cold-builds.md#first-maker-compilation) show 7.14× faster first graphs against previous Gust and 6.90× against plain Zig with empty caches. Writes increased. Fresh builds with a populated global cache took 2.6% longer than before.
 
 ### Risks
 
