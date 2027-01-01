@@ -437,10 +437,21 @@ func parseSearch(log string) (search, error) {
 
 // Plan lists all command inputs via local -M plus separate __has_include resolution.
 func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []string, p Invocation) (Action, func() error, error) {
-	if err := p.checkTarget(t.Bundle); err != nil {
+	if err := p.checkTarget(t.Bundle, args); err != nil {
 		return Action{}, nil, err
 	}
 	a := Action{Dir: dir, ToolID: t.Key(), Args: args, Env: append(slices.Clone(env), "PWD="+dir)}
+	if t.Clang {
+		if p.noColor {
+			a.Env = append(a.Env, "NO_COLOR=1")
+		}
+		digest, err := p.clangPlan(ctx, t.Exe, a)
+		if err != nil {
+			return a, nil, err
+		}
+		a.ClangPlan = digest
+		p.scan = append(slices.Clone(p.scan), "--no-default-config")
+	}
 	if p.Native {
 		n, err := t.native()
 		if err != nil {
@@ -512,6 +523,17 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 	if _, err := tr.visit(dir); err != nil {
 		return a, nil, errors.New("unavailable compiler working directory")
 	}
+	if t.Clang {
+		// Clang rediscovers its C++ include directories from this marker.
+		for line := range strings.SplitSeq(log.String(), "\n") {
+			if gcc, ok := strings.CutPrefix(line, "Selected GCC installation: "); ok {
+				if _, err := add(gcc + "/crtbegin.o"); err != nil {
+					return a, nil, err
+				}
+				break
+			}
+		}
+	}
 	dirs := slices.Concat(lookup.quote, lookup.angle)
 	for _, d := range slices.Concat(dirs, lookup.duplicate) {
 		if _, err := tr.visit(at(d)); err != nil && !errors.Is(err, errMissing) {
@@ -535,6 +557,9 @@ func (pl *Planner) Plan(ctx context.Context, t *Tool, dir string, args, env []st
 		read = append(read, origin{filepath.Dir(at(path)), f})
 	}
 	a.Precompiled = a.Precompiled || precompiled(at, dirs, slices.Concat(inputs, p.Extra))
+	if t.Clang && a.Precompiled {
+		return a, nil, errors.New("Clang precompiled headers stay local")
+	}
 	dated := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SOURCE_DATE_EPOCH=") })
 	if slices.ContainsFunc(read, func(o origin) bool { return o.mtime || o.clock && !dated }) &&
 		(slices.ContainsFunc(read, func(o origin) bool { return o.hidden }) || readsClock(preprocess, p.scan, dated)) {

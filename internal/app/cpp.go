@@ -61,6 +61,13 @@ type cppTool struct {
 	pool *fleet.Pool
 }
 
+func cppCommand(exe string) string {
+	if cppcompile.IsClang(exe) {
+		return "clang"
+	}
+	return "gcc"
+}
+
 func runCPP(ctx context.Context, opts options, name string, args []string) int {
 	var socket, actionSocket string
 	if name == "cmake" && !rebrewWorkersDisabled(opts) {
@@ -226,7 +233,7 @@ func (b *cppBuild) tool(exe, language string) (*cppTool, error) {
 		}
 		pool := fleet.NewCPP(b.ctx, b.config, b.cache, t.Bundle, b.local, &b.links)
 		pool.Unavailable = func(name string, err error) {
-			(&build{opts: b.opts}).report(event{Event: "unavailable", Command: "gcc", Worker: name, Reason: err.Error()})
+			(&build{opts: b.opts}).report(event{Event: "unavailable", Command: cppCommand(exe), Worker: name, Reason: err.Error()})
 		}
 		return &cppTool{Tool: t, pool: pool}, nil
 	}))
@@ -238,7 +245,7 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 	var p cppcompile.Invocation
 	var scan, scanWait int64
 	report := func(e event) {
-		e.Command, e.Scan, e.ScanWait = "gcc", scan, scanWait
+		e.Command, e.Scan, e.ScanWait = cppCommand(req.Compiler), scan, scanWait
 		if p.Source != "" {
 			e.Name = filepath.Base(p.Source)
 		}
@@ -263,7 +270,11 @@ func (b *cppBuild) compile(req rustRequest, executeLocal func(context.Context) (
 	if err != nil {
 		return local(err)
 	}
-	if err := cppcompile.SystemAssembler(req.Env); err != nil {
+	if cppcompile.IsClang(req.Compiler) {
+		if err := p.ConfigureClang(req.Env, req.Args); err != nil {
+			return local(err)
+		}
+	} else if err := cppcompile.SystemAssembler(req.Env); err != nil {
 		return local(err)
 	}
 	t, err := b.tool(req.Compiler, p.Language)

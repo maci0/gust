@@ -1,4 +1,4 @@
-// Package cppcompile plans GCC compile-only actions with their original inputs.
+// Package cppcompile plans GCC and Clang compiles with their original inputs.
 package cppcompile
 
 import (
@@ -49,9 +49,19 @@ type Invocation struct {
 	narrow       bool
 	armAssembler bool
 	scan         []string
+	target       string
+	home         string
+	noColor      bool
+	raw          []string
 }
 
-func (p Invocation) checkTarget(b Bundle) error {
+func (p Invocation) checkTarget(b Bundle, args []string) error {
+	if b.Clang {
+		return p.checkClang(args)
+	}
+	if p.target != "" {
+		return errors.New("explicit target requires Clang")
+	}
 	if p.Native && b.cross() {
 		return errors.New("native CPU options are unsupported for cross GCC workers")
 	}
@@ -92,7 +102,7 @@ var languages = map[string]string{
 	".S": "assembler-with-cpp", ".sx": "assembler-with-cpp",
 }
 
-// Parse validates a single-source GCC compile command (run on both client and worker).
+// Parse validates a single-source compile command on both client and worker.
 func Parse(dir string, args []string) (Invocation, error) {
 	var p Invocation
 	if !absolute(dir) {
@@ -115,6 +125,20 @@ func Parse(dir string, args []string) (Invocation, error) {
 		switch {
 		case arg == "-c":
 			compile = true
+		case arg == "-target", strings.HasPrefix(arg, "--target="):
+			if p.target != "" {
+				return p, errors.New("multiple Clang targets")
+			}
+			if arg == "-target" {
+				p.target, err = value()
+				keep(arg, p.target)
+			} else {
+				p.target = strings.TrimPrefix(arg, "--target=")
+				keep(arg)
+			}
+			if !clangTarget.MatchString(p.target) {
+				return p, errors.New("unsupported Clang target")
+			}
 		case arg == "-MD", arg == "-MMD":
 			dep = true
 		case arg == "-MP":
@@ -300,6 +324,8 @@ type Action struct {
 	Files []store.File
 	// Native replaces CPU detection on the worker.
 	Native *Native `json:",omitempty"`
+	// ClangPlan verifies the driver's target, search paths and frontend flags.
+	ClangPlan string `json:",omitempty"`
 	// Columns is the width of the terminal for messages, or 0 for a pipe.
 	Columns int `json:",omitempty"`
 	// Precompiled marks client PCH reads (output may differ from worker, so uncached).
@@ -308,6 +334,9 @@ type Action struct {
 
 func (a Action) Key() string {
 	b, _ := json.Marshal(a)
+	if a.ClangPlan != "" {
+		return store.Sum(append([]byte("gust-cpp-clang-v1\x00"), b...))
+	}
 	return store.Sum(append([]byte("gust-cpp-"+Version+"\x00"), b...))
 }
 
@@ -319,13 +348,19 @@ func (a Action) Validate(b Bundle) (Invocation, error) {
 	if a.ToolID != b.Key() || store.Validate(a.Files) != nil || len(a.Dirs) > store.MaxFiles || len(a.Links) > store.MaxFiles {
 		return p, errors.New("invalid GCC action manifest")
 	}
-	if err := p.checkTarget(b); err != nil {
+	if err := p.checkTarget(b, a.Args); err != nil {
 		return p, err
+	}
+	if b.Clang && !store.ValidHash(a.ClangPlan) || !b.Clang && a.ClangPlan != "" {
+		return p, errors.New("invalid Clang driver digest")
 	}
 	if p.Native != (a.Native != nil) || a.Native != nil && !a.Native.valid() {
 		return p, errors.New("invalid native CPU options")
 	}
 	for _, kv := range a.Env {
+		if b.Clang && kv == "NO_COLOR=1" {
+			continue
+		}
 		if name, _, ok := strings.Cut(kv, "="); !ok || !forwarded[name] || strings.ContainsRune(kv, 0) {
 			return p, errors.New("invalid GCC action environment")
 		}
