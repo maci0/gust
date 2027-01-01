@@ -11,6 +11,8 @@ The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as
 
 ## Automatic distribution under load
 
+Open [Caveats](https://ywy50.github.io/gust/?tab=caveats) for the traffic increase, the fraction compiled on workers, slower builds and the limits of earlier implementation measurements.
+
 The [sustained load pilot](https://ywy50.github.io/gust/?tab=sustained) is a separate experiment. Its [protocol](../designs/sustained-compilation.md) requires at least a quarter of new numbered programs from the four workers, with CPU overlap checked separately. The earlier sample below measured accepted actions.
 
 **[All 100 matched pairs](https://ywy50.github.io/gust/?route=natural) completed on four live Sortie VMs.** The Ryzen 9 5950X client ran the 160-program JSON build directly on the Sortie host. Both revisions used default scheduling. On a clean checkout of the same code, Gust restored **551 of 16,600 actions** with discovery, up from **23**. The client still compiled 95.61% of the actions with discovery. Median elapsed time fell 2.54%, while accepted worker protocol traffic increased 8.54×.

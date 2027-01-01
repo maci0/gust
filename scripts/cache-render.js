@@ -27,6 +27,7 @@ const link=arm=>'<a href="https://github.com/ywy50/gust/commit/'+data.revisions[
 byId('revisions').innerHTML=armNames.filter(arm=>data.revisions[arm]).map(link).join('');
 byId('pilot-revisions').innerHTML=byId('revisions').innerHTML;
 const pages={
+  caveats:['Caveats','What got more expensive, where the work actually ran and which conclusions the measurements support.'],
   sustained:['Sustained load','Can a bigger build move more compilation onto workers? We test the version before cache discovery and the version with it.']
 };
 const requestedPage=new URLSearchParams(location.search).get('tab');
@@ -41,6 +42,47 @@ if(page!=='cache'){
   document.title=title+' · Gust';
   byId('page-title').textContent=title;
   byId('subtitle').textContent=description;
+  if(page==='caveats'){
+    byId('kicker').textContent='Build performance / Evidence and limits';
+    byId('study-costs').innerHTML=studyCosts();
+  }
+}
+function studyCosts(){
+  const pair=(key,step='fresh')=>armNames.map(a=>data[key][a]?.filter(r=>r.Phase===step));
+  if(['natural','fleet','remote','control'].some(key=>pair(key).some(rows=>rows?.length!==100))){
+    return '<p>Waiting for complete paired observations.</p>';
+  }
+  const [a,b]=pair('natural').map(summary);
+  const bytes=s=>s.total('WireSent')+s.total('WireReceived');
+  const width=Math.max(bytes(a),bytes(b));
+  const bar=(title,s)=>'<span>'+title+'<strong>'+fmt(bytes(s))+' B</strong></span><i style="width:'+100*bytes(s)/width+'%"></i>';
+  const slower=key=>{
+    const [before,after]=pair(key);
+    return after.filter((r,i)=>r.WallUS>before[i].WallUS).length;
+  };
+  const card=(label,cost,title,detail,url)=>'<article class="panel"><span class="eyebrow">'+label+'</span><strong class="number cost">'+cost+'</strong><h3>'+title+'</h3><p>'+detail+'</p><a href="'+url+'">Inspect evidence →</a></article>';
+  const first=pair('natural','first')[1], initial=summary(first);
+  const [small,forced,control]=['fleet','remote','control'].map(key=>pair(key).map(summary));
+  const [x,y]=forced;
+  const seconds=n=>fmt(n/1e6)+' s';
+  return '<section class="panel summary"><div><b class="amount">'+fmt(bytes(b)/bytes(a))+'×</b><h2>Worker protocol traffic</h2>'+
+    '<p>Same code, empty client cache. With discovery, workers supplied '+fmt(b.worker+b.remote)+' accepted results, up from '+fmt(a.worker+a.remote)+'. Source uploads fell from '+fmt(a.total('Sent'))+' to '+fmt(b.total('Sent'))+' bytes. Returned output grew from '+fmt(a.total('Received')/1e6)+' to '+fmt(b.total('Received')/1e6)+' MB before compression.</p></div>'+
+    '<div class="meter">'+bar('Before discovery',a)+bar('With discovery',b)+'</div></section>'+
+    '<p class="note rule">Totals for 100 clean checkouts per version in the <a href="?route=natural">160-program study</a>. These are bytes sent and received for accepted worker actions. They exclude connection setup and discarded work. Directory reads were local. The counters cannot attribute the entire increase to one cause.</p>'+
+    '<h2 class="space">What the hit rate leaves out</h2><div class="overview">'+
+    card('First build · Automatic',percent(initial.remote/(initial.remote+initial.local)),'of new results came from VMs',
+      'With discovery, workers compiled '+fmt(initial.remote)+' results and the client compiled '+fmt(initial.local)+'. All four VMs contributed in '+first.filter(r=>compilingVMs(r)===4).length+' of 100 builds. Those counts cannot show simultaneous CPU use.','?route=natural#proof')+
+    card('Clean checkout · Automatic',percent(b.hit),'of all actions were hits',
+      'The worker-only rate was '+percent(b.worker/(b.worker+b.remote))+'. That counts just '+fmt(b.worker+b.remote)+' worker results. Across all '+fmt(b.eligible)+' actions, worker hits rose from '+fmt(a.worker)+' to '+fmt(b.worker)+'. The client compiled '+fmt(b.local)+'.','?route=natural')+
+    card('Clean checkout · Automatic',slower('natural')+' / 100','pairs took longer',
+      'The median fell by '+percent(1-b.median('WallUS')/a.median('WallUS'))+', while the 95th percentile rose from '+seconds(a.p95('WallUS'))+' to '+seconds(b.p95('WallUS'))+'. CPU measurements cover the client and its children only.','?route=natural')+
+    card('Small build · Automatic',fmt(small[1].contacts)+' / 100','builds used a worker result',
+      'Both versions compiled all '+fmt(small[1].local)+' actions locally. The new directory exchanged '+fmt(small[1].total('directory_sent_bytes')+small[1].total('directory_received_bytes'))+' bytes via the gateway. Reserving a worker does not mean it compiled anything.','?route=fleet')+
+    card('Small build · Forced','+'+percent(y.median('WallUS')/x.median('WallUS')-1),'median elapsed time',
+      'Worker hits rose from '+fmt(x.worker)+' to '+fmt(y.worker)+', but '+slower('remote')+' of 100 pairs took longer. Forcing remote compilation changes what gets stored on the workers.','?route=remote')+
+    card('X570 · Simulation',fmt(bytes(control[1])/bytes(control[0]))+'×','worker protocol traffic',
+      'Hits rose from '+fmt(control[0].worker)+' to '+fmt(control[1].worker)+' on four processes sharing the client host. Trial 58 timed out and restarted with new stores. Its cache history changed.','?route=control')+
+    '</div><p class="note rule">Except for the first-build card, these figures compare clean checkouts of previously built code. Shared caches and host load connect successive trials. The distribution of outcomes may differ on other projects.</p>';
 }
 function parts(s,dir){
   return [['client',s.client],['worker',s.worker],['miss',s.remote+s.local]].map(([k,n])=>

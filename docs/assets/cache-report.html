@@ -131,6 +131,16 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
 .path b{padding:8px 14px;border:1px solid #b4dcd5;color:#00574c;background:#e5f7f3;border-radius:10px}
 .briefing .number{color:var(--green)}
 .briefing .cost{color:#a84513}
+.briefing .meter{display:grid;gap:5px;margin:18px 0}
+.meter span{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
+.meter i{height:9px;border-radius:5px;background:#b8d4fd}
+.meter i:last-child{background:#ffb578}
+.briefing .summary .meter{width:min(100%,320px);flex:auto}
+.briefing .summary a{color:#a5ede3}
+.briefing .summary .amount{color:#ffc38d;display:block;margin-bottom:6px}
+.briefing .summary .target .amount{color:#8de3d4}
+.briefing .overview p{font-size:.97rem}
+.briefing .overview a{font-weight:600;font-size:.92rem}
 @media(max-width:520px){.studies{gap:0;justify-content:space-between}.studies a{font-size:.83rem}.actions .save{display:block}.briefing{padding-top:16px}}
 @media(max-width:900px){.stream{display:none}.controls .line{align-items:flex-start}.controls .choices{width:100%}.controls button{flex:1 0 auto}}
 @media(max-width:700px){.cards{grid-template-columns:1fr}.plot{grid-template-columns:repeat(25,1fr)}.hero{padding:29px 0}.hero p{font-size:1rem}.wrap{width:92%}.actions a{display:none}nav svg{width:84px}.choices button{padding:.6em .65em;font-size:.84rem}.counts small{font-size:.78rem}td,th{font-size:.86rem;padding:8px 6px}.space{margin-top:24px}.sample{height:35px}.note{font-size:.85rem}}
@@ -161,6 +171,7 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <nav class="studies" aria-label="Study pages">
    <a id="cache-link" href="?tab=cache">Cache results</a>
    <a id="sustained-link" href="?tab=sustained">Sustained load</a>
+   <a id="caveats-link" href="?tab=caveats">Caveats</a>
   </nav>
  </div>
 </header>
@@ -187,6 +198,22 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.9rem}
   <p class="rule">The Ryzen 9 7950X client reaches four Sortie VMs on the X570 host through an SSH gateway. The <a href="?route=natural#proof">earlier 160-program study</a> ran directly on the X570 host. The hardware and connection both changed.</p>
  </section>
  <div class="labels"><a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md">Full pilot protocol ↗</a><div class="revs" id="pilot-revisions"></div></div>
+</main>
+<main id="caveats-view" class="wrap briefing" hidden>
+ <div id="study-costs"></div>
+ <section>
+  <h2 class="space">Earlier implementation tradeoffs</h2>
+  <p class="intro">Each comparison uses its own workload and baseline. Follow the source for the exact revisions, test conditions and raw measurements.</p>
+  <div class="overview">
+   <article class="panel"><span class="eyebrow">Cold Zig startup</span><h3>54.619 → 56.173 seconds</h3><p>Eight debug programs took longer with an empty Zig global cache than on Gust 0.10.1. When Zig’s cache was populated, the same comparison improved from 1.446 to 1.412 seconds.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/cold-builds.md#eight-debug-programs">Three rotated rounds ↗</a></article>
+   <article class="panel"><span class="eyebrow">Short queues</span><h3>Still 20.6% behind plain Zig</h3><p>Delaying a gateway connection cut the median for four debug programs from 2.63 to 1.52 seconds with two local slots. Plain Zig took 1.26 seconds.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#short-queues-after-0101">Scheduling comparison ↗</a></article>
+   <article class="panel"><span class="eyebrow">Clean rebuilds</span><h3>70 hits came from the client</h3><p>A 64-program graph reused all 70 actions locally on a clean rebuild. Starting cold with four simulated workers took 5.431 seconds against 2.207 for plain Zig. Each was a single observation.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/project-coverage.md#clean-rebuild-of-64-programs">Project coverage ↗</a></article>
+   <article class="panel"><span class="eyebrow">Worker setup</span><h3>Less allocation, slower single save</h3><p>Four concurrent requests to save a patch base allocated 99.86% fewer bytes. A single request took 0.69 ms longer. This measures one setup step.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-setup.md">Patch base measurements ↗</a></article>
+   <article class="panel"><span class="eyebrow">Incremental output</span><h3>49 bytes sent either way</h3><p>For a one-byte edit to 256 KiB, encoding took 99.65% less time. Counting store reads and verification gives 83.41% less time. Network latency sits outside that measurement.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/wire.md#incremental-output-processing">Transfer measurements ↗</a></article>
+   <article class="panel"><span class="eyebrow">Native linking</span><h3>Half the memory, longer waits</h3><p>Under pressure, sampled peak LLD memory fell 49.0% for G++ and 48.9% for Clang++. Elapsed time grew to 1.81× and 1.94× respectively. Sampling can miss short peaks.</p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/linkers.md#concurrent-native-links">Concurrent links ↗</a></article>
+  </div>
+ </section>
+ <aside class="panel space"><h2>How far does this evidence reach?</h2><p class="intro">A simulated enrollment range of a billion positions tests lookup logic. The live comparisons used four VMs. A full directory scan of 1,025 copies took 65 page requests in a separate test. Actual retrieval can stop once a copy is verified.</p><a href="?route=natural#scale">Inspect scale and lookup costs →</a></aside>
 </main>
 <div id="cache-view">
 <div class="controls">

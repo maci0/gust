@@ -75,6 +75,14 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(html,/4 of 4/);
   assert.match(html,/≥ 85%/);
   assert.match(html,/Matched pairs · blocked/);
+  execute('?tab=caveats');
+  assert.equal(elements['caveats-link'].ariaCurrent,'page');
+  assert.equal(elements['sustained-view'].hidden,true);
+  assert.equal(elements['caveats-view'].hidden,false);
+  for(const text of ['8.54×','991,239 B','8,463,239 B','14 of 100 builds','1.41%','3.32%','75.58%',
+    '39 / 100','108,342 bytes','26.15%','95 of 100 pairs','Trial 58']){
+    assert.ok(elements['study-costs'].innerHTML.includes(text),text);
+  }
   execute('?tab=unknown&route=control');
   assert.equal(elements['sustained-view'].hidden,true);
   assert.equal(elements['cache-view'].hidden,false);

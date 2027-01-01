@@ -31,6 +31,8 @@
 
 ### Added
 
+- [Caveats](https://ywy50.github.io/gust/?tab=caveats) brings together worker traffic, missed work, slower builds and tradeoffs from earlier releases.
+
 - The [sustained load tab](https://ywy50.github.io/gust/?tab=sustained) separates the four-VM pilot and its participation checks from the earlier cache comparison.
 
 - Route eligible [preprocessed assembly in CMake](docs/reports/cpp-workers.md#cmake-assembly) to direct workers in new native Linux Ninja and Unix Makefiles trees.

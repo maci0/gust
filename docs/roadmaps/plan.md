@@ -138,7 +138,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 #### Sustained compilation
 
 - [ ] **Sustained compilation**. Publish the pilot criteria on a separate Pages tab before measuring. Test both revisions with the same four live VMs. Require a busy client, simultaneous compilation across all four workers and at least 25% of useful compilation on workers for each revision. Block the 100 new matched pairs unless both qualify. Preserve rejected runs and check the evidence again at publication.
-- [ ] **Experiment caveats**. Give measured regressions and limits of earlier experiments and implementation benchmarks their own tab. Link the source data, distinguish simulated and live results and explain each denominator.
+- [x] **Experiment caveats**. [Separate overview](https://ywy50.github.io/gust/?tab=caveats) with evidence links, live and simulated results and [checked totals](../../scripts/cache-report.test.mjs).
 
 #### Discover verified Zig results
 
