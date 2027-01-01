@@ -15,7 +15,9 @@ The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as
 
 **Interim batch, trials 1–50 of 100.** In the [four-VM sample](cache-discovery/fleet-candidate.jsonl), all 50 fresh-client pairs tied at zero hits. The new version sent 124 directory requests containing 298 key lookups and exchanged 52,334 directory bytes without obtaining a result. It has no location to reuse when the client has always won the race to compile the object. Treat this as added work, even though the median elapsed time was lower.
 
-In the [X570 control](cache-discovery/control-candidate.jsonl), the same 50 pairs saw 108 → 341 worker hits out of 700 fresh-client actions. Compilations fell from 592 to 359. There were 49 improvements, one tie and no losses. Action protocol traffic increased from 2,681,810 to 4,420,927 bytes. These are four local worker processes sharing a host. Do not extrapolate their hit rate to the four VMs.
+In the [X570 control](cache-discovery/control-candidate.jsonl), the full 100 pairs saw 230 → 665 worker hits out of 1,400 fresh-client actions, or 16.43% → 47.50%. Compilations fell from 1,170 to 735. There were 98 improvements, one tie and one loss. The paired median change was +35.71 percentage points, ranging from −28.57 to +50. The descriptive two-sided sign test gives p ≈ 3.16 × 10⁻²⁸. Removing the restarted pair leaves 98 improvements and one tie, 16.31% → 47.98%. The 57 pairs before the interruption went from 15.79% to 48.50%.
+
+**The control traded more traffic for less compilation.** Source uploads fell from 44,082 to 12,012 bytes, while action protocol traffic rose from 5,070,479 to 8,722,667 bytes. Median client CPU fell from 4,844 to 2,752 ms. The separate local directory needed 1,092 requests. There were 664 accepted discoveries plus one ordinary worker hit. These are four local worker processes sharing a host. Do not extrapolate their hit rate to the four VMs.
 
 For partial samples the interactive report compares only the matching prefix. All published baseline trials stay available in the CSV. Wait for all 100 pairs before interpreting the primary outcome.
 
