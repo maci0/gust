@@ -105,6 +105,7 @@ Primary-source notes with dates and takeaways for Gust.
 | --- | --- |
 | [Go 1.27](research/go-1.27.md) | Which language, runtime and library changes should Gust use? |
 | [Reaching machines](research/reaching-machines.md) | How do distcc, icecream, sccache and Remote Execution connect to their machines? |
+| [Worker cache maintenance](research/worker-cache.md) | Where should cache cleanup and its safeguards run? |
 | [Zig and scheduling](research/zig-and-scheduling.md) | How does Zig schedule work, and how do other tools choose between local and remote? |
 | [C code in Zig projects](research/zig-c-inputs.md) | Which files does Zig read when a project contains C code? |
 | [C, C++ and linkers](research/cpp-and-linkers.md) | How do other tools find inputs and ship compilers, and which linkers are ready? |
