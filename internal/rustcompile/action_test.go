@@ -1,6 +1,7 @@
 package rustcompile
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,6 +46,41 @@ func TestLeafCompilerBoundary(t *testing.T) {
 	}
 	if p.LocalCacheable() {
 		t.Fatal("a procedural macro must not be probed for local caching")
+	}
+}
+
+func TestMacroConsumerPermission(t *testing.T) {
+	const setting = "GUST_RUST_HERMETIC_PACKAGES"
+	p, err := Parse(append(leafArgs(), "--extern", "derive=/target/libderive.so", "-L", "dependency=/target"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A crate-controlled compiler environment cannot authorize its own upload.
+	env := []string{"CARGO_PKG_NAME=leaf", setting + "=leaf"}
+	if _, err := Plan(t.Context(), Tool{}, "/src", p, env, nil, ""); err != errMacroInputs {
+		t.Fatalf("expected rejection before dependency discovery, got %v", err)
+	}
+	for _, opt := range []string{"", "*", "other", "leaf-extra", "other, leaf ,last"} {
+		parent := map[string]string{setting: opt}
+		if hermeticConsumer(parent, "leaf") != (opt == "other, leaf ,last") || hermeticConsumer(parent, "") {
+			t.Errorf("unexpected package permission for %q", opt)
+		}
+	}
+	if err := (Tool{}).checkMacroLibraries([]string{"/missing/late.so"}, false); err != errMacroInputs {
+		t.Fatalf("late dependency admission: %v", err)
+	}
+}
+
+func TestOnlyMacroCacheKeysChange(t *testing.T) {
+	for _, a := range []Action{{}, {PackageFiles: []string{"/src/Cargo.toml"}}} {
+		data, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := store.Sum(append([]byte("gust-rust-v6\x00"), data...))
+		if (a.Key() == old) != (len(a.PackageFiles) == 0) {
+			t.Fatal("unexpected change to cache namespace")
+		}
 	}
 }
 

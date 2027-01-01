@@ -132,10 +132,11 @@ ENVIRONMENT
   GUST_TRACE        Set to 1 for traces or json for compiler events
   GUST_CPP_SCAN_JOBS    Maximum simultaneous C and C++ dependency scans
   GUST_LINKER       Native linker: default, auto, mold, lld or wild
-  GUST_RUST_LOCAL_JOBS  Maximum simultaneous local Rust compiles
-  GUST_RUSTC        Absolute Rust compiler path for Cargo
-  GUST_RUST_SCAN_JOBS   Maximum simultaneous Rust dependency scans
-  GUST_RUST_LOCAL_PACKAGES   Cargo package names to keep local
+  GUST_RUST_LOCAL_JOBS         Maximum simultaneous local Rust compiles
+  GUST_RUSTC                   Absolute Rust compiler path for Cargo
+  GUST_RUST_SCAN_JOBS          Maximum simultaneous Rust dependency scans
+  GUST_RUST_LOCAL_PACKAGES     Cargo package names to keep local
+  GUST_RUST_HERMETIC_PACKAGES  Consumers with known self-contained macros
   DISTCC_HOSTS      Trusted distcc hosts for C and C++
   GUST_DISTCC       Set to sortie to use enrolled distcc workers
   GUST_DISTCCD      Absolute distccd path on those workers

@@ -7,6 +7,12 @@ date: 2026-12-31
 
 # Caching and distributing Rust compilations
 
+## Unreported procedural macro inputs
+
+On 2027-01-01 the [Rust Reference](https://doc.rust-lang.org/reference/procedural-macros.html) describes procedural macros as code executing at compile time with access to compiler resources. A successful dependency scan cannot prove that a macro never consulted a private input.
+
+Reproduced at `ca0b62a` with a two-crate offline release workspace on Linux x86-64. A macro expanded `std::env::var("FIXTURE_NUMBER")` or a default value of 1. The client value was 2. Plain Cargo printed 2. A forced worker printed 1 and clean replay printed 1 again. Selecting the consumer with `GUST_RUST_LOCAL_PACKAGES` restored 2. The sandbox correctly excluded the private environment, but the action was ineligible for distribution. A successful remote exit gave no reason to retry.
+
 Sources read 2026-12-31: [sccache Rust docs](https://github.com/mozilla/sccache/blob/main/docs/Rust.md) & `src/compiler/rust.rs`, [Cargo source](https://github.com/rust-lang/cargo), [rustc book](https://doc.rust-lang.org/rustc/).
 
 | Finding | Implication for Gust |

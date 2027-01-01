@@ -19,6 +19,11 @@ import (
 func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, parent map[string]string, workspace string) (Action, error) {
 	a := Action{ToolID: t.ID, Dir: dir, Compiler: t.Exe, Interpreter: t.Interpreter, Args: p.Args, Toolchain: &t.Bundle}
 	request := Environment(env)
+	allowed := hermeticConsumer(parent, request["CARGO_PKG_NAME"])
+	if !allowed && p.hasSharedExtern() {
+		// Do not run an arbitrary expansion a second time for dependency discovery.
+		return a, errMacroInputs
+	}
 	a.PackageDir = request["CARGO_MANIFEST_DIR"]
 	a.WorkspaceDir = workspace
 	if !a.insideWorkspace(a.PackageDir) {
@@ -126,7 +131,7 @@ func Plan(ctx context.Context, t Tool, dir string, p Invocation, env []string, p
 		}
 	}
 	if len(macros) != 0 {
-		if err := t.checkMacroLibraries(macros); err != nil {
+		if err := t.checkMacroLibraries(macros, allowed); err != nil {
 			return a, err
 		}
 		a.Env = macroEnvironment(a.EnvReads, request, parent)

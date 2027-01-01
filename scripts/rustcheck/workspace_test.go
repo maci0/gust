@@ -171,9 +171,18 @@ func TestCargoWorkspace(t *testing.T) {
 				exe := cargo
 				if !plain {
 					exe, args = program, append([]string{"--trace=json", "cargo"}, args...)
+					if phase != "untrusted" && phase != "private" && phase != "private-edit" {
+						env = append(env, "GUST_RUST_HERMETIC_PACKAGES=runner")
+					}
 					if phase == "mixed" {
 						env = append(env, "GUST_LINKER=lld")
 					}
+				}
+				switch phase {
+				case "private":
+					env = append(env, "FIXTURE_NUMBER=2")
+				case "private-edit":
+					env = append(env, "FIXTURE_NUMBER=3")
 				}
 				cmd := exec.CommandContext(t.Context(), exe, args...)
 				cmd.Dir, cmd.Env = filepath.Join(root, "project"), env
@@ -258,6 +267,10 @@ func TestCargoWorkspace(t *testing.T) {
 				if !plain && len(events) != *workspaceSize+2 {
 					t.Fatalf("expected one action per crate\n%s", &stderr)
 				}
+				if !plain && (phase == "untrusted" || phase == "private" || phase == "private-edit") &&
+					events["runner"].Reason != "procedural macro inputs require local rustc" {
+					t.Fatalf("unexpected procedural macro route: %+v", events["runner"])
+				}
 				if phase == "mixed" && !plain && (selected != 1 || events["runner"].Reason != "opt-in Rust link on client") {
 					t.Fatalf("expected one verified local LLD link\n%s", &stderr)
 				}
@@ -331,6 +344,28 @@ func TestCargoWorkspace(t *testing.T) {
 				}
 				return "hit"
 			})
+			if label == "candidate" && !*workspaceLive {
+				// Removing permission must bypass even a populated result.
+				localRunner := func(name string) string {
+					if name == "runner" {
+						return "local"
+					}
+					return "hit"
+				}
+				check("untrusted", total, localRunner)
+				write("macros/src/lib.rs", `#[proc_macro]
+pub fn value(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    std::env::var("FIXTURE_NUMBER").unwrap_or_else(|_| "1".into()).parse().unwrap()
+}`)
+				check("private", total-7+2, func(name string) string {
+					if name == "macros" {
+						return "remote"
+					}
+					return localRunner(name)
+				})
+				check("private-edit", total-7+3, localRunner)
+				write("macros/src/lib.rs", macro(7))
+			}
 			write(leaf(0)+"/src/lib.rs", "compile_error!(\"broken fixture\");\n")
 			check("failure", -1, nil)
 			write(leaf(0)+"/src/lib.rs", "pub const VALUE:u64=42;\n")
