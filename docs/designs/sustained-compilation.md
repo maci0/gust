@@ -30,8 +30,6 @@ The [earlier study](../reports/worker-cache-discovery.md#where-the-work-ran) com
 5. **Increase the load.** When either build runs out of work before the target observation time, at least double the program count and recalculate from the faster measured rate. When both have long queues but still miss the requirements, increase the useful computation in each program. Scale the number of independent programs as needed to sustain the observation time. Measure each change on both versions. If the number of simultaneously ready jobs is limiting, test more independent ready work within one project. Record any change to project structure separately. An explicit job count is a diagnostic only. Never use one to qualify default settings.
 6. **Verify the result repeatedly.** At a qualifying workload, run three additional matched pilot pairs with new inputs. A miss returns to workload development with all observations preserved. When all six builds pass, freeze the workload for the 100 fresh pairs. A clock deadline per command protects the machines. If a command times out, preserve the partial evidence and address the cause before continuing. A timeout cannot complete the study.
 
-### How to read the evidence
-
 ### Measured baselines
 
 The [old pilot](../reports/sustained-compilation.md) discarded plain Zig timings. They cannot be reconstructed from its Gust timings. Remeasure from the start. Use the same Zig 0.17.1 tool and optimization on a new checkout with new project and Gust caches for every route. Retain the shared global Zig cache and enrolled workers' stores. Run sequentially on the same initiator. Capture command time before checking files. Store verification separately. Check the installed bytes and all program exits against plain Zig. Record any incompatibility of a historical version.
@@ -45,6 +43,12 @@ The [old pilot](../reports/sustained-compilation.md) discarded plain Zig timings
 For each version's inputs, time plain Zig, historical Gust, local-only Gust and then automatic Gust. Use the historical binary only on the client. Never prime worker caches with any reference run. Keep the plain reference and local controls separate from the automatic qualification checks. Report baseline elapsed divided by automatic elapsed. One observation measures one build and cannot establish a typical speedup. A missing or unverified baseline blocks a speed claim, never the collection of other measurements.
 
 ### Observer evidence
+
+The [observer](../../scripts/projectcheck/cpusample/main.go) reads process counters on the client and the four enrolled VMs. It identifies numbered Zig executable compilations by command, program name, compiler file size and process lifetime. It emits program numbers and counts. No arguments, paths or machine identities leave the observer. Do not run another copy of the numbered fixture on the same machines at the same time.
+
+Each controller request marks one second. The client samples for 950 ms. Each VM samples for 650 ms because the [observer connection](../../scripts/projectcheck/instrumented_test.go) took about 250 ms for a round trip during setup. These are separate measurement connections. Their latency does not measure Gust's worker protocol. Between requests each observer continues to sample. It separates those extra ticks from ticks inside the request. The process scan interval is about 20 ms plus the cost of a scan. All five systems report 100 CPU ticks per second.
+
+Report both the elapsed time of each command and the time covered by the samples. Track CPU over the entire command with the child process accounting on the initiator. Sampled compiler CPU includes only increments from processes seen in successive scans, so it can undercount short jobs and the first and last fractions of a job. Use all increments including the ones between requests for per-machine totals. Count only increments inside the bounded requests toward simultaneous use. If any response misses its one-second deadline, that interval earns no credit. Keep the measurements visible. A scan showing 32 concurrent numbered compilers and 85% CPU use over a second describe different things.
 
 Track client saturation and allocation separately. For each worker report jobs won, observed compilations and jobs that the client finished first. Check for ready work waiting when all local slots are occupied. The separate [allocation experiment](large-fleets.md#allocation-under-load) measures whether ready jobs reach available machines as the fleet grows.
 
@@ -62,6 +66,31 @@ The procedure below explains the [first measurements](../reports/sustained-compi
 4. **Diagnose a rejection.** If no default size passes, run one separate pair of 1,024-program builds with Zig's explicit `-j64`. This widens the queue while leaving placement automatic. Never use it to unlock the main comparison. Keep all rejected sizes visible. A failed confirmation ends the study without choosing another sample.
 
 ## Settings
+
+### Measure the follow-up
+
+Use the two [comparison binaries](../reports/worker-cache-discovery.md#compare-the-same-work) in a fresh private study directory. Build the pre-distribution control from the parent of the first distributed implementation. Build the observer without embedding local paths. It runs only on the same Linux x86-64 platform as the client.
+
+```sh
+mkdir -p .scratch/cache-study/historical
+git archive 03b9bdea11bb2672c3e779efd9ae6751a252966c | tar -xf - -C .scratch/cache-study/historical
+scripts/headless.sh make -C .scratch/cache-study/historical build REVISION=03b9bdea11bb
+scripts/headless.sh env CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o .scratch/cache-study/cpusample ./scripts/projectcheck/cpusample
+```
+
+Set `GUST_CONFIG` to the absolute path of the four-VM gateway configuration. Check all five observers and their clocks before starting any work.
+
+```sh
+scripts/headless.sh go test -count=1 -v -run '^TestInstrumentedLoad$' ./scripts/projectcheck -args -live-load="$PWD/.scratch/cache-study" -probe-only
+```
+
+Start with this measured pair. Each trial uses new input keys and refuses to overwrite evidence. Increment the trial number for each subsequent pair and adjust the workload according to the measurements.
+
+```sh
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 3h -count=1 -v -run '^TestInstrumentedLoad$' ./scripts/projectcheck -args -live-load="$PWD/.scratch/cache-study" -live-programs=8192 -live-trial=1
+```
+
+### Reproduce the original screen only
 
 Use the same [baseline](https://github.com/ywy50/gust/commit/e84b9606fcc71e968751a863264f1da10906c3da) and [discovery build](https://github.com/ywy50/gust/commit/4b3a39732bab0bec256472e16266194f8c478abd) as before, with embedded shims, Go 1.27.5, Zig 0.17.1 and small optimization. Use normal slots, parallelism, session lifetime and automatic placement. No client throttling, artificial delays, preloading or cache clearing. Isolate checkout, client result cache and runtime. Keep the Zig global cache and real worker stores. Pair distinct input seeds 97 apart as in the earlier study, from a separate range starting at 600,000,000. Give each command a timeout, at most 12 GiB and 3,500 tasks.
 
