@@ -137,7 +137,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
-Test [multiple records per program](../designs/sustained-compilation.md#multiple-records-per-program) as a separate heavier workload. Preserve CPU and memory calibration and all route timings.
+The [four-record calibration](../reports/large-programs.md#four-records-in-one-compilation) measured 38.06 extra CPU seconds for one additional program. Run [trial 6](../designs/sustained-compilation.md#multiple-records-per-program) at 16 programs with all timing controls.
 
 Run [fewer large programs](../designs/sustained-compilation.md#fewer-large-programs) independently of the many-program workload. Preserve the 16-program result even if all work fits locally. Size the second case from measured plain Zig CPU seconds and compare actual work, timing, worker CPU and accepted results.
 

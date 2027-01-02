@@ -91,6 +91,12 @@ Give each program four independently typed JSON records, each with 256 distinct 
 
 Calibrate one and two programs on the X570 host using fast release optimization. Compare incremental CPU seconds and source bytes with the single 256-field record. If the calibration succeeds, measure a small project using all four timing controls and five observers. Choose the width from peak compiler memory with room for supporting jobs. Keep a 26 GiB scope on the initiator and do not throttle the scheduler or overcommit the host. Keep the failed flat-record attempt in the report. Increase the work per invocation if the CPU cost does not rise.
 
+The two calibration builds succeeded. The highest observed peak was 943,916 KiB. Sixteen compilers at that peak would use about 14.4 GiB, leaving room for the rest of the build inside the 26 GiB scope. Trial 6 keeps the same 16-program width as the single-record comparisons. It changes only the record count from the 256-field case.
+
+```sh
+GUST_HEADLESS_MEMORY=26G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 3h -count=1 -v -run '^TestInstrumentedLoad$' ./scripts/projectcheck -args -live-load="$PWD/.scratch/cache-study" -live-trial=6 -live-programs=16 -live-fields=256 -live-records=4 -live-optimization=fast
+```
+
 ### Original pilot, retained for reproduction only
 
 The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.
