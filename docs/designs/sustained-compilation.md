@@ -115,6 +115,15 @@ Start with this measured pair. Each trial uses new input keys and refuses to ove
 GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 3h -count=1 -v -run '^TestInstrumentedLoad$' ./scripts/projectcheck -args -live-load="$PWD/.scratch/cache-study" -live-programs=8192 -live-trial=1
 ```
 
+The [workload registry](../reports/cache-discovery/workloads.jsonl) fixes the number of programs, additional fields and optimization mode for each trial before launching any compiler. Trial 1 uses the original JSON schema. Use fresh files for trials 2 and 3. Both compile 16 independent programs. The second uses 64 extra fields and the third uses 256. Execute each route on the same client, one at a time.
+
+```sh
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 3h -count=1 -v -run '^TestInstrumentedLoad$' ./scripts/projectcheck -args -live-load="$PWD/.scratch/cache-study" -live-trial=2 -live-programs=16 -live-fields=64 -live-optimization=fast
+GUST_HEADLESS_MEMORY=26G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 3h -count=1 -v -run '^TestInstrumentedLoad$' ./scripts/projectcheck -args -live-load="$PWD/.scratch/cache-study" -live-trial=3 -live-programs=16 -live-fields=256 -live-optimization=fast
+```
+
+Run the [importer](../reports/worker-cache-discovery.md#publish-each-batch) after each verified route. A timing, output verification and automatic placement are separate records. The time is the build command's own duration, even if a sampling response arrives later.
+
 ### Reproduce the original screen only
 
 Use the same [baseline](https://github.com/ywy50/gust/commit/e84b9606fcc71e968751a863264f1da10906c3da) and [discovery build](https://github.com/ywy50/gust/commit/4b3a39732bab0bec256472e16266194f8c478abd) as before, with embedded shims, Go 1.27.5, Zig 0.17.1 and small optimization. Use normal slots, parallelism, session lifetime and automatic placement. No client throttling, artificial delays, preloading or cache clearing. Isolate checkout, client result cache and runtime. Keep the Zig global cache and real worker stores. Pair distinct input seeds 97 apart as in the earlier study, from a separate range starting at 600,000,000. Give each command a timeout, at most 12 GiB and 3,500 tasks.

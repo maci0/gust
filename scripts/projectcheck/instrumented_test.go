@@ -354,12 +354,74 @@ func TestTimingsSurviveValidationFailure(t *testing.T) {
 	}
 }
 
+// Check the declared workload before launching even the plain reference.
+// The public importer checks the same shape again on the collected trace.
+type loadProfile struct {
+	Trial        int    `json:"trial"`
+	Size         int    `json:"size"`
+	Extra        int    `json:"extra"`
+	Optimization string `json:"optimization"`
+}
+
+func declaredLoad(in io.Reader, want loadProfile) error {
+	d := json.NewDecoder(in)
+	d.DisallowUnknownFields()
+	found := false
+	for n := 1; ; n++ {
+		var got loadProfile
+		err := d.Decode(&got)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if got.Trial != n || got.Size <= 0 || got.Extra < 0 {
+			return fmt.Errorf("invalid workload %d", n)
+		}
+		if _, err := loadArgs(got.Optimization); err != nil {
+			return err
+		}
+		if got == want {
+			found = true
+		}
+	}
+	if !found {
+		return fmt.Errorf("workload %+v must match a declared trial", want)
+	}
+	return nil
+}
+
+func TestDeclaredLoad(t *testing.T) {
+	const source = `{"trial":1,"size":16,"extra":64,"optimization":"fast"}`
+	for _, p := range []loadProfile{{2, 16, 64, "fast"}, {1, 17, 64, "fast"}, {1, 16, 0, "fast"}, {1, 16, 64, "small"}} {
+		if declaredLoad(strings.NewReader(source), p) == nil {
+			t.Fatal("accepted changed workload", p)
+		}
+	}
+	p := loadProfile{1, 16, 64, "fast"}
+	if err := declaredLoad(strings.NewReader(source), p); err != nil {
+		t.Fatal(err)
+	}
+	if declaredLoad(strings.NewReader(source+source), p) == nil {
+		t.Fatal("accepted duplicate workload")
+	}
+}
+
 func TestInstrumentedLoad(t *testing.T) {
 	if *liveRoot == "" {
 		t.Skip("requires -live-load")
 	}
 	if *liveTrial < 1 || *liveSize < 1 || *liveFields < 0 || os.Getenv("GUST_CONFIG") == "" || os.Getenv("FLEET_ROOT") != "" || *studyRoot != "" || *sustainedRoot != "" || *measureRemote {
 		t.Fatal("expected a live default study")
+	}
+	manifest, err := os.Open(filepath.Join("..", "..", "docs", "reports", "cache-discovery", "workloads.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manifest.Close()
+	if err := declaredLoad(manifest, loadProfile{*liveTrial, *liveSize, *liveFields, *liveOptimization}); err != nil {
+		t.Fatal(err)
 	}
 	root, err := filepath.Abs(*liveRoot)
 	if err != nil {
