@@ -59,64 +59,66 @@ test('offline report runs on all phases and routes without an external script',a
   }));
   assert.deepEqual(steps.map(b=>b.dataset.step),['first','warm','fresh','edit']);
   assert.match(html,/Workers keep their caches throughout/);
+  assert.ok(html.indexOf('id="answer"')<html.indexOf('<h2>What we compared'),'the answer comes first');
   assert.doesNotMatch(html,/fresh[- ]client/i);
   let name,download;
   const document={getElementById:id=>elements[id],querySelectorAll:q=>({'[data-case]':scenarios,'[data-route]':buttons,'[data-step]':steps})[q],
     createElement:()=>({click(){name=this.download}})};
   const url={createObjectURL(blob){download=blob;return 'blob:study'},revokeObjectURL(){}};
-  const execute=search=>runInNewContext(html.split('<script>')[1].split('</script>')[0],
-    {document,location:{search},URLSearchParams,URL:url,Blob,setTimeout:fn=>fn()},{timeout:3000});
+  const execute=(search,hash='')=>runInNewContext(html.split('<script>')[1].split('</script>')[0],
+    {document,location:{search,hash},URLSearchParams,URL:url,Blob,setTimeout:fn=>fn()},{timeout:3000});
   execute('?tab=sustained');
   assert.equal(elements['sustained-link'].ariaCurrent,'page');
   assert.equal(elements['cache-view'].hidden,true);
   assert.equal(elements['sustained-view'].hidden,false);
-  assert.equal(elements.download.hidden,false);
-  elements.download.onclick();
+  assert.match(html,/at least 25% of the programs/);
+  assert.match(html,/4 of 4 workers/);
+  assert.match(html,/at least 85% of its CPU/);
+  assert.match(html,/before checking simultaneous CPU use or starting the 100 new pairs/);
+  assert.match(elements['screen-answer'].innerHTML,/No build met the requirements/);
+  assert.match(elements['screen-answer'].innerHTML,/1 of 7,680/);
+  assert.match(elements['screen-wide'].textContent,/44 of 1,024 .*14 of 1,024/);
+  assert.match(elements['screen-machines'].innerHTML,/Worker 4/);
+  assert.match(elements['screen-work'].innerHTML,/Local wins/);
+  assert.match(elements['screen-traffic'].innerHTML,/870,187/);
+  assert.doesNotMatch(html,/<details id="pilot-[^"]+" open/);
+  elements['screen-download'].onclick();
   assert.equal(name,'gust-sustained.csv');
-  const pilotCsv=(await download.text()).trim().split('\r\n');
-  assert.match(pilotCsv[0],/Client,VM1,VM2,VM3,VM4,LocalOvertakes,AllHits,AllMisses/);
-  assert.match(pilotCsv[1],/512,600000000,512,0,0,0,0,9,0,518,/);
-  assert.equal(pilotCsv.length,1+JSON.parse(html.match(/const data=(.*);/)[1]).sustained.builds.length);
-  assert.match(html,/≥ 25%/);
-  assert.match(html,/4 of 4/);
-  assert.match(html,/≥ 85%/);
-  assert.match(html,/Matched pairs · blocked/);
-  assert.match(elements['screen-charts'].innerHTML,/512 programs · Default/);
-  assert.match(elements['screen-charts'].innerHTML,/128 worker results required/);
-  assert.match(elements['screen-machines'].innerHTML,/Local wins/);
-  assert.match(elements['screen-resources'].innerHTML,/Avg. client CPU/);
-  assert.match(elements['screen-reason'].textContent,/CPU overlap has not been tested/);
+  const csv=(await download.text()).trim().split('\r\n');
+  assert.match(csv[0],/Client,VM1,VM2,VM3,VM4,LocalOvertakes,AllHits,AllMisses/);
+  assert.match(csv[1],/512,600000000,512,0,0,0,0,9,0,518,/);
+  assert.match(csv.at(-1),/^j64,candidate,.*1024,600000941,1010,3,7,2,2,334,4,1026,/);
+  assert.equal(csv.length,11);
   execute('?tab=caveats');
-  assert.equal(elements.download.hidden,true);
-  assert.match(elements['study-costs'].innerHTML,/recorded races against workers/);
+  assert.match(elements['screen-cost'].textContent,/398 recorded races/);
+  assert.match(elements['screen-directory'].textContent,/1,536,547 bytes/);
   assert.equal(elements['caveats-link'].ariaCurrent,'page');
   assert.equal(elements['sustained-view'].hidden,true);
   assert.equal(elements['caveats-view'].hidden,false);
-  for(const text of ['8.54×','991,239 B','8,463,239 B','14 of 100 builds','1.41%','3.32%','75.58%',
-    '39 / 100','108,342 bytes','26.15%','95 of 100 pairs','Trial 58']){
+  for(const text of ['8.54×','991,239 bytes','8,463,239 bytes','14 of 100 builds','1.41%','3.32%','75.58%',
+    '39 of 100 builds','108,342 bytes','26.15%','95 of 100 pairs','Trial 58']){
     assert.ok(elements['study-costs'].innerHTML.includes(text),text);
   }
   execute('?tab=unknown&route=control');
   assert.equal(elements['sustained-view'].hidden,true);
   assert.equal(elements['cache-view'].hidden,false);
-  assert.equal(elements.download.hidden,false);
-  assert.match(elements.tag.textContent,/X570 local simulation/);
-  assert.match(elements.experiment.textContent,/same X570 machine/);
+  assert.match(elements.tag.textContent,/Simulated workers/);
+  assert.match(elements.experiment.textContent,/same X570 computer/);
   execute('?route=remote');
-  assert.match(elements.tag.textContent,/Forced remote compilation/);
-  assert.match(elements.experiment.textContent,/four Sortie VMs/);
+  assert.match(elements.tag.textContent,/Workers forced/);
+  assert.match(elements.experiment.textContent,/four real virtual machines/);
   const remote=JSON.parse(html.match(/const data=(.*);/)[1]).remote;
   if(!remote.candidate||remote.candidate.length===400) assert.match(elements.resources.innerHTML,/52.17%/);
   if(remote.candidate.length===400) {
-    assert.match(elements.finding.innerHTML,/574 fewer newly compiled results/);
-    assert.match(elements.finding.innerHTML,/rose 26.15%/);
-    assert.match(elements.finding.innerHTML,/longer in 95 of 100 pairs/);
+    assert.match(elements.finding.innerHTML,/compiled 574 fewer jobs/);
+    assert.match(elements.finding.innerHTML,/26.15% longer/);
+    assert.match(elements.finding.innerHTML,/95 of 100 pairs got slower/);
   }
   execute('?route=__proto__');
-  assert.match(elements.tag.textContent,/Automatic scheduling/);
+  assert.match(elements.experiment.textContent,/Automatic scheduling/);
   assert.match(elements.experiment.textContent,/No worker returned a result/);
   assert.match(elements.resources.innerHTML,/No worker results/);
-  assert.match(elements.finding.innerHTML,/number of compilations was unchanged/);
+  assert.match(elements.finding.innerHTML,/compiled the same number of jobs/);
   const {natural,pilots,revisions}=JSON.parse(html.match(/const data=(.*);/)[1]);
   for(const rows of [natural.baseline,natural.candidate]){
     assert.equal(rows.length,400);
@@ -124,53 +126,68 @@ test('offline report runs on all phases and routes without an external script',a
     assert.equal(rows[0].automatic.Workload,'json-direct');
   }
   execute('');
-  assert.match(elements.tag.textContent,/Larger build · 100 matched trials/);
-  assert.match(elements.finding.innerHTML,/528 fewer newly compiled results/);
+  assert.match(elements.tag.textContent,/Main test. 100 pairs of trials/);
+  for(const text of ['reused 3.3% of the compile jobs','old version reused 0.1%','2.5% less time','8.5 times as much data','just 1.4% of it']){
+    assert.ok(elements.answer.innerHTML.includes(text),text);
+  }
+  for(const text of ['23 of 16,600','551 of 16,600','7.96 s','7.76 s','0.99 MB','8.46 MB']){
+    assert.ok(elements.summary.innerHTML.includes(text),text);
+  }
+  assert.match(elements.variation.textContent,/in 100 of 100 pairs.*3.01 percentage points.*p = 1.578e-30/);
+  assert.match(elements.finding.innerHTML,/compiled 528 fewer jobs/);
   assert.match(elements.finding.innerHTML,/991,239 to 8,463,239 bytes/);
-  assert.match(elements.participation.textContent,/At least two VMs compiled in 59/);
-  assert.match(elements.participation.textContent,/At least two VMs compiled in 53/);
+  assert.match(elements.participation.textContent,/At least two workers did so in 59/);
+  assert.match(elements.participation.textContent,/At least two workers did so in 53/);
   execute('?route=natural');
-  assert.match(elements.tag.textContent,/Larger build/);
+  assert.match(elements.tag.textContent,/Main test/);
   assert.equal(elements.proof.hidden,natural.baseline.length===0);
   assert.equal(elements.download.disabled,natural.baseline.length===0);
-  for(const {size} of pilots) assert.match(elements.attempts.innerHTML,new RegExp(' · '+size+'<'));
-  assert.match(elements.attempts.innerHTML,/7950X · Gateway/);
+  for(const {size} of pilots) assert.match(elements.attempts.innerHTML,new RegExp('>'+size+' (JSON|Small) programs<'));
+  assert.match(elements.attempts.innerHTML,/7950X, gateway/);
   if(pilots.some(p=>p.baseline[0].automatic.Workload==='json-direct')){
-    assert.match(elements.attempts.innerHTML,/5950X · Direct/);
+    assert.match(elements.attempts.innerHTML,/5950X, direct/);
   }
   if(natural.baseline.length){
-    if(natural.baseline[0].automatic.Workload==='json-direct') assert.match(elements.experiment.textContent,/directly to four Sortie VMs/);
+    if(natural.baseline[0].automatic.Workload==='json-direct') assert.match(elements.experiment.textContent,/four real virtual machines directly/);
     assert.match(elements.attempts.innerHTML,/Qualified/);
-    assert.match(elements.machines.innerHTML,/VM 4/);
+    assert.match(elements.machines.innerHTML,/Worker 4/);
     assert.match(elements.participation.textContent,/workers compiled new code/);
   }
   execute('?route=fleet');
-  assert.match(elements.cards.innerHTML,/actions reused/);
-  assert.match(elements.routesTable.innerHTML,/Rebuild with an empty client cache/);
-  assert.match(elements.setup.textContent,/worker compiled an object in step 1/);
+  assert.match(elements.cards.innerHTML,/jobs reused/);
+  assert.match(elements.routesTable.innerHTML,/Clean checkout/);
+  assert.match(elements.setup.textContent,/worker compiled a file in build 1/);
   elements.scope.value='all';
   elements.scope.onchange();
-  assert.match(elements.routesTable.innerHTML,/All four steps/);
+  assert.match(elements.routesTable.innerHTML,/All four builds together/);
   assert.match(elements.routesTable.innerHTML,/46.43%/);
   assert.doesNotMatch(elements.routesTable.innerHTML,/X570/);
   elements.scope.value='phase';
   const matched=JSON.parse(html.match(/const data=(.*);/)[1]).fleet.candidate.length/4;
   const control=JSON.parse(html.match(/const data=(.*);/)[1]).control.candidate.length/4;
-  assert.equal(elements.cards.innerHTML.split('>'+matched+' / 100 trials').length-1,2);
-  assert.match(elements.finding.innerHTML,new RegExp(matched+' matched trials'));
-  assert.match(elements.paths.innerHTML,/Multiplication object/);
+  assert.equal(elements.cards.innerHTML.split(' of '+matched+' builds').length-1,2);
+  assert.match(elements.variation.textContent,new RegExp('of '+matched+' pairs'));
+  assert.match(elements.paths.innerHTML,/mul.o/);
   assert.match(elements.traffic.textContent,/2,772 more/);
   scenarios[1].onclick();
   assert.match(elements.traffic.textContent,/3,951 fewer/);
   assert.match(elements.scales.innerHTML,/1,000,000,000/);
   assert.match(elements.copies.innerHTML,/1,673,247/);
   assert.match(html,/href="index.html" download="gust-worker-cache.html"/);
+  // Links from the handbook point at sections that start closed.
+  for(const id of ['proof','pilots','routes','placement','scale','method']){
+    const section={};
+    elements[id].closest=()=>section;
+    elements[id].scrollIntoView=()=>{section.seen=true};
+    execute('','#'+id);
+    assert.deepEqual(section,{open:true,seen:true},id);
+  }
   for(const button of buttons){
     button.onclick();
     const key=button.dataset.route;
     if(elements.download.disabled){
       assert.equal(key,'natural');
-      assert.match(elements.finding.innerHTML,/Only pilot runs/);
+      assert.match(elements.finding.innerHTML,/Only the tryouts/);
       continue;
     }
     elements.download.onclick();
@@ -193,13 +210,13 @@ test('offline report runs on all phases and routes without an external script',a
     });
     assert.deepEqual(csv,expected);
     assert.equal(elements.restart.hidden,button.dataset.route!=='control'||control<58);
-    if(!elements.restart.hidden) assert.match(elements.restart.innerHTML,/Omitting pair 58/);
+    if(!elements.restart.hidden) assert.match(elements.restart.innerHTML,/Without pair 58/);
     for(const [i,step] of steps.entries()){
       step.onclick();
       assert.equal(steps.filter(b=>b['aria-pressed']).length,1);
       assert.equal(step['aria-pressed'],true);
       assert.equal(elements.heading.textContent[0],String(i+1));
-      assert.match(elements.setup.textContent,[/shared inputs/,/checkout A/,/checkout B/,/embedded value/][i]);
+      assert.match(elements.setup.textContent,[/shared files/,/checkout A/,/checkout B/,/embedded value/][i]);
       for(const e of Object.values(elements)) assert.doesNotMatch(e.innerHTML||'',/NaN|undefined|Infinity/);
     }
   }

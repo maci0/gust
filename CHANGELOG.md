@@ -31,11 +31,9 @@
 
 ### Added
 
-- The [four-worker pilot](https://ywy50.github.io/gust/?tab=sustained) shows accepted programs by machine, cache hits on supporting actions and how often the client won a race against a worker. [Repeat the measurement](docs/designs/sustained-compilation.md#settings).
+- [Costs and limits](https://ywy50.github.io/gust/?tab=caveats) brings together worker traffic, missed work, slower builds and tradeoffs from earlier releases.
 
-- [Caveats](https://ywy50.github.io/gust/?tab=caveats) brings together worker traffic, missed work, slower builds and tradeoffs from earlier releases.
-
-- The [sustained load tab](https://ywy50.github.io/gust/?tab=sustained) separates the four-VM pilot and its participation checks from the earlier cache comparison.
+- [Bigger builds](https://ywy50.github.io/gust/?tab=sustained) shows the four-worker pilot, the 25% requirement, results from each machine and how often the client finished first. [Repeat the measurement](docs/designs/sustained-compilation.md#settings).
 
 - Route eligible [preprocessed assembly in CMake](docs/reports/cpp-workers.md#cmake-assembly) to direct workers in new native Linux Ninja and Unix Makefiles trees.
 - [`gust uninstall`](docs/contracts/cli.md#uninstall) previews the running Linux user installation. With `--yes` it removes only a verified `~/.local/bin/gust`, preserving settings, caches and worker state.

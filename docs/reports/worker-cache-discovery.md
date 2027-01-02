@@ -7,11 +7,11 @@ date: 2027-01-02
 
 # Worker cache discovery
 
-The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. Choose **Save offline** to download the complete study as a single HTML file. **Download CSV** exports the selected experiment. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
+The [interactive report](https://ywy50.github.io/gust/) tracks the comparison as verified batches arrive. It calls the two revisions “old version” and “new version” and explains every term it uses. **Save this page for offline use** downloads the complete study as a single HTML file. **Download this test as CSV** exports the selected experiment. The [directory design](../designs/result-index.md) defines the behavior under test. The earlier experiment predicting a worker from the key is excluded from the new implementation's results.
 
 ## Automatic distribution under load
 
-Open [Caveats](https://ywy50.github.io/gust/?tab=caveats) for the traffic increase, the fraction compiled on workers, slower builds and the limits of earlier implementation measurements.
+Open [Costs and limits](https://ywy50.github.io/gust/?tab=caveats) for the traffic increase, the fraction compiled on workers, slower builds and the limits of earlier implementation measurements.
 
 The [sustained load pilot](https://ywy50.github.io/gust/?tab=sustained) is a separate experiment. Its [protocol](../designs/sustained-compilation.md) requires at least a quarter of new numbered programs from the four workers, with CPU overlap checked separately. The earlier sample below measured accepted actions.
 
