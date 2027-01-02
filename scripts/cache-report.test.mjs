@@ -135,7 +135,7 @@ test('each fewer-program comparison agrees with the underlying timing records',(
     assert.equal(Number(values[4]),run.result.remote);
     checked.add(file);
   }
-  assert.ok(checked.size>=6);
+  assert.ok(checked.size>=8);
 });
 test('count only workers busy in the same bounded interval as a saturated client',()=>{
   const raw=readFileSync('docs/reports/cache-discovery/observed-5-baseline.jsonl','utf8');
@@ -177,6 +177,10 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(elements['workload-note'].textContent,/258 typed fields/);
   assert.match(elements['load-times'].innerHTML,/13.79 s/);
   assert.equal(elements['workload-link'].href,'?tab=sustained&trial=3');
+  execute('?tab=sustained&trial=5');
+  assert.match(elements['busy-count'].innerHTML,/Old version.*13.*10/);
+  assert.match(elements['busy-count'].innerHTML,/New version.*13.*9/);
+  assert.match(elements['load-outcomes'].innerHTML,/4 of 64/);
   execute('?tab=sustained&trial=unknown');
   assert.equal(elements.workload.value,'1');
   assert.equal(elements['sustained-link'].ariaCurrent,'page');

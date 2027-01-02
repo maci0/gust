@@ -7,7 +7,7 @@ date: 2027-01-02
 
 # Do larger programs use more workers?
 
-**At 16 programs the client still compiled everything.** Adding fields to each program raised the average plain Zig cost from 23.28 to 183.45 CPU seconds. Both versions also compiled all 32 large programs locally. A more expensive compiler job can keep one slot busy longer. It does not make more independent jobs ready.
+**At 64 large programs, each version used four worker results.** Neither version used any at 16 or 32 programs. Making each program more expensive raised the average plain Zig cost at 16 programs from 23.28 to 183.45 CPU seconds. It kept each compiler busy longer without making more independent jobs ready.
 
 ## Results
 
@@ -21,8 +21,28 @@ These projects used fast release optimization. Each row gives seconds for one bu
 | 16 | 258 | [New](cache-discovery/observed-3-candidate.jsonl) | 13.620 | 14.326 | 13.663 | 13.897 | 0 |
 | 32 | 258 | [Old](cache-discovery/observed-4-baseline.jsonl) | 27.179 | 31.109 | 22.311 | 28.563 | 0 |
 | 32 | 258 | [New](cache-discovery/observed-4-candidate.jsonl) | 27.347 | 27.797 | 29.816 | 22.415 | 0 |
+| 64 | 258 | [Old](cache-discovery/observed-5-baseline.jsonl) | 47.421 | 46.550 | 47.953 | 44.725 | 4 |
+| 64 | 258 | [New](cache-discovery/observed-5-candidate.jsonl) | 49.970 | 46.358 | 45.671 | 47.585 | 4 |
 
-No worker compiler was observed in any of these six automatic builds. No job was reused. The new 32-program build exchanged 871 directory bytes without using a worker result. Timing varied in both directions even though all work finished locally. The observations do not establish a speedup.
+No worker compiler was observed in the six automatic builds of 16 or 32 programs. The new 32-program build exchanged 871 directory bytes without using a worker result. Timing varied in both directions even when all work finished locally.
+
+At 64 programs automatic placement took 6.73% less time on the old version and 4.19% more time on the new one. Both used 6.25% of programs from workers. Neither reached 25%. No job was reused. These are individual observations on shared machines.
+
+<details>
+<summary>Were all four workers active while the client was busy?</summary>
+
+Both builds recorded 13 seconds with at least 85% client CPU use by numbered compilers. The table counts how many workers used at least half a CPU during those same seconds.
+
+| Version | None | One | Two | Three | Four |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Old | 2 | 0 | 1 | 10 | 0 |
+| New | 4 | 0 | 9 | 0 | 0 |
+
+Observers saw the four workers compiling 3, 2, 1 and 1 programs on the old version. The build used 2, 1, 1 and 0 results respectively. The client finished first on the remaining three. The new version used every observed worker result, two each on workers 1 and 2. It recorded no compilation on workers 3 and 4. We cannot infer that they were connected and ready from process counts alone.
+
+The old and new versions had 7 and 16 late or partial samples respectively. Neither build recorded a full second meeting all five CPU requirements. See [the individual timelines](https://ywy50.github.io/gust/?tab=sustained&trial=5#load-traces) and [sampling limits](../designs/sustained-compilation.md#observer-evidence).
+
+</details>
 
 ## Four records in one compilation
 

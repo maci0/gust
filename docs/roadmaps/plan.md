@@ -147,6 +147,8 @@ The [32-program baseline](../reports/cache-discovery/observed-4-baseline.jsonl) 
 
 The 64-program plain Zig timings give a [target of 309 large programs](../designs/sustained-compilation.md#fewer-large-programs) for a similar CPU cost to the original 8,192. Preserve the measured difference between estimated and achieved CPU work.
 
+At [64 large programs](../reports/large-programs.md), both versions used four new worker results. The client passed the CPU requirement in 13 seconds on each version. No second satisfied all five machines. Keep the 100 pairs blocked while measuring the next workloads.
+
 [Fast release calibration](../reports/compilation-cost.md#calibration-for-fewer-large-programs) measured 1.959 CPU seconds per additional program with 64 extra fields and 11.063 with 256 extra fields on the X570 host. Retain the failed 1,024-field attempt.
 
 The [first timed pair](../reports/live-load.md) saw 90 and 80 programs on workers. The client finished first in 89 and 80 races respectively. Neither build met the simultaneous CPU requirement. Continue with the declared heavier programs. Keep the 100 new pairs separate.
