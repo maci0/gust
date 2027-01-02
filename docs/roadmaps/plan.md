@@ -145,6 +145,8 @@ At 16 programs with 64 extra fields, the [old version](../reports/cache-discover
 
 The [32-program baseline](../reports/cache-discovery/observed-4-baseline.jsonl) and [candidate](../reports/cache-discovery/observed-4-candidate.jsonl) both compiled all 38 jobs locally. The first sizing estimate had a negative intercept. Recalibrate at 64 programs with all controls.
 
+The 64-program plain Zig timings give a [target of 309 large programs](../designs/sustained-compilation.md#fewer-large-programs) for a similar CPU cost to the original 8,192. Preserve the measured difference between estimated and achieved CPU work.
+
 [Fast release calibration](../reports/compilation-cost.md#calibration-for-fewer-large-programs) measured 1.959 CPU seconds per additional program with 64 extra fields and 11.063 with 256 extra fields on the X570 host. Retain the failed 1,024-field attempt.
 
 The [first timed pair](../reports/live-load.md) saw 90 and 80 programs on workers. The client finished first in 89 and 80 races respectively. Neither build met the simultaneous CPU requirement. Continue with the declared heavier programs. Keep the 100 new pairs separate.

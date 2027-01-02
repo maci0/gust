@@ -85,6 +85,8 @@ Trial 4 measures the same large programs at 32, one per client slot, with the sa
 
 The measured means at 16 and 32 were 183.451 and 490.573 CPU seconds. The linear model gives 19.195 seconds per additional program with a physically impossible negative fixed cost of −123.671 seconds. Retain those measurements. Trial 5 doubles the width again to 64 programs and repeats all controls. That puts more ready work in the graph than the initial budget of 36 jobs. For the matched case, use total mean CPU time per program at 64, including overhead, and round the resulting count up. Compare the actual difference to the 4,961.595 CPU seconds of the 8,192-program reference.
 
+The [first](../reports/cache-discovery/observed-5-baseline.jsonl) and [second](../reports/cache-discovery/observed-5-candidate.jsonl) plain builds at 64 programs took 1,133.583 and 925.197 CPU seconds. Their mean of 1,029.390 divided by 64 gives 16.084 CPU seconds per program including overhead. Trial 7 therefore uses ceiling(4,961.595 / 16.084) = 309 large programs. Measure the actual cost ratio and leave both estimates visible. Trial 8 keeps 8,192 programs with 64 additional fields each to compare complexity at a fixed width. Both workloads use the same measurement controls as the earlier builds.
+
 ### Multiple records per program
 
 Give each program four independently typed JSON records, each with 256 distinct metric fields plus the seed and program number. Check every record against its own expected weighted sum. This is one compiler invocation per program. Compiling four programs that each parse one record would test a different graph.

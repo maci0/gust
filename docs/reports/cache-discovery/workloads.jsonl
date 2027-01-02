@@ -4,3 +4,5 @@
 {"trial":4,"size":32,"extra":256,"optimization":"fast"}
 {"trial":5,"size":64,"extra":256,"optimization":"fast"}
 {"trial":6,"size":16,"extra":256,"optimization":"fast","records":4}
+{"trial":7,"size":309,"extra":256,"optimization":"fast"}
+{"trial":8,"size":8192,"extra":64,"optimization":"small"}
