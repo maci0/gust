@@ -137,7 +137,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
-Include the [allocation experiment](../designs/large-fleets.md#allocation-under-load). Check for idle eligible workers as the initiator fills up. Measure the scheduler with demand below, at and above available capacity from two workers through one million.
+[Allocation with a full client](../reports/routing.md#automatic-allocation-with-a-full-client) checked the automatic scheduler with two through one million available workers. With enough ready work it used every slot. Above 256 workers, numeric enrollment left room for one overflow job. Keep the [bounded client and full fleet requirement](../designs/large-fleets.md#allocation-under-load) open.
 
 [First pilot placements](../reports/cache-discovery/sustained.jsonl) · [Original screening code](../../scripts/projectcheck/sustained_test.go). The first pilot omitted simultaneous CPU use. Its count-only procedure must never be used for the new measurements.
 
