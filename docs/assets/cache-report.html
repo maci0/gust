@@ -411,6 +411,11 @@ footer p{margin:0 0 6px}
   <p class="note">Elapsed seconds for each build. Shorter is faster. The project starts with no installed files each time. Zig’s global toolchain cache and the four worker stores stay in place.</p>
   <p><a id="rebuild-first" href="?tab=sustained">First build and historical timing</a> · <a id="rebuild-permalink" href="?tab=rebuilds">Link to this comparison</a></p>
  </section>
+ <section id="rebuild-pair" hidden>
+  <h2>Did discovery find more copies?</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Comparison of both versions"><table id="rebuild-compare" class="plain"></table></div>
+  <p class="note">Each version rebuilt the code from its own first build. These are single observations. Reusing a result saves compilation work, while finding and transferring that result has a cost.</p>
+ </section>
  <section id="rebuild-details" hidden>
   <h2>Where did the programs come from?</h2>
   <p id="rebuild-origin"></p>
@@ -541,6 +546,7 @@ footer p{margin:0 0 6px}
 
 <main id="caveats-view" class="wrap" hidden>
  <div id="study-costs"></div>
+ <section><h2>Finding files on a rebuild also uses the network</h2><p id="rebuild-cost"></p><a href="?tab=rebuilds">Compare worker hits and rebuild times</a></section>
  <section><h2>When the client and workers race</h2><p id="screen-cost"></p><p id="screen-directory"></p><a href="?tab=sustained#pilot-details">See the bigger builds and results from each worker</a></section>
  <section>
   <h2>Costs found in earlier tests</h2>

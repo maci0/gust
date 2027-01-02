@@ -1,3 +1,21 @@
+function rebuildPair(runs){
+  const pair=armNames.map(arm=>runs.find(r=>r.side===arm));
+  if(pair.some(run=>!run?.replay?.[2]?.verified))return [];
+  return pair.map(({result,replay})=>{
+    const r=replay[2].reuse;
+    return {remote:result.remote,recovered:r.same+r.other,hits:r.allHits,misses:r.misses,
+      seconds:replay[2].WallUS/1e6,bytes:r.action+r.directory};
+  });
+}
+
+if(page==='caveats'){
+  byId('rebuild-cost').textContent=data.loads.flatMap(({profile,runs})=>{
+    const [a,b]=rebuildPair(runs);
+    return a?['With '+fmt(profile.size)+' programs and empty client stores, accepted worker jobs and directory messages used '+
+      fmt(a.bytes)+' bytes before discovery and '+fmt(b.bytes)+' bytes with it.']:[];
+  }).join(' ')+' The network counts exclude connection setup and losing races.';
+}
+
 if(page==='rebuilds'){
   const el=id=>byId('rebuild-'+id);
   const available=data.loads.filter(l=>l.runs.some(r=>r.replay));
@@ -13,6 +31,17 @@ if(page==='rebuilds'){
   function display(){
     const {profile:{trial,size},runs}=available.find(l=>l.profile.trial===Number(project.value));
     const {side,result,replay=[]}=runs.find(r=>r.side===version.value);
+    const pair=rebuildPair(runs);
+    el('pair').hidden=!pair.length;
+    const compare=(name,show)=>[name,...pair.map(show)];
+    if(pair.length)el('compare').innerHTML=table('Automatic rebuild with an empty client Gust store.',
+      ['','Before discovery','With discovery'],[
+        compare('Original worker programs recovered',r=>fmt(r.recovered)+' of '+fmt(r.remote)),
+        compare('Cache hits across all jobs',r=>fmt(r.hits)+' of '+fmt(size+6)),
+        compare('Cache misses across all jobs',r=>fmt(r.misses)),
+        compare('Elapsed time',r=>fmt(r.seconds)+' s'),
+        compare('Accepted jobs and directory traffic',r=>fmt(r.bytes)+' B')
+      ]);
     el('first').href='?tab=sustained&trial='+trial;
     el('permalink').href='?tab=rebuilds&trial='+trial+'&version='+side;
     const [,local,fresh,clean]=replay;

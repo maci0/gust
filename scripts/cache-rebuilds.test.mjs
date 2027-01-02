@@ -70,6 +70,8 @@ test('the rebuild view shows two distinct cache states and exports every supplie
   assert.match(el('answer').textContent,/43 of 309.+43 of the 43.+43.37 s less.+339 ms/);
   assert.match(el('hits').innerHTML,/Empty client.+43.+272.+13.65%.+Retained client.+315.+100%/);
   assert.match(el('machines').innerHTML,/Worker 1.+Worker 4/);
+  assert.equal(el('pair').hidden,false);
+  assert.match(el('compare').innerHTML,/2 of 38.+43 of 43.+551,436 B.+603,816 B/);
   el('download').onclick();
   assert.equal(file,'gust-rebuild-7-candidate.csv');
   const rows=(await csv.text()).trim().split('\r\n').slice(1);
@@ -84,5 +86,6 @@ test('the rebuild view shows two distinct cache states and exports every supplie
   el('version').value='baseline';
   el('version').onchange();
   assert.match(el('permalink').href,/version=baseline/);
-  assert.doesNotMatch(el('answer').textContent,/43 of the 43/);
+  assert.match(el('answer').textContent,/2 of 309.+2 of the 38.+356 ms/);
+  assert.match(el('hits').innerHTML,/Empty client.+2.+313.+0.63%/);
 });

@@ -74,11 +74,14 @@ The [compiler timelines](https://ywy50.github.io/gust/?tab=sustained&trial=7#loa
 
 | Version | Plain Zig | Local compilation | Empty client Gust store | Retained client Gust store |
 | --- | ---: | ---: | ---: | ---: |
+| [Before discovery](cache-discovery/replay-7-baseline.jsonl) | 216.413 s | 225.278 s | 204.346 s | 0.356 s |
 | [With discovery](cache-discovery/replay-7-candidate.jsonl) | 225.855 s | 216.781 s | 173.406 s | 0.339 s |
 
-With an empty client, the four workers returned 14, 13, 9 and 7 cached programs through the directory. They also compiled 5, 5, 2 and 1 new results. The client compiled 253 programs, winning four races. The build took 43.37 seconds less than local compilation. This difference combines cache reuse, remote compilation and timing variation.
+Before discovery, workers 1 and 2 each returned one cached program on submission. That recovered 2 of the 38 programs workers originally supplied. Across 315 jobs there were 2 hits and 313 misses. The four workers supplied 10, 11, 9 and 8 newly compiled programs. The client compiled 269, winning nine races. The rebuild took 20.93 seconds less than its local control.
 
-Gust looked up 281 keys and made 43 result reads. None returned a missing record. Directory traffic was 58,751 bytes and accepted actions transferred 545,065 bytes. Deleting only the project's `.zig-cache` and `zig-out` after this build left every client result intact. The next build served all 315 jobs without asking any worker.
+With discovery and an empty client, the four workers returned 14, 13, 9 and 7 cached programs through the directory. They also compiled 5, 5, 2 and 1 new results. The client compiled 253 programs, winning four races. There were 43 hits and 272 misses. The build took 43.37 seconds less than its local control. These timing differences combine cache reuse, remote compilation and timing variation.
+
+Gust looked up 281 keys and made 43 result reads. None returned a missing record. Directory traffic was 58,751 bytes and accepted actions transferred 545,065 bytes. The combined 603,816 bytes exceeded the earlier version's 551,436 by 9.50%. This count excludes setup and losing races. Deleting only the project's `.zig-cache` and `zig-out` left every client result intact. Both versions then served all 315 jobs without asking any worker.
 
 Follow the [same-input procedure](worker-cache-discovery.md#rebuild-the-same-inputs) to reproduce these conditions. The global Zig cache and worker stores persisted. Each verified build used newly installed files and matched its own plain Zig reference.
 
