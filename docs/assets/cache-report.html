@@ -145,6 +145,13 @@ footer p{margin:0 0 6px}
   <div class="scroll" tabindex="0" role="region" aria-label="Elapsed time including baselines"><table id="load-times"></table></div>
   <p class="note">Each column uses new inputs. The old and new Gust versions differ in how they find cached results on workers. A dash means the measurement is pending. We compare times only after the outputs match plain Zig.</p>
   <div id="load-outcomes"></div>
+  <details id="load-accounting" hidden>
+   <summary>How much work was reused and how much data moved?</summary>
+   <div class="inside">
+    <div class="scroll" tabindex="0" role="region" aria-label="Jobs and traffic"><table id="load-transfers"></table></div>
+    <p>Every numbered program starts with new inputs. Only supporting jobs can be hits. Worker bytes count accepted requests and replies. Directory bytes count the separate search for existing results. Neither includes connection setup or discarded work.</p>
+   </div>
+  </details>
   <details id="load-traces">
    <summary>What was each machine doing, second by second?</summary>
    <div class="inside">

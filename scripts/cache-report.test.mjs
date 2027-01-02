@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {build,trialRows,placement,scaleTable,directoryTable,liveTimings} from './cache-report.mjs';
 import study from './cache-study.js';
+import {publishTiming} from './cache-collect.mjs';
 
 const sample=readFileSync('docs/reports/cache-discovery/fleet-baseline.jsonl','utf8')
   .trim().split('\n').slice(0,4).map(r=>JSON.parse(r));
@@ -54,6 +55,10 @@ test('retain the timing before verification and never compare missing or mismatc
   const parse=ev=>liveTimings(lines(ev),'baseline',8192,1);
   assert.equal(parse(events.slice(0,1)).rows[0].verified,false);
   const run=parse(events);
+  const collected=publishTiming(events,null,'baseline',8192,1);
+  assert.equal(collected,lines(events)+'\n');
+  assert.throws(()=>publishTiming(events.slice(0,1),null,'baseline',8192,1,collected),/replace/);
+  assert.throws(()=>publishTiming(events,{Controls:[]},'baseline',8192,1),/disagrees/);
   assert.ok(!run.result);
   assert.equal(run.rows[0].WallUS,284173201);
   assert.deepEqual(run.rows[0].seen,[8192,0,0,0,0]);
@@ -65,6 +70,25 @@ test('retain the timing before verification and never compare missing or mismatc
     a=>a[0].Windows[0].Machines.pop(),a=>a[0].Windows[0].Machines[0].path='private',
     a=>a[0].Windows[0].Machines[1].Peak=1,a=>a[0].Windows[0].Machines[0].Seen=[1,1]
   ]){
+    const copy=structuredClone(events);
+    change(copy);
+    assert.throws(()=>parse(copy));
+  }
+});
+test('the first automatic build ran work on four workers but used one of their results',()=>{
+  const events=readFileSync('docs/reports/cache-discovery/observed-1-baseline.jsonl','utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const parse=ev=>liveTimings(lines(ev),'baseline',8192,1);
+  const run=parse(events);
+  assert.deepEqual(run.rows.map(r=>r.WallUS),[284173201,278005174,277258596,260225151]);
+  const auto=run.rows[3];
+  assert.deepEqual(auto.seen,[8192,36,24,16,14]);
+  assert.deepEqual(run.result.wins,[36,23,16,14]);
+  assert.deepEqual(run.result.places,[8191,0,1,0,0]);
+  assert.equal(auto.allActive,3);
+  assert.equal(auto.overlap,0);
+  assert.equal(run.result.passes,false);
+  assert.equal(parse(events.slice(0,-1)).result,undefined);
+  for(const change of [a=>a.splice(2,2),a=>a[8].Overtaken[0]++,a=>a[8].WallUS++,a=>a[8].automatic.Mode='remote']){
     const copy=structuredClone(events);
     change(copy);
     assert.throws(()=>parse(copy));

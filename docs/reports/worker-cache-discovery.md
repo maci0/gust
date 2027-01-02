@@ -173,6 +173,15 @@ The [primary client](cache-discovery/fleet-baseline.jsonl) used an AMD Ryzen 9 7
 
 ## Publish each batch
 
+For the [8,192-program follow-up](https://ywy50.github.io/gust/?tab=sustained#measured-load), timings and verification are two separate records. Use the [importer](../../scripts/cache-collect.mjs) on the private study directory. It accepts only the expected numeric samples and route names, refuses changes to existing observations and cross-checks the final automatic trace against every earlier clock reading. While the pilot is running, pending routes stay blank. An incomplete timing never earns a speedup claim.
+
+```sh
+scripts/headless.sh node scripts/cache-collect.mjs .scratch/cache-study
+scripts/headless.sh node --test scripts/cache-*.test.mjs
+```
+
+### Original cache study
+
 Commit only complete, verified four-phase trials in [the public data directory](cache-discovery). The [Pages workflow](../../.github/workflows/pages.yml) rejects removal or replacement of prior observations and revision IDs. It [checks the pilot sequence, trial order, per-worker totals and actual distribution](../../scripts/cache-report.mjs) before building one self-contained page when report inputs land on main. Upload both arms in matching blocks of ten. The site keeps pilot data separate and labels fewer than 100 pairs as incomplete. Pull requests run the same checks without publishing. Only the finished HTML goes into the deployment. A failed check leaves the previous site online. Open the live site and compare the revision, trial counts and totals with Git after each deployment.
 
 Use [the two-worker view](https://ywy50.github.io/gust/#placement) to follow both object files back to the client. The [scale view](https://ywy50.github.io/gust/#scale) reads the numeric range measurements from the [scheduler report](routing.md#matching-with-simulated-enrollment). Neither view contributes a trial to the ordinary hit rate.

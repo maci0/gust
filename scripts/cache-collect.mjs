@@ -1,0 +1,49 @@
+// Import only complete journal entries. Validate the schema before writing
+// public data, even when a command has finished but output checking has not.
+import {readFileSync,existsSync,writeFileSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
+import {liveTimings} from './cache-report.mjs';
+
+function readLines(path){
+  const raw=readFileSync(path,'utf8');
+  if(!raw.endsWith('\n')) throw Error('Wait for the current observation to finish writing');
+  return raw.trimEnd().split('\n').map(line=>JSON.parse(line));
+}
+
+export function publishTiming(journal,complete,side,size,trial,prior=''){
+  const rows=journal.filter((_,i)=>i%2===0);
+  const events=journal.slice();
+  if(complete){
+    const {Controls,Windows,...placement}=complete;
+    if(Windows!==null||rows.length!==4||journal.length!==8||
+      !isDeepStrictEqual(Controls,rows.map(r=>({...r,Verified:true}))))
+      throw Error('The completed run disagrees with its timing records');
+    events.push(placement);
+  }
+  const text=events.map(v=>JSON.stringify(v)+'\n').join('');
+  liveTimings(text,side,size,trial);
+  if(!text.startsWith(prior)) throw Error('Refusing to replace earlier measurements');
+  return text;
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const dir=process.argv[2];
+  if(!dir) throw Error('Supply the private study directory');
+  const trial=1, size=8192;
+  const path=join(dir,'observed-'+trial+'.jsonl');
+  const done=readFileSync(path,'utf8')?readLines(path):[];
+  const arms=['baseline','candidate'];
+  if(done.length>2||done.some((r,i)=>r.automatic.Arm!==arms[i])) throw Error('Unexpected automatic results');
+  for(const [index,side] of arms.entries()){
+    const log=path+'.'+side+'.timings';
+    if(!existsSync(log)||!readFileSync(log,'utf8')) continue;
+    if(index>done.length) throw Error('Earlier arm incomplete');
+    const destination=join('docs/reports/cache-discovery','observed-'+trial+'-'+side+'.jsonl');
+    const prior=existsSync(destination)?readFileSync(destination,'utf8'):'';
+    const text=publishTiming(readLines(log),done[index],side,size,trial,prior);
+    if(text!==prior) writeFileSync(destination,text);
+    console.log(side,text.split('\n').length-1,'validated records');
+  }
+}
