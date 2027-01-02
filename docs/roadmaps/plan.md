@@ -137,6 +137,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
+Include the current architecture and scheduling examples in automated checks whenever their implementation, CLI, configuration, trace or example inputs change. Keep the [interactive report](https://ywy50.github.io/gust/) readable from overview to detail and historical results tied to their revisions.
+
 [Test the same code again](../designs/sustained-compilation.md#rebuilds-after-distributed-compilation) on both versions after each of trials 7 and 8. Compare local-only recompilation, an empty client with retained worker stores and an empty Zig project cache with retained local Gust results. Tie each worker hit back to the initial supplier and show costs, misses and elapsed time in the report.
 
 [Trial 6](../reports/large-programs.md#four-records-in-one-compilation) measured 16 programs with 1,024 metrics each. Mean plain CPU time was 702.71 seconds. Neither version requested a worker. Continue with the cost-matched wider build.
