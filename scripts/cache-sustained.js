@@ -63,7 +63,15 @@ function showLiveLoad(runs){
     ready.length===1?'One version has a verified comparison. The second is pending.':
     ready.every(r=>r.rows[3].WallUS<r.rows[2].WallUS)?'Both builds finished sooner with workers in this pair.':
     ready.every(r=>r.rows[3].WallUS>=r.rows[2].WallUS)?'Neither build finished sooner with workers in this pair.':'The two versions gave different results in this pair.';
-  byId('load-outcomes').innerHTML=ready.map(compare).join('');
+  byId('load-outcomes').innerHTML=ready.map(run=>{
+    const r=run.result,a=run.rows[3];
+    const compiles=a.seen.slice(1).reduce((n,v)=>n+v,0);
+    const races=r.wins.reduce((n,v)=>n+v,0);
+    return compare(run)+'<p>We saw workers compiling '+fmt(compiles)+' programs across the four machines. The client finished first in '+fmt(races)+' recorded races. All five machines met the CPU requirement together for '+fmt(a.overlap)+' of '+fmt(a.seconds)+' full seconds.</p>';
+  }).join('');
+  byId('load-accounting').hidden=!ready.length;
+  byId('load-transfers').innerHTML=table('Whole automatic build, including the six supporting jobs.',
+    ['Version','Hits','Misses','Worker bytes','Directory bytes'],ready.map(({side,result:r})=>[labels[side],fmt(r.hits),fmt(r.misses),fmt(r.action),fmt(r.directory)]));
   byId('load-times').innerHTML=table('Elapsed time for one build. Each version uses the same code for all four rows.',
     ['How the project was built','Old version','New version'],tools.map((name,i)=>[name,...armNames.map(arm=>timing(runs.find(r=>r.side===arm)?.rows[i]))]));
   byId('load-resources').innerHTML=table('Client CPU includes child processes. Peak memory is the largest reported resident set.',
