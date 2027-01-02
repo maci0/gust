@@ -32,6 +32,20 @@ The [earlier study](../reports/worker-cache-discovery.md#where-the-work-ran) com
 
 ### How to read the evidence
 
+### Measured baselines
+
+The [old pilot](../reports/sustained-compilation.md) discarded plain Zig timings. They cannot be reconstructed from its Gust timings. Remeasure from the start. Use the same Zig 0.17.1 tool and optimization on a new checkout with new project and Gust caches for every route. Retain the shared global Zig cache and enrolled workers' stores. Run sequentially on the same initiator. Capture command time before checking files. Store verification separately. Check the installed bytes and all program exits against plain Zig. Record any incompatibility of a historical version.
+
+| Comparison | Question |
+| --- | --- |
+| Plain Zig and [03b9bde](https://github.com/ywy50/gust/commit/03b9bdea11bb2672c3e779efd9ae6751a252966c) | What is the cost without Gust and on the last Gust version before distributed compilation? |
+| Local-only and automatic on each of [e84b960](https://github.com/ywy50/gust/commit/e84b9606fcc71e968751a863264f1da10906c3da) and [4b3a397](https://github.com/ywy50/gust/commit/4b3a39732bab0bec256472e16266194f8c478abd) | How much time did distribution save on the same revision and identical inputs? |
+| Automatic on the two discovery revisions | How does discovery change placement and traffic with equivalent, distinct input keys? |
+
+For each version's inputs, time plain Zig, historical Gust, local-only Gust and then automatic Gust. Use the historical binary only on the client. Never prime worker caches with any reference run. Keep the plain reference and local controls separate from the automatic qualification checks. Report baseline elapsed divided by automatic elapsed. One observation measures one build and cannot establish a typical speedup. A missing or unverified baseline blocks a speed claim, never the collection of other measurements.
+
+### Observer evidence
+
 Track client saturation and allocation separately. For each worker report jobs won, observed compilations and jobs that the client finished first. Check for ready work waiting when all local slots are occupied. The separate [allocation experiment](large-fleets.md#allocation-under-load) measures whether ready jobs reach available machines as the fleet grows.
 
 Count CPU time for the trial's numbered Zig compiler processes. Identify each process by process ID and start time. Compare samples using elapsed monotonic time, with request and reply bounds for alignment. Count only work attributable to the same one-second window on the controller. Sampling can miss short jobs and partial lifetimes. Report those limits and keep uncertain time out of the qualifying count. Reject a missing observer or a trace that disagrees with output verification.
