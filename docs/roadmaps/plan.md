@@ -138,6 +138,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
+[Pages maintenance](../cookbook/documentation.md#keep-github-pages-current) now checks [affected views](../../scripts/cache-freshness.mjs) and compares the routing example with [real scheduler decisions](../../internal/fleet/pages_test.go) on every PR and publication. Keep historical results tied to their revisions.
+
 [Test the same code again](../designs/sustained-compilation.md#rebuilds-after-distributed-compilation) on both versions after each of trials 7 and 8. Compare local-only recompilation, an empty client with retained worker stores and an empty Zig project cache with retained local Gust results. Tie each worker hit back to the initial supplier and show costs, misses and elapsed time in the report.
 
 [Trial 7](../reports/large-programs.md#similar-total-compiler-work) used 38 and 43 results from workers on 309 larger programs. Total plain Zig CPU cost was within 1% of 8,192 small programs. Only 3 and 1 seconds passed all five CPU checks. Proceed to the rebuild and 8,192 heavier programs.
