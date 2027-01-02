@@ -2,3 +2,4 @@
 {"trial":2,"size":16,"extra":64,"optimization":"fast"}
 {"trial":3,"size":16,"extra":256,"optimization":"fast"}
 {"trial":4,"size":32,"extra":256,"optimization":"fast"}
+{"trial":5,"size":64,"extra":256,"optimization":"fast"}
