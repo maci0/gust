@@ -101,11 +101,13 @@ flowchart LR
 
 Zig runs the build and invokes Gust's shim for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers). Gust checks each request's dependencies. A verified client hit needs no network. By default, local CPUs take misses first. Zig runs tests and programs on the client.
 
-<a name="how-distributed-compilation-works"></a>
+**Which machine supplies an unchanged result?** Each worker keeps its own cache. Removing a client's cache leaves those copies intact. Gust checks the client first. On a miss it can look up which worker already holds the exact result. The worker sends back the file, and the client verifies it. Neither machine needs to compile that job again.
 
-**Which machine supplies an unchanged result?** Each worker keeps its own cache. Removing a client's cache leaves those copies intact. Gust checks the client first. On a miss it can look up which worker already holds the exact result and fetch it without compiling. When the SSH gateway is disconnected, automatic scheduling can use a free client slot immediately. It does not always contact a worker first. Once connected, Gust can check known copies before scheduling a new compile.
+When the SSH gateway is disconnected, automatic scheduling can use a free client slot immediately. Once connected, Gust can check known copies before scheduling a new compile.
 
 If no usable copy is found, Gust can compile on an available client slot or send work to a worker. A free client slot can race a pending worker request. More worker copies give a later build more opportunities for reuse. The [measurements](docs/reports/worker-cache-discovery.md) show why transfer time matters too.
+
+<a name="how-distributed-compilation-works"></a>
 
 **Two workers can compile parts of the same program at the same time.** Each worker returns an **object file** (`.o`) containing machine code for its part. Your machine verifies both files, then Zig links them with `main.zig` to make one executable, `calc`.
 
