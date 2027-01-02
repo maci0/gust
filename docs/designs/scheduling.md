@@ -106,6 +106,14 @@ When no explicit `-j` is passed and `local_slots + workers > CPUs`, Gust passes 
 
 Rule 3 eliminates tail latency from slow workers or large downloads without predictive models: idle local slots repeat in-flight remote actions (strictly lower priority than new queued actions), cancelling the loser and publishing only one result (the loser's busy session is dropped rather than returned to the keeper).
 
+### Show one build on GitHub Pages
+
+Use the [calculator](../research/zig-and-scheduling.md#one-calculator-build) as an illustration. Show the complete graph at rest and let readers play, pause, step or reset it. Keep both independent objects visible as they return to the client for verification and linking. Show the program's output as a separate run. Make the controls keyboard accessible and skip movement with reduced motion.
+
+Offer three placements for uncached jobs. Start with the guide's explicit worker route, two ready workers and one slot each. Show an automatic example with one available client slot and a worker that finishes the overflow job first. Keep both jobs on the client in local mode. An edit to addition keeps the client's multiplication object and changes the output. Switching settings updates the paths and explanation together. Keep simulated steps separate from measurements and never infer durations from playback.
+
+Test the built offline page against the sources, placement check and route settings. Exercise playback and route changes, check phone and desktop layouts and verify the deployed link.
+
 ## Settings
 
 `GUST_ROUTE` (`auto` default, `remote`, `local`), `GUST_LOCAL_JOBS` (positive integer), and `--local`. Overtaken `local` trace events record the reason (e.g., `finished before gust-2`).
