@@ -139,6 +139,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 Retain [all timing baselines](../designs/sustained-compilation.md#measured-baselines) from the start. Check the runner and publication path for a missing baseline even when compilation itself succeeds.
 
+**Live follow-up in progress.** [First 8,192-program timings and CPU samples](../reports/cache-discovery/observed-1-baseline.jsonl) · [Measurement runner](../../scripts/projectcheck/instrumented_test.go). The first two records are the plain Zig timing and verification. Each further build appends a timing before its output check.
+
 [Allocation with a full client](../reports/routing.md#automatic-allocation-with-a-full-client) checked the automatic scheduler with two through one million available workers. With enough ready work it used every slot. Above 256 workers, numeric enrollment left room for one overflow job. Keep the [bounded client and full fleet requirement](../designs/large-fleets.md#allocation-under-load) open.
 
 [First pilot placements](../reports/cache-discovery/sustained.jsonl) · [Original screening code](../../scripts/projectcheck/sustained_test.go). The first pilot omitted simultaneous CPU use. Its count-only procedure must never be used for the new measurements.
