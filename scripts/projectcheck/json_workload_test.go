@@ -19,8 +19,15 @@ func writeJSONPrograms(root string, size int, seed uint64) error {
 }
 
 func writeTypedPrograms(root string, size int, seed uint64, fields int) error {
-	if fields < 0 {
+	return writeRecords(root, size, seed, fields, 1)
+}
+
+func writeRecords(root string, size int, seed uint64, fields, records int) error {
+	if fields < 0 || records < 1 || records > 1 && fields == 0 {
 		return fmt.Errorf("invalid JSON field count")
+	}
+	if records > 1 {
+		return writeRecordGroups(root, size, seed, fields, records)
 	}
 	var types, checks strings.Builder
 	if fields > 0 {
@@ -64,6 +71,65 @@ pub fn main() u8 {
 	return nil
 }
 
+func writeRecordGroups(root string, size int, seed uint64, fields, records int) error {
+	for i := range size {
+		_, body, found := strings.Cut(part(i, seed, false), "pub fn main() u8 { return ")
+		if !found {
+			return fmt.Errorf("invalid program %d", i)
+		}
+		var source strings.Builder
+		fmt.Fprintf(&source, "const std = @import(\"std\");\npub fn main() u8 {\n    var buffer: [%d]u8 = undefined;\n", 8192+64*fields)
+		for group := range records {
+			var input, checks strings.Builder
+			fmt.Fprintf(&input, `{"seed":%d,"part":%d`, seed, i)
+			source.WriteString("    {\n        const Record = struct { seed: u64, part: u64,")
+			sum := seed + uint64(i)
+			for k := range fields {
+				j := group*fields + k
+				value := (seed+uint64(i))%97 + uint64(j+1)*uint64(i+1)
+				sum += value * uint64(j+1)
+				fmt.Fprintf(&source, " metric%d: u64,", j)
+				fmt.Fprintf(&input, `,"metric%d":%d`, j, value)
+				fmt.Fprintf(&checks, "        total +%%= data.value.metric%d *%% %d;\n", j, j+1)
+			}
+			fmt.Fprintf(&source, ` };
+        var arena = std.heap.FixedBufferAllocator.init(&buffer);
+        const data = std.json.parseFromSlice(Record, arena.allocator(), %q, .{}) catch return 255;
+        defer data.deinit();
+        var total = data.value.seed +%% data.value.part;
+%s        if (total != %d) return 254;
+`, input.String()+"}", checks.String(), sum)
+			if group == records-1 {
+				expr := fmt.Sprintf("(seed +%% %d)", i)
+				fmt.Fprintf(&source, "        return %s", strings.Replace(body, expr, "(data.value.seed +% data.value.part)", 1))
+			} else {
+				source.WriteString("    }\n")
+			}
+		}
+		source.WriteString("}\n")
+		if err := write(root, fmt.Sprintf("part%d.zig", i), source.String()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestRecordGroups(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeRecords(dir, 1, 97, 2, 4); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "part0.zig"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	if strings.Count(src, "parseFromSlice") != 4 || strings.Count(src, "return 254") != 4 ||
+		!strings.Contains(src, "total != 210") || !strings.Contains(src, "metric7") || !strings.Contains(src, `@import("generated")`) {
+		t.Fatal("record validation missing")
+	}
+}
+
 var calibrate = flag.Bool("calibrate-load", false, "measure single-machine cost for the typed JSON fixture")
 
 func loadArgs(mode string) ([]string, error) {
@@ -102,7 +168,7 @@ func TestCalibrateLoad(t *testing.T) {
 	if _, err = generate(ctx, s.dir, zig, s.env, s.size, s.seed); err != nil {
 		t.Fatal(err)
 	}
-	if err = writeTypedPrograms(s.dir, s.size, s.seed, *liveFields); err != nil {
+	if err = writeRecords(s.dir, s.size, s.seed, *liveFields, *liveRecords); err != nil {
 		t.Fatal(err)
 	}
 	var total int64
@@ -126,12 +192,12 @@ func TestCalibrateLoad(t *testing.T) {
 	}
 	o := resourceSample(1, s.seed, "plain", duration, cmd.ProcessState)
 	if encErr := json.NewEncoder(os.Stdout).Encode(struct {
-		Fields, Programs                            int
+		Fields, Programs, Records                   int
 		Optimization                                string
 		Bytes                                       int64
 		Exit                                        int
 		WallUS, CPUUS, PeakKiB, InBlocks, OutBlocks int64
-	}{*liveFields, s.size, *liveOptimization, total, cmd.ProcessState.ExitCode(), o.WallUS, o.CPUUS, o.PeakKiB, o.InBlocks, o.OutBlocks}); encErr != nil {
+	}{*liveFields, s.size, *liveRecords, *liveOptimization, total, cmd.ProcessState.ExitCode(), o.WallUS, o.CPUUS, o.PeakKiB, o.InBlocks, o.OutBlocks}); encErr != nil {
 		t.Fatal(encErr)
 	}
 	if err != nil {

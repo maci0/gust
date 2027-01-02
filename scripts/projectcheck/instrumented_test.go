@@ -24,6 +24,7 @@ import (
 var liveRoot = flag.String("live-load", "", "private instrumented study directory")
 var liveSize = flag.Int("live-programs", 8192, "numbered program count in one Zig build")
 var liveFields = flag.Int("live-fields", 0, "additional typed JSON fields in each program")
+var liveRecords = flag.Int("live-records", 1, "distinct typed JSON records in each program")
 var liveOptimization = flag.String("live-optimization", "small", "Zig optimization for the whole measured comparison (small or fast)")
 var liveTrial = flag.Int("live-trial", 1, "new workload number for this pair")
 var probeOnly = flag.Bool("probe-only", false, "check the five observers without building")
@@ -361,6 +362,7 @@ type loadProfile struct {
 	Size         int    `json:"size"`
 	Extra        int    `json:"extra"`
 	Optimization string `json:"optimization"`
+	Records      int    `json:"records"`
 }
 
 func declaredLoad(in io.Reader, want loadProfile) error {
@@ -368,7 +370,7 @@ func declaredLoad(in io.Reader, want loadProfile) error {
 	d.DisallowUnknownFields()
 	found := false
 	for n := 1; ; n++ {
-		var got loadProfile
+		got := loadProfile{Records: 1}
 		err := d.Decode(&got)
 		if err == io.EOF {
 			break
@@ -376,7 +378,7 @@ func declaredLoad(in io.Reader, want loadProfile) error {
 		if err != nil {
 			return err
 		}
-		if got.Trial != n || got.Size <= 0 || got.Extra < 0 {
+		if got.Trial != n || got.Size <= 0 || got.Extra < 0 || got.Records < 1 || got.Records > 1 && got.Extra == 0 {
 			return fmt.Errorf("invalid workload %d", n)
 		}
 		if _, err := loadArgs(got.Optimization); err != nil {
@@ -394,12 +396,12 @@ func declaredLoad(in io.Reader, want loadProfile) error {
 
 func TestDeclaredLoad(t *testing.T) {
 	const source = `{"trial":1,"size":16,"extra":64,"optimization":"fast"}`
-	for _, p := range []loadProfile{{2, 16, 64, "fast"}, {1, 17, 64, "fast"}, {1, 16, 0, "fast"}, {1, 16, 64, "small"}} {
+	for _, p := range []loadProfile{{2, 16, 64, "fast", 1}, {1, 17, 64, "fast", 1}, {1, 16, 0, "fast", 1}, {1, 16, 64, "small", 1}, {1, 16, 64, "fast", 4}} {
 		if declaredLoad(strings.NewReader(source), p) == nil {
 			t.Fatal("accepted changed workload", p)
 		}
 	}
-	p := loadProfile{1, 16, 64, "fast"}
+	p := loadProfile{1, 16, 64, "fast", 1}
 	if err := declaredLoad(strings.NewReader(source), p); err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +422,7 @@ func TestInstrumentedLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer manifest.Close()
-	if err := declaredLoad(manifest, loadProfile{*liveTrial, *liveSize, *liveFields, *liveOptimization}); err != nil {
+	if err := declaredLoad(manifest, loadProfile{*liveTrial, *liveSize, *liveFields, *liveOptimization, *liveRecords}); err != nil {
 		t.Fatal(err)
 	}
 	root, err := filepath.Abs(*liveRoot)
@@ -468,6 +470,9 @@ func TestInstrumentedLoad(t *testing.T) {
 		}
 		if *liveOptimization == "fast" {
 			workload += "-fast"
+		}
+		if *liveRecords > 1 {
+			workload += fmt.Sprintf("-x%d", *liveRecords)
 		}
 		e := automaticEvidence{Arm: side, Mode: "default", Programs: *liveSize, Workload: workload, Pilot: true}
 		seed := uint64(800000000 + 211*(*liveTrial-1) + 97*j)

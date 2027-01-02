@@ -137,7 +137,17 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
+The [four-record calibration](../reports/large-programs.md#four-records-in-one-compilation) measured 38.06 extra CPU seconds for one additional program. Run [trial 6](../designs/sustained-compilation.md#multiple-records-per-program) at 16 programs with all timing controls.
+
 Run [fewer large programs](../designs/sustained-compilation.md#fewer-large-programs) independently of the many-program workload. Preserve the 16-program result even if all work fits locally. Size the second case from measured plain Zig CPU seconds and compare actual work, timing, worker CPU and accepted results.
+
+At 16 programs with 64 extra fields, the [old version](../reports/cache-discovery/observed-2-baseline.jsonl) and the [new version](../reports/cache-discovery/observed-2-candidate.jsonl) both used zero workers. Measure the 256-field extension at 16 and 32 programs, then size the overflow case from both plain Zig timings.
+
+The [32-program baseline](../reports/cache-discovery/observed-4-baseline.jsonl) and [candidate](../reports/cache-discovery/observed-4-candidate.jsonl) both compiled all 38 jobs locally. The first sizing estimate had a negative intercept. Recalibrate at 64 programs with all controls.
+
+The 64-program plain Zig timings give a [target of 309 large programs](../designs/sustained-compilation.md#fewer-large-programs) for a similar CPU cost to the original 8,192. Preserve the measured difference between estimated and achieved CPU work.
+
+At [64 large programs](../reports/large-programs.md), both versions used four new worker results. The client passed the CPU requirement in 13 seconds on each version. No second satisfied all five machines. Keep the 100 pairs blocked while measuring the next workloads.
 
 [Fast release calibration](../reports/compilation-cost.md#calibration-for-fewer-large-programs) measured 1.959 CPU seconds per additional program with 64 extra fields and 11.063 with 256 extra fields on the X570 host. Retain the failed 1,024-field attempt.
 

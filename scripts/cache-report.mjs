@@ -54,6 +54,7 @@ function machineSummary(r,size){
   const seen=Array.from({length:5},()=>new Set());
   let overlap=0, late=0, first=-1, last=-1, allActive=0, clientBusy=0, allSlots=0;
   const ticks=[0,0,0,0,0], peaks=[0,0,0,0,0], samples=[];
+  const whileBusy=[0,0,0,0,0],busyByWorker=[0,0,0,0];
   if(!Array.isArray(r.Windows)||!r.Windows.length) throw Error('Missing processor data');
   for(const [index,w] of r.Windows.entries()){
     const start=index*1e6,end=start+1e6;
@@ -85,14 +86,21 @@ function machineSummary(r,size){
     if(bounded&&active.every(n=>n>0))allActive++;
     if(w.Machines[0].Full) allSlots++;
     const saturated=bounded&&active[0]>=2720;
-    if(saturated)clientBusy++;
+    if(saturated){
+      clientBusy++;
+      let workers=0;
+      for(let i=1;i<5;i++){
+        if(active[i]>=50){busyByWorker[i-1]++;workers++}
+      }
+      whileBusy[workers]++;
+    }
     const busy=saturated&&active.slice(1).every(n=>n>=50);
     if(busy)overlap++;
     samples.push({active,extra,peak,bounded,busy});
   }
   if(!seen[0].size || r.Windows.length<Math.floor(r.WallUS/1e6)) throw Error('Incomplete compiler trace');
   const seconds=Math.max(0,Math.min(last+1,Math.floor(r.WallUS/1e6))-first);
-  return {ticks,peaks,seen:seen.map(s=>s.size),seconds,overlap,allActive,late,clientBusy,allSlots,samples};
+  return {ticks,peaks,seen:seen.map(s=>s.size),seconds,overlap,allActive,late,clientBusy,allSlots,whileBusy,busyByWorker,samples};
 }
 
 export function liveTimings(text,side,size,trial,workload='json'){
@@ -136,11 +144,13 @@ export function liveTimings(text,side,size,trial,workload='json'){
 export function loadProfiles(text){
   return text.trim().split('\n').map((line,index)=>{
     const profile=JSON.parse(line);
-    const {trial,size,extra,optimization}=profile;
-    if(!exactKeys(profile,['trial','size','extra','optimization'])||
+    const {trial,size,extra,optimization,records=1}=profile;
+    const keys=['trial','size','extra','optimization'];
+    if(Object.hasOwn(profile,'records'))keys.push('records');
+    if(!exactKeys(profile,keys)||!count(records)||!records||(records>1&&!extra)||
         trial!==index+1||!count(size)||!size||!count(extra)||!['small','fast'].includes(optimization))
       throw Error('Invalid live workload '+(index+1));
-    return {...profile,workload:'json'+(extra?'-'+extra:'')+(optimization==='fast'?'-fast':''),
+    return {...profile,records,workload:'json'+(extra?'-'+extra:'')+(optimization==='fast'?'-fast':'')+(records===1?'':'-x'+records),
       order:trial%2===1?arms:[...arms].reverse()};
   });
 }

@@ -14,6 +14,7 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 
 | Requirement | Home |
 | --- | --- |
+| Run even heavier programs after the 256-field test. Verify the increase in compiler work and keep the number of programs, the amount of code and the scheduling settings explicit. | [Larger records](designs/sustained-compilation.md#multiple-records-per-program) |
 | Test fewer, individually expensive programs as a separate workload. Include a small project and enough heavy jobs to overflow the initiator. Compare against the many-program study at similar measured compilation cost. Preserve all timings, compiler use and placements. | [Fewer large programs](designs/sustained-compilation.md#fewer-large-programs) |
 | Retain plain Zig timings from the first run, rebuild historical baselines from the exact Git revisions and compare with the same Gust build running locally and automatically. Preserve failures. Vary compilation cost and program count independently. | [Measured baselines](designs/sustained-compilation.md#measured-baselines) |
 | When the build initiator fills its local slots, automatic scheduling must use the spare capacity of every eligible worker for independent ready jobs. Measure submitted work, idle eligible capacity, allocation, actual compilation and accepted results separately. Keep the architecture independent of fleet size from two through 1,000, 10,000, 100,000, one million and beyond. | [Allocation under load](designs/large-fleets.md#allocation-under-load) |

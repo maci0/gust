@@ -207,7 +207,7 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 		_, err = generate(ctx, s.dir, zig, env, s.size, seed)
 		must(err)
 		if detail != nil {
-			must(writeTypedPrograms(s.dir, s.size, seed, *liveFields))
+			must(writeRecords(s.dir, s.size, seed, *liveFields, *liveRecords))
 		} else {
 			must(writeJSONPrograms(s.dir, s.size, seed))
 		}

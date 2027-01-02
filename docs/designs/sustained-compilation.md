@@ -81,6 +81,24 @@ Compare the fraction of programs used from each worker, CPU activity together, c
 
 The [cost calibration](../reports/compilation-cost.md#calibration-for-fewer-large-programs) showed that the first 66-field choice was still relatively inexpensive. Keep that 16-program control. Also run 16 programs with 256 additional fields. Use that heavier shape to size the overflow case. The peak observed in calibration was 635,168 KiB. With 32 local slots that projects to about 19.4 GiB before other processes. Use a 26 GiB headless scope for all routes in the 256-field comparison while keeping the 3,500-task limit. Check available memory before launch. Preserve ordinary compiler parallelism. This changes the safety limit for this separate workload only.
 
+Trial 4 measures the same large programs at 32, one per client slot, with the same six supporting jobs. This is the second calibration width on the actual client. Keep the complete set of controls and observations, including any brief spillover from supporting jobs. Estimate incremental cost from the difference between the mean plain CPU times at 32 and 16, divided by 16. Subtract the implied fixed CPU cost from the two-field 8,192-program mean, divide by the incremental cost and round up. Use at least 48 programs for the overflow case. Compare measured costs after the run.
+
+The measured means at 16 and 32 were 183.451 and 490.573 CPU seconds. The linear model gives 19.195 seconds per additional program with a physically impossible negative fixed cost of −123.671 seconds. Retain those measurements. Trial 5 doubles the width again to 64 programs and repeats all controls. That puts more ready work in the graph than the initial budget of 36 jobs. For the matched case, use total mean CPU time per program at 64, including overhead, and round the resulting count up. Compare the actual difference to the 4,961.595 CPU seconds of the 8,192-program reference.
+
+The [first](../reports/cache-discovery/observed-5-baseline.jsonl) and [second](../reports/cache-discovery/observed-5-candidate.jsonl) plain builds at 64 programs took 1,133.583 and 925.197 CPU seconds. Their mean of 1,029.390 divided by 64 gives 16.084 CPU seconds per program including overhead. Trial 7 therefore uses ceiling(4,961.595 / 16.084) = 309 large programs. Measure the actual cost ratio and leave both estimates visible. Trial 8 keeps 8,192 programs with 64 additional fields each to compare complexity at a fixed width. Both workloads use the same measurement controls as the earlier builds.
+
+### Multiple records per program
+
+Give each program four independently typed JSON records, each with 256 distinct metric fields plus the seed and program number. Check every record against its own expected weighted sum. This is one compiler invocation per program. Compiling four programs that each parse one record would test a different graph.
+
+Calibrate one and two programs on the X570 host using fast release optimization. Compare incremental CPU seconds and source bytes with the single 256-field record. If the calibration succeeds, measure a small project using all four timing controls and five observers. Choose the width from peak compiler memory with room for supporting jobs. Keep a 26 GiB scope on the initiator and do not throttle the scheduler or overcommit the host. Keep the failed flat-record attempt in the report. Increase the work per invocation if the CPU cost does not rise.
+
+The two calibration builds succeeded. The highest observed peak was 943,916 KiB. Sixteen compilers at that peak would use about 14.4 GiB, leaving room for the rest of the build inside the 26 GiB scope. Trial 6 keeps the same 16-program width as the single-record comparisons. It changes only the record count from the 256-field case.
+
+```sh
+GUST_HEADLESS_MEMORY=26G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 3h -count=1 -v -run '^TestInstrumentedLoad$' ./scripts/projectcheck -args -live-load="$PWD/.scratch/cache-study" -live-trial=6 -live-programs=16 -live-fields=256 -live-records=4 -live-optimization=fast
+```
+
 ### Original pilot, retained for reproduction only
 
 The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.
