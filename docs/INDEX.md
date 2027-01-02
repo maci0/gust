@@ -173,6 +173,8 @@ Primary-source notes with dates and takeaways for Gust.
 
 ## Reports
 
+- [How much of a 4,096-program build reached four live workers?](reports/sustained-compilation.md)
+
 - [C3 program cache and live object parity](reports/c3.md)
 - [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md) · [Stock unshare loopback](reports/rebrew.md#stock-unshare-loopback)
 - [Gradle, Maven and sbt cache restores](reports/jvm-builds.md)
