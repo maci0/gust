@@ -106,6 +106,53 @@ details[open]>summary{font-size:1.15rem}
 footer{border-top:1px solid var(--line);margin-top:20px;padding:20px 0 48px;color:var(--muted);font-size:.94rem}
 footer p{margin:0 0 6px}
 .revs{display:flex;flex-wrap:wrap;gap:4px 20px}
+
+#routing-view code{overflow-wrap:anywhere}
+.routing-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin:0 0 20px}
+.routing-settings label{color:var(--muted);font-size:.91rem}
+.routing-settings select{display:block;width:100%;color:var(--ink);margin-top:4px;padding:8px}
+.routing-settings select:disabled{background:var(--soft);cursor:default;color:var(--muted)}
+#routing-path{display:flex;gap:26px;padding:0;list-style:none;margin:12px 0 16px}
+#routing-path li{flex:1;position:relative;min-width:0;--tone:#255792;--wash:#eef5fe}
+#routing-path .holder{--tone:#076954;--wash:#e9f6f3}
+#routing-path .directory{--tone:#63448a;--wash:#f4effa}
+#routing-path button{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;height:100%;padding:12px 2px;background:var(--wash);color:var(--tone);border:2px solid transparent;font-size:.9rem;line-height:1.35}
+#routing-path button:hover{border-color:currentColor}
+#routing-path b{color:var(--ink)}
+#routing-path [aria-current=step]{border-color:currentColor;box-shadow:0 0 0 2px #fff,0 0 0 3px currentColor}
+#routing-path li:has([aria-current=step])~li button{background:var(--soft);color:var(--muted)}
+.routing-arrow{position:absolute;width:22px;top:calc(50% - 6px);right:calc(100% + 2px);color:var(--muted)}
+.routing-arrow circle{visibility:hidden}
+#routing-path [aria-current=step]+svg{color:var(--tone)}
+@media(prefers-reduced-motion:no-preference){
+ #routing-path [aria-current=step]+svg circle{visibility:visible;animation:send-object .9s ease-in-out both}
+ @keyframes send-object{from{transform:translateX(0)}to{transform:translateX(14px)}}
+}
+.routing-playback{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.routing-playback button{padding:6px 12px}
+#routing-play{min-width:5em;background:var(--ink);color:white;border-color:var(--ink)}
+#routing-current{font-weight:700}
+#routing-caption{min-height:5em}
+.routing-command{background:var(--soft);padding:12px 14px;border-left:3px solid var(--client);margin-bottom:10px;font-size:.95rem;text-wrap:balance}
+@media(max-width:760px){
+ header:has(~#routing-view:not([hidden])) .title{padding-top:20px;padding-bottom:8px}
+ header:has(~#routing-view:not([hidden])) #subtitle{font-size:1rem;line-height:1.5}
+ #routing-view .note{line-height:1.5}
+ #routing-outcome{font-size:1.22rem}
+ .routing-settings{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .routing-settings select{font-size:.9rem;padding:8px 3px}
+ #routing-path{flex-direction:column;gap:17px}
+ #routing-path button{flex-direction:row;gap:10px;padding:8px 12px;font-size:1rem}
+ #routing-path b{margin-left:auto}
+ .routing-arrow{width:17px;top:-13px;right:auto;left:calc(50% - 8px);transform:rotate(90deg)}
+ .routing-playback{gap:6px}
+ .routing-playback button{padding:6px 9px}
+}
+@media(max-width:420px){
+ .routing-settings select{font-size:.86rem}
+ #routing-path button{font-size:.92rem}
+ .routing-playback button{padding:6px 7px}
+}
 @media(max-width:700px){
  body{font-size:16px}
  .top nav{order:1;width:100%}
@@ -128,6 +175,7 @@ footer p{margin:0 0 6px}
   <nav aria-label="Pages">
    <a id="cache-link" href="?tab=cache">Results</a>
    <a id="sustained-link" href="?tab=sustained">Bigger builds</a>
+   <a id="routing-link" href="?tab=routing">Cache and scheduling</a>
    <a id="caveats-link" href="?tab=caveats">Costs and limits</a>
   </nav>
   <a class="repo" href="https://github.com/ywy50/gust">GitHub</a>
@@ -278,6 +326,109 @@ footer p{margin:0 0 6px}
  </section>
 </main>
 
+<main id="routing-view" class="wrap" hidden>
+ <section aria-label="Interactive routing example">
+  <p class="note">Example with one worker. Your computer (the client) needs <code>add.o</code>, the object file for <code>add.zig</code>.</p>
+  <div class="routing-settings">
+   <label>Route setting
+    <select id="routing-mode">
+     <option value="auto">Automatic</option>
+     <option value="remote">Force remote</option>
+     <option value="local">Local only</option>
+     <option value="flag">--local</option>
+     <option value="off">Workers off</option>
+    </select>
+   </label>
+   <label>Client Gust cache
+    <select id="routing-client">
+     <option value="miss">Empty</option>
+     <option value="hit">Exact copy</option>
+    </select>
+   </label>
+   <label>Worker cache
+    <select id="routing-copy">
+     <option value="listed">Listed copy</option>
+     <option value="empty">No copy</option>
+     <option value="stale">Stale listing</option>
+     <option value="unlisted">Unlisted copy</option>
+    </select>
+   </label>
+   <label>Client capacity
+    <select id="routing-capacity">
+     <option value="busy">All slots busy</option>
+     <option value="free">Slot free</option>
+     <option value="late">Free later</option>
+    </select>
+   </label>
+   <label>Connection
+    <select id="routing-connection">
+     <option value="direct">Direct</option>
+     <option value="cold">Cold gateway</option>
+     <option value="open">Open gateway</option>
+    </select>
+   </label>
+   <label>Worker status
+    <select id="routing-worker">
+     <option value="ready">Available</option>
+     <option value="offline">Unreachable</option>
+     <option value="reject">Restore fails</option>
+    </select>
+   </label>
+  </div>
+  <h2 id="routing-outcome" aria-live="polite"></h2>
+  <ol id="routing-path" aria-label="Select a step to see why it happens"></ol>
+  <div class="routing-playback">
+   <button id="routing-play">Play</button>
+   <button id="routing-back">Back</button>
+   <button id="routing-next">Next</button>
+   <button id="routing-all">Overview</button>
+  </div>
+  <p id="routing-caption" role="status" aria-atomic="true"><span id="routing-current"></span> <span id="routing-why"></span></p>
+  <h3>Try this setting in your Zig project</h3>
+  <p class="routing-command"><code id="routing-command"></code></p>
+  <p class="note">Only the route setting changes the command. The other controls illustrate possible conditions. Look for these fields in the trace for this job.</p>
+  <p><code id="routing-trace"></code></p>
+  <p class="note">Animation speed is illustrative. <a href="?tab=sustained">Compare measured build times</a>.</p>
+ </section>
+ <details id="routing-caches">
+  <summary>Which cache survives a clean build?</summary>
+  <div class="inside">
+   <p>Clearing <code>.zig-cache</code> removes Zig’s project cache. The example starts there. A separate Gust store on the client can restore the object even with no workers. That is what the <a href="https://github.com/ywy50/gust/blob/main/docs/reports/warm-builds.md">README measurement</a> shows.</p>
+   <p>If the client’s Gust store is empty too, a worker may still have a copy from an earlier build. Gust looks for a match on the compiler, target, flags and input contents. A filename alone cannot identify the right object.</p>
+   <p>Try <b>Exact copy</b> with <b>Force remote</b>. A verified client hit ends the search in every mode. No compile runs. When nobody has ever built this exact job, choose <b>Empty</b> and <b>No copy</b>.</p>
+  </div>
+ </details>
+ <details id="routing-directory">
+  <summary>How does Gust find and verify a worker copy?</summary>
+  <div class="inside">
+   <p>After a successful worker transfer, Gust records where it got the result. The private directory lives on the client for direct connections and on the gateway for shared connections. It stores locations. The object bytes stay in the caches.</p>
+   <p>A listing lets Gust ask an enrolled worker for the exact result by key. This read cannot start Zig or upload source files. The worker verifies the bytes. The client checks the transfer and compiler reply, rechecks the current inputs and restores the object.</p>
+   <p>A confirmed missing or damaged copy lets Gust remove that version of the listing. A timeout or disconnect leaves it intact. Gust tries other known copies before scheduling a compile. A normal submission can still find an unlisted result on the selected worker.</p>
+   <p>With multiple holders, Gust tries to leave scarce copies available. If both A and B have <code>add.o</code> and only B has <code>mul.o</code>, a batch requesting both can fetch addition from A and multiplication from B. <a href="?tab=cache#placement">See the measured placements</a>.</p>
+  </div>
+ </details>
+ <details id="routing-placement">
+  <summary>When does automatic mode send work away?</summary>
+  <div class="inside">
+   <p>A free slot means room for another local compiler. With a direct connection or an open gateway, Gust can find a worker copy even with a free slot. With a cold SSH gateway, a free client starts locally first. A short queue can wait up to one second before opening the gateway. A longer queue can start connecting immediately.</p>
+   <p>When no copy is found, automatic mode takes a free local slot first. If they are all busy, a local slot can still open while workers connect. This example assumes the worker gets the job first. In a larger pool, Gust considers ready connections, load and input bytes already on each worker.</p>
+   <p>Choose <b>No copy</b> and <b>Free later</b> to see a second chance. After dispatch, an idle client can race a slow worker once queued jobs have priority. Here the client wins. A real worker can also win. The scheduler cannot know in advance which path will finish sooner.</p>
+  </div>
+ </details>
+ <details id="routing-modes">
+  <summary>What does forcing a route actually guarantee?</summary>
+  <div class="inside">
+   <p><code>GUST_ROUTE=remote</code> offers eligible misses to workers without competing for a local slot. A worker can return a verified copy or request missing inputs and compile. No enrolled workers, a failed worker or a failed restore can still lead to local work.</p>
+   <p><code>GUST_ROUTE=local</code>, <code>gust --local</code> and <code>GUST_WORKERS=off</code> skip workers here. All keep the client’s Gust cache. <code>gust --no-cache</code> bypasses Gust entirely for this build. Zig’s own caches still apply.</p>
+   <p>Look for <code>event</code> in the JSON trace. A <code>hit</code> uses the client cache. A <code>local</code> result runs Zig here. For <code>remote</code>, <code>cached</code> tells you whether the worker reused the result. <code>discovered</code> appears for a successful directory fetch.</p>
+  </div>
+ </details>
+ <footer>
+  <p><a href="https://github.com/ywy50/gust/tree/main/examples/zig-objects">Calculator project</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/designs/scheduling.md">Scheduling rules</a> · <a href="https://github.com/ywy50/gust/blob/main/internal/fleet/discovery.go">Worker lookup code</a> · <a href="https://github.com/ywy50/gust/blob/main/internal/fleet/route.go">Placement code</a></p>
+  <p><a href="index.html" download="gust-worker-cache.html">Save the site for offline use</a></p>
+ </footer>
+</main>
+
 <main id="cache-view" class="wrap">
  <noscript><p>This page calculates its numbers in the browser and needs JavaScript. You can also read the <a href="https://github.com/ywy50/gust/blob/main/docs/reports/worker-cache-discovery.md">written report</a> or the <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">raw data</a>.</p></noscript>
  <section>
@@ -415,5 +566,6 @@ footer p{margin:0 0 6px}
 /*study*/
 const data=/*observations*/;
 /*render*/
+/*routing*/
 </script>
 </html>

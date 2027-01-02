@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {build} from './cache-report.mjs';
 import routing from './cache-routing.js';
 
 const example={mode:'auto',client:'miss',connection:'direct',capacity:'busy',copy:'listed',worker:'ready'};
@@ -72,4 +74,85 @@ test('a directory read can avoid a compile, decline it, or fail before normal pl
   assert.deepEqual(labels({mode:'remote',worker:'reject'}),['Cache miss','Try worker A','Send copy','Reject result','Run Zig','Use add.o']);
   assert.deepEqual(path({copy:'empty',capacity:'late'}).steps.slice(-3).map(s=>s.who),['Worker A','Client','Client']);
   assert.deepEqual(path({mode:'remote',copy:'empty',capacity:'late'}).trace,{event:'remote',cached:false});
+});
+
+test('the offline diagram changes command, path and active step together',()=>{
+  const html=build();
+  assert.match(html,/id="routing-link" href="\?tab=routing">Cache and scheduling/);
+  assert.match(html,/@media\(prefers-reduced-motion:no-preference\)[^}]+send-object/);
+  const elements=Object.fromEntries([...html.matchAll(/id="([\w-]+)"/g)].map(m=>[m[1],{}]));
+  const ui=key=>elements['routing-'+key];
+  for(const [key,allowed] of Object.entries(choices)){
+    const select=html.split('<select id="routing-'+key+'">')[1].split('</select>')[0];
+    const values=[...select.matchAll(/value="(\w+)"/g)].map(m=>m[1]);
+    assert.deepEqual(values.slice().sort(),allowed.slice().sort());
+    assert.equal(values[0],example[key]);
+    ui(key).value=values[0];
+  }
+  let nodes;
+  ui('path').querySelectorAll=selector=>{
+    assert.equal(selector,'button');
+    return nodes=[...ui('path').innerHTML.matchAll(/<button>/g)].map(()=>({}));
+  };
+  const document={getElementById:id=>elements[id],querySelectorAll:()=>[]};
+  const timers=new Map();
+  let serial=0;
+  const setTimeout=fn=>{timers.set(++serial,fn);return serial};
+  const clearTimeout=id=>timers.delete(id);
+  runInNewContext(html.split('<script>')[1].split('</script>')[0],{
+    document,location:{search:'?tab=routing',hash:''},URLSearchParams,setTimeout,clearTimeout
+  },{timeout:3000});
+  const change=(key,value)=>{ui(key).value=value;ui(key).onchange()};
+  const tick=()=>{
+    assert.equal(timers.size,1);
+    const [id,f]=[...timers][0];
+    timers.delete(id);
+    f();
+  };
+  assert.equal(ui('link').ariaCurrent,'page');
+  assert.equal(ui('view').hidden,false);
+  assert.equal(elements['cache-view'].hidden,true);
+  assert.equal(ui('command').textContent,path({}).command);
+  assert.deepEqual(JSON.parse(ui('trace').textContent),path({}).trace);
+  assert.equal(nodes.length,4);
+  assert.equal(timers.size,0);
+  ui('play').onclick();
+  tick();
+  assert.equal(nodes[1].ariaCurrent,'step');
+  change('capacity','free');
+  change('connection','cold');
+  assert.equal(ui('copy').disabled,true);
+  assert.doesNotMatch(ui('path').innerHTML,/Worker A/);
+  assert.equal(nodes[0].ariaCurrent,'step');
+  tick();
+  assert.match(ui('why').textContent,/before opening/);
+  change('mode','remote');
+  assert.equal(ui('copy').disabled,false);
+  assert.equal(ui('capacity').disabled,true);
+  assert.equal(ui('command').textContent,path({mode:'remote'}).command);
+  assert.match(ui('path').innerHTML,/Worker A/);
+  ui('play').onclick();
+  assert.equal(timers.size,0);
+  ui('next').onclick();
+  assert.match(ui('why').textContent,/Remote mode/);
+  ui('back').onclick();
+  assert.equal(nodes[0].ariaCurrent,'step');
+  nodes[2].onclick();
+  assert.equal(nodes[2].ariaCurrent,'step');
+  change('worker','reject');
+  assert.match(ui('path').innerHTML,/Reject result/);
+  ui('play').onclick();
+  for(let i=1;i<nodes.length;i++) tick();
+  assert.equal(timers.size,0);
+  assert.equal(ui('play').textContent,'Replay');
+  assert.equal(ui('next').disabled,true);
+  change('client','hit');
+  assert.equal(nodes.length,2);
+  assert.equal(ui('connection').disabled,true);
+  assert.deepEqual(JSON.parse(ui('trace').textContent),{event:'hit',cached:true});
+  ui('play').onclick();
+  ui('all').onclick();
+  assert.equal(timers.size,0);
+  assert.ok(nodes.every(b=>b.ariaCurrent===null));
+  assert.match(ui('why').textContent,/forced remote/);
 });
