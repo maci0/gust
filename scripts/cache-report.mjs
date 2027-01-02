@@ -45,6 +45,89 @@ function invalidCounts(r,size,side){
     r.result_hits>r.WorkerHits || (r.result_hits && !r.result_fetches);
 }
 
+// A timing is durable before output verification. Neither a failed attempt
+// nor a partial batch can be promoted to a speed comparison.
+const loadRoutes=['plain','historical','local','first'];
+const pulseFields=['Ticks','ExtraTicks','Peak','Full','Scans','ElapsedMS'];
+const timingFields=['Exit','WallUS','CPUUS','PeakKiB','InBlocks','OutBlocks'];
+function machineSummary(r,size){
+  const seen=Array.from({length:5},()=>new Set());
+  let overlap=0, late=0, first=-1, last=-1, allActive=0;
+  const ticks=[0,0,0,0,0], peaks=[0,0,0,0,0], samples=[];
+  if(!Array.isArray(r.Windows)||!r.Windows.length) throw Error('Missing processor data');
+  for(const [index,w] of r.Windows.entries()){
+    const start=index*1e6,end=start+1e6;
+    if(!exactKeys(w,['StartUS','EndUS','Machines'])||!count(w.StartUS)||!count(w.EndUS)||
+       w.StartUS<start||w.EndUS<=w.StartUS||!Array.isArray(w.Machines)||w.Machines.length!==5)
+      throw Error('Expected five machines for each second');
+    const active=[],extra=[],peak=[];
+    for(const [i,s] of w.Machines.entries()){
+      if(!exactKeys(s,[...pulseFields,'Seen'])||pulseFields.some(k=>!count(s[k]))||
+        !s.Scans||s.Full>s.Scans||s.ElapsedMS<(i?650:950)||1000*s.ElapsedMS>w.EndUS-w.StartUS+1000||
+        (s.Seen!==null&&!Array.isArray(s.Seen))) throw Error('Invalid CPU measurement');
+      for(const n of s.Seen??[]){
+        if(!count(n)||n>=size||seen[i].has(n)) throw Error('Invalid numbered program on machine '+i);
+        seen[i].add(n);
+      }
+      active.push(s.Ticks);
+      extra.push(s.ExtraTicks);
+      peak.push(s.Peak);
+      ticks[i]+=s.Ticks+s.ExtraTicks;
+      peaks[i]=Math.max(peaks[i],s.Peak);
+    }
+    if(r.Phase!=='first'&&peak.slice(1).some(Boolean)) throw Error('Unexpected worker in local control');
+    if(peak.some(Boolean)){
+      if(first<0) first=index;
+      last=index;
+    }
+    const bounded=w.EndUS<=end && r.WallUS>=end;
+    if(!bounded)late++;
+    if(bounded&&active.every(n=>n>0))allActive++;
+    const busy=bounded&&active[0]>=2720&&active.slice(1).every(n=>n>=50);
+    if(busy)overlap++;
+    samples.push({active,extra,peak,bounded,busy});
+  }
+  if(!seen[0].size || r.Windows.length<Math.floor(r.WallUS/1e6)) throw Error('Incomplete compiler trace');
+  const seconds=Math.max(0,Math.min(last+1,Math.floor(r.WallUS/1e6))-first);
+  return {ticks,peaks,seen:seen.map(s=>s.size),seconds,overlap,allActive,late,samples};
+}
+
+export function liveTimings(text,side,size,trial){
+  if(!arms.includes(side)||!count(size)||size===0||!count(trial)||!trial) throw Error('Unknown live workload');
+  const events=text.trim().split('\n').map(line=>JSON.parse(line));
+  if(!events.length||events.length>9) throw Error('Unexpected timing records');
+  const rows=[];
+  for(let i=0;i<Math.min(8,events.length);i+=2){
+    const r=events[i], phase=loadRoutes[i/2], check=events[i+1];
+    if(!exactKeys(r,['Phase','Verified','Windows',...timingFields])||r.Phase!==phase||r.Verified!==false||
+      timingFields.some(k=>!count(r[k]))||!r.WallUS||!r.CPUUS||!r.PeakKiB) throw Error('Missing or invalid '+phase+' baseline');
+    if(check!==undefined&&(!exactKeys(check,['Verified'])||check.Verified!==phase||r.Exit!==0))
+      throw Error('Output verification is missing or out of order');
+    const {Windows,...timing}=r;
+    rows.push({...timing,verified:!!check,...machineSummary(r,size)});
+  }
+  const run={side,size,trial,rows};
+  if(events.length<9) return run;
+  const o=events[8],auto=rows[3];
+  const keys=[...fields,'automatic','Placement','LocalOvertakes','Overtaken'];
+  if(!exactKeys(o,keys)||invalidCounts(o,size,side)||o.Phase!=='first'||o.Trial!==trial||
+    o.Seed!==800000000+211*(trial-1)+97*Number((trial%2===1)===(side==='candidate'))||
+    o.Retries||o.Passes||!validPlacement(o,side,size,true,'default','json')||
+    timingFields.slice(1).some(k=>o[k]!==auto[k])||typeof o.Placement!=='string'||
+    o.Placement.length!==size||/[^L1234]/.test(o.Placement)||!Array.isArray(o.Overtaken)||
+    o.Overtaken.length!==4||!o.Overtaken.every(count)||!count(o.LocalOvertakes)||
+    o.Overtaken.reduce((a,b)=>a+b,0)!==o.LocalOvertakes) throw Error('Invalid automatic result');
+  const places=[0,0,0,0,0];
+  for(const c of o.Placement) places[c==='L'?0:Number(c)]++;
+  const vms=places.slice(1),remote=size-places[0];
+  if(places[0]>o.LocalCompiles||places[0]<o.LocalOvertakes||
+     vms.some((n,i)=>n>o.automatic.Compiles[i]||(n&&!auto.seen[i+1]))) throw Error('Inconsistent live placements');
+  const passes=vms.every(n=>n>0)&&remote*4>=size&&auto.seconds>=30&&2*auto.overlap>=auto.seconds;
+  run.result={places,remote,passes,wins:o.Overtaken,hits:o.WorkerHits,misses:o.LocalCompiles+o.RemoteCompiles,
+    action:o.WireSent+o.WireReceived,directory:o.directory_sent_bytes+o.directory_received_bytes};
+  return run;
+}
+
 // Read only the public numeric counters and the explicitly enumerated fields.
 // The four VM positions are anonymous and apply only within this experiment.
 export function trialRows(source, side, route, size=8, pilot=false) {
@@ -232,6 +315,12 @@ export function build() {
   if (!data.fleet.baseline) throw Error('No primary results');
   const pilot=root+'/sustained.jsonl';
   data.sustained=sustainedScreen(read(pilot));
+  data.observed=[];
+  for(const side of arms){
+    const path=root+'/observed-1-'+side+'.jsonl';
+    if(existsSync(path)) data.observed.push(liveTimings(read(path),side,8192,1));
+  }
+  if(data.observed[0]?.side!=='baseline') throw Error('Missing plain Zig measurements');
   return read('docs/assets/cache-report.html')
     .replace('<!--gust-->',()=>read('docs/assets/logo-dark.svg'))
     .replace('/*study*/',()=>read('scripts/cache-study.js'))

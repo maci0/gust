@@ -137,9 +137,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
-Retain [all timing baselines](../designs/sustained-compilation.md#measured-baselines) from the start. Check the runner and publication path for a missing baseline even when compilation itself succeeds.
-
-**Live follow-up in progress.** [First 8,192-program timings and CPU samples](../reports/cache-discovery/observed-1-baseline.jsonl) · [Measurement runner](../../scripts/projectcheck/instrumented_test.go). The first two records are the plain Zig timing and verification. Each further build appends a timing before its output check.
+[Timing report](https://ywy50.github.io/gust/?tab=sustained#measured-load) · [Baseline measurements](../reports/cache-discovery/observed-1-baseline.jsonl) · [Measurement runner](../../scripts/projectcheck/instrumented_test.go). Retain [all timing baselines](../designs/sustained-compilation.md#measured-baselines) before checking outputs. Display a timing only alongside its verification status. Require all four measured routes and the placement trace before a speed comparison.
 
 [Allocation with a full client](../reports/routing.md#automatic-allocation-with-a-full-client) checked the automatic scheduler with two through one million available workers. With enough ready work it used every slot. Above 256 workers, numeric enrollment left room for one overflow job. Keep the [bounded client and full fleet requirement](../designs/large-fleets.md#allocation-under-load) open.
 
