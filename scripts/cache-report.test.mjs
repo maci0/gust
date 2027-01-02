@@ -52,9 +52,10 @@ test('only complete measured placements and consistent scale rows reach the page
 test('declared workloads preserve the old cohort and alternate execution order',()=>{
   const text=readFileSync('docs/reports/cache-discovery/workloads.jsonl','utf8');
   const profiles=loadProfiles(text);
+  assert.equal(loadProfiles(lines([{trial:1,size:4,extra:256,optimization:'fast',records:4}]))[0].workload,'json-256-fast-x4');
   assert.deepEqual(profiles.slice(0,3).map(p=>[p.trial,p.size,p.workload,p.order[0]]),
     [[1,8192,'json','baseline'],[2,16,'json-64-fast','candidate'],[3,16,'json-256-fast','baseline']]);
-  for(const change of [{optimization:'fast -j64'},{extra:-1},{size:0},{trial:2},{host:'local'}]){
+  for(const change of [{optimization:'fast -j64'},{extra:-1},{size:0},{trial:2},{host:'local'},{records:0},{records:2}]){
     const p=JSON.parse(text.split('\n')[0]);
     assert.throws(()=>loadProfiles(lines([{...p,...change}])));
   }
@@ -137,7 +138,14 @@ test('offline report runs on all phases and routes without an external script',a
   const url={createObjectURL(blob){download=blob;return 'blob:study'},revokeObjectURL(){}};
   const execute=(search,hash='')=>runInNewContext(html.split('<script>')[1].split('</script>')[0],
     {document,location:{search,hash},URLSearchParams,URL:url,Blob,setTimeout:fn=>fn()},{timeout:3000});
-  execute('?tab=sustained');
+  execute('?tab=sustained&trial=3');
+  assert.equal(elements.workload.value,'3');
+  assert.match(elements['load-answer'].textContent,/all 16 programs on the client/);
+  assert.match(elements['workload-note'].textContent,/258 typed fields/);
+  assert.match(elements['load-times'].innerHTML,/13.79 s/);
+  assert.equal(elements['workload-link'].href,'?tab=sustained&trial=3');
+  execute('?tab=sustained&trial=unknown');
+  assert.equal(elements.workload.value,'1');
   assert.equal(elements['sustained-link'].ariaCurrent,'page');
   assert.equal(elements['cache-view'].hidden,true);
   assert.equal(elements['sustained-view'].hidden,false);

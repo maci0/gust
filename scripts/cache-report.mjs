@@ -136,11 +136,13 @@ export function liveTimings(text,side,size,trial,workload='json'){
 export function loadProfiles(text){
   return text.trim().split('\n').map((line,index)=>{
     const profile=JSON.parse(line);
-    const {trial,size,extra,optimization}=profile;
-    if(!exactKeys(profile,['trial','size','extra','optimization'])||
+    const {trial,size,extra,optimization,records=1}=profile;
+    const keys=['trial','size','extra','optimization'];
+    if(Object.hasOwn(profile,'records'))keys.push('records');
+    if(!exactKeys(profile,keys)||!count(records)||!records||(records>1&&!extra)||
         trial!==index+1||!count(size)||!size||!count(extra)||!['small','fast'].includes(optimization))
       throw Error('Invalid live workload '+(index+1));
-    return {...profile,workload:'json'+(extra?'-'+extra:'')+(optimization==='fast'?'-fast':''),
+    return {...profile,records,workload:'json'+(extra?'-'+extra:'')+(optimization==='fast'?'-fast':'')+(records===1?'':'-x'+records),
       order:trial%2===1?arms:[...arms].reverse()};
   });
 }

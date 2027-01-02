@@ -61,6 +61,8 @@ function showLiveLoad(runs){
   byId('load-answer').textContent=ready.length===0?
     'We are measuring the baselines. We do not have a verified automatic build to compare yet.':
     ready.length===1?'One version has a verified comparison. The second is pending.':
+    ready.every(r=>!r.result.remote&&!r.result.hits&&!r.rows[3].seen.slice(1).some(Boolean))?
+    'Both versions ran all '+fmt(ready[0].size)+' programs on the client. Workers supplied no results, so any timing difference cannot be attributed to worker compilation.':
     ready.every(r=>r.rows[3].WallUS<r.rows[2].WallUS)?'Both builds finished sooner with workers in this pair. One observation per version cannot establish why.':
     ready.every(r=>r.rows[3].WallUS>=r.rows[2].WallUS)?'Neither build finished sooner with workers in this pair.':'The two versions gave different results in this pair.';
   byId('load-outcomes').innerHTML=ready.map(run=>{
@@ -96,7 +98,7 @@ function showLiveLoad(runs){
     byId('load-download').onclick=()=>{
       const csv=['Version,Route,Second,Machine,BoundedTicks,OtherTicks,PeakCompilers,OnTime,MeetsCPUThreshold'];
       r.samples.forEach((s,j)=>names.forEach((name,i)=>csv.push([r.run.side,r.Phase,j,name,s.active[i],s.extra[i],s.peak[i],s.bounded,s.busy].join(','))));
-      saveCsv(csv,'cpu-'+r.run.side+'-'+r.Phase);
+      saveCsv(csv,'cpu-'+(r.run.trial===1?'':'project-'+r.run.trial+'-')+r.run.side+'-'+r.Phase);
     };
   }
   select.value=String(all.length-1);
@@ -106,15 +108,17 @@ function showLiveLoad(runs){
 if(page==='sustained'){
   const available=data.loads.filter(load=>load.runs.length);
   const choice=byId('workload');
-  const description=p=>fmt(p.size)+' programs · '+fmt(p.extra+2)+' fields · '+(p.optimization==='fast'?'speed':'size');
+  const description=p=>fmt(p.size)+' programs · '+(p.records>1?p.records+' × ':'')+fmt(p.extra+2)+' fields · '+(p.optimization==='fast'?'speed':'size');
   choice.innerHTML=available.map(({profile:p})=>'<option value="'+p.trial+'">'+description(p)+'</option>').join('');
   choice.onchange=()=>{
     const {profile,runs}=available.find(load=>load.profile.trial===Number(choice.value));
-    byId('workload-note').textContent='Each program parses '+fmt(profile.extra+2)+' typed fields. Zig optimizes for '+
+    byId('workload-link').href='?tab=sustained&trial='+profile.trial;
+    byId('workload-note').textContent='Each program parses '+(profile.records>1?fmt(profile.records)+' records, each with ':'')+fmt(profile.extra+2)+' typed fields. Zig optimizes for '+
       (profile.optimization==='fast'?'execution speed.':'small output files.');
     showLiveLoad(runs);
   };
-  choice.value=String(available[0].profile.trial);
+  const queryTrial=Number(new URLSearchParams(location.search).get('trial'));
+  choice.value=String(available.find(load=>load.profile.trial===queryTrial)?.profile.trial??available[0].profile.trial);
   choice.onchange();
   byId('load-overview').innerHTML=table('Elapsed seconds and newly compiled programs accepted from workers.',
     ['Project','Version','Workers off','Automatic','Worker share'],available.flatMap(({profile,runs})=>

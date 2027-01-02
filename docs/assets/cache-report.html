@@ -141,7 +141,7 @@ footer p{margin:0 0 6px}
 <main id="sustained-view" class="wrap" hidden>
  <section id="measured-load">
   <p class="answer" id="load-answer"></p>
-  <div class="choices"><label for="workload">Project</label><select id="workload"></select></div>
+  <div class="choices"><label for="workload">Project</label><select id="workload"></select> <a id="workload-link" href="?tab=sustained">Link to this project</a></div>
   <p class="note" id="workload-note"></p>
   <p>The client is the computer that starts the build. We measure the same inputs with plain Zig, Gust before it supported workers, and each version of Gust with workers off and on. Gust decides where to compile when workers are on.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="Elapsed time including baselines"><table id="load-times"></table></div>
