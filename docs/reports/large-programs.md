@@ -7,7 +7,9 @@ date: 2027-01-02
 
 # Do larger programs use more workers?
 
-**At 64 large programs, each version used four worker results.** Neither version used any at 16 or 32 programs. With 16 programs, changing the code raised average plain Zig cost from 23.28 to 183.45 and then 702.71 CPU seconds. It kept each compiler busy longer without making more independent jobs ready.
+**All four workers contributed at 309 programs.** They supplied 38 programs before discovery and 43 with discovery. Both builds finished sooner than their local-only controls. Neither reached 25% worker participation. No cache hit contributed to either timing.
+
+At 64 large programs, each version used four worker results. Neither version used any at 16 or 32 programs. With 16 programs, changing the code raised average plain Zig cost from 23.28 to 183.45 and then 702.71 CPU seconds. It kept each compiler busy longer without making more independent jobs ready.
 
 ## Results
 
@@ -25,6 +27,8 @@ These projects used fast release optimization. Each row gives seconds for one bu
 | 32 | 258 | [New](cache-discovery/observed-4-candidate.jsonl) | 27.347 | 27.797 | 29.816 | 22.415 | 0 |
 | 64 | 258 | [Old](cache-discovery/observed-5-baseline.jsonl) | 47.421 | 46.550 | 47.953 | 44.725 | 4 |
 | 64 | 258 | [New](cache-discovery/observed-5-candidate.jsonl) | 49.970 | 46.358 | 45.671 | 47.585 | 4 |
+| 309 | 258 | [Old](cache-discovery/observed-7-baseline.jsonl) | 213.078 | 218.173 | 232.539 | 194.766 | 38 |
+| 309 | 258 | [New](cache-discovery/observed-7-candidate.jsonl) | 224.524 | 236.132 | 240.046 | 211.440 | 43 |
 
 No worker compiler was observed in the eight automatic builds of 16 or 32 programs. The new 32-program build exchanged 871 directory bytes without using a worker result. Timing varied in both directions even when all work finished locally.
 
@@ -45,6 +49,24 @@ Observers saw the four workers compiling 3, 2, 1 and 1 programs on the old versi
 The old and new versions had 7 and 16 late or partial samples respectively. Neither build recorded a full second meeting all five CPU requirements. See [the individual timelines](https://ywy50.github.io/gust/?tab=sustained&trial=5#load-traces) and [sampling limits](../designs/sustained-compilation.md#observer-evidence).
 
 </details>
+
+## Similar total compiler work
+
+[Compare the two workloads](https://ywy50.github.io/gust/?tab=sustained&trial=7#similar-work). Mean plain Zig CPU time was 4,913.77 seconds for 309 large programs and 4,961.59 for 8,192 small ones. The larger jobs cost 26.26 times as much per program, with 0.96% less CPU time overall. Both the code and optimization mode changed. This compares workloads, without isolating the effect of either change.
+
+| Version | Worker results used on small programs | Worker results used on large programs | Seconds saved against workers off on large programs |
+| --- | ---: | ---: | ---: |
+| Old | 1 of 8,192 | 38 of 309 (12.30%) | 37.77 |
+| New | 0 of 8,192 | 43 of 309 (13.92%) | 28.61 |
+
+On the large programs, workers 1 through 4 supplied 13, 13, 7 and 5 results on the old build and 14, 13, 9 and 7 on the new one. The client won another five races on each. All 315 actions missed the cache on each version. These individual timings cannot establish a speedup from discovery.
+
+| Version | Full seconds | Client busy | All four VMs busy | Both together | Late or incomplete samples |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Old | 194 | 18 | 31 | 3 | 61 |
+| New | 211 | 13 | 40 | 1 | 66 |
+
+The [compiler timelines](https://ywy50.github.io/gust/?tab=sustained&trial=7#load-traces) show how briefly the client and workers met the CPU requirements together. Late or incomplete observations cannot establish simultaneous use. The next comparison keeps 8,192 programs and increases the work inside each.
 
 ## Four records in one compilation
 
