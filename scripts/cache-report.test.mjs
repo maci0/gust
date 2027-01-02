@@ -137,6 +137,21 @@ test('each fewer-program comparison agrees with the underlying timing records',(
   }
   assert.ok(checked.size>=6);
 });
+test('count only workers busy in the same bounded interval as a saturated client',()=>{
+  const raw=readFileSync('docs/reports/cache-discovery/observed-5-baseline.jsonl','utf8');
+  const parse=events=>liveTimings(lines(events),'baseline',64,5,'json-256-fast').rows[3];
+  const events=raw.trim().split('\n').map(s=>JSON.parse(s));
+  const r=parse(events);
+  assert.equal(r.clientBusy,13);
+  assert.deepEqual(r.whileBusy,[2,0,1,10,0]);
+  assert.deepEqual(r.busyByWorker,[11,10,11,0]);
+  assert.equal(r.overlap,0);
+  const w=events[6].Windows[10];
+  w.Machines[4].Ticks=50;
+  assert.equal(parse(events).overlap,1);
+  w.EndUS=11000001;
+  assert.equal(parse(events).overlap,0);
+});
 test('offline report runs on all phases and routes without an external script',async()=>{
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);

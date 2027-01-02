@@ -147,6 +147,15 @@ footer p{margin:0 0 6px}
   <div class="scroll" tabindex="0" role="region" aria-label="Elapsed time including baselines"><table id="load-times"></table></div>
   <p class="note">Each column uses new inputs. The old and new Gust versions differ in how they find cached results on workers. A dash means the measurement is pending. We compare times only after the outputs match plain Zig.</p>
   <div id="load-outcomes"></div>
+  <details id="busy-workers">
+   <summary>When the client was busy, how many workers were compiling?</summary>
+   <div class="inside">
+    <p>Count a second only when the client's compilers used at least 85% of its 32 CPUs. A worker counts when its compilers also used at least half a CPU during that same second.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Worker activity during busy seconds"><table id="busy-count"></table></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Time each worker compiled alongside a busy client"><table id="busy-time"></table></div>
+    <p class="note">Intervals with late or incomplete measurements cannot count. No measured compiler activity could mean that a worker was waiting, transferring data or still connecting. The observer cannot distinguish those causes.</p>
+   </div>
+  </details>
   <details id="load-summary">
    <summary>Compare the projects</summary>
    <div class="inside">
