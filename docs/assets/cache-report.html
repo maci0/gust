@@ -99,6 +99,10 @@ details[open]>summary{font-size:1.15rem}
 .checks{padding-left:24px;margin:0}
 .checks li{padding:0 0 16px 6px}
 .checks b{display:block}
+#machine-lines{margin:12px 0}
+.load-line{display:grid;grid-template-columns:5rem 1fr;align-items:center;gap:10px;margin-bottom:9px;font-size:.93rem}
+.load-line svg{display:block;width:100%;height:40px;background:var(--soft)}
+#load-select{max-width:100%}
 footer{border-top:1px solid var(--line);margin-top:20px;padding:20px 0 48px;color:var(--muted);font-size:.94rem}
 footer p{margin:0 0 6px}
 .revs{display:flex;flex-wrap:wrap;gap:4px 20px}
@@ -135,7 +139,38 @@ footer p{margin:0 0 6px}
 </header>
 
 <main id="sustained-view" class="wrap" hidden>
+ <section id="measured-load">
+  <p class="answer" id="load-answer"></p>
+  <p>The client is the computer that starts the build. We measure the same inputs with plain Zig, Gust before it supported workers, and each version of Gust with workers off and on. Gust decides where to compile when workers are on.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Elapsed time including baselines"><table id="load-times"></table></div>
+  <p class="note">Each column uses new inputs. The old and new Gust versions differ in how they find cached results on workers. A dash means the measurement is pending. We compare times only after the outputs match plain Zig.</p>
+  <div id="load-outcomes"></div>
+  <details id="load-traces">
+   <summary>What was each machine doing, second by second?</summary>
+   <div class="inside">
+    <label for="load-select">Choose a build</label>
+    <select id="load-select"></select>
+    <div id="machine-lines"></div>
+    <p class="note">Time runs left to right. Each line goes from zero to the full capacity of that machine. We sample the numbered Zig compilers about every 20 ms. Short compilations and partial lifetimes can be missed. A flat zero means the observer saw no compiler CPU use.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Measured work by machine"><table id="load-cpu"></table></div>
+    <p id="load-busy"></p>
+    <p class="note">To check simultaneous use, all five responses must arrive within the same second. Only CPU ticks inside those requests count toward the requirement. The graphs include extra ticks observed between requests. We retain late samples but give them no credit for simultaneous use.</p>
+    <button id="load-download">Download per-second CPU samples as CSV</button>
+   </div>
+  </details>
+  <details id="load-method">
+   <summary>Timing, memory, source data and limits</summary>
+   <div class="inside">
+    <p>Each build has a new checkout and an empty client cache. Workers keep their caches. Zig keeps its global cache. The clock covers the build command. We record the timing before comparing all installed files and program exit values.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Command resources"><table id="load-resources"></table></div>
+    <p>One observation per route describes this run. Other jobs shared the computers. The historical Gust version differs in more than worker support. Compare the same version with workers off and on to measure the effect of distribution.</p>
+    <p><a href="https://github.com/ywy50/gust/commit/03b9bdea11bb2672c3e779efd9ae6751a252966c">Gust before distribution</a> · <a href="https://github.com/ywy50/gust/tree/main/docs/reports/cache-discovery">All recorded timings</a></p>
+   </div>
+  </details>
+  <p class="note"><a href="#load-plan">Workload calculation and test plan</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#automatic-allocation-with-a-full-client">Saturated scheduler test through one million workers</a></p>
+ </section>
  <section>
+  <h2>Earlier pilot with up to 4,096 programs</h2>
   <p class="answer" id="screen-answer"></p>
   <p>We wanted at least a quarter of each build to come from the four workers. Both versions fell short, so we stopped before checking simultaneous CPU use or starting the 100 new pairs of builds. This pilot tells us where new programs came from. It cannot tell us how much work a second checkout would reuse.</p>
   <p class="note">The old version can reuse a result if the worker it contacts has a copy. The new version can also look up which worker already has that exact result.</p>
@@ -169,7 +204,7 @@ footer p{margin:0 0 6px}
   </details>
  </section>
  <section>
-  <h2>What we will measure next</h2>
+  <h2 id="load-plan">How we size the follow-up</h2>
   <p>The first pilot counted results but did not record when all five machines were compiling. The follow-up measures the client and each worker every second from the first run, even when workers return nothing.</p>
   <p>At the fastest rate seen in the larger builds, two minutes takes 4,387 programs. We start with 8,192. There is no maximum size. If the queue empties too soon, we increase its length. If work stays available but machines are underused, we increase the work per program and the amount of independent work ready at once.</p>
   <p>We keep measuring when a build falls short. Only the 100 new pairs wait for both versions to qualify. <a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md#follow-up-with-measurements-on-all-five-machines">Read the full plan</a>.</p>

@@ -31,6 +31,8 @@
 
 ### Added
 
+- [Bigger builds](https://ywy50.github.io/gust/?tab=sustained#measured-load) tracks elapsed time for plain Zig, pre-distribution Gust and the same versions with workers off and on. Inspect the five machines together or export CPU samples for each second.
+
 - [Costs and limits](https://ywy50.github.io/gust/?tab=caveats) brings together worker traffic, missed work, slower builds and tradeoffs from earlier releases.
 
 - [Bigger builds](https://ywy50.github.io/gust/?tab=sustained) shows the four-worker pilot, the 25% requirement, results from each machine and how often the client finished first. [Repeat the measurement](docs/designs/sustained-compilation.md#settings).

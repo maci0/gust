@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {build,trialRows,placement,scaleTable,directoryTable} from './cache-report.mjs';
+import {build,trialRows,placement,scaleTable,directoryTable,liveTimings} from './cache-report.mjs';
 import study from './cache-study.js';
 
 const sample=readFileSync('docs/reports/cache-discovery/fleet-baseline.jsonl','utf8')
@@ -48,6 +48,28 @@ test('only complete measured placements and consistent scale rows reach the page
   assert.throws(()=>directoryTable(csv.replace('copies,16,1,','copies,16,2,')));
   assert.throws(()=>directoryTable(csv.replace(',1025,65,',',1025,64,')));
 });
+test('retain the timing before verification and never compare missing or mismatched baselines',()=>{
+  const events=readFileSync('docs/reports/cache-discovery/observed-1-baseline.jsonl','utf8')
+    .trim().split('\n').slice(0,2).map(line=>JSON.parse(line));
+  const parse=ev=>liveTimings(lines(ev),'baseline',8192,1);
+  assert.equal(parse(events.slice(0,1)).rows[0].verified,false);
+  const run=parse(events);
+  assert.ok(!run.result);
+  assert.equal(run.rows[0].WallUS,284173201);
+  assert.deepEqual(run.rows[0].seen,[8192,0,0,0,0]);
+  assert.equal(run.rows[0].overlap,0);
+  assert.ok(run.rows[0].verified);
+  for(const change of [
+    a=>a.shift(),a=>delete a[0].WallUS,a=>a[0].WallUS=0,a=>a[0].Phase='local',
+    a=>a[0].CPUUS=-1,a=>a[0].Exit=1,a=>a[1].Verified='first',a=>a[0].Windows.pop()&&a[0].Windows.pop(),
+    a=>a[0].Windows[0].Machines.pop(),a=>a[0].Windows[0].Machines[0].path='private',
+    a=>a[0].Windows[0].Machines[1].Peak=1,a=>a[0].Windows[0].Machines[0].Seen=[1,1]
+  ]){
+    const copy=structuredClone(events);
+    change(copy);
+    assert.throws(()=>parse(copy));
+  }
+});
 test('offline report runs on all phases and routes without an external script',async()=>{
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);
@@ -71,6 +93,15 @@ test('offline report runs on all phases and routes without an external script',a
   assert.equal(elements['sustained-link'].ariaCurrent,'page');
   assert.equal(elements['cache-view'].hidden,true);
   assert.equal(elements['sustained-view'].hidden,false);
+  assert.match(elements['load-times'].innerHTML,/284.17 s/);
+  elements['load-select'].value='0';
+  elements['load-select'].onchange();
+  assert.match(elements['load-cpu'].innerHTML,/Worker 4/);
+  assert.match(elements['load-cpu'].innerHTML,/8,192/);
+  assert.match(elements['machine-lines'].innerHTML,/compiler activity/);
+  elements['load-download'].onclick();
+  assert.equal(name,'gust-cpu-baseline-plain.csv');
+  assert.equal((await download.text()).trim().split('\r\n').length,285*5+1);
   assert.match(html,/at least 25% of the programs/);
   assert.match(html,/4 of 4 workers/);
   assert.match(html,/at least 85% of its CPU/);

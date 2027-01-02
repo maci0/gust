@@ -48,6 +48,53 @@ function renderSustained({builds,confirm,rejected}){
 }
 
 if(page==='sustained') renderSustained(data.sustained);
+function showLiveLoad(runs){
+  const tools=['Plain Zig','Before worker support','Gust · workers off','Gust · automatic'];
+  const all=runs.flatMap(run=>run.rows.map((r,i)=>({...r,run,tool:tools[i]})));
+  const ready=runs.filter(run=>run.result);
+  const timing=r=>r?(r.verified?fmt(r.WallUS/1e6)+' s':'Unverified'):'—';
+  const compare=run=>{
+    const [plain,,local,auto]=run.rows;
+    const difference=(ref)=>percent(Math.abs(auto.WallUS/ref.WallUS-1))+(auto.WallUS>ref.WallUS?' longer':' less time');
+    return '<p><b>'+labels[run.side]+'</b> took '+difference(local)+' than the same version with workers off and '+difference(plain)+' than plain Zig. Workers supplied '+fmt(run.result.remote)+' of '+fmt(run.size)+' new programs.</p>';
+  };
+  byId('load-answer').textContent=ready.length===0?
+    'We are measuring the baselines. We do not have a verified automatic build to compare yet.':
+    ready.length===1?'One version has a verified comparison. The second is pending.':
+    ready.every(r=>r.rows[3].WallUS<r.rows[2].WallUS)?'Both builds finished sooner with workers in this pair.':
+    ready.every(r=>r.rows[3].WallUS>=r.rows[2].WallUS)?'Neither build finished sooner with workers in this pair.':'The two versions gave different results in this pair.';
+  byId('load-outcomes').innerHTML=ready.map(compare).join('');
+  byId('load-times').innerHTML=table('Elapsed time for one build. Each version uses the same code for all four rows.',
+    ['How the project was built','Old version','New version'],tools.map((name,i)=>[name,...armNames.map(arm=>timing(runs.find(r=>r.side===arm)?.rows[i]))]));
+  byId('load-resources').innerHTML=table('Client CPU includes child processes. Peak memory is the largest reported resident set.',
+    ['Version','Route','CPU seconds','Peak KiB','Input blocks','Output blocks'],
+    all.map(r=>[labels[r.run.side],r.tool,fmt(r.CPUUS/1e6),fmt(r.PeakKiB),fmt(r.InBlocks),fmt(r.OutBlocks)]));
+  const select=byId('load-select');
+  select.innerHTML=all.map((r,i)=>'<option value="'+i+'">'+labels[r.run.side]+' · '+r.tool+'</option>').join('');
+  const names=['Client','Worker 1','Worker 2','Worker 3','Worker 4'];
+  function display(){
+    const r=all[Number(select.value)], result=r.Phase==='first'?r.run.result:null;
+    byId('machine-lines').innerHTML=names.map((name,i)=>{
+      const values=r.samples.map((p,j)=>j+','+(40-Math.min(40,40*(p.active[i]+p.extra[i])/(i?400:3200)))).join(' ');
+      return '<div class="load-line"><span>'+name+'</span><svg role="img" aria-label="'+name+' compiler activity over '+r.samples.length+' seconds" viewBox="0 0 '+r.samples.length+' 41" preserveAspectRatio="none"><polyline fill="none" stroke="var(--'+(i?'worker':'client')+')" stroke-width="1.7" vector-effect="non-scaling-stroke" points="'+values+'"/></svg></div>';
+    }).join('');
+    byId('load-cpu').innerHTML=table('A program can run on more than one machine. Only one result is used.',
+      ['Machine','Programs seen','Peak compilers','Sampled CPU seconds','Results used','Client won'],
+      names.map((name,i)=>[name,fmt(r.seen[i]),fmt(r.peaks[i]),fmt(r.ticks[i]/100),
+        result?fmt(result.places[i]):r.Phase==='first'||!r.verified?'—':fmt(i?0:r.run.size),result&&i?fmt(result.wins[i-1]):'—']));
+    byId('load-busy').textContent=fmt(r.allActive)+' seconds with observed compilation on all five machines. '+
+      fmt(r.overlap)+' of '+fmt(r.seconds)+' full seconds met the simultaneous CPU requirement. '+fmt(r.late)+' late or partial samples.';
+    byId('load-download').onclick=()=>{
+      const csv=['Version,Route,Second,Machine,BoundedTicks,OtherTicks,PeakCompilers,OnTime,MeetsCPUThreshold'];
+      r.samples.forEach((s,j)=>names.forEach((name,i)=>csv.push([r.run.side,r.Phase,j,name,s.active[i],s.extra[i],s.peak[i],s.bounded,s.busy].join(','))));
+      saveCsv(csv,'cpu-'+r.run.side+'-'+r.Phase);
+    };
+  }
+  select.value=String(all.length-1);
+  select.onchange=display;
+  display();
+}
+if(page==='sustained') showLiveLoad(data.observed);
 if(page==='caveats'){
   const defaults=data.sustained.builds.filter(r=>r.automatic.Mode==='default');
   const wins=defaults.reduce((n,r)=>n+r.LocalOvertakes,0);
