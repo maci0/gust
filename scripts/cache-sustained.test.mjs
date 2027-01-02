@@ -7,6 +7,31 @@ const read=()=>readFileSync('docs/reports/cache-discovery/sustained.jsonl','utf8
 const lines=rows=>rows.map(r=>JSON.stringify(r)).join('\n');
 const first=()=>read().trim().split('\n').slice(0,2).map(line=>JSON.parse(line));
 
+test('the published pilot includes every size and keeps the wider queue separate',()=>{
+  const {builds,confirm,rejected}=sustainedScreen(read());
+  assert.ok(rejected && !confirm);
+  assert.equal(builds.length,10);
+  const defaults=builds.filter(r=>r.automatic.Mode==='default');
+  for(const [arm,wins,hits,actionBytes,directoryBytes] of [
+    ['baseline',205,0,1581,0],['candidate',193,16,298581,1536547]
+  ]){
+    const rows=defaults.filter(r=>r.automatic.Arm===arm);
+    const sum=k=>rows.reduce((n,r)=>n+r[k],0);
+    assert.equal(sum('local'),7679);
+    assert.equal(sum('remote'),1);
+    assert.equal(sum('LocalOvertakes'),wins);
+    assert.equal(sum('WorkerHits'),hits);
+    assert.equal(sum('WireSent')+sum('WireReceived'),actionBytes);
+    assert.equal(sum('directory_sent_bytes')+sum('directory_received_bytes'),directoryBytes);
+    assert.ok(rows.every(r=>!r.passes && r.workers_requested===4));
+  }
+  const wider=builds.filter(r=>r.automatic.Mode==='j64');
+  assert.deepEqual(wider.map(r=>r.vms),[[12,13,8,11],[3,7,2,2]]);
+  assert.deepEqual(wider.map(r=>r.LocalOvertakes),[336,334]);
+  assert.deepEqual(wider.map(r=>r.remote),[44,14]);
+  assert.ok(wider.every(r=>!r.passes));
+});
+
 // Generate cases in memory only. Positions identify accepted new programs.
 function build(i,counts=[0,0,0,0]){
   const k=Math.floor(i/2), j=i%2;
