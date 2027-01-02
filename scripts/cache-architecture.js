@@ -22,22 +22,21 @@ if(page==='architecture'){
     el('mul-action').textContent=edit?'Reuse multiplication':'Compile multiplication';
     el('result').textContent=edit?'49':'42';
 
-    const mode='GUST_ROUTE='+route;
-    el('command').textContent=mode+(remote?' GUST_WORKER_SLOTS=1':auto?' GUST_LOCAL_JOBS=1':'')+
-      ' gust --trace=json zig build -j2 -Doptimize=small';
+    const settings='GUST_ROUTE='+route+(remote?' GUST_WORKER_SLOTS=1':auto?' GUST_LOCAL_JOBS=1':'');
+    el('command').textContent=settings+' gust --trace=json zig build -j2 -Doptimize=small';
     el('change').textContent=edit?
       'After the original build, change add.zig to return a + b + 1. Keep Gust’s cache and rebuild. Run ./zig-out/bin/calc to see 49.':
       'Start with no copies of either result. After the build, run ./zig-out/bin/calc to see 42.';
     const notes={
       remote:edit?'A worker recompiles addition. The client already has multiplication.':
-        'Two workers are ready. Each takes one job. Neither object is cached.',
-      auto:edit?'The client has one free slot for addition and a cached copy of multiplication.':
-        'Both objects are new. Addition takes the only client slot. Here a ready worker finishes multiplication first.',
+        'This example requests workers first. Each compiles one uncached object.',
+      auto:edit?'The client has room to recompile addition and a saved copy of multiplication.':
+        'Automatic is the default. Here we allow one local job, so a ready worker can take the second.',
       local:edit?'The client recompiles addition and keeps its copy of multiplication.':
         'The client compiles both parts. Neither object is cached.'
     };
-    el('example').textContent=mode+' · '+notes[route];
-    const compiling=edit?add+' recompiles addition. The client restores multiplication from its own cache.':
+    el('example').textContent=settings+' · '+notes[route];
+    const compiling=edit?(remote?add:'The client')+' recompiles addition. The client restores multiplication from its own cache.':
       route==='local'?'The client runs both compiler calls.':
       (auto?'The client':add)+' compiles addition while '+mul+' compiles multiplication.';
     const transfer=remote?(edit?'Worker A returns add.o. The client already has mul.o.':

@@ -75,7 +75,7 @@ test('changing the route and code updates both objects, settings and final resul
       assert.equal(flags.includes('GUST_LOCAL_JOBS=1'),route==='auto');
       assert.equal(flags.includes('GUST_WORKER_SLOTS=1'),route==='remote');
       for(const flag of flags)assert.ok(config.includes('| `'+flag.split('=')[0]+'` |'));
-      assert.match(el('example').textContent,new RegExp('^GUST_ROUTE='+route));
+      assert.ok(el('example').textContent.startsWith(flags.join(' ')+' · '));
       for(let i=1;i<=5;i++){
         el('step').onclick();
         assert.equal(el('flow').dataset.step,i);
