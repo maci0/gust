@@ -68,6 +68,20 @@ On the large programs, workers 1 through 4 supplied 13, 13, 7 and 5 results on t
 
 The [compiler timelines](https://ywy50.github.io/gust/?tab=sustained&trial=7#load-traces) show how briefly the client and workers met the CPU requirements together. Late or incomplete observations cannot establish simultaneous use. The next comparison keeps 8,192 programs and increases the work inside each.
 
+## Rebuilding the 309 programs
+
+[The discovery build](https://ywy50.github.io/gust/?tab=rebuilds&trial=7&version=candidate) retrieved all 43 numbered results the workers supplied the first time. Each came from its original worker. That is 43 of 309 numbered programs and **43 hits out of 315 jobs** including the six supporting jobs. A worker copy can only help with a job for which the worker has a matching result.
+
+| Version | Plain Zig | Local compilation | Empty client Gust store | Retained client Gust store |
+| --- | ---: | ---: | ---: | ---: |
+| [With discovery](cache-discovery/replay-7-candidate.jsonl) | 225.855 s | 216.781 s | 173.406 s | 0.339 s |
+
+With an empty client, the four workers returned 14, 13, 9 and 7 cached programs through the directory. They also compiled 5, 5, 2 and 1 new results. The client compiled 253 programs, winning four races. The build took 43.37 seconds less than local compilation. This difference combines cache reuse, remote compilation and timing variation.
+
+Gust looked up 281 keys and made 43 result reads. None returned a missing record. Directory traffic was 58,751 bytes and accepted actions transferred 545,065 bytes. Deleting only the project's `.zig-cache` and `zig-out` after this build left every client result intact. The next build served all 315 jobs without asking any worker.
+
+Follow the [same-input procedure](worker-cache-discovery.md#rebuild-the-same-inputs) to reproduce these conditions. The global Zig cache and worker stores persisted. Each verified build used newly installed files and matched its own plain Zig reference.
+
 ## Four records in one compilation
 
 On the 7950X client, [16 programs with four records each](https://ywy50.github.io/gust/?tab=sustained&trial=6) kept as many as 16 numbered compilers active. That left room for more jobs on the client. No worker was requested. Both versions compiled all 22 jobs locally. Each of the four records has 258 fields including two metadata fields, giving 1,032 fields per program.
@@ -83,7 +97,7 @@ The extra program added 38.057 CPU seconds, compared with 11.063 for the single 
 
 ## Setup and limits
 
-The [same client, four VMs, compiler versions and timing controls](live-load.md#setup) were used for each full comparison. The client had 32 slots. The six supporting jobs and program dependencies were unchanged. Projects with 64 extra fields used a 12 GiB headless scope. Projects with 256 extra fields used 26 GiB to accommodate the observed compiler memory, with the same limit of 3,500 tasks. Every build used an empty local project and Gust store. Zig's global cache and worker caches persisted. All installed bytes and program exit values matched plain Zig. One run per combination is a pilot. Compare worker effects within a row only.
+The [same client, four VMs, compiler versions and timing controls](live-load.md#setup) were used for each full comparison. The client had 32 slots. The six supporting jobs and program dependencies were unchanged. Projects with 64 extra fields used a 12 GiB headless scope. Projects with 256 extra fields used 26 GiB to accommodate the observed compiler memory, with the same limit of 3,500 tasks. Initial builds used an empty local project and Gust store. Zig's global cache and worker caches persisted. All installed bytes and program exit values matched plain Zig. One run per combination is a pilot. Compare worker effects within a row only.
 
 ## Reproduce
 
