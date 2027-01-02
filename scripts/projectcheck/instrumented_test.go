@@ -23,6 +23,7 @@ import (
 
 var liveRoot = flag.String("live-load", "", "private instrumented study directory")
 var liveSize = flag.Int("live-programs", 8192, "numbered program count in one Zig build")
+var liveFields = flag.Int("live-fields", 0, "additional typed JSON fields in each program")
 var liveTrial = flag.Int("live-trial", 1, "new workload number for this pair")
 var probeOnly = flag.Bool("probe-only", false, "check the five observers without building")
 
@@ -396,7 +397,11 @@ func TestInstrumentedLoad(t *testing.T) {
 	defer out.Close()
 	for j := range 2 {
 		side := arms[(*liveTrial-1+j)%2]
-		e := automaticEvidence{Arm: side, Mode: "default", Programs: *liveSize, Workload: "json", Pilot: true}
+		workload := "json"
+		if *liveFields != 0 {
+			workload = fmt.Sprintf("json-%d", *liveFields)
+		}
+		e := automaticEvidence{Arm: side, Mode: "default", Programs: *liveSize, Workload: workload, Pilot: true}
 		seed := uint64(800000000 + 211*(*liveTrial-1) + 97*j)
 		var r instrumented
 		r.journal, err = os.OpenFile(path+"."+side+".timings", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)

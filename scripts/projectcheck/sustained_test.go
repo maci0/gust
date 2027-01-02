@@ -202,7 +202,11 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 		s.env = append(slices.Clone(env), "GUST_CACHE_DIR="+filepath.Join(dir, "cache-"+name))
 		_, err = generate(ctx, s.dir, zig, env, s.size, seed)
 		must(err)
-		must(writeJSONPrograms(s.dir, s.size, seed))
+		if detail != nil {
+			must(writeTypedPrograms(s.dir, s.size, seed, *liveFields))
+		} else {
+			must(writeJSONPrograms(s.dir, s.size, seed))
+		}
 		cmd := s.command(ctx, zig, args...)
 		switch name {
 		case "historical":

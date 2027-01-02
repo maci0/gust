@@ -62,6 +62,15 @@ Keep input size and project width separate. The initial workload parses a two-fi
 
 Start with 64 additional fields. Calibrate with plain Zig outside the comparisons. Size the project for at least two minutes of ready work, using the measured cost per action and the full CPU count. Require at least one build's worth of work for the client and workers together. Keep the calibration costs, exact field count, program count and total input bytes. Increase the field count further if the individual jobs are still too light. No calibration, explicit job setting or smaller control qualifies a previous workload.
 
+Use the [cost probe](../../scripts/projectcheck/json_workload_test.go) to compare the original and larger programs on an otherwise idle client. The probe records timing before checking every program exit. It has no workers. The subsequent measured pair uses the full four-route protocol, with `-live-fields=64` and a new `-live-trial` number.
+
+```sh
+for fields in 0 64
+do
+  GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 20m -count=1 -v -run '^TestCalibrateLoad$' ./scripts/projectcheck -args -calibrate-load -live-programs=128 -live-fields="$fields"
+done
+```
+
 ### Original pilot, retained for reproduction only
 
 The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.

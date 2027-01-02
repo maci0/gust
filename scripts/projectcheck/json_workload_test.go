@@ -1,37 +1,137 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Keep the import graph and expected exit values from part(). The
 // executable now reads the seed and part number from a JSON record.
 func writeJSONPrograms(root string, size int, seed uint64) error {
+	return writeTypedPrograms(root, size, seed, 0)
+}
+
+func writeTypedPrograms(root string, size int, seed uint64, fields int) error {
+	if fields < 0 {
+		return fmt.Errorf("invalid JSON field count")
+	}
+	var types, checks strings.Builder
+	if fields > 0 {
+		types.WriteString(",")
+	}
+	for j := range fields {
+		fmt.Fprintf(&types, " metric%d: u64,", j)
+		fmt.Fprintf(&checks, "    total +%%= data.value.metric%d *%% %d;\n", j, j+1)
+	}
 	for i := range size {
 		_, body, ok := strings.Cut(part(i, seed, false), "pub fn main() u8 { return ")
 		expr := fmt.Sprintf("(seed +%% %d)", i)
 		if !ok || !strings.Contains(body, expr) {
 			return fmt.Errorf("numbered program %d no longer has the expected inputs", i)
 		}
-		input := fmt.Sprintf(`{"seed":%d,"part":%d}`, seed, i)
+		var values strings.Builder
+		var sum uint64
+		for j := range fields {
+			v := (seed+uint64(i))%97 + uint64(j+1)*uint64(i+1)
+			fmt.Fprintf(&values, `,"metric%d":%d`, j, v)
+			sum += v * uint64(j+1)
+		}
+		validation := ""
+		if fields > 0 {
+			validation = fmt.Sprintf("    var total: u64 = 0;\n%s    if (total != %d) return 254;\n", checks.String(), sum)
+		}
+		input := fmt.Sprintf(`{"seed":%d,"part":%d%s}`, seed, i, values.String())
 		source := fmt.Sprintf(`const std = @import("std");
-const Request = struct { seed: u64, part: u64 };
+const Request = struct { seed: u64, part: u64%s };
 
 pub fn main() u8 {
-    var buffer: [8192]u8 = undefined;
+    var buffer: [%d]u8 = undefined;
     var arena = std.heap.FixedBufferAllocator.init(&buffer);
     const data = std.json.parseFromSlice(Request, arena.allocator(), %q, .{}) catch return 255;
     defer data.deinit();
-    return %s`, input, strings.Replace(body, expr, "(data.value.seed +% data.value.part)", 1))
+%s    return %s`, types.String(), 8192+fields*64, input, validation, strings.Replace(body, expr, "(data.value.seed +% data.value.part)", 1))
 		if err := write(root, fmt.Sprintf("part%d.zig", i), source); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+var calibrate = flag.Bool("calibrate-load", false, "measure single-machine cost for the typed JSON fixture")
+
+func TestCalibrateLoad(t *testing.T) {
+	if !*calibrate {
+		t.Skip("opt in with -calibrate-load")
+	}
+	if *liveFields < 0 || *liveSize < 1 {
+		t.Fatal("expected nonnegative fields and positive size")
+	}
+	zig, err := absolute("zig")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := suite{options: options{size: *liveSize, seed: 700000000, zig: zig}, dir: t.TempDir(), env: os.Environ()}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Minute)
+	defer cancel()
+	if _, err = generate(ctx, s.dir, zig, s.env, s.size, s.seed); err != nil {
+		t.Fatal(err)
+	}
+	if err = writeTypedPrograms(s.dir, s.size, s.seed, *liveFields); err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	for _, name := range programs(s.size) {
+		st, err := os.Stat(filepath.Join(s.dir, name+".zig"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += st.Size()
+	}
+	cmd := s.command(ctx, zig, "build", "-Doptimize=small")
+	start := time.Now()
+	raw, err := cmd.CombinedOutput()
+	duration := time.Since(start)
+	if cmd.ProcessState == nil {
+		t.Fatal(err)
+	}
+	o := resourceSample(1, s.seed, "plain", duration, cmd.ProcessState)
+	if encErr := json.NewEncoder(os.Stdout).Encode(struct {
+		Fields, Programs                            int
+		Bytes                                       int64
+		Exit                                        int
+		WallUS, CPUUS, PeakKiB, InBlocks, OutBlocks int64
+	}{*liveFields, s.size, total, cmd.ProcessState.ExitCode(), o.WallUS, o.CPUUS, o.PeakKiB, o.InBlocks, o.OutBlocks}); encErr != nil {
+		t.Fatal(encErr)
+	}
+	if err != nil {
+		t.Fatalf("%v %.1400s", err, raw)
+	}
+	if _, err = s.outputs(ctx, phase{name: "plain"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTypedPrograms(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeTypedPrograms(dir, 2, 97, 2); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "part1.zig"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"metric0: u64", "metric1: u64", `\"metric0\":3,\"metric1\":5`, "if (total != 13) return 254", "data.value.metric1 *% 2"} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
 }
 
 func TestJSONProgramInputs(t *testing.T) {
