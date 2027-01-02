@@ -71,6 +71,14 @@ do
 done
 ```
 
+### Fewer large programs
+
+**Do workers help when a project has fewer, more expensive programs?** Keep this comparison separate. The [older test](../research/zig-and-scheduling.md#measuring-simultaneous-compilation) used a different client limit. Use normal automatic scheduling and all 32 logical CPUs. Start with 16 independent programs parsing 66 typed JSON fields, using Zig's fast release optimization. A project narrower than the client may leave all workers idle. That is a result worth measuring.
+
+Use the same two revisions, four timed routes, five observers and output checks. Measure one pair at 16 programs, then a second pair at a size calculated from measured plain Zig CPU. Estimate the cost of adding one program from plain builds at two widths, including the same six supporting jobs in each. Target the CPU seconds of the 8,192-program plain build, allowing at least one full wave of client and worker jobs. Report the actual CPU difference instead of assuming the workloads match. Keep an unreliable estimate visible and recalibrate with a larger sample. If measured duration is too short to assess overlap, scale up.
+
+Compare the fraction of programs used from each worker, CPU activity together, client wins, hits, misses, both kinds of traffic, elapsed time and peak memory. A change of optimization mode affects code generation, so attribute speed differences between worker settings only within the same workload. Do not pool these builds with the original pilots.
+
 ### Original pilot, retained for reproduction only
 
 The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.
