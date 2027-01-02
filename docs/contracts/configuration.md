@@ -57,7 +57,7 @@ Gust respects wrapped-tool settings (`DISTCC_HOSTS`, `CCACHE_PREFIX`, `RUSTC_WRA
 
 For automatic Zig builds using `--via` or a configured SSH gateway, a [short initial queue](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway) allows up to one second for local slots to free up before connecting. This applies to at most two waiting jobs and never more than the local slot count. A longer queue, a possible kept session or `GUST_ROUTE=remote` starts connections immediately.
 
-For eligible Zig work, [reported worker results](../designs/result-index.md) can avoid a compile. Client hits never contact the directory. Direct providers consult private local records before compiling. Automatic builds can use a local slot while the gateway is cold. Forced remote builds look up copies before scheduling a worker compile. Unreported results remain available through ordinary worker submissions.
+For eligible Zig work, [reported worker results](../designs/result-index.md) can avoid a compile. Client hits never contact the directory. Direct providers consult private local records before compiling. Automatic builds can use a local slot while the gateway is cold. Forced remote builds look up copies before scheduling a worker compile. Unreported results remain available through ordinary worker submissions. [Compare these settings on one Zig job](https://ywy50.github.io/gust/?tab=routing).
 
 Make, Ninja, and CMake use workers when `-j` exceeds local CPUs or `GUST_ROUTE=remote` (otherwise installed `ccache`/`sccache`). `gust makepkg` always enables the worker route since package config sets `-j`.
 
