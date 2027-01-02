@@ -171,11 +171,11 @@ function reuse(o,row,run,workload){
   }
   const total=key=>workers.reduce((sum,w)=>sum+w[key],0);
   const found=total('found'),hits=total('hits');
-  if(o.LocalOvertakes>local||local>o.LocalCompiles||found>o.result_hits||
+  if(o.LocalOvertakes>local||local>o.LocalCompiles||local&&!row.seen[0]||found>o.result_hits||
     hits-found>o.WorkerHits-o.result_hits||o.result_hits+o.result_misses>o.result_fetches||
-    workers.some((w,i)=>w.hits>o.automatic.Hits[i]||w.compiled>o.automatic.Compiles[i]))
+    workers.some((w,i)=>w.hits>o.automatic.Hits[i]||w.compiled>o.automatic.Compiles[i]||w.compiled&&!row.seen[i+1]))
     throw Error('Numbered rebuilds disagree with worker counters');
-  return {local,workers,hits,found,compiled:total('compiled'),same:total('same'),other:total('other'),
+  return {outcomes:o.Placement,local,workers,hits,found,compiled:total('compiled'),same:total('same'),other:total('other'),
     client:total('client'),overtakes:o.LocalOvertakes,allHits:o.ClientHits+o.WorkerHits,misses:o.LocalCompiles+o.RemoteCompiles,
     activity:o.workers_requested,lookups:o.result_lookups,fetches:o.result_fetches,stale:o.result_misses,
     reused:o.result_hits,action:o.WireSent+o.WireReceived,directory:o.directory_sent_bytes+o.directory_received_bytes};
@@ -397,7 +397,7 @@ export function build() {
   if (!data.fleet.baseline) throw Error('No primary results');
   const pilot=root+'/sustained.jsonl';
   data.sustained=sustainedScreen(read(pilot));
-  const pending=new Set(readdirSync(root).filter(p=>/^observed-.*\.jsonl$/.test(p)));
+  const pending=new Set(readdirSync(root).filter(p=>/^(observed|replay)-.*\.jsonl$/.test(p)));
   data.loads=loadProfiles(read(root+'/workloads.jsonl')).map(profile=>{
     const {trial,size,workload,order}=profile;
     const runs=[];
@@ -407,6 +407,14 @@ export function build() {
       if(side!==order[0]&&!runs[0]?.result) throw Error('Missing earlier automatic build');
       runs.push(liveTimings(read(root+'/'+name),side,size,trial,workload));
     }
+    for(const side of [...order].reverse()){
+      const name='replay-'+trial+'-'+side+'.jsonl';
+      if(!pending.delete(name)) continue;
+      if(!runs[1]?.result||side===order[0]&&!runs[1].replay?.[3]?.verified)
+        throw Error('Earlier comparison is incomplete');
+      const run=runs.find(r=>r.side===side);
+      run.replay=rebuildTimings(read(root+'/'+name),run,workload);
+    }
     return {profile,runs};
   });
   if(!data.loads[0]?.runs[0]?.result||pending.size) throw Error('Missing baseline or unknown workload');
@@ -414,7 +422,7 @@ export function build() {
     .replace('<!--gust-->',()=>read('docs/assets/logo-dark.svg'))
     .replace('/*study*/',()=>read('scripts/cache-study.js'))
     .replace('/*routing*/',()=>read('scripts/cache-routing.js'))
-    .replace('/*render*/',()=>read('scripts/cache-render.js')+'\n'+read('scripts/cache-sustained.js')+'\n'+read('scripts/cache-architecture.js'))
+    .replace('/*render*/',()=>['render','sustained','architecture','rebuilds'].map(name=>read('scripts/cache-'+name+'.js')).join('\n'))
     .replace('/*observations*/',()=>JSON.stringify(data));
 }
 

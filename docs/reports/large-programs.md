@@ -61,7 +61,7 @@ The old and new versions had 7 and 16 late or partial samples respectively. Neit
 
 On the large programs, workers 1 through 4 supplied 13, 13, 7 and 5 results on the old build and 14, 13, 9 and 7 on the new one. The client won another five races on each. All 315 actions missed the cache on each version. These individual timings cannot establish a speedup from discovery.
 
-| Version | Full seconds | Client busy | All four VMs busy | Both together | Late or incomplete samples |
+| Version | Full seconds | Client at 85% or more | CPU activity on all four VMs | All five CPU thresholds met | Late or incomplete samples |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Old | 194 | 18 | 31 | 3 | 61 |
 | New | 211 | 13 | 40 | 1 | 66 |
