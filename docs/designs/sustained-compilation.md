@@ -65,4 +65,4 @@ Changing scheduler policy, forcing remote placement or inferring capacity for la
 
 ## Open questions
 
-Does increasing queue length change worker share? Does explicitly widening the queue help if the defaults fail? Can the workers sustain simultaneous CPU use once they receive enough work?
+[The first pilot](../reports/sustained-compilation.md) rejected every default size. Widening the queue engaged all four workers on both versions while leaving the shares below 25%. Which stage of a worker request accounts for the client wins? Can the workers sustain simultaneous CPU use once they receive enough work?
