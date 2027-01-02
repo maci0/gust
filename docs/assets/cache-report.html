@@ -30,6 +30,9 @@ section+section,#study-costs+section{border-top:1px solid var(--line);padding-to
 .top nav a{color:#c9dae1;text-decoration:none;padding:13px 0 10px;border-bottom:3px solid transparent}
 .top nav a:hover{color:#fff}
 .top nav a[aria-current=page]{color:#fff;border-color:#5eead4}
+/* Stays beside the logo when the tabs wrap on phones. */
+.top .repo{margin-left:auto;color:#c9dae1;font-size:.88rem;text-decoration:none}
+.top .repo:hover{color:#fff;text-decoration:underline}
 .title{padding-top:44px;padding-bottom:20px}
 .title p{font-size:1.15rem;color:var(--muted);margin:0}
 
@@ -41,25 +44,23 @@ th,td{padding:9px 0 9px 11px;border-bottom:1px solid var(--line);white-space:now
 th:first-child,td:first-child{text-align:left;padding-left:0}
 thead th{color:var(--muted);vertical-align:bottom;white-space:normal}
 #summary{font-size:1.05rem}
+.plain{font-size:1rem}
+.plain tbody th{white-space:normal;padding-right:12px}
+.plain th b,.plain th span{display:block}
+.plain th span{color:var(--muted);font-size:.92rem;line-height:1.45}
+.plain .key-row>*{background:#e9f6f3}
+.plain .key-row td{font-weight:700}
 #summary td:last-child{font-weight:700}
 #summary tbody th{white-space:normal}
 .group th{font-weight:700;padding-top:22px}
 
-dl{margin:0;display:grid;grid-template-columns:8.5rem 1fr;gap:8px 16px}
-dt{font-weight:700}
-dd{margin:0}
 
 button,select{font:inherit;font-size:.95rem;color:inherit;background:#fff;border:1px solid #b9c5cc;border-radius:6px;padding:7px 13px;cursor:pointer}
 button:hover{border-color:var(--ink)}
 button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 button:disabled{opacity:.5;cursor:default}
 .choices{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
-.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 24px}
-.steps button{text-align:left;padding:10px 12px;line-height:1.4}
-.steps b,.steps span{display:block}
-.steps span{font-size:.86rem;color:var(--muted)}
-.steps button[aria-pressed=true] span{color:#d3dfe5}
-.pick{font-weight:700;margin-bottom:6px}
+.pickers{display:flex;flex-wrap:wrap;gap:10px 24px;margin-bottom:22px}
 
 .result{display:grid;grid-template-columns:8rem 1fr;gap:2px 18px;align-items:center;margin:0 0 20px}
 .result .amount{font-size:1.9rem;font-weight:700;line-height:1.2}
@@ -103,11 +104,13 @@ footer p{margin:0 0 6px}
 .revs{display:flex;flex-wrap:wrap;gap:4px 20px}
 @media(max-width:700px){
  body{font-size:16px}
- .steps,.pair{grid-template-columns:1fr 1fr}
- .pair,.item,.result,dl{grid-template-columns:1fr}
+ .top nav{order:1;width:100%}
+ #tests tr{display:grid;grid-template-columns:repeat(4,1fr)}
+ #tests tr>:first-child{grid-column:1/-1;border:0;padding-bottom:0}
+ #tests thead th:first-child{display:none}
+ #tests td,#tests thead th{text-align:left;padding-left:0;padding-right:10px}
+ .pair,.item,.result{grid-template-columns:1fr}
  .result p{grid-column:1}
- dl{gap:0}
- dd{margin-bottom:10px}
  .plot{grid-template-columns:repeat(25,1fr)}
  #summary th,#summary td{padding-left:10px;white-space:normal}
  #summary th:first-child{padding-left:0}
@@ -117,12 +120,13 @@ footer p{margin:0 0 6px}
 
 <header>
  <div class="top"><div class="wrap">
-  <a href="https://github.com/ywy50/gust" aria-label="Gust repository"><!--gust--></a>
+  <a href="?tab=cache" aria-label="Gust, main page"><!--gust--></a>
   <nav aria-label="Pages">
    <a id="cache-link" href="?tab=cache">Results</a>
    <a id="sustained-link" href="?tab=sustained">Bigger builds</a>
    <a id="caveats-link" href="?tab=caveats">Costs and limits</a>
   </nav>
+  <a class="repo" href="https://github.com/ywy50/gust">GitHub</a>
  </div></div>
  <div class="wrap title">
   <h1 id="page-title">Does Gust reuse work from other machines?</h1>
@@ -219,49 +223,44 @@ footer p{margin:0 0 6px}
  </section>
 
  <section>
-  <h2>What we compared</h2>
-  <p>The <b>old version</b> of Gust picks a worker first and then checks whether that worker happens to have the result. The <b>new version</b> can first look up which workers have it, and then ask one of them. The worker checks the file before sending it.</p>
-  <dl>
-   <dt>Client</dt><dd>The computer that runs the build. It can also compile.</dd>
-   <dt>Worker</dt><dd>Another machine that compiles for the client. Here there are four.</dd>
-   <dt>Cache</dt><dd>Finished results that a machine keeps. The client and every worker each have their own.</dd>
-   <dt>Job</dt><dd>One run of the compiler. A build consists of many jobs.</dd>
-   <dt>Reused</dt><dd>The result came from a cache, so nothing had to be compiled.</dd>
-  </dl>
+  <h2>What changed in Gust</h2>
+  <p>Gust can hand compile work to other machines. Each machine keeps a copy of the files it has compiled, in its own cache. Next time, it could simply send the finished file instead of compiling it again.</p>
+  <p><b>The old version</b> picks a machine first and only then finds out whether that machine has the file. If not, the file is compiled again, even if another machine has it.</p>
+  <p><b>The new version</b> looks up which machine has the file and asks that one. That machine checks the file before sending it.</p>
+  <p class="note">The rest of this page uses three words. The <b>client</b> is the computer where you start the build. The <b>workers</b> are the four machines that help it. A <b>job</b> is one run of the compiler.</p>
  </section>
 
  <section>
-  <h2>Look at each build</h2>
-  <p>Every trial consists of four builds in a row, all started by the same client. <b>Workers keep their caches throughout.</b> The result at the top of this page is build 3, a fresh copy of the same code.</p>
-  <div class="steps" role="group" aria-label="Which build">
-   <button data-step="first"><b>1. New code</b><span>Checkout A. The client cache is empty.</span></button>
-   <button data-step="warm"><b>2. Same code again</b><span>Checkout A. The client kept build 1.</span></button>
-   <button data-step="fresh"><b>3. Clean checkout</b><span>Same code, checkout B. The client cache is empty.</span></button>
-   <button data-step="edit"><b>4. One small edit</b><span>Checkout B. The client kept build 3.</span></button>
-  </div>
-  <p class="pick" id="tests-label">Choose a test</p>
-  <div class="choices" role="group" aria-labelledby="tests-label">
-   <button data-route="natural">Main test</button>
-   <button data-route="fleet">Small project</button>
-   <button data-route="remote">Workers forced</button>
-   <button data-route="control">Simulated workers</button>
-  </div>
-  <p class="note" id="experiment"></p>
+  <h2>When does it help?</h2>
+  <p>We ran these four builds one after another, and repeated all four 100 times with each version. The numbers show how much of each build was reused instead of compiled.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Reuse in each of the four builds"><table id="situations" class="plain"></table></div>
+  <p><b>It helps when the client has no files of its own.</b> After a build in the same folder, or a small edit, the client already has nearly everything and does not need the workers.</p>
+  <p class="note">We never emptied the workers' caches.</p>
+ </section>
 
-  <div aria-live="polite" aria-atomic="true">
-   <h3 id="heading"></h3>
-   <p class="note" id="tag"></p>
-   <p id="setup"></p>
-   <div class="legend"><span><i class="key client"></i>Reused from the client</span><span><i class="key worker"></i>Reused from a worker</span><span><i class="key miss"></i>Compiled</span></div>
-   <div id="cards"></div>
-   <div id="finding"></div>
-   <div id="restart" hidden></div>
-  </div>
+ <section>
+  <h2>Is more reuse always faster?</h2>
+  <p>No. We repeated build 3, the fresh copy, with a smaller project in three different setups.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Build 3 in every test"><table id="tests" class="plain"></table></div>
+  <p id="tests-meaning"></p>
+  <p class="note">Times are for a typical (median) build. Only compare old with new inside one row. The rows used different projects, computers and connections.</p>
  </section>
 
  <section>
   <h2>All the details</h2>
-  <p>The tables about workers, trials and measurements show the test and build you chose above.</p>
+  <details id="explore"><summary>Every number for one build</summary><div class="inside">
+   <p class="pickers"><label>Test <select id="test"><option value="natural">Main test</option><option value="fleet">Small project</option><option value="remote">Small project, workers forced</option><option value="control">Small project, simulated workers</option></select></label>
+   <label>Build <select id="build"><option value="first">1. New code</option><option value="warm">2. Same folder again</option><option value="fresh">3. Fresh copy</option><option value="edit">4. Small edit</option></select></label></p>
+   <div aria-live="polite" aria-atomic="true">
+    <h3 id="heading"></h3>
+    <p class="note" id="tag"></p>
+    <p id="setup"></p>
+    <p id="experiment"></p>
+    <div class="legend"><span><i class="key client"></i>Reused from the client</span><span><i class="key worker"></i>Reused from a worker</span><span><i class="key miss"></i>Compiled</span></div>
+    <div id="cards"></div>
+    <div id="finding"></div>
+    <div id="restart" hidden></div>
+   </div>
   <details id="proof"><summary>Did the workers really compile anything?</summary><div class="inside">
    <p id="participation"></p>
    <div class="scroll" tabindex="0" role="region" aria-label="Work completed on each worker"><table id="machines"></table></div>
@@ -283,6 +282,7 @@ footer p{margin:0 0 6px}
     <div class="scroll" tabindex="0" role="region" aria-label="Individual builds"><table id="runs"></table></div>
    </div></details>
   </div>
+  </div></details>
 
   <details id="pilots"><summary>How we chose the project for the main test</summary><div class="inside">
    <p>Small builds never reach the workers, because the client finishes first. We tried larger and larger projects until workers took part, with two builds per version at each size.</p>
@@ -293,7 +293,7 @@ footer p{margin:0 0 6px}
 
   <details id="routes"><summary>What happens if workers must do the compiling?</summary><div class="inside">
    <p>This uses the small project with eight programs. Left to decide for itself, Gust compiled everything on the client. The other rows show the same project with Gust forced to use the four workers.</p>
-   <p><label>Show <select id="scope"><option value="phase">the build chosen above</option><option value="all">all four builds together</option></select></label></p>
+   <p><label>Show <select id="scope"><option value="fresh">build 3, fresh copy</option><option value="first">build 1, new code</option><option value="warm">build 2, same folder again</option><option value="edit">build 4, small edit</option><option value="all">all four builds together</option></select></label></p>
    <div class="scroll" tabindex="0" role="region" aria-label="Small project with and without forcing"><table id="routesTable"></table></div>
    <p class="note">“From workers” includes both reused and newly compiled results. Traffic covers accepted jobs and lookups. The two tests ran at different times, so only compare old with new inside the same test. The total for all four builds gives each build equal weight.</p>
   </div></details>
@@ -323,13 +323,13 @@ footer p{margin:0 0 6px}
    <h3>The projects</h3>
    <p>The main test builds 160 generated Zig programs plus six related jobs. Gust decides how many jobs to run at once and where. No worker is forced and the client has no job limit. The old and new version take turns going first, switching every ten pairs.</p>
    <p>The other three tests build eight generated programs plus six related jobs, with eight jobs at a time and four Go threads on the client. In these tests the old version always ran first.</p>
-   <p>Every measured build must produce the same installed files and program exit values as plain Zig. Each checkout has its own client cache. Worker caches and Zig's global cache are kept. No worker is told which results to hold.</p>
+   <p>Every measured build must produce the same installed files and program exit values as plain Zig. Each copy of the project has its own client cache. Worker caches and Zig's global cache are kept. No worker is told which results to hold.</p>
    <h3>How reuse is counted</h3>
    <p>The share of reused jobs is every result from the client's or a worker's cache, divided by all jobs that could have been reused. Everything else had to be compiled, on the client or on a worker.</p>
    <p>The share for workers alone divides reused worker results by all results workers returned. A worker that was asked may lose the race against the client. If no worker returned anything, there is no such share.</p>
    <h3>How versions are compared</h3>
    <p>Each old and new trial form a pair with the same number, source size and expected behavior. Their input numbers differ by 97, so the new version cannot reuse programs the old one just built. Shared files can still carry over.</p>
-   <p>Build 3 of the small project was the comparison we planned first. Build 3 of the main test shows whether a second checkout can reuse results from an earlier build of the same code.</p>
+   <p>Build 3 of the small project was the comparison we planned first. Build 3 of the main test shows whether a fresh copy can reuse results from an earlier build of the same code.</p>
    <p>The two-sided exact sign test doubles the smaller binomial tail and ignores ties. If all pairs tie, there is no evidence of a change. Changing load and cache history mean the trials are not fully independent. The sample cannot tell you the reuse rate for every project or for millions of workers.</p>
    <h3>The machines</h3>
    <p>In the main test the client is a Ryzen 9 5950X (the X570 computer) that reaches its four virtual machines directly. For the small project and the forced test, the client is a Ryzen 9 7950X that reaches the same four machines through a shared SSH gateway. Only the simulated test uses worker processes on the X570 computer itself.</p>
