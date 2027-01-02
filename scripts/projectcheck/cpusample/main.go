@@ -103,6 +103,10 @@ func (o *observer) scan() map[identity]task {
 
 func (o *observer) step(r *reading, bounded bool) {
 	cur := o.scan()
+	o.add(r, cur, bounded)
+}
+
+func (o *observer) add(r *reading, cur map[identity]task, bounded bool) {
 	r.Scans++
 	r.Peak = max(r.Peak, len(cur))
 	if len(cur) >= o.cpus {

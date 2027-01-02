@@ -156,6 +156,8 @@ func (m *meter) start(ctx context.Context, path string, c fleet.Config, i, size 
 }
 
 func (m *meter) read(ms int) (reading, error) {
+	timer := time.AfterFunc(15*time.Second, func() { _ = m.cmd.Process.Kill() })
+	defer timer.Stop()
 	var r reading
 	if _, err := fmt.Fprintln(m.in, ms); err != nil {
 		return r, err
@@ -181,7 +183,7 @@ func (m *observers) open(t *testing.T, root string, c fleet.Config, size int) {
 	}
 	for i := range m {
 		slot := &m[i]
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
+		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(func() {
 			timer := time.AfterFunc(8*time.Second, cancel)
 			slot.close()
@@ -268,8 +270,8 @@ func (m *observers) run(t *testing.T, cmd *exec.Cmd, log *os.File, row *instrume
 		}
 		if err != nil {
 			cmd.Process.Kill()
-			<-done
-			return nil, 0, err
+			res := <-done
+			return buf.Bytes(), res.elapsed, err
 		}
 		row.Windows = append(row.Windows, w)
 		if n%15 == 0 {
@@ -355,7 +357,7 @@ func TestInstrumentedLoad(t *testing.T) {
 	if *liveRoot == "" {
 		t.Skip("requires -live-load")
 	}
-	if *liveTrial < 1 || *liveSize < 1 || os.Getenv("GUST_CONFIG") == "" || os.Getenv("FLEET_ROOT") != "" || *studyRoot != "" || *sustainedRoot != "" || *measureRemote {
+	if *liveTrial < 1 || *liveSize < 1 || *liveFields < 0 || os.Getenv("GUST_CONFIG") == "" || os.Getenv("FLEET_ROOT") != "" || *studyRoot != "" || *sustainedRoot != "" || *measureRemote {
 		t.Fatal("expected a live default study")
 	}
 	root, err := filepath.Abs(*liveRoot)
