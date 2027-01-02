@@ -32,6 +32,8 @@ The [earlier study](../reports/worker-cache-discovery.md#where-the-work-ran) com
 
 ### How to read the evidence
 
+Track client saturation and allocation separately. For each worker report jobs won, observed compilations and jobs that the client finished first. Check for ready work waiting when all local slots are occupied. The separate [allocation experiment](large-fleets.md#allocation-under-load) measures whether ready jobs reach available machines as the fleet grows.
+
 Count CPU time for the trial's numbered Zig compiler processes. Identify each process by process ID and start time. Compare samples using elapsed monotonic time, with request and reply bounds for alignment. Count only work attributable to the same one-second window on the controller. Sampling can miss short jobs and partial lifetimes. Report those limits and keep uncertain time out of the qualifying count. Reject a missing observer or a trace that disagrees with output verification.
 
 For each build, use the complete numbered-compilation interval. At least 30 full seconds must be available. In at least half of all full seconds the client must use 85% of 32 logical CPUs for compilation and each VM must use at least half a CPU for compilation **in that same second**. Each VM must also supply a new accepted program, with workers supplying at least 25% of the numbered programs together. Apply the requirements separately to both versions. Never add together different machines' busiest seconds, different trials or different versions.
