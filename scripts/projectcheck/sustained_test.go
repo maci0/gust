@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -146,6 +147,10 @@ func TestNumberedPlacement(t *testing.T) {
 }
 
 func screenBuild(t *testing.T, root, binary string, cfg fleet.Config, e automaticEvidence, trial int, seed uint64) workScreen {
+	return measuredBuild(t, root, binary, cfg, e, trial, seed, nil, nil)
+}
+
+func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automaticEvidence, trial int, seed uint64, runMeasured func(*exec.Cmd) ([]byte, time.Duration, error), detail *instrumented) workScreen {
 	t.Helper()
 	must := func(err error) {
 		t.Helper()
@@ -181,21 +186,46 @@ func screenBuild(t *testing.T, root, binary string, cfg fleet.Config, e automati
 	}()
 	var reference map[string][32]byte
 	var row workScreen
-	for _, name := range []string{"plain", "first"} {
+	steps := []string{"plain", "first"}
+	if detail != nil {
+		steps = []string{"plain", "historical", "local", "first"}
+	}
+	for _, name := range steps {
 		t.Logf("programs=%d mode=%s arm=%s step=%s", e.Programs, e.Mode, e.Arm, name)
-		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+		limit := 10 * time.Minute
+		if runMeasured != nil {
+			limit += time.Duration(s.size) * time.Second / 5
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), limit)
 		defer cancel()
 		s.dir = filepath.Join(dir, name)
+		s.env = append(slices.Clone(env), "GUST_CACHE_DIR="+filepath.Join(dir, "cache-"+name))
 		_, err = generate(ctx, s.dir, zig, env, s.size, seed)
 		must(err)
 		must(writeJSONPrograms(s.dir, s.size, seed))
 		cmd := s.command(ctx, zig, args...)
-		if name == "first" {
+		switch name {
+		case "historical":
+			cmd = s.command(ctx, filepath.Join(root, "historical", "bin", "gust"), append([]string{"--trace", "zig"}, args...)...)
+		case "local":
+			cmd = s.command(ctx, binary, append([]string{"--local", "--trace=json", "zig"}, args...)...)
+		case "first":
 			cmd = s.command(ctx, binary, append([]string{"--trace=json", "zig"}, args...)...)
 		}
-		start := time.Now()
-		raw, err := cmd.CombinedOutput()
-		elapsed := time.Since(start)
+		var raw []byte
+		var elapsed time.Duration
+		if runMeasured != nil {
+			detail.Windows = nil
+			raw, elapsed, err = runMeasured(cmd)
+			if cmd.ProcessState != nil {
+				must(detail.capture(resourceSample(trial, seed, name, elapsed, cmd.ProcessState), cmd.ProcessState.ExitCode()))
+				t.Logf("%s captured in %.3fs before verification", name, elapsed.Seconds())
+			}
+		} else {
+			start := time.Now()
+			raw, err = cmd.CombinedOutput()
+			elapsed = time.Since(start)
+		}
 		if err != nil {
 			t.Fatalf("%s: %v\n%s", name, err, raw)
 		}
@@ -203,11 +233,27 @@ func screenBuild(t *testing.T, root, binary string, cfg fleet.Config, e automati
 		must(err)
 		if name == "plain" {
 			reference = files
+			if detail != nil {
+				must(detail.verify(name))
+			}
 			must(os.RemoveAll(s.dir))
 			continue
 		}
 		if !maps.Equal(reference, files) {
 			t.Fatal("different installed files from plain Zig")
+		}
+		if name == "historical" || name == "local" {
+			if name == "local" {
+				var local observation
+				must(local.count(raw, cfg.Workers))
+				if local.RemoteCompiles+local.ClientHits+local.WorkerHits+local.Retries+local.Passes != 0 || local.LocalCompiles != s.size+6 {
+					t.Fatalf("unexpected local trace %+v", local)
+				}
+			}
+			must(detail.verify(name))
+			must(os.RemoveAll(s.dir))
+			must(os.RemoveAll(filepath.Join(dir, "cache-"+name)))
+			continue
 		}
 		row.observation = resourceSample(trial, seed, name, elapsed, cmd.ProcessState)
 		row.Automatic = &e
@@ -217,6 +263,11 @@ func screenBuild(t *testing.T, root, binary string, cfg fleet.Config, e automati
 		must(err)
 		row.Placement, row.LocalOvertakes, err = placement(trace, s.size, cfg.Workers)
 		must(err)
+		if detail != nil {
+			detail.workScreen = row
+			must(detail.check(raw, cfg.Workers))
+			must(detail.verify(name))
+		}
 	}
 	return row
 }

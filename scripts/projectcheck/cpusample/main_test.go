@@ -10,7 +10,7 @@ func TestProgram(t *testing.T) {
 	if _, ok := program(good, 33); ok {
 		t.Fatal("out of range")
 	}
-	for _, bad := range [][]string{nil, good[:4], {"zig", "build-exe", "--name", "part33", "--listen=-"}, {"zig", "build-exe", "--name", "fixed", "--build-root", ".", "--listen=-"}} {
+	for _, bad := range [][]string{nil, good[:4], {"zig", "build-obj", "--name", "part33", "--listen=-"}, {"zig", "build-exe", "--name", "fixed", "--build-root", ".", "--listen=-"}} {
 		if _, ok := program(bad, 34); ok {
 			t.Fatal(bad)
 		}

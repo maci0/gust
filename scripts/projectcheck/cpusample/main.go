@@ -24,13 +24,12 @@ type task struct {
 	ticks uint64
 }
 type reading struct {
-	Ticks, Peak, Full, Scans, ElapsedMS int
-	Seen                                []int
+	Ticks, ExtraTicks, Peak, Full, Scans, ElapsedMS int
+	Seen                                            []int
 }
 
 func program(args []string, size int) (int, bool) {
-	if len(args) < 5 || args[1] != "build-exe" || !slices.Contains(args, "--listen=-") ||
-		!slices.Contains(args, "--build-root") {
+	if len(args) < 5 || args[1] != "build-exe" || !slices.Contains(args, "--listen=-") {
 		return 0, false
 	}
 	i := slices.Index(args, "--name")
@@ -59,6 +58,8 @@ func counters(data []byte) (uint64, uint64, bool) {
 type observer struct {
 	size, cpus int
 	seen       map[int]bool
+	bytes      int64
+	prev       map[identity]task
 }
 
 func (o *observer) scan() map[identity]task {
@@ -75,6 +76,9 @@ func (o *observer) scan() map[identity]task {
 		base := "/proc/" + d.Name()
 		exe, err := os.Readlink(base + "/exe")
 		if err != nil || filepath.Base(exe) != "zig" {
+			continue
+		}
+		if st, err := os.Stat(base + "/exe"); err != nil || st.Size() != o.bytes {
 			continue
 		}
 		raw, err := os.ReadFile(base + "/cmdline")
@@ -97,29 +101,36 @@ func (o *observer) scan() map[identity]task {
 	return out
 }
 
-func (o *observer) window(ms int) reading {
-	var r reading
-	start := time.Now()
-	var prev map[identity]task
-	for {
-		cur := o.scan()
-		r.Scans++
-		r.Peak = max(r.Peak, len(cur))
-		if len(cur) >= o.cpus {
-			r.Full++
+func (o *observer) step(r *reading, bounded bool) {
+	cur := o.scan()
+	r.Scans++
+	r.Peak = max(r.Peak, len(cur))
+	if len(cur) >= o.cpus {
+		r.Full++
+	}
+	for id, v := range cur {
+		if !o.seen[v.part] {
+			r.Seen = append(r.Seen, v.part)
+			o.seen[v.part] = true
 		}
-		for id, v := range cur {
-			if !o.seen[v.part] {
-				r.Seen = append(r.Seen, v.part)
-				o.seen[v.part] = true
-			}
-			if p, ok := prev[id]; ok && p.part == v.part && v.ticks >= p.ticks {
+		if p, ok := o.prev[id]; ok && p.part == v.part && v.ticks >= p.ticks {
+			if bounded {
 				r.Ticks += int(v.ticks - p.ticks)
+			} else {
+				r.ExtraTicks += int(v.ticks - p.ticks)
 			}
 		}
-		prev = cur
+	}
+	o.prev = cur
+}
+
+func (o *observer) window(ms int, r reading) reading {
+	start := time.Now()
+	o.step(&r, false)
+	for {
 		if remaining := time.Duration(ms)*time.Millisecond - time.Since(start); remaining > 0 {
 			time.Sleep(min(20*time.Millisecond, remaining))
+			o.step(&r, true)
 		} else {
 			break
 		}
@@ -130,15 +141,19 @@ func (o *observer) window(ms int) reading {
 }
 
 func main() {
-	if len(os.Args) != 3 {
-		panic("expected program count and CPU count")
+	if len(os.Args) != 4 {
+		panic("expected program count, CPU count and compiler size")
 	}
 	size, err := strconv.Atoi(os.Args[1])
 	cpus, err2 := strconv.Atoi(os.Args[2])
 	if err != nil || err2 != nil || size <= 0 || cpus <= 0 {
 		panic("invalid sample parameters")
 	}
-	o := observer{size, cpus, map[int]bool{}}
+	length, err := strconv.ParseInt(os.Args[3], 10, 64)
+	if err != nil || length <= 0 {
+		panic("invalid compiler size")
+	}
+	o := observer{size: size, cpus: cpus, seen: map[int]bool{}, bytes: length}
 	stat, err := os.ReadFile("/proc/self/stat")
 	if _, _, ok := counters(stat); err != nil || !ok {
 		panic("process accounting unavailable")
@@ -146,16 +161,42 @@ func main() {
 	fmt.Println("ready")
 	input := bufio.NewScanner(os.Stdin)
 	enc := json.NewEncoder(os.Stdout)
-	for input.Scan() {
-		if input.Text() == "stop" {
-			return
+	requests := make(chan string)
+	go func() {
+		defer close(requests)
+		for input.Scan() {
+			requests <- input.Text()
 		}
-		ms, err := strconv.Atoi(input.Text())
-		if err != nil || ms < 0 || ms > 1000 {
-			panic("invalid window")
-		}
-		if err := enc.Encode(o.window(ms)); err != nil {
-			panic(err)
+	}()
+	var extra reading
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			if o.prev != nil {
+				o.step(&extra, false)
+			}
+		case req, ok := <-requests:
+			if !ok || req == "stop" {
+				return
+			}
+			ms, err := strconv.Atoi(req)
+			if err != nil || ms < 0 || ms > 1000 {
+				panic("invalid window")
+			}
+			if ms == 0 {
+				clear(o.seen)
+				o.prev = nil
+				extra = reading{}
+			}
+			if err := enc.Encode(o.window(ms, extra)); err != nil {
+				panic(err)
+			}
+			extra = reading{}
+			if ms == 0 {
+				o.prev = nil
+			}
 		}
 	}
 }
