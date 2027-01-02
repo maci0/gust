@@ -193,6 +193,9 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 	steps := []string{"plain", "first"}
 	if detail != nil {
 		steps = []string{"plain", "historical", "local", "first"}
+		if detail.replay != nil {
+			steps = []string{"plain", "local", "fresh", "clean"}
+		}
 	}
 	for _, name := range steps {
 		t.Logf("programs=%d mode=%s arm=%s step=%s", e.Programs, e.Mode, e.Arm, name)
@@ -202,14 +205,24 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), limit)
 		defer cancel()
-		s.dir = filepath.Join(dir, name)
-		s.env = append(slices.Clone(env), "GUST_CACHE_DIR="+filepath.Join(dir, "cache-"+name))
-		_, err = generate(ctx, s.dir, zig, env, s.size, seed)
-		must(err)
-		if detail != nil {
-			must(writeRecords(s.dir, s.size, seed, *liveFields, *liveRecords))
+		if name == "clean" {
+			// Keep the fresh checkout, Gust store and global toolchain cache.
+			if s.dir != filepath.Join(dir, "fresh") {
+				t.Fatal("expected the private rebuild checkout")
+			}
+			for _, item := range []string{".zig-cache", "zig-out"} {
+				must(os.RemoveAll(filepath.Join(s.dir, item)))
+			}
 		} else {
-			must(writeJSONPrograms(s.dir, s.size, seed))
+			s.dir = filepath.Join(dir, name)
+			s.env = append(slices.Clone(env), "GUST_CACHE_DIR="+filepath.Join(dir, "cache-"+name))
+			_, err = generate(ctx, s.dir, zig, env, s.size, seed)
+			must(err)
+			if detail != nil {
+				must(writeRecords(s.dir, s.size, seed, *liveFields, *liveRecords))
+			} else {
+				must(writeJSONPrograms(s.dir, s.size, seed))
+			}
 		}
 		cmd := s.command(ctx, zig, args...)
 		switch name {
@@ -217,7 +230,7 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 			cmd = s.command(ctx, filepath.Join(root, "historical", "bin", "gust"), append([]string{"--trace", "zig"}, args...)...)
 		case "local":
 			cmd = s.command(ctx, binary, append([]string{"--local", "--trace=json", "zig"}, args...)...)
-		case "first":
+		case "first", "fresh", "clean":
 			cmd = s.command(ctx, binary, append([]string{"--trace=json", "zig"}, args...)...)
 		}
 		var raw []byte
@@ -263,12 +276,24 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 			must(os.RemoveAll(filepath.Join(dir, "cache-"+name)))
 			continue
 		}
-		row.observation = resourceSample(trial, seed, name, elapsed, cmd.ProcessState)
-		row.Automatic = &e
+		row = workScreen{observation: resourceSample(trial, seed, name, elapsed, cmd.ProcessState)}
+		info := e
+		row.Automatic = &info
 		must(row.count(raw, cfg.Workers))
 		must(row.checkCounts())
 		trace, err := zigcheck.Parse(raw)
 		must(err)
+		if detail != nil && detail.replay != nil {
+			row.Placement, row.LocalOvertakes, err = rebuildPlacement(trace, s.size, cfg.Workers, name)
+			must(err)
+			must(detail.save(row))
+			if name == "clean" && (row.ClientHits != s.size+6 || row.Requested != 0 || row.DirectoryRequests != 0) {
+				t.Fatal("retained Gust results did not restore every job locally")
+			}
+			detail.replay = append(detail.replay, row)
+			must(detail.verify(name))
+			continue
+		}
 		row.Placement, row.LocalOvertakes, err = placement(trace, s.size, cfg.Workers)
 		must(err)
 		if detail != nil {
