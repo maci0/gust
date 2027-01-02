@@ -32,7 +32,7 @@ Prefix your normal Zig build.
 gust zig build
 ```
 
-Clear Zig's cache and rebuild with `--trace` to verify `hit` events.
+Clear Zig's project cache and output folder, then rebuild with `--trace`. This keeps Gust's local cache. A `hit` means Gust restored that result on your machine.
 
 ```sh
 rm -rf .zig-cache zig-out
@@ -60,8 +60,9 @@ Gust also wires Cargo, Make, CMake and Ninja to [installed cache tools and worke
 
 | Scenario | Without Gust | With Gust |
 | --- | --- | --- |
-| Open another worktree or checkout | Recompiles everything | Restores all Zig outputs |
-| Clean project / delete `.zig-cache` | Recompiles everything | Restores all outputs |
+| Open another worktree or checkout | Can rebuild unchanged files | Reuses matching portable results from the same Gust store |
+| Delete `.zig-cache` and `zig-out` | Recreates project outputs | Checks Gust's local results first. The [59 ms example](docs/reports/warm-builds.md) used no workers. |
+| Start with an empty Gust store too | Cannot use Gust results | Can retrieve [verified copies on workers](docs/designs/scheduling.md#discover-verified-zig-results) or compile again |
 | Fresh CI machines | Recompiles everything | Restores from [the cache folder](docs/contracts/configuration.md#files) if persisted |
 | Many programs on a small host | Queues on local CPUs | Overflows to workers |
 | Edit one file in a binary built by a single compiler call | Recompiles that binary | Recompiles that binary on one machine. [Separate object builds](#how-distributed-compilation-works) can run in parallel. |
@@ -99,6 +100,12 @@ flowchart LR
 ```
 
 Zig runs the build and invokes Gust's shim for programs, libraries, tests and [eligible C header translations](docs/designs/zig-c-code.md#translate-c-headers). Gust checks each request's dependencies. A verified client hit needs no network. By default, local CPUs take misses first. Zig runs tests and programs on the client.
+
+**Which machine supplies an unchanged result?** Each worker keeps its own cache. Removing a client's cache leaves those copies intact. Gust checks the client first. On a miss it can look up which worker already holds the exact result. The worker sends back the file, and the client verifies it. Neither machine needs to compile that job again.
+
+When the SSH gateway is disconnected, automatic scheduling can use a free client slot immediately. Once connected, Gust can check known copies before scheduling a new compile.
+
+If no usable copy is found, Gust can compile on an available client slot or send work to a worker. A free client slot can race a pending worker request. More worker copies give a later build more opportunities for reuse. The [measurements](docs/reports/worker-cache-discovery.md) show why transfer time matters too.
 
 <a name="how-distributed-compilation-works"></a>
 
