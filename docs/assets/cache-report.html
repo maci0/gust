@@ -159,6 +159,10 @@ footer p{margin:0 0 6px}
   <details id="load-summary">
    <summary>Compare the projects</summary>
    <div class="inside">
+    <h3>How expensive was each program?</h3>
+    <div class="scroll" tabindex="0" role="region" aria-label="Measured CPU cost of each project"><table id="load-costs"></table></div>
+    <p>We add up the CPU time of plain Zig and its children, including the six supporting jobs, then divide by the number of programs. The cost per program includes project overhead. A build using several CPUs can accumulate many CPU seconds in one second of elapsed time.</p>
+    <h3>How much did workers contribute?</h3>
     <div class="scroll" tabindex="0" role="region" aria-label="Cost of each workload"><table id="load-overview"></table></div>
     <p>Each row is a complete comparison on one set of inputs. More code and different compiler optimization settings change compilation cost. Compare automatic scheduling with workers off within the same row.</p>
    </div>

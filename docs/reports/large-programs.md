@@ -7,7 +7,7 @@ date: 2027-01-02
 
 # Do larger programs use more workers?
 
-**At 64 large programs, each version used four worker results.** Neither version used any at 16 or 32 programs. Making each program more expensive raised the average plain Zig cost at 16 programs from 23.28 to 183.45 CPU seconds. It kept each compiler busy longer without making more independent jobs ready.
+**At 64 large programs, each version used four worker results.** Neither version used any at 16 or 32 programs. With 16 programs, changing the code raised average plain Zig cost from 23.28 to 183.45 and then 702.71 CPU seconds. It kept each compiler busy longer without making more independent jobs ready.
 
 ## Results
 
@@ -19,12 +19,14 @@ These projects used fast release optimization. Each row gives seconds for one bu
 | 16 | 66 | [New](cache-discovery/observed-2-candidate.jsonl) | 4.163 | 6.610 | 4.057 | 4.030 | 0 |
 | 16 | 258 | [Old](cache-discovery/observed-3-baseline.jsonl) | 13.789 | 14.288 | 13.870 | 13.966 | 0 |
 | 16 | 258 | [New](cache-discovery/observed-3-candidate.jsonl) | 13.620 | 14.326 | 13.663 | 13.897 | 0 |
+| 16 | 1,032 | [Old](cache-discovery/observed-6-baseline.jsonl) | 46.067 | 48.318 | 48.070 | 47.212 | 0 |
+| 16 | 1,032 | [New](cache-discovery/observed-6-candidate.jsonl) | 46.080 | 46.665 | 46.323 | 46.318 | 0 |
 | 32 | 258 | [Old](cache-discovery/observed-4-baseline.jsonl) | 27.179 | 31.109 | 22.311 | 28.563 | 0 |
 | 32 | 258 | [New](cache-discovery/observed-4-candidate.jsonl) | 27.347 | 27.797 | 29.816 | 22.415 | 0 |
 | 64 | 258 | [Old](cache-discovery/observed-5-baseline.jsonl) | 47.421 | 46.550 | 47.953 | 44.725 | 4 |
 | 64 | 258 | [New](cache-discovery/observed-5-candidate.jsonl) | 49.970 | 46.358 | 45.671 | 47.585 | 4 |
 
-No worker compiler was observed in the six automatic builds of 16 or 32 programs. The new 32-program build exchanged 871 directory bytes without using a worker result. Timing varied in both directions even when all work finished locally.
+No worker compiler was observed in the eight automatic builds of 16 or 32 programs. The new 32-program build exchanged 871 directory bytes without using a worker result. Timing varied in both directions even when all work finished locally.
 
 At 64 programs automatic placement took 6.73% less time on the old version and 4.19% more time on the new one. Both used 6.25% of programs from workers. Neither reached 25%. No job was reused. These are individual observations on shared machines.
 
@@ -45,6 +47,8 @@ The old and new versions had 7 and 16 late or partial samples respectively. Neit
 </details>
 
 ## Four records in one compilation
+
+On the 7950X client, [16 programs with four records each](https://ywy50.github.io/gust/?tab=sustained&trial=6) kept as many as 16 numbered compilers active. That left room for more jobs on the client. No worker was requested. Both versions compiled all 22 jobs locally. Each of the four records has 258 fields including two metadata fields, giving 1,032 fields per program.
 
 The [single 1,024-field attempt](compilation-cost.md#calibration-for-fewer-large-programs) exceeded Zig's evaluation limit. The larger variant parses and checks four separate typed records in one executable. Each record has 256 distinct metrics, a seed and a program number. All four checks must pass. Plain Zig on the X570 host completed both calibrations and every program returned its expected value.
 

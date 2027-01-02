@@ -177,6 +177,8 @@ For the [8,192-program follow-up](https://ywy50.github.io/gust/?tab=sustained#me
 
 Append the next project size, extra field count and optimization mode to the [workload list](cache-discovery/workloads.jsonl) before running it. The importer defaults to trial 1. Pass the trial number as its second argument for later measurements. The page lists workloads as their results arrive and keeps the same four timing controls for each one.
 
+In [Bigger builds](https://ywy50.github.io/gust/?tab=sustained#load-summary), **Compare the projects** shows the CPU cost of each program beside the complete project cost. Only a pair of verified plain Zig builds contributes to that table. Select a project to see elapsed times, all five machines and traffic.
+
 ```sh
 scripts/headless.sh node scripts/cache-collect.mjs .scratch/cache-study
 scripts/headless.sh node --test scripts/cache-*.test.mjs

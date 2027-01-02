@@ -129,13 +129,13 @@ test('each fewer-program comparison agrees with the underlying timing records',(
     const [,file,trial,arm]=version.match(/(observed-(\d+)-(baseline|candidate)\.jsonl)/);
     const profile=profiles[Number(trial)-1];
     assert.equal(Number(size),profile.size);
-    assert.equal(Number(fields),(profile.extra+2)*profile.records);
+    assert.equal(Number(fields.replaceAll(',','')),(profile.extra+2)*profile.records);
     const run=liveTimings(readFileSync(root+file,'utf8'),arm,profile.size,profile.trial,profile.workload);
     assert.deepEqual(values.slice(0,4),run.rows.map(r=>(r.WallUS/1e6).toFixed(3)));
     assert.equal(Number(values[4]),run.result.remote);
     checked.add(file);
   }
-  assert.ok(checked.size>=8);
+  assert.ok(checked.size>=10);
 });
 test('count only workers busy in the same bounded interval as a saturated client',()=>{
   const raw=readFileSync('docs/reports/cache-discovery/observed-5-baseline.jsonl','utf8');
@@ -177,6 +177,10 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(elements['workload-note'].textContent,/258 typed fields/);
   assert.match(elements['load-times'].innerHTML,/13.79 s/);
   assert.equal(elements['workload-link'].href,'?tab=sustained&trial=3');
+  execute('?tab=sustained&trial=6');
+  assert.match(elements['workload-note'].textContent,/4 records, each with 258/);
+  assert.match(elements['load-times'].innerHTML,/47.21 s/);
+  assert.match(elements['load-costs'].innerHTML,/702.71/);
   execute('?tab=sustained&trial=5');
   assert.match(elements['busy-count'].innerHTML,/Old version.*13.*10/);
   assert.match(elements['busy-count'].innerHTML,/New version.*13.*9/);
@@ -189,6 +193,8 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(elements['load-times'].innerHTML,/284.17 s/);
   assert.match(elements.workload.innerHTML,/8,192 programs/);
   assert.match(elements['load-overview'].innerHTML,/277.26/);
+  assert.match(elements['load-costs'].innerHTML,/4,961.59/);
+  assert.match(elements['load-costs'].innerHTML,/16.08/);
   elements['load-select'].value='0';
   elements['load-select'].onchange();
   assert.match(elements['load-cpu'].innerHTML,/Worker 4/);
