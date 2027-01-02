@@ -359,7 +359,7 @@ export function build() {
     .replace('<!--gust-->',()=>read('docs/assets/logo-dark.svg'))
     .replace('/*study*/',()=>read('scripts/cache-study.js'))
     .replace('/*routing*/',()=>read('scripts/cache-routing.js'))
-    .replace('/*render*/',()=>read('scripts/cache-render.js')+'\n'+read('scripts/cache-sustained.js'))
+    .replace('/*render*/',()=>read('scripts/cache-render.js')+'\n'+read('scripts/cache-sustained.js')+'\n'+read('scripts/cache-architecture.js'))
     .replace('/*observations*/',()=>JSON.stringify(data));
 }
 

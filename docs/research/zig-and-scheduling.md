@@ -178,6 +178,12 @@ Checked 2027-01-01 using the installed Zig 0.16.0 and 0.17.1 releases. The [Zig 
 
 For an end-to-end comparison, give each route and round its own global directory outside the generated project. Clear inherited local cache overrides so deleting the project's `.zig-cache` during restore actually removes the local cache. Keep the global cache across the warm, restore and edit phases within one sample. Never clear worker stores or a developer's existing cache.
 
+## One calculator build
+
+Checked 2027-01-02. The [calculator](../../examples/zig-objects/build.zig) requests two independent objects, then links both with [main.zig](../../examples/zig-objects/main.zig). The [placement check](../../examples/zig-objects/placement.jq) requires uncached compiles on distinct workers and a local link. In the [live example](../guides/zig.md#verify-the-build), changing addition to return one more reused multiplication, relinked locally and changed the printed value from 42 to 49. Printing requires a separate run.
+
+The [scheduler](../../internal/fleet/route.go) and [slot allocation](../../internal/fleet/schedule.go) allow automatic placement to differ even for identical inputs. The live example explicitly requested workers. With one free client slot, two ready misses and a ready worker, either object could go first. A mixed placement illustrates one possible outcome.
+
 ## Not verified
 
 Cross-host Zig byte determinism; whether cleaning Zig's cache removes the 0.17 runner; icecream's 70% threshold in source (README only).
