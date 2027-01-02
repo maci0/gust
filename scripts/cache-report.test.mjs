@@ -52,17 +52,17 @@ test('offline report runs on all phases and routes without an external script',a
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);
   const elements=Object.fromEntries([...html.matchAll(/id="([\w-]+)"/g)].map(m=>[m[1],{}]));
-  const buttons=['natural','fleet','control','remote'].map(route=>({dataset:{route},setAttribute(){}}));
+  const options=id=>[...html.match(new RegExp('<select id="'+id+'">(.*?)</select>'))[1].matchAll(/value="(\w+)"/g)].map(m=>m[1]);
   const scenarios=['scarce','only-B'].map(name=>({dataset:{case:name},setAttribute(){}}));
-  const steps=[...html.matchAll(/<button data-step="(\w+)">/g)].map(m=>({
-    dataset:{step:m[1]},setAttribute(key,value){this[key]=value}
-  }));
-  assert.deepEqual(steps.map(b=>b.dataset.step),['first','warm','fresh','edit']);
-  assert.match(html,/Workers keep their caches throughout/);
-  assert.ok(html.indexOf('id="answer"')<html.indexOf('<h2>What we compared'),'the answer comes first');
+  assert.deepEqual(options('test'),['natural','fleet','remote','control']);
+  assert.deepEqual(options('build'),['first','warm','fresh','edit']);
+  assert.match(html,/<a href="\?tab=cache" aria-label="Gust, main page"><svg/);
+  assert.match(html,/<a class="repo" href="https:\/\/github.com\/ywy50\/gust">GitHub<\/a>/);
+  assert.match(html,/We never emptied the workers' caches/);
+  assert.ok(html.indexOf('id="answer"')<html.indexOf('<h2>What changed in Gust'),'the answer comes first');
   assert.doesNotMatch(html,/fresh[- ]client/i);
   let name,download;
-  const document={getElementById:id=>elements[id],querySelectorAll:q=>({'[data-case]':scenarios,'[data-route]':buttons,'[data-step]':steps})[q],
+  const document={getElementById:id=>elements[id],querySelectorAll:q=>({'[data-case]':scenarios})[q],
     createElement:()=>({click(){name=this.download}})};
   const url={createObjectURL(blob){download=blob;return 'blob:study'},revokeObjectURL(){}};
   const execute=(search,hash='')=>runInNewContext(html.split('<script>')[1].split('</script>')[0],
@@ -102,10 +102,10 @@ test('offline report runs on all phases and routes without an external script',a
   execute('?tab=unknown&route=control');
   assert.equal(elements['sustained-view'].hidden,true);
   assert.equal(elements['cache-view'].hidden,false);
-  assert.match(elements.tag.textContent,/Simulated workers/);
+  assert.match(elements.tag.textContent,/simulated workers/);
   assert.match(elements.experiment.textContent,/same X570 computer/);
   execute('?route=remote');
-  assert.match(elements.tag.textContent,/Workers forced/);
+  assert.match(elements.tag.textContent,/workers forced/);
   assert.match(elements.experiment.textContent,/four real virtual machines/);
   const remote=JSON.parse(html.match(/const data=(.*);/)[1]).remote;
   if(!remote.candidate||remote.candidate.length===400) assert.match(elements.resources.innerHTML,/52.17%/);
@@ -133,6 +133,13 @@ test('offline report runs on all phases and routes without an external script',a
   for(const text of ['23 of 16,600','551 of 16,600','7.96 s','7.76 s','0.99 MB','8.46 MB']){
     assert.ok(elements.summary.innerHTML.includes(text),text);
   }
+  // The tables show every build and every test without choosing anything.
+  const cells=id=>[...elements[id].innerHTML.matchAll(/<tr[^>]*><th scope="row">.*?<\/tr>/g)]
+    .map(([row])=>[...row.matchAll(/<td>(.*?)<\/td>/g)].map(m=>m[1]));
+  assert.deepEqual(cells('situations'),[['under 0.1%','1.9%'],['100%','100%'],['0.1%','3.3%'],['98.8%','98.8%']]);
+  assert.deepEqual(cells('tests'),[['0.1%','3.3%','7.96 s','7.76 s'],['0%','0%','3.24 s','3.15 s'],
+    ['44.7%','85.7%','4.04 s','5.10 s'],['16.4%','47.5%','2.77 s','1.01 s']]);
+  assert.match(elements['tests-meaning'].innerHTML,/1.9 times as much, and the build still took 26.1% longer/);
   assert.match(elements.variation.textContent,/in 100 of 100 pairs.*3.01 percentage points.*p = 1.578e-30/);
   assert.match(elements.finding.innerHTML,/compiled 528 fewer jobs/);
   assert.match(elements.finding.innerHTML,/991,239 to 8,463,239 bytes/);
@@ -155,14 +162,14 @@ test('offline report runs on all phases and routes without an external script',a
   }
   execute('?route=fleet');
   assert.match(elements.cards.innerHTML,/jobs reused/);
-  assert.match(elements.routesTable.innerHTML,/Clean checkout/);
+  assert.match(elements.routesTable.innerHTML,/Fresh copy/);
   assert.match(elements.setup.textContent,/worker compiled a file in build 1/);
   elements.scope.value='all';
   elements.scope.onchange();
   assert.match(elements.routesTable.innerHTML,/All four builds together/);
   assert.match(elements.routesTable.innerHTML,/46.43%/);
   assert.doesNotMatch(elements.routesTable.innerHTML,/X570/);
-  elements.scope.value='phase';
+  elements.scope.value='fresh';
   const matched=JSON.parse(html.match(/const data=(.*);/)[1]).fleet.candidate.length/4;
   const control=JSON.parse(html.match(/const data=(.*);/)[1]).control.candidate.length/4;
   assert.equal(elements.cards.innerHTML.split(' of '+matched+' builds').length-1,2);
@@ -175,16 +182,16 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(elements.copies.innerHTML,/1,673,247/);
   assert.match(html,/href="index.html" download="gust-worker-cache.html"/);
   // Links from the handbook point at sections that start closed.
-  for(const id of ['proof','pilots','routes','placement','scale','method']){
+  for(const id of ['explore','proof','pilots','routes','placement','scale','method']){
     const section={};
     elements[id].closest=()=>section;
     elements[id].scrollIntoView=()=>{section.seen=true};
     execute('','#'+id);
     assert.deepEqual(section,{open:true,seen:true},id);
   }
-  for(const button of buttons){
-    button.onclick();
-    const key=button.dataset.route;
+  for(const key of options('test')){
+    elements.test.value=key;
+    elements.test.onchange();
     if(elements.download.disabled){
       assert.equal(key,'natural');
       assert.match(elements.finding.innerHTML,/Only the tryouts/);
@@ -209,14 +216,13 @@ test('offline report runs on all phases and routes without an external script',a
       });
     });
     assert.deepEqual(csv,expected);
-    assert.equal(elements.restart.hidden,button.dataset.route!=='control'||control<58);
+    assert.equal(elements.restart.hidden,key!=='control'||control<58);
     if(!elements.restart.hidden) assert.match(elements.restart.innerHTML,/Without pair 58/);
-    for(const [i,step] of steps.entries()){
-      step.onclick();
-      assert.equal(steps.filter(b=>b['aria-pressed']).length,1);
-      assert.equal(step['aria-pressed'],true);
+    for(const [i,step] of options('build').entries()){
+      elements.build.value=step;
+      elements.build.onchange();
       assert.equal(elements.heading.textContent[0],String(i+1));
-      assert.match(elements.setup.textContent,[/shared files/,/checkout A/,/checkout B/,/embedded value/][i]);
+      assert.match(elements.setup.textContent,[/shared files/,/same folder/,/second folder/,/embedded value/][i]);
       for(const e of Object.values(elements)) assert.doesNotMatch(e.innerHTML||'',/NaN|undefined|Infinity/);
     }
   }
