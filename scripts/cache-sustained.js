@@ -126,6 +126,14 @@ if(page==='sustained'){
   const queryTrial=Number(new URLSearchParams(location.search).get('trial'));
   choice.value=String(available.find(load=>load.profile.trial===queryTrial)?.profile.trial??available[0].profile.trial);
   choice.onchange();
+  const costRows=available.flatMap(({profile,runs})=>{
+    const refs=runs.map(r=>r.rows[0]).filter(r=>r.verified);
+    if(refs.length!==2)return [];
+    const cpu=refs.reduce((total,r)=>total+r.CPUUS,0)/2e6;
+    return [['<a href="?tab=sustained&trial='+profile.trial+'">'+description(profile)+'</a>',fmt(cpu),fmt(cpu/profile.size)]];
+  });
+  byId('load-costs').innerHTML=table('Mean of two verified plain Zig builds per project.',
+    ['Programs · fields · optimization','CPU seconds in total','CPU seconds per program'],costRows);
   byId('load-overview').innerHTML=table('Elapsed seconds and newly compiled programs accepted from workers.',
     ['Project','Version','Workers off','Automatic','Worker share'],available.flatMap(({profile,runs})=>
       runs.filter(r=>r.result).map(r=>[description(profile),labels[r.side],fmt(r.rows[2].WallUS/1e6),fmt(r.rows[3].WallUS/1e6),percent(r.result.remote/r.size)])));

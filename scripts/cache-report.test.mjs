@@ -189,6 +189,8 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(elements['load-times'].innerHTML,/284.17 s/);
   assert.match(elements.workload.innerHTML,/8,192 programs/);
   assert.match(elements['load-overview'].innerHTML,/277.26/);
+  assert.match(elements['load-costs'].innerHTML,/4,961.59/);
+  assert.match(elements['load-costs'].innerHTML,/16.08/);
   elements['load-select'].value='0';
   elements['load-select'].onchange();
   assert.match(elements['load-cpu'].innerHTML,/Worker 4/);
