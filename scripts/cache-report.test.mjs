@@ -135,7 +135,7 @@ test('each fewer-program comparison agrees with the underlying timing records',(
     assert.equal(Number(values[4]),run.result.remote);
     checked.add(file);
   }
-  assert.ok(checked.size>=10);
+  assert.ok(checked.size>=12);
 });
 test('count only workers busy in the same bounded interval as a saturated client',()=>{
   const raw=readFileSync('docs/reports/cache-discovery/observed-5-baseline.jsonl','utf8');
