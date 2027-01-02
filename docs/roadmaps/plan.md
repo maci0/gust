@@ -137,6 +137,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
+Test [multiple records per program](../designs/sustained-compilation.md#multiple-records-per-program) as a separate heavier workload. Preserve CPU and memory calibration and all route timings.
+
 Run [fewer large programs](../designs/sustained-compilation.md#fewer-large-programs) independently of the many-program workload. Preserve the 16-program result even if all work fits locally. Size the second case from measured plain Zig CPU seconds and compare actual work, timing, worker CPU and accepted results.
 
 At 16 programs with 64 extra fields, the [old version](../reports/cache-discovery/observed-2-baseline.jsonl) and the [new version](../reports/cache-discovery/observed-2-candidate.jsonl) both used zero workers. Measure the 256-field extension at 16 and 32 programs, then size the overflow case from both plain Zig timings.

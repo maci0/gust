@@ -83,6 +83,12 @@ The [cost calibration](../reports/compilation-cost.md#calibration-for-fewer-larg
 
 Trial 4 measures the same large programs at 32, one per client slot, with the same six supporting jobs. This is the second calibration width on the actual client. Keep the complete set of controls and observations, including any brief spillover from supporting jobs. Estimate incremental cost from the difference between the mean plain CPU times at 32 and 16, divided by 16. Subtract the implied fixed CPU cost from the two-field 8,192-program mean, divide by the incremental cost and round up. Use at least 48 programs for the overflow case. Compare measured costs after the run.
 
+### Multiple records per program
+
+Give each program four independently typed JSON records, each with 256 distinct metric fields plus the seed and program number. Check every record against its own expected weighted sum. This is one compiler invocation per program. Compiling four programs that each parse one record would test a different graph.
+
+Calibrate one and two programs on the X570 host using fast release optimization. Compare incremental CPU seconds and source bytes with the single 256-field record. If the calibration succeeds, measure a small project using all four timing controls and five observers. Choose the width from peak compiler memory with room for supporting jobs. Keep a 26 GiB scope on the initiator and do not throttle the scheduler or overcommit the host. Keep the failed flat-record attempt in the report. Increase the work per invocation if the CPU cost does not rise.
+
 ### Original pilot, retained for reproduction only
 
 The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.
