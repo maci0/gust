@@ -143,6 +143,8 @@ The [first instrumented automatic run](../reports/cache-discovery/observed-1-bas
 
 The [measurement runner](../../scripts/projectcheck/instrumented_test.go) persists [all timing baselines](../designs/sustained-compilation.md#measured-baselines) before checking outputs.
 
+[Workload sizing](../reports/compilation-cost.md) verified that adding 64 typed fields increased compiler work. Run that variant on the same number of programs if the original fails.
+
 [Allocation with a full client](../reports/routing.md#automatic-allocation-with-a-full-client) checked the automatic scheduler with two through one million available workers. With enough ready work it used every slot. Above 256 workers, numeric enrollment left room for one overflow job. Keep the [bounded client and full fleet requirement](../designs/large-fleets.md#allocation-under-load) open.
 
 [First pilot placements](../reports/cache-discovery/sustained.jsonl) · [Original screening code](../../scripts/projectcheck/sustained_test.go). The first pilot omitted simultaneous CPU use. Its count-only procedure must never be used for the new measurements.
