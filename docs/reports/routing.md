@@ -99,6 +99,38 @@ The [directory benchmark](../../internal/fleet/directory_cost_test.go) measured 
 
 On 2027-01-02 the discovery worktree passed `GUST_TEST_ZIG=zig make check`, including race tests and the SIMD suite. The headless wrapper's resource-limit self-test reported no systemd user session and skipped the cgroup check. [Smoke tests](../cookbook/verification.md) passed with Zig 0.17.1 and 0.16.0. The [offline fleet](../cookbook/fleet.md#check-offline-first) passed on four stand-ins with 0.17.1 and two with 0.16.0, including session reuse, cross-compilation, local retry, changed inputs and header invalidation. The calculator discovery and portable include-order tests also passed under the race detector with Zig 0.16.0.
 
+## Automatic allocation with a full client
+
+**Can the scheduler give every ready worker a job?** Yes, when enough independent jobs reach it. The default Zig build can expose too few jobs when workers are enrolled by a numeric range. After 32 jobs filled the client, a range of 256 workers left room for 256 more jobs. A range of 257 left room for only **one**.
+
+On 2027-01-02 we exercised the [automatic scheduler](../../internal/fleet/schedule.go) from `64b862d` with 32 occupied client slots and one ready stream per worker. With a backlog as large as the enrolled fleet, the scheduler assigned one job to **each** worker at every tested size. No worker got two jobs. The next job waited and took the slot that became free. All slots returned to the pool. These are counts from the scheduler, with simulated connections. No compiler ran in this test.
+
+<details>
+<summary>How many workers get a job in the first wave?</summary>
+
+| Ready workers | With a numeric range | With explicit names | Idle with a range | With enough work supplied directly to the scheduler |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 2 | 2 | 0 | 2 |
+| 4 | 4 | 4 | 0 | 4 |
+| 256 | 256 | 256 | 0 | 256 |
+| 257 | 1 | 257 | 256 | 257 |
+| 1,000 | 1 | 1,000 | 999 | 1,000 |
+| 10,000 | 1 | 10,000 | 9,999 | 10,000 |
+| 100,000 | 1 | 100,000 | 99,999 | 100,000 |
+| 1,000,000 | 1 | 1,000,000 | 999,999 | 1,000,000 |
+
+The [test](../../internal/fleet/pressure_test.go) held every assignment until the whole pool filled. It counted distinct busy workers at the [job limit](../../internal/fleet/route.go) minus 32, then continued supplying work. It also checked the first 50 jobs or the entire fleet if smaller, a queued job after saturation and release of every slot. The experiment used Linux x86-64, Go 1.27.5, one Go thread, one run per size and enrollment format. The full test used a 6 GiB headless limit and 256 tasks. The standard suite covers the boundary through 1,000 workers.
+
+The range rule protects the initiator from starting millions of local compiler wrappers. Asking Zig to create one process per enrolled worker can exhaust the client. A scalable design needs to feed ready work to available workers while bounding client processes. This limit starts above 256 and cannot explain the [four-worker results](sustained-compilation.md).
+
+Run the complete allocation check without a live provider.
+
+```sh
+GUST_HEADLESS_MEMORY=6G GUST_HEADLESS_TASKS=256 GUST_TEST_POOL_PRESSURE=1 GOMAXPROCS=1 scripts/headless.sh go test -count=1 -timeout=150s -run '^TestAutomaticPressure$' -v ./internal/fleet
+```
+
+</details>
+
 ## Short queues after 0.10.1
 
 On 2027-01-01, four debug programs with two local slots took **1.52 s instead of 2.63 s** with the [initial gateway delay](../designs/scheduling.md#short-zig-queues-on-a-cold-gateway). Fresh builds improved 1.73× across medians and won all three pairs, still 1.4% slower than local Gust and 20.6% slower than plain Zig.

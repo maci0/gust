@@ -25,6 +25,8 @@ Serve 4, 100,000, or 1,000,000,000 workers with identical commands and no fleet-
 
 ### Allocation under load
 
+The [first allocation test](../reports/routing.md#automatic-allocation-with-a-full-client) found that the pool could use all one million ready streams, while the initial Zig build budget for one large range allowed one overflow job. Scaling requires exposing more independent work without starting a local process per enrolled worker.
+
 When local slots are full and independent work is ready, which workers receive it? With enough ready jobs, use all healthy eligible workers. With fewer, use only those needed. Keep enrollment, reachability, assignment, actual compiler execution and accepted results separate.
 
 For the [live pilot](sustained-compilation.md#follow-up-with-measurements-on-all-five-machines), measure the build initiator and each worker. A recorded race identifies a worker assignment even if the client supplies the result. A compiler observed running proves work began. Neither fact proves the result was used. The SSH gateway relays messages. The client makes placement decisions.
