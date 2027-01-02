@@ -11,11 +11,36 @@ status: in progress
 
 Find a workload that naturally distributes a substantial share of new compilation. Only then measure how often discovery helps another checkout of the same code. Publish the [pilot](https://ywy50.github.io/gust/?tab=sustained) before the first run.
 
+**Collect the evidence from the first build.** A failed threshold means increase demand and measure again. The thresholds govern only the 100-pair comparison. This follow-up supersedes the old rule that delayed CPU measurement and ended the pilot at a fixed size.
+
 ## Current behavior
 
 The [earlier study](../reports/worker-cache-discovery.md#where-the-work-ran) completed new work on multiple VMs in some first builds. With discovery, workers produced 229 of 16,282 newly compiled results. [Job capacity and CPU accounting](../research/zig-and-scheduling.md#measuring-simultaneous-compilation) explain why a bigger project alone may leave the distribution unchanged.
 
 ## Design
+
+### Follow-up with measurements on all five machines
+
+**Question.** When one ordinary Zig build has more work ready than the client can process, are the client and all four workers compiling together, and do the workers deliver at least one quarter of the new programs that the build uses?
+
+1. **Measure before placing work.** Start a separate observer on the 7950X client and each of the four Sortie VMs on the X570 host. Verify that all five observers respond and can distinguish a numbered Zig compiler from unrelated processes. Keep them running from before each Gust invocation through its last result. Record zero activity as zero and a missing observation as missing. No worker result is needed to collect or publish data.
+2. **Size the first build.** The [calculation](../research/zig-and-scheduling.md#measuring-simultaneous-compilation) gives at least 4,387 programs for two minutes at the fastest previously observed rate. Start at 8,192 independent JSON programs. This is the first data point. There is no final size or maximum number of attempts.
+3. **Keep the comparison fair.** Run a pair at each load, alternating which version goes first. Use the same graph and input complexity on each version, distinct seeds 97 apart and new keys each time. Use the versions and cache policy below. Keep all scheduling settings at their defaults. Check installed files and exits against plain Zig. Never slow the client, force placement, preload results or discard runs. Record failures separately and repair instrumentation if needed.
+4. **Measure the full build.** Report each machine's compiler CPU in common one-second intervals, the number of distinct numbered compilers observed, accepted client and worker results, client wins against workers, hits, misses, retries, bytes, CPU time and elapsed time. Include per-machine zeroes. A compiler seen running on a worker and a worker result accepted by the build answer different questions. Preserve both.
+5. **Increase the load.** When either build runs out of work before the target observation time, at least double the program count and recalculate from the faster measured rate. When both have long queues but still miss the requirements, increase the useful computation in each program. Scale the number of independent programs as needed to sustain the observation time. Measure each change on both versions. If the number of simultaneously ready jobs is limiting, test more independent ready work within one project. Record any change to project structure separately. An explicit job count is a diagnostic only. Never use one to qualify default settings.
+6. **Verify the result repeatedly.** At a qualifying workload, run three additional matched pilot pairs with new inputs. A miss returns to workload development with all observations preserved. When all six builds pass, freeze the workload for the 100 fresh pairs. A clock deadline per command protects the machines. If a command times out, preserve the partial evidence and address the cause before continuing. A timeout cannot complete the study.
+
+### How to read the evidence
+
+Track client saturation and allocation separately. For each worker report jobs won, observed compilations and jobs that the client finished first. Check for ready work waiting when all local slots are occupied. The separate [allocation experiment](large-fleets.md#allocation-under-load) measures whether ready jobs reach available machines as the fleet grows.
+
+Count CPU time for the trial's numbered Zig compiler processes. Identify each process by process ID and start time. Compare samples using elapsed monotonic time, with request and reply bounds for alignment. Count only work attributable to the same one-second window on the controller. Sampling can miss short jobs and partial lifetimes. Report those limits and keep uncertain time out of the qualifying count. Reject a missing observer or a trace that disagrees with output verification.
+
+For each build, use the complete numbered-compilation interval. At least 30 full seconds must be available. In at least half of all full seconds the client must use 85% of 32 logical CPUs for compilation and each VM must use at least half a CPU for compilation **in that same second**. Each VM must also supply a new accepted program, with workers supplying at least 25% of the numbered programs together. Apply the requirements separately to both versions. Never add together different machines' busiest seconds, different trials or different versions.
+
+### Original pilot, retained for reproduction only
+
+The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.
 
 1. **Screen useful work.** Use the Linux Ryzen 9 7950X client with the existing SSH gateway to the four Sortie VMs on the X570 host. Run the [JSON workload](../../scripts/projectcheck/json_workload_test.go) at 512, 1,024, 2,048 and 4,096 independent programs in one Zig build. Use the generator directly in the test so the ordinary project's CLI limit stays intact. Run one first build per revision per size, baseline first at 512, reversing order at every size. Stop at the first size that passes on both revisions. Always finish both sides of a size.
 2. **Count accepted work.** Every numbered program must yield exactly one new compile result and match plain Zig. Count an uncached, accepted worker completion once. Divide by all numbered programs. Require at least 25% and at least one such completion from each of the four VMs in each build. Exclude the six other graph actions from this ratio. Report their outcomes in the full totals. Hits, reservations, work overtaken by the client and requests that fail cannot earn credit. Equal-sized actions are a proxy for useful work. CPU cost can vary.
@@ -39,15 +64,15 @@ GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -t
 | Observation | Decision |
 | --- | --- |
 | Missing trace, altered defaults, primary hit, retry, pass-through, wrong bytes or exit value | Stop and record the invalid attempt. |
-| Insufficient useful work | Publish the counts. CPU overlap remains untested. |
-| Missing CPU evidence, too short or insufficient simultaneous use | Keep the 100 pairs blocked. |
+| Insufficient useful work | Publish placement and CPU observations and increase demand. |
+| Missing CPU evidence, too short or insufficient simultaneous use | Repair the gap or increase demand and measure again. The 100 pairs must wait. |
 | Either version fails | Never pool the arms to claim success. |
 
 ## Implementation steps
 
 1. Publish the conditions and a separate overview of prior costs on GitHub Pages.
-2. Verify the live pilot tab, run the work screen and publish sanitized evidence for every size.
-3. Implement the instrumented confirmation if the screen passes. Require checked confirmation data before enabling the full runner or publishing its results.
+2. Verify the live pilot tab, instrument all machines before the first follow-up build and publish sanitized evidence for every attempt.
+3. Increase demand until both versions qualify. Require checked confirmation data before enabling the full runner or publishing its results.
 
 ## Checks
 

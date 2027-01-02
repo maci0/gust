@@ -23,6 +23,14 @@ Serve 4, 100,000, or 1,000,000,000 workers with identical commands and no fleet-
 
 ## Design
 
+### Allocation under load
+
+When local slots are full and independent work is ready, which workers receive it? With enough ready jobs, use all healthy eligible workers. With fewer, use only those needed. Keep enrollment, reachability, assignment, actual compiler execution and accepted results separate.
+
+For the [live pilot](sustained-compilation.md#follow-up-with-measurements-on-all-five-machines), measure the build initiator and each worker. A recorded race identifies a worker assignment even if the client supplies the result. A compiler observed running proves work began. Neither fact proves the result was used. The SSH gateway relays messages. The client makes placement decisions.
+
+Separately exercise the actual scheduler with a full local allocation and ready worker slots at 2, 4, 256, 257, 1,000, 10,000, 100,000 and 1,000,000 workers. Compare the jobs the default build driver can expose with a backlog large enough for every worker. Report the number of ready workers used, unused and assigned twice before everyone received work. Compare numeric enrollment and explicit names. Test both sparse demand and excess demand. Preserve the distinction between connected streams and actual CPUs. Never turn a fleet count into an unbounded number of local compiler processes.
+
 ### One connection, many streams
 
 **Implemented** ([relay/server.go](../../internal/relay/server.go), [gateway.go](../../internal/fleet/gateway.go), [decision 0005](../decisions/0005-relay.md)). Opens one SSH connection to the gateway running `gust __relay` (same verified binary upload as [workers](../architecture/build.md#worker-lifecycle), no open port, exits with connection), which spawns `sortie exec` per requested worker and multiplexes numbered streams with per-stream receive windows. Worker bytes stay identical; the keeper holds the single SSH connection while the relay retains idle workers across clean handover frames. Active clients send keepalives every 15 s; silent relays/workers exit and release locks after 1 min, parked connections 1 min after idle timeout ([silence_test.go](../../internal/relay/silence_test.go)). Permanent SSH login errors abort that gateway immediately.

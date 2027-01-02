@@ -74,6 +74,9 @@ test('offline report runs on all phases and routes without an external script',a
   assert.match(html,/at least 25% of the programs/);
   assert.match(html,/4 of 4 workers/);
   assert.match(html,/at least 85% of its CPU/);
+  assert.match(html,/every second from the first run/);
+  assert.match(html,/There is no maximum size/);
+  assert.doesNotMatch(html,/Once the first two checks pass/);
   assert.match(html,/before checking simultaneous CPU use or starting the 100 new pairs/);
   assert.match(elements['screen-answer'].innerHTML,/No build met the requirements/);
   assert.match(elements['screen-answer'].innerHTML,/1 of 7,680/);

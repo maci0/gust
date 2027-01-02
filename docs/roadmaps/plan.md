@@ -137,9 +137,11 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
-[Per-program placements](../reports/cache-discovery/sustained.jsonl) · [Runner and rejection checks](../../scripts/projectcheck/sustained_test.go). Add complete pilot pairs in order. A passing screen permits CPU confirmation only.
+Include the [allocation experiment](../designs/large-fleets.md#allocation-under-load). Check for idle eligible workers as the initiator fills up. Measure the scheduler with demand below, at and above available capacity from two workers through one million.
 
-- [ ] **Sustained compilation**. [All four default sizes failed](../reports/sustained-compilation.md). Each version used one worker-compiled program out of 7,680. [Public criteria](https://ywy50.github.io/gust/?tab=sustained) verified before measurement. CPU confirmation and 100 new matched pairs remain blocked. Any future workload needs a published plan and the same [first-build and CPU requirements](../designs/sustained-compilation.md) on both revisions.
+[First pilot placements](../reports/cache-discovery/sustained.jsonl) · [Original screening code](../../scripts/projectcheck/sustained_test.go). The first pilot omitted simultaneous CPU use. Its count-only procedure must never be used for the new measurements.
+
+- [ ] **Sustained compilation**. [All four original sizes failed](../reports/sustained-compilation.md). Calculate demand, publish the [follow-up plan](../designs/sustained-compilation.md), and collect simultaneous compiler CPU use on all five machines and accepted placements from the first build on both versions. Increase demand and measure again if the requirements are missed. Keep every attempt. Only the 100 new matched pairs depend on qualification. No preset size ends the pilot.
 - [x] **Experiment caveats**. [Separate overview](https://ywy50.github.io/gust/?tab=caveats) with evidence links, live and simulated results and [checked totals](../../scripts/cache-report.test.mjs).
 
 #### Discover verified Zig results
