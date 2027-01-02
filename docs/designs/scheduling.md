@@ -112,9 +112,16 @@ Rule 3 eliminates tail latency from slow workers or large downloads without pred
 
 ### Interactive routing guide
 
-Plan for the [Pages report](../../scripts/cache-report.mjs). Follow one eligible `add.zig` call through to its `add.o` object. Start with an empty Zig project cache. Keep [the actual route setting](../contracts/configuration.md) and a runnable trace command distinct from example conditions. Use [the scheduler’s decision order](../research/zig-and-scheduling.md#which-choice-sends-a-zig-job-to-a-worker). Show client and worker reuse, directory hints, stale entries, the initial gateway delay, ordinary submission, local overtaking and retry. Identify any assumed winner. Link to measurements separately.
+[Cache and scheduling](https://ywy50.github.io/gust/?tab=routing) follows an eligible `add.zig` call through to its `add.o` object. The [model](../../scripts/cache-routing.js) assumes an empty Zig project cache, one enrolled worker and the [scheduler’s decision order](../research/zig-and-scheduling.md#which-choice-sends-a-zig-job-to-a-worker). Only the [route setting](../contracts/configuration.md) changes the trace command. Load, cache contents, connection state and race winners illustrate possible conditions. See [measured builds](../reports/worker-cache-discovery.md) for actual placement and timing.
 
-Show the whole path immediately. Let readers play, pause and step through its decisions. Recompute the route, animation, explanation and expected trace fields together when settings change. Cancel previous playback, respect reduced motion and keep the diagram legible without motion or network access. Check all input combinations, control changes during playback, keyboard access and narrow screens.
+Rebuild the offline page and check the [1,080 combinations and playback controls](../../scripts/cache-routing.test.mjs) with the Pages tests.
+
+```sh
+scripts/headless.sh node --test scripts/cache-*.test.mjs
+scripts/headless.sh node scripts/cache-report.mjs .scratch/site
+```
+
+Checked 2027-01-02 in offline headless Chromium at 320, 375, 768, 860 and 1,280 px. Open `.scratch/site/index.html?tab=routing`, start playback, change the worker cache to **Stale listing** and the status to **Restore fails**. The new path starts at step one, rejects the worker result and retries locally. Check keyboard pause and resume, full-width labels, expanded details and a client hit after switching to **Force remote**. With reduced motion the active step changes without a moving arrow.
 
 ### Cancellation after dispatch
 

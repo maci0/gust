@@ -35,6 +35,8 @@
 
 - [Costs and limits](https://ywy50.github.io/gust/?tab=caveats) brings together worker traffic, missed work, slower builds and tradeoffs from earlier releases.
 
+- [Cache and scheduling](https://ywy50.github.io/gust/?tab=routing) lets you play through one Zig job. Change the route, cache contents, available slots and connection to see who supplies the object and why.
+
 - [Bigger builds](https://ywy50.github.io/gust/?tab=sustained) shows the four-worker pilot, the 25% requirement, results from each machine and how often the client finished first. [Repeat the measurement](docs/designs/sustained-compilation.md#settings).
 
 - Route eligible [preprocessed assembly in CMake](docs/reports/cpp-workers.md#cmake-assembly) to direct workers in new native Linux Ninja and Unix Makefiles trees.
