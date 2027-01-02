@@ -1,9 +1,29 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {affected,missing} from './cache-freshness.mjs';
+import {affected,missing,views} from './cache-freshness.mjs';
 import {readFileSync} from 'node:fs';
 
 const original=readFileSync('docs/assets/cache-report.html','utf8');
+test('the two navigation landmarks cover every page exactly once, guides first',()=>{
+  const groups=[...original.matchAll(/<nav aria-labelledby="(\w+)-label">([\s\S]*?)<\/nav>/g)];
+  assert.deepEqual(groups.map(m=>m[1]),['guides','experiments']);
+  const [guides,experiments]=groups.map(([,key,html])=>{
+    const label=key[0].toUpperCase()+key.slice(1);
+    assert.ok(html.includes('<span id="'+key+'-label">'+label+'</span>'));
+    const links=[...html.matchAll(/<a id="(\w+)-link" href="\?tab=(\w+)">/g)];
+    assert.equal(links.length,(html.match(/<a /g)??[]).length);
+    return links.map(([,id,tab])=>{
+      assert.equal(id,tab);
+      return id;
+    });
+  });
+  assert.deepEqual(guides,views);
+  assert.equal(experiments[0],'cache');
+  assert.equal(experiments.at(-1),'caveats');
+  const tabs=[...guides,...experiments];
+  assert.equal(new Set(tabs).size,tabs.length);
+  assert.deepEqual(tabs.sort(),[...original.matchAll(/<main id="(\w+)-view"/g)].map(m=>m[1]).sort());
+});
 const changed=view=>original.replace('id="'+view+'-view"','id="'+view+'-view" data-updated');
 
 test('a new source file inherits the obligations of its package',()=>{

@@ -138,7 +138,7 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
-Keep [Guides and Experiments](../cookbook/documentation.md#keep-github-pages-current) separate. Verify that each page appears once under the right heading, guides come first and every experiment keeps its link.
+[Guides and Experiments](../cookbook/documentation.md#keep-github-pages-current) have distinct headings and a responsive divider. The [navigation check](../../scripts/cache-freshness.test.mjs) verifies that each page appears once, guides come first and each link targets its own tab.
 
 [Pages maintenance](../cookbook/documentation.md#keep-github-pages-current) now checks [affected views](../../scripts/cache-freshness.mjs) and compares the routing example with [real scheduler decisions](../../internal/fleet/pages_test.go) on every PR and publication. Keep historical results tied to their revisions.
 

@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
-const views=['architecture','routing'];
+export const views=['architecture','routing'];
 const template='docs/assets/cache-report.html';
 
 // Return every view affected by a source change, including deletions.
