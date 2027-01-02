@@ -92,7 +92,7 @@ Build with the newest stable Go 1.27 release; track release notes and patches in
 13. **Never use agent memory.** Persist everything in committed docs ([.claude/settings.json](../.claude/settings.json) disables Claude Code memory).
 14. **Research primary sources.** Record source, date, and takeaways in [research](INDEX.md#research) before designing; never design from recollection.
 15. **Adopt useful new toolchain features** (e.g., Go 1.27 SIMD) after benchmarking on Gust workloads.
-16. **Run slow work (>30 s) in the background.** Enforced by [hook](../scripts/hooks/require-background.sh) ([rule](../AGENTS.md#background-work)).
+16. **Never hold the foreground.** Any command, present or future, moves to the background after 5 seconds. Enforce this by time and never maintain a list of slow scripts. See [the rule](../AGENTS.md#background-work) and its [hook](../scripts/hooks/require-background.sh).
 17. **Finish every slice cleanly.** [Commit and push sanitized evidence](../AGENTS.md#finish-each-slice-of-work), remove temporary files and task-owned caches on every host at the end of each slice, and remove local linked worktrees immediately after merge. The coordinator verifies delegated cleanup.
 
 ## Machines and helpers
