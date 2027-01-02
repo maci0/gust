@@ -14,7 +14,7 @@ audience: Zig project maintainers
 | Worker B | `mul.zig` | Returns `mul.o`, the object file containing the compiled multiplication function. |
 | Your machine | `main.zig`, `add.o` and `mul.o` | Zig builds and links `calc`. Running it evaluates `(1 + 5) × 7` and prints `42`. |
 
-The two object files hold machine code. Neither runs by itself. Zig manages their paths in its build cache and uses the verified copies that Gust returns.
+The two object files hold machine code. Neither runs by itself. Zig manages their paths in its build cache and uses the verified copies that Gust returns. [Step through the build](https://ywy50.github.io/gust/?tab=architecture) to compare workers with a client-only build or change addition and see which object Gust reuses.
 
 ### Will the next build go back to worker A?
 

@@ -312,6 +312,8 @@ The [real-tool check](../cookbook/development.md#jvm-build-checks) verifies [del
 
 ## Release readiness
 
+- [x] **[How Gust works](https://ywy50.github.io/gust/?tab=architecture)**. The [calculator diagram tests](../../scripts/cache-architecture.test.mjs) cover three routes before and after editing addition. [Offline browser checks](../cookbook/documentation.md#preview-the-interactive-build) passed on 2027-01-02 in headless Chromium 156 at 320, 375 and 1,280 px, including keyboard controls and reduced motion.
+
 - [x] **Documentation coverage**. Complete handbook ([brief](../brief.md), [PRD](../prds/0001-gust.md), [INDEX](../INDEX.md), [config](../contracts/configuration.md), [trust](../architecture/trust.md), [glossary](../glossary.md), [troubleshooting](../cookbook/troubleshooting.md), [development](../cookbook/development.md), [SKILL](../../skills/gust/SKILL.md)) enforced by [docs_test.go](../docs_test.go).
 - [ ] **Install and update**. [Design](../designs/install.md), [published release update check](../cookbook/update.md#verification-and-recovery). [User uninstall](../contracts/cli.md#uninstall) for Linux checks the running binary in the default directory. [Isolated verification](../reports/uninstall.md) covers previews, removal, replacement and refusal. **Remaining:** automated README install script per release and positive running-file verification on macOS.
 - [x] **Diagnostics**. Offline [`gust doctor`](../contracts/cli.md#installation-check) with JSON and fixes ([commands_test.go](../../internal/app/commands_test.go)).

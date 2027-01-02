@@ -101,6 +101,17 @@ make pagescheck
 4. Keep the recorded revisions and measurements intact. Append evidence for new runs. Always label an interactive example separately from a measured result.
 5. After merge, compare the deployed HTML with the build from that revision and open each changed tab. A green build proves the program checks passed. Review the wording and layout too.
 
+### Preview the interactive build
+
+The [GitHub Pages walkthrough](https://ywy50.github.io/gust/?tab=architecture) follows the [calculator](../guides/zig.md). Check the six combinations of route and code against the project sources and build the offline page.
+
+```sh
+scripts/headless.sh node --test scripts/cache-*.test.mjs &&
+scripts/headless.sh node scripts/cache-report.mjs .scratch/site
+```
+
+In headless Chromium, load the generated `.scratch/site/index.html?tab=architecture` with networking disabled. Check 320, 375 and 1,280 px widths. Both object paths must stay readable without horizontal scrolling, even with details open. Use Tab, Space and Enter to play, pause, step and reset. Change the route and edit addition during playback. The old playback must stop, the changed program must print 49 and multiplication must come from the client cache. With reduced motion enabled, steps must still be readable without moving markers.
+
 ## Publish it
 
 Commit and push docs as soon as ready. In agent sessions, edit with a visible edit tool (never a script) and report "done" only after pushing.
