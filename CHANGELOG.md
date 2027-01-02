@@ -31,7 +31,7 @@
 
 ### Added
 
-- [Caveats](https://ywy50.github.io/gust/?tab=caveats) brings together worker traffic, missed work, slower builds and tradeoffs from earlier releases.
+- [Costs and limits](https://ywy50.github.io/gust/?tab=caveats) brings together worker traffic, missed work, slower builds and tradeoffs from earlier releases.
 
 - The [sustained load tab](https://ywy50.github.io/gust/?tab=sustained) separates the four-VM pilot and its participation checks from the earlier cache comparison.
 
