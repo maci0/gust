@@ -60,10 +60,10 @@ These requirements apply to every implementation, investigation, benchmark, revi
 
 ## Background work
 
-**Every command that can exceed 30 seconds MUST run as a background task** (test suites, smoke/fleet checks, benchmarks, fuzzing, live worker runs, release steps). Start it, continue working or reply, and collect results when done; never block in the foreground while the owner waits.
+**Nothing may hold the foreground for more than 5 seconds.** This applies to every command, script and subagent, including ones that do not exist yet. Start it, continue working or reply, and collect results when done; never block in the foreground while the owner waits.
 
-- Claude Code: set `run_in_background`. [scripts/hooks/require-background.sh](scripts/hooks/require-background.sh) blocks known slow commands and foreground limits >30 s (`make check` tests it). Add new slow commands to the hook and its test in the same change.
-- Paseo or other agents: use their background task or terminal feature under the same 30 s limit.
+- Claude Code enforces this by time, never by a list of commands. [.claude/settings.json](.claude/settings.json) moves anything still running after 5 seconds to the background, where it continues. [A hook](scripts/hooks/require-background.sh) refuses a higher foreground limit and foreground subagents (`make check` tests it). Set `run_in_background` from the start when you expect a wait.
+- Paseo or other agents: use their background task or terminal feature under the same 5 s limit.
 - Give each background command its own timeout and log, keep [resource limits](docs/cookbook/headless.md#resource-limits), and run independent checks in parallel only if the machine has headroom.
 - Before finishing a task, collect all results and verify no leftover processes remain. Starting a background task is not a passing check.
 
