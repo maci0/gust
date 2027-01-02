@@ -81,6 +81,8 @@ Compare the fraction of programs used from each worker, CPU activity together, c
 
 The [cost calibration](../reports/compilation-cost.md#calibration-for-fewer-large-programs) showed that the first 66-field choice was still relatively inexpensive. Keep that 16-program control. Also run 16 programs with 256 additional fields. Use that heavier shape to size the overflow case. The peak observed in calibration was 635,168 KiB. With 32 local slots that projects to about 19.4 GiB before other processes. Use a 26 GiB headless scope for all routes in the 256-field comparison while keeping the 3,500-task limit. Check available memory before launch. Preserve ordinary compiler parallelism. This changes the safety limit for this separate workload only.
 
+Trial 4 measures the same large programs at 32, one per client slot, with the same six supporting jobs. This is the second calibration width on the actual client. Keep the complete set of controls and observations, including any brief spillover from supporting jobs. Estimate incremental cost from the difference between the mean plain CPU times at 32 and 16, divided by 16. Subtract the implied fixed CPU cost from the two-field 8,192-program mean, divide by the incremental cost and round up. Use at least 48 programs for the overflow case. Compare measured costs after the run.
+
 ### Original pilot, retained for reproduction only
 
 The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.

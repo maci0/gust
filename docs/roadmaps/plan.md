@@ -139,6 +139,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 Run [fewer large programs](../designs/sustained-compilation.md#fewer-large-programs) independently of the many-program workload. Preserve the 16-program result even if all work fits locally. Size the second case from measured plain Zig CPU seconds and compare actual work, timing, worker CPU and accepted results.
 
+At 16 programs with 64 extra fields, the [old version](../reports/cache-discovery/observed-2-baseline.jsonl) and the [new version](../reports/cache-discovery/observed-2-candidate.jsonl) both used zero workers. Measure the 256-field extension at 16 and 32 programs, then size the overflow case from both plain Zig timings.
+
 [Fast release calibration](../reports/compilation-cost.md#calibration-for-fewer-large-programs) measured 1.959 CPU seconds per additional program with 64 extra fields and 11.063 with 256 extra fields on the X570 host. Retain the failed 1,024-field attempt.
 
 The [first timed pair](../reports/live-load.md) saw 90 and 80 programs on workers. The client finished first in 89 and 80 races respectively. Neither build met the simultaneous CPU requirement. Continue with the declared heavier programs. Keep the 100 new pairs separate.
