@@ -75,6 +75,25 @@ test('retain the timing before verification and never compare missing or mismatc
     assert.throws(()=>parse(copy));
   }
 });
+test('the first automatic build ran work on four workers but used one of their results',()=>{
+  const events=readFileSync('docs/reports/cache-discovery/observed-1-baseline.jsonl','utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const parse=ev=>liveTimings(lines(ev),'baseline',8192,1);
+  const run=parse(events);
+  assert.deepEqual(run.rows.map(r=>r.WallUS),[284173201,278005174,277258596,260225151]);
+  const auto=run.rows[3];
+  assert.deepEqual(auto.seen,[8192,36,24,16,14]);
+  assert.deepEqual(run.result.wins,[36,23,16,14]);
+  assert.deepEqual(run.result.places,[8191,0,1,0,0]);
+  assert.equal(auto.allActive,3);
+  assert.equal(auto.overlap,0);
+  assert.equal(run.result.passes,false);
+  assert.equal(parse(events.slice(0,-1)).result,undefined);
+  for(const change of [a=>a.splice(2,2),a=>a[8].Overtaken[0]++,a=>a[8].WallUS++,a=>a[8].automatic.Mode='remote']){
+    const copy=structuredClone(events);
+    change(copy);
+    assert.throws(()=>parse(copy));
+  }
+});
 test('offline report runs on all phases and routes without an external script',async()=>{
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);

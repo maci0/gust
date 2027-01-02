@@ -137,6 +137,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
+The [first instrumented automatic run](../reports/cache-discovery/observed-1-baseline.jsonl) saw 90 programs compiled on workers. The client finished first on 89 of them. It used one worker result out of 8,192. Three seconds showed compiler activity on all five machines. Zero of 260 full seconds met the CPU thresholds. This sample cannot establish a speedup.
+
 [Timing report](https://ywy50.github.io/gust/?tab=sustained#measured-load) · [Baseline measurements](../reports/cache-discovery/observed-1-baseline.jsonl) · [Import verified observations](../reports/worker-cache-discovery.md#publish-each-batch). Display a timing only alongside its verification status. Require the four measured routes and the placement trace before a speed comparison.
 
 [Allocation with a full client](../reports/routing.md#automatic-allocation-with-a-full-client) checked the automatic scheduler with two through one million available workers. With enough ready work it used every slot. Above 256 workers, numeric enrollment left room for one overflow job. Keep the [bounded client and full fleet requirement](../designs/large-fleets.md#allocation-under-load) open.
