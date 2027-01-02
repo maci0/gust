@@ -152,6 +152,19 @@ test('count only workers busy in the same bounded interval as a saturated client
   w.EndUS=11000001;
   assert.equal(parse(events).overlap,0);
 });
+test('size the expensive graph from the two controls and report its actual CPU difference',()=>{
+  const root='docs/reports/cache-discovery/';
+  const profiles=loadProfiles(readFileSync(root+'workloads.jsonl','utf8'));
+  const mean=trial=>['baseline','candidate'].reduce((sum,arm)=>{
+    const profile=profiles[trial-1];
+    const run=liveTimings(readFileSync(root+'observed-'+trial+'-'+arm+'.jsonl','utf8'),arm,profile.size,trial,profile.workload);
+    assert.ok(run.rows[0].verified);
+    return sum+run.rows[0].CPUUS/2e6;
+  },0);
+  const target=mean(1);
+  assert.equal(Math.ceil(target/(mean(5)/64)),profiles[6].size);
+  assert.equal((100*(1-mean(7)/target)).toFixed(2),'0.96');
+});
 test('offline report runs on all phases and routes without an external script',async()=>{
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);
