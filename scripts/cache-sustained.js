@@ -61,7 +61,7 @@ function showLiveLoad(runs){
   byId('load-answer').textContent=ready.length===0?
     'We are measuring the baselines. We do not have a verified automatic build to compare yet.':
     ready.length===1?'One version has a verified comparison. The second is pending.':
-    ready.every(r=>r.rows[3].WallUS<r.rows[2].WallUS)?'Both builds finished sooner with workers in this pair.':
+    ready.every(r=>r.rows[3].WallUS<r.rows[2].WallUS)?'Both builds finished sooner with workers in this pair. One observation per version cannot establish why.':
     ready.every(r=>r.rows[3].WallUS>=r.rows[2].WallUS)?'Neither build finished sooner with workers in this pair.':'The two versions gave different results in this pair.';
   byId('load-outcomes').innerHTML=ready.map(run=>{
     const r=run.result,a=run.rows[3];

@@ -106,6 +106,18 @@ test('the first automatic build ran work on four workers but used one of their r
     assert.throws(()=>parse(copy));
   }
 });
+test('candidate controls and local wins survive a build with no new worker result',()=>{
+  const run=liveTimings(readFileSync('docs/reports/cache-discovery/observed-1-candidate.jsonl','utf8'),'candidate',8192,1);
+  assert.deepEqual(run.rows.map(r=>r.WallUS),[288511867,274186422,268723337,257108526]);
+  assert.deepEqual(run.rows[3].seen,[8192,35,26,11,8]);
+  assert.deepEqual(run.result.wins,[35,26,11,8]);
+  assert.deepEqual(run.result.places,[8192,0,0,0,0]);
+  assert.equal(run.result.hits,4);
+  assert.equal(run.rows[3].allActive,7);
+  assert.equal(run.rows[3].clientBusy,0);
+  assert.equal(run.rows[3].overlap,0);
+  assert.equal(run.result.passes,false);
+});
 test('offline report runs on all phases and routes without an external script',async()=>{
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);
