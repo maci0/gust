@@ -195,6 +195,14 @@ footer p{margin:0 0 6px}
   <div class="scroll" tabindex="0" role="region" aria-label="Elapsed time including baselines"><table id="load-times"></table></div>
   <p class="note">Each column uses new inputs. The old and new Gust versions differ in how they find cached results on workers. A dash means the measurement is pending. We compare times only after the outputs match plain Zig.</p>
   <div id="load-outcomes"></div>
+  <details id="similar-work" hidden>
+   <summary>Compare 309 large programs with 8,192 small ones</summary>
+   <div class="inside">
+    <p id="cost-distance"></p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Worker contribution at similar total CPU cost"><table id="cost-split"></table></div>
+    <p>We counted each new program once, on the machine whose result was used. Both the input schema and the optimization mode differ. This comparison alone cannot tell us which caused the change. For a timing comparison, use workers off and on within the same project and version.</p>
+   </div>
+  </details>
   <details id="busy-workers">
    <summary>When the client was busy, how many workers were compiling?</summary>
    <div class="inside">
