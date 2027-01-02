@@ -3,13 +3,12 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"gust/scripts/internal/zigcheck"
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
+
+	"gust/scripts/internal/zigcheck"
 )
 
 func workloadLabel() string {
@@ -57,46 +56,6 @@ func checkOriginalPair(trial, size int, workload string) error {
 	return nil
 }
 
-// H is a client hit and L is a new client result. A-D are exact directory
-// hits, a-d ordinary worker hits and 1-4 new worker compilations.
-func rebuildPlacement(tr zigcheck.Trace, size int, names []string, phase string) (string, int, error) {
-	if len(tr.Actions) != size+6 || len(tr.Passes)+len(tr.Retries) != 0 || len(names) != 4 {
-		return "", 0, fmt.Errorf("invalid rebuild graph")
-	}
-	var placement strings.Builder
-	overtakes := 0
-	for _, name := range programs(size) {
-		e := tr.Actions[name]
-		if e.Command != "build-exe" || (phase == "clean") != (e.Event == "hit") {
-			return "", 0, fmt.Errorf("unexpected %s result for %s", phase, name)
-		}
-		switch e.Event {
-		case "hit":
-			placement.WriteByte('H')
-		case "local":
-			placement.WriteByte('L')
-			if strings.HasPrefix(e.Reason, "finished before ") {
-				overtakes++
-			}
-		case "remote":
-			i := slices.Index(names, e.Worker)
-			if i < 0 || e.Discovered && !e.Cached {
-				return "", 0, fmt.Errorf("invalid worker result")
-			}
-			base := byte('1')
-			if e.Discovered {
-				base = 'A'
-			} else if e.Cached {
-				base = 'a'
-			}
-			placement.WriteByte(base + byte(i))
-		default:
-			return "", 0, fmt.Errorf("missing outcome")
-		}
-	}
-	return placement.String(), overtakes, nil
-}
-
 func TestRebuildEvidence(t *testing.T) {
 	if err := checkOriginalPair(1, 8192, "json"); err != nil {
 		t.Fatal(err)
@@ -110,19 +69,19 @@ func TestRebuildEvidence(t *testing.T) {
 		e.Command = "build-exe"
 		tr.Actions[fmt.Sprintf("part%d", i)] = e
 	}
-	if s, n, err := rebuildPlacement(tr, 4, names, "fresh"); err != nil || s != "L2cD" || n != 1 {
+	if s, n, err := placement(tr, 4, names, "fresh"); err != nil || s != "L2cD" || n != 1 {
 		t.Fatal(s, n, err)
 	}
-	if _, _, err := rebuildPlacement(tr, 4, names, "clean"); err == nil {
+	if _, _, err := placement(tr, 4, names, "clean"); err == nil {
 		t.Fatal("used worker on local restore")
 	}
 	for _, name := range programs(4) {
 		tr.Actions[name] = zigcheck.Event{Event: "hit", Cached: true, Command: "build-exe"}
 	}
-	if s, _, err := rebuildPlacement(tr, 4, names, "clean"); err != nil || s != "HHHH" {
+	if s, _, err := placement(tr, 4, names, "clean"); err != nil || s != "HHHH" {
 		t.Fatal(s, err)
 	}
-	if _, _, err := rebuildPlacement(tr, 4, names, "fresh"); err == nil {
+	if _, _, err := placement(tr, 4, names, "fresh"); err == nil {
 		t.Fatal("hit with empty client")
 	}
 }

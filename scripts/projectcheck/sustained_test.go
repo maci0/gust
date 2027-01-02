@@ -29,7 +29,13 @@ type workScreen struct {
 	LocalOvertakes int
 }
 
-func placement(tr zigcheck.Trace, size int, workers []string) (string, int, error) {
+// L and H denote a new and a cached client result respectively. Digits
+// 1–4 are worker compilations. Letters a–d mark hits on submission and
+// A–D mark hits through a verified directory lookup on the same workers.
+func placement(tr zigcheck.Trace, size int, workers []string, phase string) (string, int, error) {
+	if phase != "first" && phase != "fresh" && phase != "clean" {
+		return "", 0, fmt.Errorf("unknown placement phase %q", phase)
+	}
 	if len(workers) != 4 || len(tr.Actions) != size+6 || len(tr.Retries)+len(tr.Passes) != 0 {
 		return "", 0, fmt.Errorf("expected four workers, the complete graph and no retries or passes")
 	}
@@ -42,21 +48,33 @@ func placement(tr zigcheck.Trace, size int, workers []string) (string, int, erro
 	overtakes := 0
 	for _, name := range programs(size) {
 		e := tr.Actions[name]
-		if e.Cached || e.Command != "build-exe" {
-			return "", 0, fmt.Errorf("expected a new executable for %s", name)
+		if e.Command != "build-exe" || (phase == "first" && e.Cached) || (phase == "clean") != (e.Event == "hit") ||
+			e.Event != "remote" && (e.Cached != (e.Event == "hit") || e.Discovered || e.Worker != "") {
+			return "", 0, fmt.Errorf("unexpected %s result for %s", phase, name)
 		}
 		switch e.Event {
+		case "hit":
+			out.WriteByte('H')
 		case "local":
 			out.WriteByte('L')
-			if strings.HasPrefix(e.Reason, "finished before ") {
+			if worker, ok := strings.CutPrefix(e.Reason, "finished before "); ok {
+				if !slices.Contains(workers, worker) {
+					return "", 0, fmt.Errorf("unregistered race")
+				}
 				overtakes++
 			}
 		case "remote":
 			i := slices.Index(workers, e.Worker)
-			if i < 0 {
-				return "", 0, fmt.Errorf("unknown worker")
+			if i < 0 || e.Discovered && !e.Cached {
+				return "", 0, fmt.Errorf("invalid worker result")
 			}
-			out.WriteByte(byte('1' + i))
+			base := byte('1')
+			if e.Discovered {
+				base = 'A'
+			} else if e.Cached {
+				base = 'a'
+			}
+			out.WriteByte(base + byte(i))
 		default:
 			return "", 0, fmt.Errorf("invalid placement for %s", name)
 		}
@@ -127,10 +145,10 @@ func TestWorkScreen(t *testing.T) {
 func TestNumberedPlacement(t *testing.T) {
 	names := []string{"gust-a", "gust-b", "gust-c", "gust-d"}
 	actions := map[string]zigcheck.Event{"generator": {}, "fixed": {}, "dynamic": {}, "capp": {}, "computed": {}, "consumer": {},
-		"part0": {Event: "local", Command: "build-exe", Reason: "finished before guest"},
+		"part0": {Event: "local", Command: "build-exe", Reason: "finished before gust-a"},
 		"part1": {Event: "remote", Worker: names[2], Command: "build-exe"}}
 	tr := zigcheck.Trace{Actions: actions}
-	if p, o, err := placement(tr, 2, names); err != nil || p != "L3" || o != 1 {
+	if p, o, err := placement(tr, 2, names, "first"); err != nil || p != "L3" || o != 1 {
 		t.Fatal(p, o, err)
 	}
 	for _, bad := range []zigcheck.Event{
@@ -138,9 +156,10 @@ func TestNumberedPlacement(t *testing.T) {
 		{Event: "remote", Worker: "gust-other", Command: "build-exe"},
 		{Event: "hit", Command: "build-exe"},
 		{Event: "local", Command: "build-lib"},
+		{Event: "local", Command: "build-exe", Reason: "finished before guest"},
 	} {
 		actions["part1"] = bad
-		if _, _, err := placement(tr, 2, names); err == nil {
+		if _, _, err := placement(tr, 2, names, "first"); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
 	}
@@ -283,9 +302,9 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 		must(row.checkCounts())
 		trace, err := zigcheck.Parse(raw)
 		must(err)
+		row.Placement, row.LocalOvertakes, err = placement(trace, s.size, cfg.Workers, name)
+		must(err)
 		if detail != nil && detail.replay != nil {
-			row.Placement, row.LocalOvertakes, err = rebuildPlacement(trace, s.size, cfg.Workers, name)
-			must(err)
 			must(detail.save(row))
 			if name == "clean" && (row.ClientHits != s.size+6 || row.Requested != 0 || row.DirectoryRequests != 0) {
 				t.Fatal("retained Gust results did not restore every job locally")
@@ -294,8 +313,6 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 			must(detail.verify(name))
 			continue
 		}
-		row.Placement, row.LocalOvertakes, err = placement(trace, s.size, cfg.Workers)
-		must(err)
 		if detail != nil {
 			detail.workScreen = row
 			must(detail.check(raw, cfg.Workers))
