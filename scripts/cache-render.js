@@ -29,7 +29,7 @@ byId('revisions').innerHTML=armNames.filter(arm=>data.revisions[arm]).map(link).
 byId('pilot-revisions').innerHTML=byId('revisions').innerHTML;
 const pages={
   caveats:['Costs and limits','What got worse, and what these tests cannot tell you.'],
-  sustained:['Next test: can a bigger build keep every machine busy?','The same two versions of Gust, with a much larger project.']
+  sustained:['Did bigger builds keep all four workers busy?','We tested both versions of Gust on one Zig project at four sizes, up to 4,096 programs.']
 };
 const requestedPage=new URLSearchParams(location.search).get('tab');
 const page=Object.hasOwn(pages,requestedPage)?requestedPage:'cache';
@@ -292,12 +292,15 @@ byId('download').onclick=()=>{
     csv.push([route,arm,data.revisions[arm],...fields.map(k=>r[k]),
       ...(e?[e.Programs,e.Workload||'small',e.Mode,...e.Compiles,...e.Hits]:[])].join(','));
   }
+  saveCsv(csv,route);
+};
+function saveCsv(csv,name){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([csv.join('\r\n')+'\r\n'],{type:'text/csv'}));
-  a.download='gust-'+route+'.csv';
+  a.download='gust-'+name+'.csv';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-};
+}
 showAnswer();
 renderPilots();
 render();

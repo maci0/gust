@@ -18,11 +18,11 @@ const count = n => Number.isSafeInteger(n) && n >= 0;
 const exactKeys = (obj, keys) => obj && typeof obj === 'object' &&
   Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj,k));
 
-function validPlacement(r,side,size,pilot) {
+function validPlacement(r,side,size,pilot,mode='default',workload) {
   const e=r.automatic;
-  const json=jsonSizes.includes(size)||directSizes.includes(size);
+  const json=workload||jsonSizes.includes(size)||directSizes.includes(size);
   if (!exactKeys(e,json?[...automaticFields,'Workload']:automaticFields) ||
-      (json && e.Workload!==(directSizes.includes(size)?'json-direct':'json')) || e.Arm!==side || e.Mode!=='default' ||
+      (json && e.Workload!==(workload??(directSizes.includes(size)?'json-direct':'json'))) || e.Arm!==side || e.Mode!==mode ||
       e.Programs!==size || e.Pilot!==pilot) return false;
   for (const list of [e.Compiles,e.Hits]) {
     if (!Array.isArray(list) || list.length!==4 || !list.every(count)) return false;
@@ -30,6 +30,19 @@ function validPlacement(r,side,size,pilot) {
   const total=list=>list.reduce((n,v)=>n+v,0);
   return total(e.Compiles)===r.RemoteCompiles && total(e.Hits)===r.WorkerHits &&
     e.Compiles.filter((c,i)=>c>0 || e.Hits[i]>0).length===r.Workers;
+}
+
+function invalidCounts(r,size,side){
+  return fields.some(k => k!=='Phase' && !count(r[k])) ||
+    r.ClientHits+r.WorkerHits+r.RemoteCompiles+r.LocalCompiles+r.Passes !== size+6 ||
+    r.Passes===size+6 || !r.WallUS || r.workers_requested>4 || r.Workers>r.workers_requested ||
+    r.Workers>r.WorkerHits+r.RemoteCompiles || (!r.Workers && (r.WorkerHits || r.RemoteCompiles)) ||
+    (r.Workers ? !r.WireSent || !r.WireReceived : r.Sent || r.Received || r.WireSent || r.WireReceived) ||
+    (['first','fresh'].includes(r.Phase) && r.ClientHits) ||
+    (side==='baseline' && r.directory_requests) ||
+    (!r.directory_requests && (r.directory_sent_bytes || r.directory_received_bytes || r.result_lookups)) ||
+    (!r.result_lookups && r.result_fetches) || r.result_misses>r.result_fetches ||
+    r.result_hits>r.WorkerHits || (r.result_hits && !r.result_fetches);
 }
 
 // Read only the public numeric counters and the explicitly enumerated fields.
@@ -50,22 +63,44 @@ export function trialRows(source, side, route, size=8, pilot=false) {
     const base = natural ? 130000000+size*100000+trial*211+(pilot?50000:0) :
       (route==='remote'?79700000:70000000)+trial*194;
     const seed = base+((trial%2===1) === (side==='candidate') ? 97 : 0);
-    if (!exactKeys(r,keys) || fields.some(k => k!=='Phase' && !count(r[k])) ||
+    if (!exactKeys(r,keys) || invalidCounts(r,size,side) ||
         r.Trial !== trial || r.Seed !== seed || r.Phase !== phases[i%4] ||
-        r.ClientHits+r.WorkerHits+r.RemoteCompiles+r.LocalCompiles+r.Passes !== size+6 ||
-        r.Passes===size+6 || !r.WallUS || r.workers_requested>4 || r.Workers>r.workers_requested ||
-        r.Workers>r.WorkerHits+r.RemoteCompiles || (!r.Workers && (r.WorkerHits || r.RemoteCompiles)) ||
-        (r.Workers ? !r.WireSent || !r.WireReceived : r.Sent || r.Received || r.WireSent || r.WireReceived) ||
-        (['first','fresh'].includes(r.Phase) && r.ClientHits) ||
-        (side==='baseline' && r.directory_requests) ||
-        (!r.directory_requests && (r.directory_sent_bytes || r.directory_received_bytes || r.result_lookups)) ||
-        (!r.result_lookups && r.result_fetches) || r.result_misses>r.result_fetches ||
-        r.result_hits>r.WorkerHits || (r.result_hits && !r.result_fetches) ||
         (natural && !validPlacement(r,side,size,pilot))) {
       throw Error(route+' '+side+' invalid observation at line '+(i+1));
     }
   });
   return rows;
+}
+
+// A passing screen only authorizes CPU confirmation. This format cannot
+// represent a confirmed cohort or a single measured pair.
+export function sustainedScreen(source) {
+  const sizes=[512,1024,2048,4096,1024];
+  const rows=source.trim().split('\n').map(line=>JSON.parse(line));
+  if(rows.length%2 || rows.length>2*sizes.length) throw Error('Expected complete sustained pilot pairs');
+  const keys=[...fields,'automatic','Placement','LocalOvertakes'];
+  let confirm=false;
+  const builds=rows.map((r,i)=>{
+    const k=Math.floor(i/2), j=i%2, size=sizes[k], side=arms[(k+j)%2];
+    const mode=k===4?'j64':'default';
+    if(!exactKeys(r,keys) || invalidCounts(r,size,side) || r.Phase!=='first' ||
+       r.Trial!==k+1 || r.Seed!==600000000+211*k+97*j || r.Passes || r.Retries ||
+       !validPlacement(r,side,size,true,mode,'json') || !count(r.LocalOvertakes) ||
+       typeof r.Placement!=='string' || r.Placement.length!==size || /[^L1234]/.test(r.Placement))
+      throw Error('Invalid sustained pilot at line '+(i+1));
+    const places=[0,0,0,0,0];
+    for(const c of r.Placement) places[c==='L'?0:Number(c)]++;
+    const [local,...vms]=places, remote=size-local;
+    if(local>r.LocalCompiles || r.LocalOvertakes>local || vms.some((n,p)=>n>r.automatic.Compiles[p]))
+      throw Error('Inconsistent numbered program counts');
+    const passes=mode==='default' && vms.every(n=>n>0) && remote*4>=size;
+    return {...r,local,vms,remote,passes};
+  });
+  for(let i=0;i<builds.length;i+=2){
+    if(confirm) throw Error('Unexpected pilot after a joint pass');
+    confirm=builds[i].passes && builds[i+1].passes;
+  }
+  return {builds,confirm,rejected:!confirm && builds.length>=8};
 }
 
 // Reservations and cache hits alone are insufficient. Both workers must
@@ -195,10 +230,12 @@ export function build() {
     if ((data[route].candidate?.length||0) > (data[route].baseline?.length||0)) throw Error('Unpaired candidate data');
   }
   if (!data.fleet.baseline) throw Error('No primary results');
+  const pilot=root+'/sustained.jsonl';
+  data.sustained=sustainedScreen(read(pilot));
   return read('docs/assets/cache-report.html')
     .replace('<!--gust-->',()=>read('docs/assets/logo-dark.svg'))
     .replace('/*study*/',()=>read('scripts/cache-study.js'))
-    .replace('/*render*/',()=>read('scripts/cache-render.js'))
+    .replace('/*render*/',()=>read('scripts/cache-render.js')+'\n'+read('scripts/cache-sustained.js'))
     .replace('/*observations*/',()=>JSON.stringify(data));
 }
 

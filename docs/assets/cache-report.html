@@ -120,7 +120,7 @@ footer p{margin:0 0 6px}
   <a href="https://github.com/ywy50/gust" aria-label="Gust repository"><!--gust--></a>
   <nav aria-label="Pages">
    <a id="cache-link" href="?tab=cache">Results</a>
-   <a id="sustained-link" href="?tab=sustained">Next test</a>
+   <a id="sustained-link" href="?tab=sustained">Bigger builds</a>
    <a id="caveats-link" href="?tab=caveats">Costs and limits</a>
   </nav>
  </div></div>
@@ -132,8 +132,37 @@ footer p{margin:0 0 6px}
 
 <main id="sustained-view" class="wrap" hidden>
  <section>
-  <p class="answer"><b>Not measured yet.</b> In the last test, the computer running the build did almost all the compiling itself. We want a build large enough to keep that computer and four workers busy together.</p>
-  <p>Only then is it worth measuring reuse again, with 100 new pairs of builds. None of the 100 has run. Both versions of Gust have to pass the three checks below first.</p>
+  <p class="answer" id="screen-answer"></p>
+  <p>We wanted at least a quarter of each build to come from the four workers. Both versions fell short, so we stopped before checking simultaneous CPU use or starting the 100 new pairs of builds. This pilot tells us where new programs came from. It cannot tell us how much work a second checkout would reuse.</p>
+  <p class="note">The old version can reuse a result if the worker it contacts has a copy. The new version can also look up which worker already has that exact result.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Programs supplied by workers"><table id="screen-sizes"></table></div>
+ </section>
+ <section id="screen-diagnostic">
+  <h2>What if Zig can run more jobs at once?</h2>
+  <p>With the usual settings, Zig could run 36 jobs at once. Increasing the size of the project gave it more jobs in total, while that limit stayed the same.</p>
+  <p>We tried the 1,024-program project again with <code>-j64</code>. This allowed up to 64 jobs at once. Gust still chose where to run them. <b>All four workers supplied new programs in both builds.</b></p>
+  <p id="screen-wide"></p>
+  <p>Both were below the 256 programs required. We kept this test separate because it changes the usual settings. One run per version cannot explain the difference between them.</p>
+ </section>
+ <section>
+  <h2>Why did the client still do most of the work?</h2>
+  <p>When a local slot frees up, Gust can start the same job the worker is handling. If the client finishes first, Gust uses its result. This happened 398 times across the eight builds with the usual settings. The trace cannot tell us how far the workers got on those jobs.</p>
+  <details id="pilot-details">
+   <summary>Programs compiled on each machine</summary>
+   <div class="scroll" tabindex="0" role="region" aria-label="Programs by machine"><table id="screen-machines"></table></div>
+   <p>Each program counts once, on the machine that supplied its result. Every installed file and program exit value matched plain Zig. No job needed a retry or bypassed the check.</p>
+  </details>
+  <details id="pilot-counters">
+   <summary>Cache hits, misses, elapsed time and client CPU</summary>
+   <p>Each build also had six supporting jobs. Every cache hit came from those jobs. A hit reuses an earlier result. A miss requires a new compilation. A local win is a job where the client finished before a worker.</p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Build totals"><table id="screen-work"></table></div>
+   <p>Average CPU use covers the client and its child processes over the whole build. We divided their CPU time by elapsed time and the 32 logical CPUs. It cannot show which machines were busy during the same seconds.</p>
+  </details>
+  <details id="pilot-bytes">
+   <summary>Data sent between machines</summary>
+   <div class="scroll" tabindex="0" role="region" aria-label="Traffic in bytes"><table id="screen-traffic"></table></div>
+   <p>Worker traffic counts requests and replies for accepted results. Asking where a result is stored costs additional directory traffic. These figures exclude connection setup and work the client discarded.</p>
+  </details>
  </section>
  <section>
   <h2>What a build has to show</h2>
@@ -144,16 +173,20 @@ footer p{margin:0 0 6px}
   </ol>
  </section>
  <section>
-  <h2>How we look for a large enough build</h2>
-  <p>Each version builds 512 small Zig programs that parse JSON. If either version fails, we try 1,024 programs, then 2,048, then 4,096. We stop at the first size where both versions pass the first two checks. Gust keeps its normal settings throughout.</p>
-  <p>Every build gets new code and an empty client cache. Workers keep their caches. If every size fails, one extra run of 1,024 programs with <code>-j64</code> shows whether a longer queue helps. That run cannot count as a pass, because it changes the normal settings.</p>
+  <h2>How we tested bigger builds</h2>
+  <p>Each version built one project with 512 independent Zig programs that parse JSON. We doubled the number of programs at each step, up to 4,096, alternating which version ran first. Each build got new code and an empty client cache. Workers kept their caches.</p>
   <p class="note">The client is a Ryzen 9 7950X. It reaches four virtual machines on the X570 computer through an SSH gateway. In the <a href="?route=natural#proof">earlier test with 160 programs</a>, the client was the X570 computer itself. Both the hardware and the connection are different now.</p>
  </section>
- <footer><p><a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md">Full test plan</a></p><div class="revs" id="pilot-revisions"></div></footer>
+ <footer>
+  <div class="choices"><button id="screen-download">Download this pilot as CSV</button></div>
+  <p><a href="https://github.com/ywy50/gust/blob/main/docs/reports/sustained-compilation.md">Full results</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md">Test plan</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/reports/cache-discovery/sustained.jsonl">Per-program data</a></p>
+  <div class="revs" id="pilot-revisions"></div>
+ </footer>
 </main>
 
 <main id="caveats-view" class="wrap" hidden>
  <div id="study-costs"></div>
+ <section><h2>When the client and workers race</h2><p id="screen-cost"></p><p id="screen-directory"></p><a href="?tab=sustained#pilot-details">See the bigger builds and results from each worker</a></section>
  <section>
   <h2>Costs found in earlier tests</h2>
   <p>These come from other changes to Gust. Each had its own project and its own starting point, so the numbers cannot be compared with each other.</p>

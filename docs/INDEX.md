@@ -71,7 +71,7 @@ audience: users, operators, contributors
 | Cold worker connections and patch base copies | [Worker setup measurements](reports/worker-setup.md) |
 | Before and after worker cache discovery | [Automatic under load](https://ywy50.github.io/gust/?route=natural) · [Small automatic build](https://ywy50.github.io/gust/?route=fleet) · [Forced remote](https://ywy50.github.io/gust/?route=remote) · [X570 simulation](https://ywy50.github.io/gust/?route=control) · [Report and protocol](reports/worker-cache-discovery.md) |
 | How to verify automatic distribution | [100 paired results](reports/worker-cache-discovery.md#automatic-distribution-under-load) · [Selection checks](https://ywy50.github.io/gust/?route=natural#pilots) · [Measured work per VM](https://ywy50.github.io/gust/?route=natural#proof) · [Participation during measurement](reports/worker-cache-discovery.md#participation-during-measurement) |
-| Can four VMs keep compiling alongside a busy client? | [Sustained load](https://ywy50.github.io/gust/?tab=sustained) · [Pilot protocol](designs/sustained-compilation.md) · [Costs and caveats across experiments](https://ywy50.github.io/gust/?tab=caveats) |
+| Can four VMs keep compiling alongside a busy client? | [Bigger builds](https://ywy50.github.io/gust/?tab=sustained) · [Pilot protocol](designs/sustained-compilation.md) · [Costs and limits](https://ywy50.github.io/gust/?tab=caveats) |
 | What the location index costs | [Compare routes](https://ywy50.github.io/gust/#routes) · [Object placement](https://ywy50.github.io/gust/#placement) · [Scale](https://ywy50.github.io/gust/#scale) · [Directory measurements](reports/routing.md#reading-actual-directory-records) |
 | Shared relay vs per-stream SSH | [Relay measurements](reports/relay.md) |
 | Cached builds vs plain Zig | [Warm build measurements](reports/warm-builds.md) |
@@ -116,7 +116,7 @@ Ordered by priority (**Zig first**). `status` is `planned`, `in progress`, or `i
 | [Build on anything that can run a command](designs/providers.md) | In progress |
 | [Run several jobs per worker](designs/worker-slots.md) | Implemented |
 | [Compile where it finishes first](designs/scheduling.md) | Implemented |
-| [Sustained compilation](designs/sustained-compilation.md) | Planned |
+| [Sustained compilation](designs/sustained-compilation.md) | In progress |
 | [Prove Gust on real Zig projects](designs/project-coverage.md) | Implemented |
 | [Make the hot path do less](designs/hot-path.md) | In progress |
 | [Check which changes the tests exercised](designs/change-coverage.md) | Implemented |
@@ -172,6 +172,8 @@ Primary-source notes with dates and takeaways for Gust.
 | [Command line standards](research/cli-standards.md) | Which rules from cli-anything, the CLI Spec and Gauntlet fit Gust? |
 
 ## Reports
+
+- [How much of a 4,096-program build reached four live workers?](reports/sustained-compilation.md)
 
 - [C3 program cache and live object parity](reports/c3.md)
 - [Guild verify preflight and Rebrew CLI parity](reports/rebrew.md) · [Stock unshare loopback](reports/rebrew.md#stock-unshare-loopback)

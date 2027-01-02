@@ -2,7 +2,7 @@
 kind: design
 topic: sustained distributed Zig compilation
 audience: users, operators, contributors
-status: planned
+status: in progress
 ---
 
 # Can one build keep the client and four workers compiling together?
@@ -26,6 +26,14 @@ The [earlier study](../reports/worker-cache-discovery.md#where-the-work-ran) com
 
 Use the same [baseline](https://github.com/ywy50/gust/commit/e84b9606fcc71e968751a863264f1da10906c3da) and [discovery build](https://github.com/ywy50/gust/commit/4b3a39732bab0bec256472e16266194f8c478abd) as before, with embedded shims, Go 1.27.5, Zig 0.17.1 and small optimization. Use normal slots, parallelism, session lifetime and automatic placement. No client throttling, artificial delays, preloading or cache clearing. Isolate checkout, client result cache and runtime. Keep the Zig global cache and real worker stores. Pair distinct input seeds 97 apart as in the earlier study, from a separate range starting at 600,000,000. Give each command a timeout, at most 12 GiB and 3,500 tasks.
 
+Follow the [binary preparation instructions](../reports/worker-cache-discovery.md#compare-the-same-work) in a new private study directory. Set `GUST_CONFIG` to the absolute path of the four-VM gateway configuration. The [runner](../../scripts/projectcheck/sustained_test.go) checks versions, default capacity and enrollment. Each size uses seeds 600,000,000 + 211 × the zero-based step and 97 above that, in execution order. The diagnostic is step 4. Run the screen with a fresh output file.
+
+```sh
+GUST_HEADLESS_MEMORY=12G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 2h -count=1 -v -run '^TestSustainedPilot$' ./scripts/projectcheck -args -sustained-pilot="$PWD/.scratch/cache-study"
+```
+
+`sustained.jsonl` records one verified build per line. Each position in `Placement` corresponds to a program, starting at `part0`. The letter L denotes the client and digits 1 through 4 identify anonymous worker positions. `LocalOvertakes` counts numbered local completions whose trace explicitly says they finished before a worker. The other counters cover the entire graph. A successful test means that the evidence is complete for the screen, even if every build falls short. This command cannot start the 100 pairs.
+
 ## Failure handling
 
 | Observation | Decision |
@@ -47,6 +55,8 @@ Reject duplicate or missing actions, simulated placement, unrecognized workers, 
 
 ## Measurement
 
+On [Bigger builds](https://ywy50.github.io/gust/?tab=sustained), **Download this pilot as CSV** exports the pilot in execution order. Client and VM columns cover numbered programs. Hits, misses, directory traffic, accepted worker action bytes and resource counters cover each entire Gust invocation. The plain reference is a correctness check. Dividing client CPU microseconds by elapsed microseconds and 32 logical CPUs gives mean occupancy of the client and child processes over the build. It cannot establish simultaneous compiler use.
+
 Only after both versions qualify, freeze the workload for 100 new matched pairs. Use the [four phases and paired analysis](../reports/worker-cache-discovery.md#primary-comparison). Alternate which version starts each ten-pair block. Compare clean-checkout hits and misses over **all** eligible actions, plus worker-only hits, accepted work per machine, traffic, CPU, memory, median and p95 duration. Retain every pair. Recheck the first-build participation and CPU thresholds per pair. Report a missed threshold as inconclusive for sustained distribution. Shared hardware and cache history limit statistical independence.
 
 ## Out of scope
@@ -55,4 +65,4 @@ Changing scheduler policy, forcing remote placement or inferring capacity for la
 
 ## Open questions
 
-Does increasing queue length change worker share? Does explicitly widening the queue help if the defaults fail? Can the workers sustain simultaneous CPU use once they receive enough work?
+[The first pilot](../reports/sustained-compilation.md) rejected every default size. Widening the queue engaged all four workers on both versions while leaving the shares below 25%. Which stage of a worker request accounts for the client wins? Can the workers sustain simultaneous CPU use once they receive enough work?

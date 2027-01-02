@@ -53,6 +53,11 @@ func trialSeed(i int, candidate bool) uint64 {
 	return uint64(n)
 }
 
+func resourceSample(i int, seed uint64, name string, elapsed time.Duration, ps *os.ProcessState) observation {
+	u := ps.SysUsage().(*syscall.Rusage)
+	return observation{Trial: i, Seed: seed, Phase: name, WallUS: elapsed.Microseconds(), CPUUS: (ps.UserTime() + ps.SystemTime()).Microseconds(), PeakKiB: u.Maxrss, InBlocks: u.Inblock, OutBlocks: u.Oublock}
+}
+
 func (o *observation) count(raw []byte, names []string) error {
 	trace, err := zigcheck.Parse(raw)
 	if err != nil {
@@ -269,9 +274,7 @@ func measureTrials(t *testing.T, binary, log, side string, first, last, size int
 			if err != nil {
 				t.Fatalf("trial %d %s: %v\n%s", i, name, err, raw)
 			}
-			ps := cmd.ProcessState
-			u := ps.SysUsage().(*syscall.Rusage)
-			o := observation{Trial: i, Seed: s.seed, Phase: name, WallUS: elapsed.Microseconds(), CPUUS: (ps.UserTime() + ps.SystemTime()).Microseconds(), PeakKiB: u.Maxrss, InBlocks: u.Inblock, OutBlocks: u.Oublock}
+			o := resourceSample(i, s.seed, name, elapsed, cmd.ProcessState)
 			files, err := s.outputs(ctx, p)
 			cancel()
 			must(err)
