@@ -102,7 +102,23 @@ function showLiveLoad(runs){
   select.onchange=display;
   display();
 }
-if(page==='sustained') showLiveLoad(data.observed);
+if(page==='sustained'){
+  const available=data.loads.filter(load=>load.runs.length);
+  const choice=byId('workload');
+  const description=p=>fmt(p.size)+' programs · '+fmt(p.extra+2)+' fields · '+(p.optimization==='fast'?'speed':'size');
+  choice.innerHTML=available.map(({profile:p})=>'<option value="'+p.trial+'">'+description(p)+'</option>').join('');
+  choice.onchange=()=>{
+    const {profile,runs}=available.find(load=>load.profile.trial===Number(choice.value));
+    byId('workload-note').textContent='Each program parses '+fmt(profile.extra+2)+' typed fields. Zig optimizes for '+
+      (profile.optimization==='fast'?'execution speed.':'small output files.');
+    showLiveLoad(runs);
+  };
+  choice.value=String(available[0].profile.trial);
+  choice.onchange();
+  byId('load-overview').innerHTML=table('Elapsed seconds and newly compiled programs accepted from workers.',
+    ['Project','Version','Workers off','Automatic','Worker share'],available.flatMap(({profile,runs})=>
+      runs.filter(r=>r.result).map(r=>[description(profile),labels[r.side],fmt(r.rows[2].WallUS/1e6),fmt(r.rows[3].WallUS/1e6),percent(r.result.remote/r.size)])));
+}
 if(page==='caveats'){
   const defaults=data.sustained.builds.filter(r=>r.automatic.Mode==='default');
   const wins=defaults.reduce((n,r)=>n+r.LocalOvertakes,0);
