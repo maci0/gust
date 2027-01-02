@@ -134,6 +134,18 @@ if(page==='sustained'){
   });
   byId('load-costs').innerHTML=table('Mean of two verified plain Zig builds per project.',
     ['Programs · fields · optimization','CPU seconds in total','CPU seconds per program'],costRows);
+  const matched=available.filter(({profile})=>[1,7].includes(profile.trial));
+  if(matched.length===2&&matched.every(({runs})=>runs.length===2&&runs.every(r=>r.result))){
+    const [small,big]=matched.map(({runs})=>runs.reduce((sum,r)=>sum+r.rows[0].CPUUS,0)/2e6);
+    byId('similar-work').hidden=false;
+    byId('cost-distance').textContent='Plain Zig used '+fmt(big)+' CPU seconds for 309 large programs and '+fmt(small)+
+      ' for 8,192 small ones, a difference of '+percent(Math.abs(big/small-1))+'. An individual large program used about '+
+      short(big/309/(small/8192))+' times as much CPU on average.';
+    byId('cost-split').innerHTML=table('One automatic build per version and project. CPU costs above are the mean of two plain builds per project.',
+      ['Programs','Version','Supplied by workers','Worker share','Client won race'],
+      matched.flatMap(({runs})=>runs.map(r=>['<a href="?tab=sustained&trial='+r.trial+'">'+fmt(r.size)+'</a>',
+        labels[r.side],r.result.remote,percent(r.result.remote/r.size),r.result.wins.reduce((n,v)=>n+v,0)])));
+  }
   byId('load-overview').innerHTML=table('Elapsed seconds and newly compiled programs accepted from workers.',
     ['Project','Version','Workers off','Automatic','Worker share'],available.flatMap(({profile,runs})=>
       runs.filter(r=>r.result).map(r=>[description(profile),labels[r.side],fmt(r.rows[2].WallUS/1e6),fmt(r.rows[3].WallUS/1e6),percent(r.result.remote/r.size)])));
