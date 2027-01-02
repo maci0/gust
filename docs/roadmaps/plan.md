@@ -138,6 +138,8 @@ The [combined survey](../reports/zig-survey.md#combined-header-and-link-checks) 
 
 #### Sustained compilation
 
+[Guides and Experiments](../cookbook/documentation.md#keep-github-pages-current) have distinct headings and a responsive divider. The [navigation check](../../scripts/cache-freshness.test.mjs) verifies that each page appears once, guides come first and each link targets its own tab.
+
 [Pages maintenance](../cookbook/documentation.md#keep-github-pages-current) now checks [affected views](../../scripts/cache-freshness.mjs) and compares the routing example with [real scheduler decisions](../../internal/fleet/pages_test.go) on every PR and publication. Keep historical results tied to their revisions.
 
 [Test the same code again](../designs/sustained-compilation.md#rebuilds-after-distributed-compilation) on both versions after each of trials 7 and 8. Compare local-only recompilation, an empty client with retained worker stores and an empty Zig project cache with retained local Gust results. Tie each worker hit back to the initial supplier and show costs, misses and elapsed time in the report.
