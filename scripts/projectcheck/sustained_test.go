@@ -172,6 +172,10 @@ func measuredBuild(t *testing.T, root, binary string, cfg fleet.Config, e automa
 	env = defaultEnvironment(env)
 	args := []string{"build", "-Doptimize=small"}
 	must(checkDefaults(env, args))
+	if detail != nil {
+		args, err = loadArgs(*liveOptimization)
+		must(err)
+	}
 	if e.Mode == "j64" {
 		args = append(args, "-j64")
 	}

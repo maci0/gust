@@ -66,6 +66,25 @@ pub fn main() u8 {
 
 var calibrate = flag.Bool("calibrate-load", false, "measure single-machine cost for the typed JSON fixture")
 
+func loadArgs(mode string) ([]string, error) {
+	if mode != "small" && mode != "fast" {
+		return nil, fmt.Errorf("unknown Zig optimization %q", mode)
+	}
+	return []string{"build", "-Doptimize=" + mode}, nil
+}
+
+func TestLoadArgs(t *testing.T) {
+	for _, mode := range []string{"small", "fast"} {
+		args, err := loadArgs(mode)
+		if err != nil || len(args) != 2 || args[0] != "build" || args[1] != "-Doptimize="+mode {
+			t.Fatal(args, err)
+		}
+	}
+	if _, err := loadArgs("fast -j64"); err == nil {
+		t.Fatal("accepted an override")
+	}
+}
+
 func TestCalibrateLoad(t *testing.T) {
 	if !*calibrate {
 		t.Skip("opt in with -calibrate-load")
@@ -94,7 +113,11 @@ func TestCalibrateLoad(t *testing.T) {
 		}
 		total += st.Size()
 	}
-	cmd := s.command(ctx, zig, "build", "-Doptimize=small")
+	args, err := loadArgs(*liveOptimization)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := s.command(ctx, zig, args...)
 	start := time.Now()
 	raw, err := cmd.CombinedOutput()
 	duration := time.Since(start)
@@ -104,10 +127,11 @@ func TestCalibrateLoad(t *testing.T) {
 	o := resourceSample(1, s.seed, "plain", duration, cmd.ProcessState)
 	if encErr := json.NewEncoder(os.Stdout).Encode(struct {
 		Fields, Programs                            int
+		Optimization                                string
 		Bytes                                       int64
 		Exit                                        int
 		WallUS, CPUUS, PeakKiB, InBlocks, OutBlocks int64
-	}{*liveFields, s.size, total, cmd.ProcessState.ExitCode(), o.WallUS, o.CPUUS, o.PeakKiB, o.InBlocks, o.OutBlocks}); encErr != nil {
+	}{*liveFields, s.size, *liveOptimization, total, cmd.ProcessState.ExitCode(), o.WallUS, o.CPUUS, o.PeakKiB, o.InBlocks, o.OutBlocks}); encErr != nil {
 		t.Fatal(encErr)
 	}
 	if err != nil {
