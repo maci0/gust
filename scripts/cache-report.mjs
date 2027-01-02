@@ -358,7 +358,7 @@ export function build() {
   return read('docs/assets/cache-report.html')
     .replace('<!--gust-->',()=>read('docs/assets/logo-dark.svg'))
     .replace('/*study*/',()=>read('scripts/cache-study.js'))
-    .replace('/*render*/',()=>read('scripts/cache-render.js')+'\n'+read('scripts/cache-sustained.js'))
+    .replace('/*render*/',()=>read('scripts/cache-render.js')+'\n'+read('scripts/cache-sustained.js')+'\n'+read('scripts/cache-architecture.js'))
     .replace('/*observations*/',()=>JSON.stringify(data));
 }
 
