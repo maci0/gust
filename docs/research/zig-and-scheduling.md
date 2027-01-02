@@ -99,6 +99,14 @@ An assignment rule cannot reveal an existing copy. A busy slot can put the resul
 
 The [existing transport](../../internal/fleet/gateway.go) multiplexes separate conversations on a trusted worker connection. The [cancellation API](https://pkg.go.dev/context#AfterFunc) can interrupt a blocked exchange. Stopping a callback does not wait for one already running, so a stream caught in cancellation cannot be returned as healthy. See [directory research](result-index.md) for discovery scope. End-to-end discovery cost and large-fleet throughput remain unverified.
 
+### Which choice sends a Zig job to a worker?
+
+Checked 2027-01-02 at `ec5dd1e`. For one eligible call, [the client](../../internal/app/app.go) can restore a Gust hit to Zig’s project cache in all three routes. Deleting `.zig-cache` leaves the separate Gust store intact. Both `--local` and `GUST_ROUTE=local` skip the pool. With no workers enrolled even `GUST_ROUTE=remote` stays local.
+
+On a miss, [discovery](../../internal/fleet/discovery.go) runs before ordinary placement except when [automatic scheduling takes a local slot before opening a gateway](../../internal/fleet/gateway_queue.go). A [read-only request](../../internal/worker/result.go) cannot start Zig. Confirmed loss permits conditional removal of the stale record. A connection failure proves nothing about stored bytes. A worker can still find an unlisted copy on a [normal submission](../../internal/worker/server.go).
+
+On an automatic compile miss, [slot selection](../../internal/fleet/schedule.go) can change while connections open. After dispatch, [an idle client can overtake the worker](../../internal/fleet/route.go). Forced remote skips both local races and retains local recovery on worker failure. Neither load nor a directory listing alone predicts a winner.
+
 ## Worker reservations and enrollment
 
 Checked 2027-01-01 on Linux x86-64 at `0a1055b` with Go 1.27.5. The [scheduler](../../internal/fleet/schedule.go) grants a stream before waking the waiter. [Pool.do](../../internal/fleet/route.go) can then observe cancellation and return without passing that stream to a compiler or releasing it. In five offline runs with one Go processor, [synctest.Wait](https://pkg.go.dev/testing/synctest#Wait) established that a second job was queued before releasing the first slot and cancelling the pool context. All five left one busy stream and one active reservation after shutdown. This checks accounting only. No worker process started.

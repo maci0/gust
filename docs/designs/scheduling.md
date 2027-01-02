@@ -118,6 +118,19 @@ Test the built offline page against the sources, placement check and route setti
 
 `GUST_ROUTE` (`auto` default, `remote`, `local`), `GUST_LOCAL_JOBS` (positive integer), and `--local`. Overtaken `local` trace events record the reason (e.g., `finished before gust-2`).
 
+### Interactive routing guide
+
+[Cache and scheduling](https://ywy50.github.io/gust/?tab=routing) follows an eligible `add.zig` call through to its `add.o` object. The [model](../../scripts/cache-routing.js) assumes an empty Zig project cache, one enrolled worker and the [scheduler’s decision order](../research/zig-and-scheduling.md#which-choice-sends-a-zig-job-to-a-worker). Only the [route setting](../contracts/configuration.md) changes the trace command. Load, cache contents, connection state and race winners illustrate possible conditions. See [measured builds](../reports/worker-cache-discovery.md) for actual placement and timing.
+
+Rebuild the offline page and check the [1,080 combinations and playback controls](../../scripts/cache-routing.test.mjs) with the Pages tests.
+
+```sh
+scripts/headless.sh node --test scripts/cache-*.test.mjs
+scripts/headless.sh node scripts/cache-report.mjs .scratch/site
+```
+
+Checked 2027-01-02 in offline headless Chromium at 320, 375, 768, 860 and 1,280 px. Open `.scratch/site/index.html?tab=routing`, start playback, change the worker cache to **Stale listing** and the status to **Restore fails**. The new path starts at step one, rejects the worker result and retries locally. Check keyboard pause and resume, full-width labels, expanded details and a client hit after switching to **Force remote**. With reduced motion the active step changes without a moving arrow.
+
 ### Cancellation after dispatch
 
 The [queued handoff](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) transfers ownership when the scheduler delivers a reserved slot. If the receive wins and cancellation is visible before submission, return the unused slot exactly once, without retiring its connection. A failed selection can carry the last failed slot for diagnostics. It grants no reservation. Keep local slot handling independent. Test cancellation on either side of dispatch and verify stream, host and pool counts after shutdown.

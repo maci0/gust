@@ -31,7 +31,8 @@ byId('pilot-revisions').innerHTML=byId('revisions').innerHTML;
 const pages={
   architecture:['How Gust works','Your computer (the client) can reuse a result or send work to another computer (a worker). One Zig build can span machines. A single compiler call cannot.'],
   caveats:['Costs and limits','What got worse, and what these tests cannot tell you.'],
-  sustained:['Do workers speed up a bigger build?','We compare many small programs and fewer large ones on a client with four workers.']
+  sustained:['Do workers speed up a bigger build?','We compare many small programs and fewer large ones on a client with four workers.'],
+  routing:['Where will Zig run?','Gust checks your computer’s cache first. On a miss, it can fetch a worker’s copy or compile on either machine.']
 };
 const requestedPage=new URLSearchParams(location.search).get('tab');
 const page=Object.hasOwn(pages,requestedPage)?requestedPage:'cache';
