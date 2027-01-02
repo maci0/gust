@@ -52,7 +52,7 @@ const pulseFields=['Ticks','ExtraTicks','Peak','Full','Scans','ElapsedMS'];
 const timingFields=['Exit','WallUS','CPUUS','PeakKiB','InBlocks','OutBlocks'];
 function machineSummary(r,size){
   const seen=Array.from({length:5},()=>new Set());
-  let overlap=0, late=0, first=-1, last=-1, allActive=0;
+  let overlap=0, late=0, first=-1, last=-1, allActive=0, clientBusy=0, allSlots=0;
   const ticks=[0,0,0,0,0], peaks=[0,0,0,0,0], samples=[];
   if(!Array.isArray(r.Windows)||!r.Windows.length) throw Error('Missing processor data');
   for(const [index,w] of r.Windows.entries()){
@@ -83,16 +83,19 @@ function machineSummary(r,size){
     const bounded=w.EndUS<=end && r.WallUS>=end;
     if(!bounded)late++;
     if(bounded&&active.every(n=>n>0))allActive++;
-    const busy=bounded&&active[0]>=2720&&active.slice(1).every(n=>n>=50);
+    if(w.Machines[0].Full) allSlots++;
+    const saturated=bounded&&active[0]>=2720;
+    if(saturated)clientBusy++;
+    const busy=saturated&&active.slice(1).every(n=>n>=50);
     if(busy)overlap++;
     samples.push({active,extra,peak,bounded,busy});
   }
   if(!seen[0].size || r.Windows.length<Math.floor(r.WallUS/1e6)) throw Error('Incomplete compiler trace');
   const seconds=Math.max(0,Math.min(last+1,Math.floor(r.WallUS/1e6))-first);
-  return {ticks,peaks,seen:seen.map(s=>s.size),seconds,overlap,allActive,late,samples};
+  return {ticks,peaks,seen:seen.map(s=>s.size),seconds,overlap,allActive,late,clientBusy,allSlots,samples};
 }
 
-export function liveTimings(text,side,size,trial){
+export function liveTimings(text,side,size,trial,workload='json'){
   if(!arms.includes(side)||!count(size)||size===0||!count(trial)||!trial) throw Error('Unknown live workload');
   const events=text.trim().split('\n').map(line=>JSON.parse(line));
   if(!events.length||events.length>9) throw Error('Unexpected timing records');
@@ -112,7 +115,7 @@ export function liveTimings(text,side,size,trial){
   const keys=[...fields,'automatic','Placement','LocalOvertakes','Overtaken'];
   if(!exactKeys(o,keys)||invalidCounts(o,size,side)||o.Phase!=='first'||o.Trial!==trial||
     o.Seed!==800000000+211*(trial-1)+97*Number((trial%2===1)===(side==='candidate'))||
-    o.Retries||o.Passes||!validPlacement(o,side,size,true,'default','json')||
+    o.Retries||o.Passes||!validPlacement(o,side,size,true,'default',workload)||
     timingFields.slice(1).some(k=>o[k]!==auto[k])||typeof o.Placement!=='string'||
     o.Placement.length!==size||/[^L1234]/.test(o.Placement)||!Array.isArray(o.Overtaken)||
     o.Overtaken.length!==4||!o.Overtaken.every(count)||!count(o.LocalOvertakes)||
@@ -126,6 +129,20 @@ export function liveTimings(text,side,size,trial){
   run.result={places,remote,passes,wins:o.Overtaken,hits:o.WorkerHits,misses:o.LocalCompiles+o.RemoteCompiles,
     action:o.WireSent+o.WireReceived,directory:o.directory_sent_bytes+o.directory_received_bytes};
   return run;
+}
+
+// A new shape is declared before measurement. The journal itself can never
+// change the expected number of programs or turn a diagnostic into a default.
+export function loadProfiles(text){
+  return text.trim().split('\n').map((line,index)=>{
+    const profile=JSON.parse(line);
+    const {trial,size,extra,optimization}=profile;
+    if(!exactKeys(profile,['trial','size','extra','optimization'])||
+        trial!==index+1||!count(size)||!size||!count(extra)||!['small','fast'].includes(optimization))
+      throw Error('Invalid live workload '+(index+1));
+    return {...profile,workload:'json'+(extra?'-'+extra:'')+(optimization==='fast'?'-fast':''),
+      order:trial%2===1?arms:[...arms].reverse()};
+  });
 }
 
 // Read only the public numeric counters and the explicitly enumerated fields.
@@ -315,12 +332,19 @@ export function build() {
   if (!data.fleet.baseline) throw Error('No primary results');
   const pilot=root+'/sustained.jsonl';
   data.sustained=sustainedScreen(read(pilot));
-  data.observed=[];
-  for(const side of arms){
-    const path=root+'/observed-1-'+side+'.jsonl';
-    if(existsSync(path)) data.observed.push(liveTimings(read(path),side,8192,1));
-  }
-  if(data.observed[0]?.side!=='baseline') throw Error('Missing plain Zig measurements');
+  const pending=new Set(readdirSync(root).filter(p=>/^observed-.*\.jsonl$/.test(p)));
+  data.loads=loadProfiles(read(root+'/workloads.jsonl')).map(profile=>{
+    const {trial,size,workload,order}=profile;
+    const runs=[];
+    for(const side of order){
+      const name='observed-'+trial+'-'+side+'.jsonl';
+      if(!pending.delete(name))continue;
+      if(side!==order[0]&&!runs[0]?.result) throw Error('Missing earlier automatic build');
+      runs.push(liveTimings(read(root+'/'+name),side,size,trial,workload));
+    }
+    return {profile,runs};
+  });
+  if(!data.loads[0]?.runs[0]?.result||pending.size) throw Error('Missing baseline or unknown workload');
   return read('docs/assets/cache-report.html')
     .replace('<!--gust-->',()=>read('docs/assets/logo-dark.svg'))
     .replace('/*study*/',()=>read('scripts/cache-study.js'))

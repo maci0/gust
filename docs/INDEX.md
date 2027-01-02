@@ -173,6 +173,10 @@ Primary-source notes with dates and takeaways for Gust.
 
 ## Reports
 
+- [What happened when four workers joined a timed 8,192-program build?](reports/live-load.md)
+
+- [How much work did larger Zig programs add?](reports/compilation-cost.md)
+
 - [Bigger builds with measured plain Zig and local baselines](https://ywy50.github.io/gust/?tab=sustained#measured-load) · [Per-second observations](reports/cache-discovery/observed-1-baseline.jsonl)
 
 - [How much of a 4,096-program build reached four live workers?](reports/sustained-compilation.md)

@@ -4,7 +4,7 @@ import {readFileSync,existsSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
-import {liveTimings} from './cache-report.mjs';
+import {liveTimings,loadProfiles} from './cache-report.mjs';
 
 function readLines(path){
   const raw=readFileSync(path,'utf8');
@@ -12,7 +12,7 @@ function readLines(path){
   return raw.trimEnd().split('\n').map(line=>JSON.parse(line));
 }
 
-export function publishTiming(journal,complete,side,size,trial,prior=''){
+export function publishTiming(journal,complete,side,size,trial,prior='',workload='json'){
   const rows=journal.filter((_,i)=>i%2===0);
   const events=journal.slice();
   if(complete){
@@ -23,7 +23,7 @@ export function publishTiming(journal,complete,side,size,trial,prior=''){
     events.push(placement);
   }
   const text=events.map(v=>JSON.stringify(v)+'\n').join('');
-  liveTimings(text,side,size,trial);
+  liveTimings(text,side,size,trial,workload);
   if(!text.startsWith(prior)) throw Error('Refusing to replace earlier measurements');
   return text;
 }
@@ -31,10 +31,12 @@ export function publishTiming(journal,complete,side,size,trial,prior=''){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const dir=process.argv[2];
   if(!dir) throw Error('Supply the private study directory');
-  const trial=1, size=8192;
+  const trial=Number(process.argv[3]??1);
+  const profile=loadProfiles(readFileSync('docs/reports/cache-discovery/workloads.jsonl','utf8'))[trial-1];
+  if(!profile) throw Error('Declare the workload before measurement');
+  const {size,order:arms,workload}=profile;
   const path=join(dir,'observed-'+trial+'.jsonl');
   const done=readFileSync(path,'utf8')?readLines(path):[];
-  const arms=['baseline','candidate'];
   if(done.length>2||done.some((r,i)=>r.automatic.Arm!==arms[i])) throw Error('Unexpected automatic results');
   for(const [index,side] of arms.entries()){
     const log=path+'.'+side+'.timings';
@@ -42,7 +44,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     if(index>done.length) throw Error('Earlier arm incomplete');
     const destination=join('docs/reports/cache-discovery','observed-'+trial+'-'+side+'.jsonl');
     const prior=existsSync(destination)?readFileSync(destination,'utf8'):'';
-    const text=publishTiming(readLines(log),done[index],side,size,trial,prior);
+    const text=publishTiming(readLines(log),done[index],side,size,trial,prior,workload);
     if(text!==prior) writeFileSync(destination,text);
     console.log(side,text.split('\n').length-1,'validated records');
   }

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {build,trialRows,placement,scaleTable,directoryTable,liveTimings} from './cache-report.mjs';
+import {build,trialRows,placement,scaleTable,directoryTable,liveTimings,loadProfiles} from './cache-report.mjs';
 import study from './cache-study.js';
 import {publishTiming} from './cache-collect.mjs';
 
@@ -49,6 +49,16 @@ test('only complete measured placements and consistent scale rows reach the page
   assert.throws(()=>directoryTable(csv.replace('copies,16,1,','copies,16,2,')));
   assert.throws(()=>directoryTable(csv.replace(',1025,65,',',1025,64,')));
 });
+test('declared workloads preserve the old cohort and alternate execution order',()=>{
+  const text=readFileSync('docs/reports/cache-discovery/workloads.jsonl','utf8');
+  const profiles=loadProfiles(text);
+  assert.deepEqual(profiles.slice(0,3).map(p=>[p.trial,p.size,p.workload,p.order[0]]),
+    [[1,8192,'json','baseline'],[2,16,'json-64-fast','candidate'],[3,16,'json-256-fast','baseline']]);
+  for(const change of [{optimization:'fast -j64'},{extra:-1},{size:0},{trial:2},{host:'local'}]){
+    const p=JSON.parse(text.split('\n')[0]);
+    assert.throws(()=>loadProfiles(lines([{...p,...change}])));
+  }
+});
 test('retain the timing before verification and never compare missing or mismatched baselines',()=>{
   const events=readFileSync('docs/reports/cache-discovery/observed-1-baseline.jsonl','utf8')
     .trim().split('\n').slice(0,2).map(line=>JSON.parse(line));
@@ -85,6 +95,8 @@ test('the first automatic build ran work on four workers but used one of their r
   assert.deepEqual(run.result.wins,[36,23,16,14]);
   assert.deepEqual(run.result.places,[8191,0,1,0,0]);
   assert.equal(auto.allActive,3);
+  assert.equal(auto.allSlots,60);
+  assert.equal(auto.clientBusy,0);
   assert.equal(auto.overlap,0);
   assert.equal(run.result.passes,false);
   assert.equal(parse(events.slice(0,-1)).result,undefined);
@@ -93,6 +105,18 @@ test('the first automatic build ran work on four workers but used one of their r
     change(copy);
     assert.throws(()=>parse(copy));
   }
+});
+test('candidate controls and local wins survive a build with no new worker result',()=>{
+  const run=liveTimings(readFileSync('docs/reports/cache-discovery/observed-1-candidate.jsonl','utf8'),'candidate',8192,1);
+  assert.deepEqual(run.rows.map(r=>r.WallUS),[288511867,274186422,268723337,257108526]);
+  assert.deepEqual(run.rows[3].seen,[8192,35,26,11,8]);
+  assert.deepEqual(run.result.wins,[35,26,11,8]);
+  assert.deepEqual(run.result.places,[8192,0,0,0,0]);
+  assert.equal(run.result.hits,4);
+  assert.equal(run.rows[3].allActive,7);
+  assert.equal(run.rows[3].clientBusy,0);
+  assert.equal(run.rows[3].overlap,0);
+  assert.equal(run.result.passes,false);
 });
 test('offline report runs on all phases and routes without an external script',async()=>{
   const html=build();
@@ -118,6 +142,8 @@ test('offline report runs on all phases and routes without an external script',a
   assert.equal(elements['cache-view'].hidden,true);
   assert.equal(elements['sustained-view'].hidden,false);
   assert.match(elements['load-times'].innerHTML,/284.17 s/);
+  assert.match(elements.workload.innerHTML,/8,192 programs/);
+  assert.match(elements['load-overview'].innerHTML,/277.26/);
   elements['load-select'].value='0';
   elements['load-select'].onchange();
   assert.match(elements['load-cpu'].innerHTML,/Worker 4/);

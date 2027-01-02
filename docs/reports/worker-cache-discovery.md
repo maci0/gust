@@ -175,6 +175,8 @@ The [primary client](cache-discovery/fleet-baseline.jsonl) used an AMD Ryzen 9 7
 
 For the [8,192-program follow-up](https://ywy50.github.io/gust/?tab=sustained#measured-load), timings and verification are two separate records. Use the [importer](../../scripts/cache-collect.mjs) on the private study directory. It accepts only the expected numeric samples and route names, refuses changes to existing observations and cross-checks the final automatic trace against every earlier clock reading. While the pilot is running, pending routes stay blank. An incomplete timing never earns a speedup claim.
 
+Append the next project size, extra field count and optimization mode to the [workload list](cache-discovery/workloads.jsonl) before running it. The importer defaults to trial 1. Pass the trial number as its second argument for later measurements. The page lists workloads as their results arrive and keeps the same four timing controls for each one.
+
 ```sh
 scripts/headless.sh node scripts/cache-collect.mjs .scratch/cache-study
 scripts/headless.sh node --test scripts/cache-*.test.mjs
