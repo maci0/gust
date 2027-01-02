@@ -173,7 +173,7 @@ Primary-source notes with dates and takeaways for Gust.
 
 ## Reports
 
-- [Do fewer, heavier programs use more workers?](reports/large-programs.md) · [16 programs with 258 fields](https://ywy50.github.io/gust/?tab=sustained&trial=3)
+- [Do fewer, heavier programs use more workers?](reports/large-programs.md) · [16 programs with 258 fields](https://ywy50.github.io/gust/?tab=sustained&trial=3) · [16 programs with four records each](https://ywy50.github.io/gust/?tab=sustained&trial=6)
 
 - [What happened when four workers joined a timed 8,192-program build?](reports/live-load.md)
 
