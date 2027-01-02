@@ -24,10 +24,14 @@ main section{padding:10px 0 36px}
 section+section,#study-costs+section{border-top:1px solid var(--line);padding-top:36px}
 
 .top{background:#092637}
-.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px;width:min(920px,100% - 40px)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 32px;width:min(1080px,100% - 40px)}
 .top svg{display:block;width:84px;height:28px;margin:12px 0}
-.top nav{display:flex;flex-wrap:wrap;gap:0 22px}
-.top nav a{color:#c9dae1;text-decoration:none;padding:13px 0 10px;border-bottom:3px solid transparent}
+.page-groups{display:flex;gap:26px;max-width:100%}
+.top nav{display:flex;flex-wrap:wrap;align-content:start;gap:0 19px;padding-top:13px;font-size:1rem}
+.top nav+nav{position:relative;padding-left:26px}
+.top nav+nav::before{content:"";position:absolute;inset:13px auto 13px 0;width:1px;background:#547181}
+.top nav span{width:100%;color:#86d7d2;font-size:.69rem;line-height:1.3;text-transform:uppercase;font-weight:700;letter-spacing:.12em}
+.top nav a{color:#d4e2eb;text-decoration:none;padding:5px 0 10px;border-bottom:3px solid transparent}
 .top nav a:hover{color:#fff}
 .top nav a[aria-current=page]{color:#fff;border-color:#5eead4}
 /* Stays beside the logo when the tabs wrap on phones. */
@@ -197,13 +201,20 @@ footer p{margin:0 0 6px}
  #calc-flow[data-step="4"] .calc-join+.calc-down:before{animation-delay:.95s;opacity:0}
  @keyframes calc-return{from{inset-inline-start:0}to{inset-inline-start:calc(50% - 5px);opacity:0}}
 }
-@media(max-width:940px){
- .top nav{order:1;width:100%}
+@media(max-width:1060px){
+ .page-groups{order:1;width:100%}
+ .top nav{padding-top:3px}
+ .top nav+nav::before{top:3px}
+}
+@media(max-width:840px){
+ .page-groups{flex-direction:column;gap:0}
+ .top nav+nav{padding:10px 0 0;border-top:1px solid #547181}
+ .top nav+nav::before{display:none}
 }
 @media(max-width:700px){
  body{font-size:16px}
- .top nav{gap:0 12px;font-size:.88rem}
- .top nav a{padding-block:7px 5px}
+ .top nav{gap:0 14px;font-size:.88rem}
+ .top nav a{padding-block:6px}
  .calc-controls{gap:12px}
  .calc-controls label{flex:1;min-width:0}
  .calc-controls select{min-width:0;padding-inline:6px}
@@ -229,13 +240,19 @@ footer p{margin:0 0 6px}
 <header>
  <div class="top"><div class="wrap">
   <a href="?tab=cache" aria-label="Gust, main page"><!--gust--></a>
-  <nav aria-label="Pages">
-   <a id="cache-link" href="?tab=cache">Results</a>
-   <a id="sustained-link" href="?tab=sustained">Bigger builds</a>
-   <a id="architecture-link" href="?tab=architecture">How Gust works</a>
-   <a id="routing-link" href="?tab=routing">Cache and scheduling</a>
-   <a id="caveats-link" href="?tab=caveats">Costs and limits</a>
-  </nav>
+  <div class="page-groups">
+   <nav aria-labelledby="guides-label">
+    <span id="guides-label">Guides</span>
+    <a id="architecture-link" href="?tab=architecture">How Gust works</a>
+    <a id="routing-link" href="?tab=routing">Cache and scheduling</a>
+   </nav>
+   <nav aria-labelledby="experiments-label">
+    <span id="experiments-label">Experiments</span>
+    <a id="cache-link" href="?tab=cache">Results</a>
+    <a id="sustained-link" href="?tab=sustained">Bigger builds</a>
+    <a id="caveats-link" href="?tab=caveats">Costs and limits</a>
+   </nav>
+  </div>
   <a class="repo" href="https://github.com/ywy50/gust">GitHub</a>
  </div></div>
  <div class="wrap title">

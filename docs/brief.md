@@ -14,6 +14,7 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 
 | Requirement | Home |
 | --- | --- |
+| Start GitHub Pages navigation with guides to Gust’s current behavior. Separate the guides visibly from the experiments, measurements and caveats. Keep that order on phones and with keyboard navigation. | [Pages navigation](cookbook/documentation.md#keep-github-pages-current) |
 | Keep GitHub Pages overviews, controls, animated diagrams and detailed explanations aligned with shipped behavior automatically. A feature or configuration change must include its page updates and checks without another request. Preserve the exact historical conditions in measurement reports. | [Pages upkeep](cookbook/documentation.md#keep-github-pages-current) |
 | Show whether automatic distribution makes later builds faster. Measure the same code after removing just Zig's project cache and after starting with an empty client Gust store as well. Preserve worker copies. Explain when a free client starts first, when Gust selects a known holder and how many results are reused. Compare verified elapsed time against local compilation. | [Rebuilds after distributed compilation](designs/sustained-compilation.md#rebuilds-after-distributed-compilation) |
 | Run even heavier programs after the 256-field test. Verify the increase in compiler work and keep the number of programs, the amount of code and the scheduling settings explicit. | [Larger records](designs/sustained-compilation.md#multiple-records-per-program) |
