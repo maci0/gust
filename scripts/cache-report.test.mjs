@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {build,trialRows,placement,scaleTable,directoryTable,liveTimings} from './cache-report.mjs';
 import study from './cache-study.js';
+import {publishTiming} from './cache-collect.mjs';
 
 const sample=readFileSync('docs/reports/cache-discovery/fleet-baseline.jsonl','utf8')
   .trim().split('\n').slice(0,4).map(r=>JSON.parse(r));
@@ -54,6 +55,10 @@ test('retain the timing before verification and never compare missing or mismatc
   const parse=ev=>liveTimings(lines(ev),'baseline',8192,1);
   assert.equal(parse(events.slice(0,1)).rows[0].verified,false);
   const run=parse(events);
+  const collected=publishTiming(events,null,'baseline',8192,1);
+  assert.equal(collected,lines(events)+'\n');
+  assert.throws(()=>publishTiming(events.slice(0,1),null,'baseline',8192,1,collected),/replace/);
+  assert.throws(()=>publishTiming(events,{Controls:[]},'baseline',8192,1),/disagrees/);
   assert.ok(!run.result);
   assert.equal(run.rows[0].WallUS,284173201);
   assert.deepEqual(run.rows[0].seen,[8192,0,0,0,0]);
