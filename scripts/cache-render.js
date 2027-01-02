@@ -3,25 +3,26 @@ const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
 const percent=n=>fmt(n*100)+'%';
 const short=n=>n.toLocaleString('en-US',{maximumFractionDigits:1});
 const labels={baseline:'Old version',candidate:'New version'};
+// Name, what the build started with, and the longer explanation in the details.
 const phases={
-  first:['1. New code','The client builds in checkout A with an empty cache. Each trial uses programs that nobody has compiled before. Workers may still have results for shared files that stayed the same between trials.'],
-  warm:['2. Same code again','The client builds the same code again in checkout A. It can reuse everything it saved in build 1 without asking a worker. Workers still have their copies.'],
-  fresh:['3. Clean checkout','The client builds the same code in a new checkout B with an empty cache. If a worker compiled a file in build 1, it can send that file back now. If only the client had it, Gust has to compile it again.'],
-  edit:['4. One small edit','The client changes one embedded value in checkout B without changing its length. The client and the workers keep their results from build 3. Only jobs affected by the edit need a new result.']
+  first:['1. New code','Build code that nobody has compiled before','The client starts with nothing. Workers only have a few shared files from earlier rounds.','The client starts with an empty cache. Each trial uses programs that nobody has compiled before. Workers may still have shared files that stayed the same between trials.'],
+  warm:['2. Same folder again','Build it again in the same folder','The client still has every file.','The client builds the same code again in the same folder. It can reuse everything it saved in build 1 without asking a worker. Workers still have their copies.'],
+  fresh:['3. Fresh copy','Build it in a fresh copy of the project','The client starts with nothing again. Workers still have the files they compiled.','The client builds the same code in a second folder, with an empty cache. If a worker compiled a file in build 1, it can send that file back now. If only the client had it, Gust has to compile it again.'],
+  edit:['4. Small edit','Change one value and build again','The client has everything except what the edit changed.','The client changes one embedded value in the second folder without changing its length. The client and the workers keep their files from build 3. Only jobs affected by the edit need a new result.']
 };
 const routes={
-  natural:['Main test','Automatic scheduling: Gust decides where to compile and how many jobs to run at once.'],
-  fleet:['Small project','Automatic scheduling: Gust decided where to compile. Four virtual machines were available, but the client finished every job itself. No worker returned a result.'],
-  remote:['Workers forced','Forced remote compilation: Gust had to send every suitable job to four real virtual machines. Jobs that need the client still ran there.'],
-  control:['Simulated workers','Local simulation: the client and four worker processes all ran on the same X570 computer. No other machine took part.']
+  natural:['Main test','160 programs on four real machines. Gust decides what to send to them.','Automatic scheduling: Gust decides where to compile and how many jobs to run at once.'],
+  fleet:['Small project','Eight programs on four real machines. Gust decides, and the client does everything itself.','Automatic scheduling: Gust decided where to compile. Four virtual machines were available, but the client finished every job itself. No worker returned a result.'],
+  remote:['Small project, workers forced','Eight programs. Gust must send the work to the four real machines.','Forced remote compilation: Gust had to send every suitable job to four real virtual machines. Jobs that need the client still ran there.'],
+  control:['Small project, simulated workers','Eight programs. The four workers are only processes on the client, so nothing crosses a network.','Local simulation: the client and four worker processes all ran on the same X570 computer. No other machine took part.']
 };
 const requested=new URLSearchParams(location.search).get('route');
 let route=Object.hasOwn(routes,requested)?requested:(requested===null&&data.naturalStatus!=='pilots'?'natural':'fleet');
-const buttons=[...document.querySelectorAll('[data-route]')];
-for(const b of buttons) b.onclick=()=>{route=b.dataset.route;render()};
+byId('test').value=route;
+byId('test').onchange=()=>{route=byId('test').value;render()};
 let phase='fresh';
-const steps=[...document.querySelectorAll('[data-step]')];
-for(const b of steps) b.onclick=()=>{phase=b.dataset.step;render()};
+byId('build').value=phase;
+byId('build').onchange=()=>{phase=byId('build').value;render()};
 byId('scope').onchange=compareRoutes;
 const armNames=Object.keys(labels);
 const link=arm=>'<a href="https://github.com/ywy50/gust/commit/'+data.revisions[arm]+'">'+labels[arm]+' · '+data.revisions[arm].slice(0,8)+'</a>';
@@ -73,6 +74,27 @@ function showAnswer(){
     ['Data exchanged between machines, all 100 builds',...[a,b].map(s=>fmt(traffic(s)/1e6)+' MB')]
   ]);
 }
+// Both tables stay put, so readers can compare without choosing anything.
+function showOverview(){
+  const share=s=>!s?'—':s.hit>0&&s.hit<.001?'under 0.1%':short(100*s.hit)+'%';
+  const time=s=>!s?'—':(s.median('WallUS')/1e6).toFixed(2)+' s';
+  const stats=(key,step)=>pair(key,step).map(rows=>rows?.length?summary(rows):null);
+  const row=([,title,start],values,important)=>'<tr'+(important?' class="key-row"':'')+'><th scope="row"><b>'+title+'</b><span>'+start+'</span></th>'+
+    values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  const head=names=>'<thead><tr>'+names.map(n=>'<th scope="col">'+n+'</th>').join('')+'</tr></thead>';
+  byId('situations').innerHTML=head(['What we did','Reused, old version','Reused, new version'])+'<tbody>'+
+    Object.entries(phases).map(([step,text],i)=>row([,(i+1)+'. '+text[1],text[2]],stats('natural',step).map(share),step==='fresh')).join('')+'</tbody>';
+  byId('tests').innerHTML=head(['Test','Reused, old','Reused, new','Time, old','Time, new'])+'<tbody>'+
+    Object.entries(routes).map(([key,[name,text]])=>{
+      const s=stats(key,'fresh');
+      return row([,name,text],[...s.map(share),...s.map(time)]);
+    }).join('')+'</tbody>';
+  const [a,b]=stats('remote','fresh');
+  if(!a||!b) return;
+  const change=b.median('WallUS')/a.median('WallUS')-1;
+  byId('tests-meaning').innerHTML='<b>Fetching a file from another machine also takes time.</b> When Gust had to use the workers, the new version reused '+
+    short(b.hit/a.hit)+' times as much, and the build still took '+short(100*Math.abs(change))+'% '+(change>0?'longer':'less time')+'.';
+}
 function studyCosts(){
   if(!['natural','fleet','remote','control'].every(complete)){
     return '<section><p>Waiting for complete pairs of builds.</p></section>';
@@ -92,20 +114,20 @@ function studyCosts(){
   return '<section><p class="answer"><b>The new version exchanged '+fmt(traffic(b)/traffic(a))+'× as much data with the workers.</b> It reuses more, and every reused file has to travel back to the client.</p>'+
     '<div class="meter">'+bar('Old version',a)+bar('New version',b)+'</div>'+
     '<p>Workers returned '+fmt(b.worker+b.remote)+' results, up from '+fmt(a.worker+a.remote)+'. Before compression, those results grew from '+fmt(a.total('Received')/1e6)+' to '+fmt(b.total('Received')/1e6)+' MB. The source code sent to workers shrank from '+fmt(a.total('Sent'))+' to '+fmt(b.total('Sent'))+' bytes.</p>'+
-    '<p class="note">Totals for 100 clean checkouts with each version in the <a href="?route=natural">main test</a>. They cover jobs the build accepted, without connection setup or discarded work. Lookups happened on the client and sent nothing. The counters cannot show whether the whole increase has one cause.</p></section>'+
+    '<p class="note">Totals for 100 fresh copies with each version in the <a href="?route=natural#explore">main test</a>. They cover jobs the build accepted, without connection setup or discarded work. Lookups happened on the client and sent nothing. The counters cannot show whether the whole increase has one cause.</p></section>'+
     '<section><h2>What the reuse rate does not tell you</h2>'+
     item('Workers compiled only '+percent(initial.remote/(initial.remote+initial.local))+' of new code',
       'When the code was new, workers compiled '+fmt(initial.remote)+' results and the client '+fmt(initial.local)+'. All four workers took part in '+first.filter(r=>compilingVMs(r)===4).length+' of 100 builds. These counts cannot show whether the machines were busy at the same time.','?route=natural#proof','Main test, build 1, new version')+
     item('Only '+percent(b.hit)+' of all jobs were reused',
-      'Of the '+fmt(b.worker+b.remote)+' results that workers returned, '+percent(b.worker/(b.worker+b.remote))+' were reused. That sounds high because it ignores the '+fmt(b.local)+' jobs the client compiled. Across all '+fmt(b.eligible)+' jobs, reuse from workers rose from '+fmt(a.worker)+' to '+fmt(b.worker)+'.','?route=natural','Main test, build 3')+
+      'Of the '+fmt(b.worker+b.remote)+' results that workers returned, '+percent(b.worker/(b.worker+b.remote))+' were reused. That sounds high because it ignores the '+fmt(b.local)+' jobs the client compiled. Across all '+fmt(b.eligible)+' jobs, reuse from workers rose from '+fmt(a.worker)+' to '+fmt(b.worker)+'.','?route=natural#explore','Main test, build 3')+
     item(slower('natural')+' of 100 builds got slower',
-      'The median build time fell by '+percent(1-b.median('WallUS')/a.median('WallUS'))+'. The slow end got slightly worse: the 95th percentile went from '+fmt(a.p95('WallUS')/1e6)+' to '+seconds(b.p95('WallUS'))+'. CPU use was only measured on the client.','?route=natural','Main test, build 3')+
+      'The median build time fell by '+percent(1-b.median('WallUS')/a.median('WallUS'))+'. The slow end got slightly worse: the 95th percentile went from '+fmt(a.p95('WallUS')/1e6)+' to '+seconds(b.p95('WallUS'))+'. CPU use was only measured on the client.','?route=natural#explore','Main test, build 3')+
     item('The small project used a worker in '+fmt(small[1].contacts)+' of 100 builds',
-      'Both versions compiled all '+fmt(small[1].local)+' jobs on the client. The new version still exchanged '+fmt(small[1].total('directory_sent_bytes')+small[1].total('directory_received_bytes'))+' bytes through the gateway to look for results. Reserving a worker does not mean it compiled anything.','?route=fleet','Small project, build 3')+
+      'Both versions compiled all '+fmt(small[1].local)+' jobs on the client. The new version still exchanged '+fmt(small[1].total('directory_sent_bytes')+small[1].total('directory_received_bytes'))+' bytes through the gateway to look for results. Reserving a worker does not mean it compiled anything.','?route=fleet#explore','Small project, build 3')+
     item('With workers forced, the new version was '+percent(y.median('WallUS')/x.median('WallUS')-1)+' slower',
-      'Reuse from workers rose from '+fmt(x.worker)+' to '+fmt(y.worker)+' jobs, but '+slower('remote')+' of 100 pairs took longer. Forcing also changes which results the workers keep.','?route=remote','Workers forced, build 3')+
+      'Reuse from workers rose from '+fmt(x.worker)+' to '+fmt(y.worker)+' jobs, but '+slower('remote')+' of 100 pairs took longer. Forcing also changes which results the workers keep.','?route=remote#explore','Workers forced, build 3')+
     item('With simulated workers, traffic grew '+fmt(traffic(control[1])/traffic(control[0]))+'×',
-      'Reused jobs rose from '+fmt(control[0].worker)+' to '+fmt(control[1].worker)+'. The four workers were processes on the client computer. Trial 58 timed out and started again with empty worker caches, so later trials had a different history.','?route=control','Simulated workers, build 3')+
+      'Reused jobs rose from '+fmt(control[0].worker)+' to '+fmt(control[1].worker)+'. The four workers were processes on the client computer. Trial 58 timed out and started again with empty worker caches, so later trials had a different history.','?route=control#explore','Simulated workers, build 3')+
     '<p class="note">Trials ran one after another on shared machines, so they influence each other. Other projects may give a different spread of results.</p></section>';
 }
 function parts(s,dir){
@@ -132,13 +154,13 @@ function table(caption,head,rows){
     rows.map(([name,...values])=>!values.length?'<tr class="group"><th scope="rowgroup" colspan="'+head.length+'">'+name+'</th></tr>':'<tr><th scope="row">'+name+'</th>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody>';
 }
 function compareRoutes(){
-  const all=byId('scope').value==='all';
+  const step=byId('scope').value||'fresh', all=step==='all';
   const rows=[];
   for(const key of ['fleet','remote']){
     const cohort=data[key];
     const end=cohort.candidate?.length||cohort.baseline?.length;
     for(const arm of armNames){
-      const actions=cohort[arm]?.slice(0,end).filter(r=>all||r.Phase===phase);
+      const actions=cohort[arm]?.slice(0,end).filter(r=>all||r.Phase===step);
       if(!actions?.length) continue;
       const s=summary(actions);
       const bytes=['WireSent','WireReceived','directory_sent_bytes','directory_received_bytes']
@@ -148,7 +170,7 @@ function compareRoutes(){
         fmt(s.median('CPUUS')/1000),fmt(s.median('WallUS')/1000)]);
     }
   }
-  byId('routesTable').innerHTML=table((all?'All four builds together':'Build '+phases[phase][0])+'. Counts and traffic are totals. CPU and build time are medians.',
+  byId('routesTable').innerHTML=table((all?'All four builds together':'Build '+phases[step][0])+'. Counts and traffic are totals. CPU and build time are medians.',
     ['Test','Version','Builds','Reused','By client','By workers','Compiled','From workers','Traffic, bytes','Client CPU, ms','Build time, ms'],rows);
 }
 function finding(a,b){
@@ -189,7 +211,7 @@ function showRestart(before,after){
       '. It was higher in '+wins+' pairs, the same in '+ties+' and lower in '+losses+'.</p>';
   };
   panel.innerHTML='<h3>Trial 58 had to be restarted</h3>'+
-    '<p>The first attempt timed out while setting up checkout B for build 3, before contacting a worker. It started again with the same input numbers and empty worker caches. Its two finished builds are <a href="https://github.com/ywy50/gust/blob/main/docs/reports/cache-discovery/control-interrupted.jsonl">kept separately</a>.</p>'+
+    '<p>The first attempt timed out while setting up the fresh copy for build 3, before contacting a worker. It started again with the same input numbers and empty worker caches. Its two finished builds are <a href="https://github.com/ywy50/gust/blob/main/docs/reports/cache-discovery/control-interrupted.jsonl">kept separately</a>.</p>'+
     report('Before the restart',r=>r.Trial<58)+report('Without pair 58',r=>r.Trial!==58);
 }
 const measures=[
@@ -247,9 +269,6 @@ function renderMachines(rows){
     ['Worker','Compiled, old','Reused, old','Compiled, new','Reused, new'],counts);
 }
 function render(){
-  compareRoutes();
-  for(const b of steps) b.setAttribute('aria-pressed',b.dataset.step===phase);
-  for(const b of buttons) b.setAttribute('aria-pressed',b.dataset.route===route);
   const rows=armNames.map(k=>(data[route][k]||[]).filter(r=>r.Phase===phase));
   const published=rows[0].length;
   if(rows[1].length) rows[0]=rows[0].slice(0,rows[1].length);
@@ -260,9 +279,9 @@ function render(){
   byId('heading').textContent=phases[phase][0];
   const graph=rows[0][0]?.automatic;
   const host=graph?.Workload==='json-direct'?' The client is the X570 computer, which reaches four real virtual machines directly.':'';
-  byId('experiment').textContent=routes[route][1]+host+(graph?' Each build has '+(graph.Programs+6)+
+  byId('experiment').textContent=routes[route][2]+host+(graph?' Each build has '+(graph.Programs+6)+
     ' jobs, including '+graph.Programs+(graph.Workload?' generated Zig programs that parse JSON.':' generated Zig programs.'):'');
-  byId('setup').textContent=phases[phase][1]+(rows[0].length<published?
+  byId('setup').textContent=phases[phase][3]+(rows[0].length<published?
     ' Showing the first '+rows[0].length+' pairs. The CSV has all '+published+' trials of the old version.':'');
   byId('cards').innerHTML=armNames.map((a,i)=>card(a,rows[i],stats[i])).join('');
   byId('finding').innerHTML=finding(...rows);
@@ -302,6 +321,8 @@ function saveCsv(csv,name){
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 showAnswer();
+showOverview();
+compareRoutes();
 renderPilots();
 render();
 
@@ -334,9 +355,8 @@ byId('copies').innerHTML=table('One file in a simulated list of 100 million work
 // Open the closed section a link points to. Also runs when the hash changes.
 function reveal(){
   const target=location.hash&&byId(location.hash.slice(1));
-  const section=target&&target.closest('details');
-  if(!section) return;
-  section.open=true;
+  if(!target) return;
+  for(let section=target.closest('details');section;section=section.parentElement?.closest('details')) section.open=true;
   target.scrollIntoView();
 }
 onhashchange=reveal;
