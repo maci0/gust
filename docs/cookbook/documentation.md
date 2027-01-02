@@ -79,6 +79,39 @@ On Linux, use an installed Mermaid CLI (`mmdc`), its headless Chromium and Bubbl
 
 Expect two numbered SVGs per theme. Check that each has a title and description. Preserve the [original cache diagram](../../README.md#how-it-works). Show the [distributed build](../../README.md#how-distributed-compilation-works) in the same section with each worker above its output object. Follow both files back to the machine that links them. Inspect the diagram at 328 px and 830 px in both themes for clipping or overlap. Put protocol detail in the [full exchange](../architecture/build.md#one-compilation-across-the-network). Remove the generated previews after review.
 
+## Keep GitHub Pages current
+
+Update the explanation in the PR that changes the behavior. Put the answer at the top, let readers change the example and put the edge cases below it. A new flag needs a control when it changes the illustrated decision. Show how the command, path, output and trace change together.
+
+| When changing | Check these views |
+| --- | --- |
+| Zig example, build graph, shim, compiler inputs or outputs | How Gust works |
+| Scheduling, result lookup, gateway, capacity, fallback or trace | Routing |
+| Shared client policy, route settings, worker results or cache storage | Both views |
+
+Run the same check as the [Pages workflow](../../.github/workflows/pages.yml) from the repository root with Go, Node.js and the target branch available. It compares work since the common ancestor with `origin/main`. Set `BASE` to another target revision when needed.
+
+```sh
+make pagescheck
+```
+
+1. Follow the check's list of affected views. Update the relevant section of the HTML template or its interaction script. If a refactor preserves the explanation, extend that view's regression tests to demonstrate the unchanged result.
+2. Add new source locations to the [coverage rules](../../scripts/cache-freshness.mjs) and test the mapping. A new view needs its own rule, navigation entry, direct link and offline interaction tests.
+3. Compare the diagrams with the actual calculator project and scheduler. The fleet test exercises isolated worker processes and passes the same conditions through the page. Add cases for new decisions, including failures. Check phone layout, keyboard operation and reduced motion for presentation changes.
+4. Keep the recorded revisions and measurements intact. Append evidence for new runs. Always label an interactive example separately from a measured result.
+5. After merge, compare the deployed HTML with the build from that revision and open each changed tab. A green build proves the program checks passed. Review the wording and layout too.
+
+### Preview the interactive build
+
+The [GitHub Pages walkthrough](https://ywy50.github.io/gust/?tab=architecture) follows the [calculator](../guides/zig.md). Check the six combinations of route and code against the project sources and build the offline page.
+
+```sh
+scripts/headless.sh node --test scripts/cache-*.test.mjs &&
+scripts/headless.sh node scripts/cache-report.mjs .scratch/site
+```
+
+In headless Chromium, load the generated `.scratch/site/index.html?tab=architecture` with networking disabled. Check 320, 375 and 1,280 px widths. Both object paths must stay readable without horizontal scrolling, even with details open. Use Tab, Space and Enter to play, pause, step and reset. Change the route and edit addition during playback. The old playback must stop, the changed program must print 49 and multiplication must come from the client cache. With reduced motion enabled, steps must still be readable without moving markers.
+
 ## Publish it
 
 Commit and push docs as soon as ready. In agent sessions, edit with a visible edit tool (never a script) and report "done" only after pushing.

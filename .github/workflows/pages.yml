@@ -2,30 +2,8 @@ name: Worker cache report
 
 on:
   pull_request:
-    paths:
-      - .github/workflows/pages.yml
-      - docs/assets/cache-report.html
-      - docs/assets/logo-dark.svg
-      - docs/reports/cache-discovery/**
-      - docs/reports/routing.md
-      - docs/reports/result-directory.csv
-      - docs/reports/worker-cache-discovery.md
-      - scripts/cache-*
-      - scripts/projectcheck/**
-      - scripts/internal/zigcheck/**
   push:
     branches: [main]
-    paths:
-      - .github/workflows/pages.yml
-      - docs/assets/cache-report.html
-      - docs/assets/logo-dark.svg
-      - docs/reports/cache-discovery/**
-      - docs/reports/routing.md
-      - docs/reports/result-directory.csv
-      - docs/reports/worker-cache-discovery.md
-      - scripts/cache-*
-      - scripts/projectcheck/**
-      - scripts/internal/zigcheck/**
   workflow_dispatch:
 
 permissions:
@@ -39,22 +17,25 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
       - name: Preserve previously published measurements
-        if: github.event_name != 'workflow_dispatch'
         shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          git diff --no-ext-diff --no-renames --numstat "$BASE_SHA" HEAD -- \
+          git diff --no-ext-diff --no-renames --numstat "$BASE" HEAD -- \
             'docs/reports/cache-discovery/*.jsonl' docs/reports/cache-discovery/revisions.json |
             awk '$2 != "0" {print "Published observations must remain intact in " $3; bad=1} END {exit bad}'
-      - name: Verify pilot selection, measured distribution and the rendered report
-        run: node --test scripts/cache-*.test.mjs
+      - name: Check affected pages, real scheduler decisions and recorded builds
+        run: make pagescheck
       - run: node scripts/cache-report.mjs "$RUNNER_TEMP/site"
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4

@@ -14,7 +14,7 @@ audience: Zig project maintainers
 | Worker B | `mul.zig` | Returns `mul.o`, the object file containing the compiled multiplication function. |
 | Your machine | `main.zig`, `add.o` and `mul.o` | Zig builds and links `calc`. Running it evaluates `(1 + 5) × 7` and prints `42`. |
 
-The two object files hold machine code. Neither runs by itself. Zig manages their paths in its build cache and uses the verified copies that Gust returns.
+The two object files hold machine code. Neither runs by itself. Zig manages their paths in its build cache and uses the verified copies that Gust returns. [Step through the build](https://ywy50.github.io/gust/?tab=architecture) to compare workers with a client-only build or change addition and see which object Gust reuses.
 
 ### Will the next build go back to worker A?
 
@@ -99,7 +99,9 @@ Compare the original tests and program behavior with plain Zig. Then edit just o
 
 A `local` or `pass` event can be expected even for independent jobs. Host libraries, native C builds and links with object inputs can require the client. Check [eligibility](../contracts/cli.md#eligibility), [trace fields](../contracts/cli.md) and [worker diagnostics](../cookbook/troubleshooting.md) before changing your code.
 
-Use this pattern for components with a small, stable interface. Generic functions and compile-time Zig types need their definitions available during compilation. Keep them in imported modules or expose a concrete, ABI-compatible function. Separate objects can reduce cross-module optimization and add transfer and linking costs. Measure a representative clean build and an edit before keeping the split. For everyday builds, `gust zig build` uses local CPUs first.
+Use this pattern for components with a small, stable interface. Generic functions and compile-time Zig types need their definitions available during compilation. Keep them in imported modules or expose a concrete, ABI-compatible function. Separate objects can reduce cross-module optimization and add transfer and linking costs. Measure a representative clean build and an edit before keeping the split.
+
+For everyday builds, `gust zig build` can reuse a worker copy before choosing where to compile. [Try changing the route and cache contents](https://ywy50.github.io/gust/?tab=routing) to follow `add.o` through a client hit, worker lookup, new compilation or retry.
 
 **Verified on Linux x86-64, 2027-01-01.** Two live workers each compiled one object with Zig 0.17.1 and 0.16.0. Both optimized executables matched plain Zig and printed `42`. An initial 0.17.1 debug build also printed `42`, but its bytes differed across directories, including between two plain Zig builds. The [smoke test](../../scripts/zig-smoke.sh) checks the example's local result.
 

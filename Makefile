@@ -21,6 +21,12 @@ test:
 
 .PHONY: coverage
 BASE ?= origin/main
+.PHONY: pagescheck
+pagescheck:
+	scripts/headless.sh node scripts/cache-freshness.mjs "$(BASE)"
+	scripts/headless.sh node --test scripts/cache-*.test.mjs
+	scripts/headless.sh $(GO) test -count=1 -timeout 2m -run '^TestPagesRouting$$' ./internal/fleet
+
 coverage:
 	mkdir -p .scratch
 	scripts/headless.sh $(GO) test -timeout 5m -covermode=atomic -coverprofile=.scratch/coverage.out ./...
@@ -38,6 +44,7 @@ check:
 	scripts/headless.sh $(GO) test -race -timeout 5m ./...
 	if [ "$$($(GO) env GOARCH)" = amd64 ]; then scripts/headless.sh env GOEXPERIMENT=simd $(GO) test -race -timeout 5m ./internal/zig; fi
 	@if command -v uv >/dev/null; then scripts/headless.sh uv run --offline --no-project scripts/compare-builds-test.py; fi
+	@if command -v node >/dev/null; then scripts/headless.sh node --test scripts/cache-*.test.mjs; fi
 
 clean:
 	rm -rf bin dist

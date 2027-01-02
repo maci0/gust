@@ -99,6 +99,14 @@ An assignment rule cannot reveal an existing copy. A busy slot can put the resul
 
 The [existing transport](../../internal/fleet/gateway.go) multiplexes separate conversations on a trusted worker connection. The [cancellation API](https://pkg.go.dev/context#AfterFunc) can interrupt a blocked exchange. Stopping a callback does not wait for one already running, so a stream caught in cancellation cannot be returned as healthy. See [directory research](result-index.md) for discovery scope. End-to-end discovery cost and large-fleet throughput remain unverified.
 
+### Which choice sends a Zig job to a worker?
+
+Checked 2027-01-02 at `ec5dd1e`. For one eligible call, [the client](../../internal/app/app.go) can restore a Gust hit to Zig’s project cache in all three routes. Deleting `.zig-cache` leaves the separate Gust store intact. Both `--local` and `GUST_ROUTE=local` skip the pool. With no workers enrolled even `GUST_ROUTE=remote` stays local.
+
+On a miss, [discovery](../../internal/fleet/discovery.go) runs before ordinary placement except when [automatic scheduling takes a local slot before opening a gateway](../../internal/fleet/gateway_queue.go). A [read-only request](../../internal/worker/result.go) cannot start Zig. Confirmed loss permits conditional removal of the stale record. A connection failure proves nothing about stored bytes. A worker can still find an unlisted copy on a [normal submission](../../internal/worker/server.go).
+
+On an automatic compile miss, [slot selection](../../internal/fleet/schedule.go) can change while connections open. After dispatch, [an idle client can overtake the worker](../../internal/fleet/route.go). Forced remote skips both local races and retains local recovery on worker failure. Neither load nor a directory listing alone predicts a winner.
+
 ## Worker reservations and enrollment
 
 Checked 2027-01-01 on Linux x86-64 at `0a1055b` with Go 1.27.5. The [scheduler](../../internal/fleet/schedule.go) grants a stream before waking the waiter. [Pool.do](../../internal/fleet/route.go) can then observe cancellation and return without passing that stream to a compiler or releasing it. In five offline runs with one Go processor, [synctest.Wait](https://pkg.go.dev/testing/synctest#Wait) established that a second job was queued before releasing the first slot and cancelling the pool context. All five left one busy stream and one active reservation after shutdown. This checks accounting only. No worker process started.
@@ -169,6 +177,12 @@ Checked 2027-01-01. Linux [inode(7)](https://man7.org/linux/man-pages/man7/inode
 Checked 2027-01-01 using the installed Zig 0.16.0 and 0.17.1 releases. The [Zig build system](https://ziglang.org/learn/build-system/) uses a project cache and a separate global cache. On both versions, overriding `ZIG_GLOBAL_CACHE_DIR` changed the reported directory in `zig env`. The [route benchmark](../../scripts/routebench/main.go) already creates fresh projects and Gust stores. It ordinarily inherits the compiler cache. A second invocation of the original native CPU helper took under 10 ms in a different project with the same global cache, compared with about two seconds on first use. This makes the distinction material even for a one-object build.
 
 For an end-to-end comparison, give each route and round its own global directory outside the generated project. Clear inherited local cache overrides so deleting the project's `.zig-cache` during restore actually removes the local cache. Keep the global cache across the warm, restore and edit phases within one sample. Never clear worker stores or a developer's existing cache.
+
+## One calculator build
+
+Checked 2027-01-02. The [calculator](../../examples/zig-objects/build.zig) requests two independent objects, then links both with [main.zig](../../examples/zig-objects/main.zig). The [placement check](../../examples/zig-objects/placement.jq) requires uncached compiles on distinct workers and a local link. In the [live example](../guides/zig.md#verify-the-build), changing addition to return one more reused multiplication, relinked locally and changed the printed value from 42 to 49. Printing requires a separate run.
+
+The [scheduler](../../internal/fleet/route.go) and [slot allocation](../../internal/fleet/schedule.go) allow automatic placement to differ even for identical inputs. The live example explicitly requested workers. With one free client slot, two ready misses and a ready worker, either object could go first. A mixed placement illustrates one possible outcome.
 
 ## Not verified
 

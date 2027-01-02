@@ -106,9 +106,30 @@ When no explicit `-j` is passed and `local_slots + workers > CPUs`, Gust passes 
 
 Rule 3 eliminates tail latency from slow workers or large downloads without predictive models: idle local slots repeat in-flight remote actions (strictly lower priority than new queued actions), cancelling the loser and publishing only one result (the loser's busy session is dropped rather than returned to the keeper).
 
+### Show one build on GitHub Pages
+
+Use the [calculator](../research/zig-and-scheduling.md#one-calculator-build) as an illustration. Show the complete graph at rest and let readers play, pause, step or reset it. Keep both independent objects visible as they return to the client for verification and linking. Show the program's output as a separate run. Make the controls keyboard accessible and skip movement with reduced motion.
+
+Offer three placements for uncached jobs. Start with the guide's explicit worker route, two ready workers and one slot each. Show an automatic example with one available client slot and a worker that finishes the overflow job first. Keep both jobs on the client in local mode. An edit to addition keeps the client's multiplication object and changes the output. Switching settings updates the paths and explanation together. Keep simulated steps separate from measurements and never infer durations from playback.
+
+Test the built offline page against the sources, placement check and route settings. Exercise playback and route changes, check phone and desktop layouts and verify the deployed link.
+
 ## Settings
 
 `GUST_ROUTE` (`auto` default, `remote`, `local`), `GUST_LOCAL_JOBS` (positive integer), and `--local`. Overtaken `local` trace events record the reason (e.g., `finished before gust-2`).
+
+### Interactive routing guide
+
+[Cache and scheduling](https://ywy50.github.io/gust/?tab=routing) follows an eligible `add.zig` call through to its `add.o` object. The [model](../../scripts/cache-routing.js) assumes an empty Zig project cache, one enrolled worker and the [scheduler’s decision order](../research/zig-and-scheduling.md#which-choice-sends-a-zig-job-to-a-worker). Only the [route setting](../contracts/configuration.md) changes the trace command. Load, cache contents, connection state and race winners illustrate possible conditions. See [measured builds](../reports/worker-cache-discovery.md) for actual placement and timing.
+
+Rebuild the offline page and check the [1,080 combinations and playback controls](../../scripts/cache-routing.test.mjs) with the Pages tests.
+
+```sh
+scripts/headless.sh node --test scripts/cache-*.test.mjs
+scripts/headless.sh node scripts/cache-report.mjs .scratch/site
+```
+
+Checked 2027-01-02 in offline headless Chromium at 320, 375, 768, 860 and 1,280 px. Open `.scratch/site/index.html?tab=routing`, start playback, change the worker cache to **Stale listing** and the status to **Restore fails**. The new path starts at step one, rejects the worker result and retries locally. Check keyboard pause and resume, full-width labels, expanded details and a client hit after switching to **Force remote**. With reduced motion the active step changes without a moving arrow.
 
 ### Cancellation after dispatch
 

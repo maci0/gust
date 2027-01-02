@@ -11,8 +11,10 @@ audience: users, operators, contributors
 | Run a complete example | [Quick start](../README.md#quick-start) |
 | Adapt a project for distributed compilation | [Project guides by language](guides/README.md) |
 | See two workers build one executable | [Distributed compilation diagram](../README.md#how-distributed-compilation-works) |
+| Change where Zig compiles each object and watch an edit take effect | [How Gust works](https://ywy50.github.io/gust/?tab=architecture) |
 | Structure Zig code for parallel compilation | [Build one Zig executable on two workers](guides/zig.md) |
 | Follow one compiler call to a worker and back | [Transfers, verification and recovery](architecture/build.md#one-compilation-across-the-network) |
+| Try automatic, local and forced remote settings on one Zig job | [Cache and scheduling](https://ywy50.github.io/gust/?tab=routing) · [Settings](contracts/configuration.md) |
 | Check which languages and compilers Gust can cache or distribute | [Supported programming languages](contracts/languages.md) |
 | Build one Go executable on multiple workers | [Go packages](guides/go.md) |
 | Build one Hare executable on multiple workers | [Hare modules](guides/hare.md) |

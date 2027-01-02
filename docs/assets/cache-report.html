@@ -24,7 +24,7 @@ main section{padding:10px 0 36px}
 section+section,#study-costs+section{border-top:1px solid var(--line);padding-top:36px}
 
 .top{background:#092637}
-.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px;width:min(920px,100% - 40px)}
 .top svg{display:block;width:84px;height:28px;margin:12px 0}
 .top nav{display:flex;flex-wrap:wrap;gap:0 22px}
 .top nav a{color:#c9dae1;text-decoration:none;padding:13px 0 10px;border-bottom:3px solid transparent}
@@ -106,9 +106,113 @@ details[open]>summary{font-size:1.15rem}
 footer{border-top:1px solid var(--line);margin-top:20px;padding:20px 0 48px;color:var(--muted);font-size:.94rem}
 footer p{margin:0 0 6px}
 .revs{display:flex;flex-wrap:wrap;gap:4px 20px}
+
+#routing-view code{overflow-wrap:anywhere}
+.routing-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin:0 0 20px}
+.routing-settings label{color:var(--muted);font-size:.91rem}
+.routing-settings select{display:block;width:100%;color:var(--ink);margin-top:4px;padding:8px}
+.routing-settings select:disabled{background:var(--soft);cursor:default;color:var(--muted)}
+#routing-path{display:flex;gap:26px;padding:0;list-style:none;margin:12px 0 16px}
+#routing-path li{flex:1;position:relative;min-width:0;--tone:#255792;--wash:#eef5fe}
+#routing-path .holder{--tone:#076954;--wash:#e9f6f3}
+#routing-path .directory{--tone:#63448a;--wash:#f4effa}
+#routing-path button{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;height:100%;padding:12px 2px;background:var(--wash);color:var(--tone);border:2px solid transparent;font-size:.9rem;line-height:1.35}
+#routing-path button:hover{border-color:currentColor}
+#routing-path b{color:var(--ink)}
+#routing-path [aria-current=step]{border-color:currentColor;box-shadow:0 0 0 2px #fff,0 0 0 3px currentColor}
+#routing-path li:has([aria-current=step])~li button{background:var(--soft);color:var(--muted)}
+.routing-arrow{position:absolute;width:22px;top:calc(50% - 6px);right:calc(100% + 2px);color:var(--muted)}
+.routing-arrow circle{visibility:hidden}
+#routing-path [aria-current=step]+svg{color:var(--tone)}
+@media(prefers-reduced-motion:no-preference){
+ #routing-path [aria-current=step]+svg circle{visibility:visible;animation:send-object .9s ease-in-out both}
+ @keyframes send-object{from{transform:translateX(0)}to{transform:translateX(14px)}}
+}
+.routing-playback{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.routing-playback button{padding:6px 12px}
+#routing-play{min-width:5em;background:var(--ink);color:white;border-color:var(--ink)}
+#routing-current{font-weight:700}
+#routing-caption{min-height:5em}
+.routing-command{background:var(--soft);padding:12px 14px;border-left:3px solid var(--client);margin-bottom:10px;font-size:.95rem;text-wrap:balance}
+@media(max-width:760px){
+ header:has(~#routing-view:not([hidden])) .title{padding-top:20px;padding-bottom:8px}
+ header:has(~#routing-view:not([hidden])) #subtitle{font-size:1rem;line-height:1.5}
+ #routing-view .note{line-height:1.5}
+ #routing-outcome{font-size:1.22rem}
+ .routing-settings{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .routing-settings select{font-size:.9rem;padding:8px 3px}
+ #routing-path{flex-direction:column;gap:17px}
+ #routing-path button{flex-direction:row;gap:10px;padding:8px 12px;font-size:1rem}
+ #routing-path b{margin-left:auto}
+ .routing-arrow{width:17px;top:-13px;right:auto;left:calc(50% - 8px);transform:rotate(90deg)}
+ .routing-playback{gap:6px}
+ .routing-playback button{padding:6px 9px}
+}
+@media(max-width:420px){
+ .routing-settings select{font-size:.86rem}
+ #routing-path button{font-size:.92rem}
+ .routing-playback button{padding:6px 7px}
+}
+
+/* The two columns are independent compiler calls. The paths meet on the client. */
+.calc-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px 18px}
+.calc-controls label{display:grid;gap:4px;font-size:.9rem;font-weight:600}
+.calc-controls select{font-weight:400}
+.calc-controls .choices{margin:0 0 0 auto}
+#calc-play{min-width:6em;background:#0b5c8a;border-color:#0b5c8a;color:white}
+#calc-play:hover{background:#092637}
+#calc-example{margin:12px 0 16px}
+#calc-flow{margin:0;text-align:center;line-height:1.4}
+.calc-graph{padding:16px 8px 10px;background:var(--soft);border-radius:8px}
+.calc-graph b,.calc-graph small{display:block}
+.calc-graph small{font-size:.9rem}
+.calc-paths{display:grid;grid-template-columns:1fr 1fr}
+.calc-box{margin:auto;width:fit-content;padding:5px 8px;border:2px solid transparent;border-radius:6px}
+.calc-node{width:min(15rem,93%);background:#e5efff;color:#183f72}
+.calc-node[data-kind=worker]{background:#d6f5ec;color:#075947}
+.calc-node[data-kind=cache]{background:#fff0d4;color:#724407}
+.calc-graph code{font-size:1rem}
+.calc-down{display:block;position:relative;margin:auto;width:2px;height:21px;background:#718b97}
+.calc-down:after{content:"";position:absolute;bottom:1px;left:-4px;width:8px;height:8px;border-right:2px solid #718b97;border-bottom:2px solid #718b97;transform:rotate(45deg)}
+.calc-join{position:relative;width:50%;margin:auto;height:18px;border:solid #718b97;border-width:0 2px 2px;border-radius:0 0 12px 12px}
+.calc-output{font-size:1.15rem}
+#calc-caption{margin-top:14px;text-align:left;line-height:1.5}
+#calc-flow[data-step="1"] .calc-source,
+#calc-flow[data-step="2"] .calc-node,
+#calc-flow[data-step="3"] .calc-object,
+#calc-flow[data-step="4"] .calc-link,
+#calc-flow[data-step="5"] .calc-output{border-color:var(--link);box-shadow:0 0 0 3px #0b5c8a18}
+@media(prefers-reduced-motion:no-preference){
+ #calc-flow[data-step="2"] .calc-source+.calc-down:before,
+ #calc-flow[data-step="3"] .calc-node+.calc-down:before,
+ #calc-flow[data-step="4"] .calc-join+.calc-down:before,
+ #calc-flow[data-step="5"] .calc-link+.calc-down:before{
+  content:"";position:absolute;left:-4px;top:-3px;width:10px;height:10px;background:var(--link);border-radius:50%;animation:calc-travel .9s ease-in-out forwards
+ }
+ @keyframes calc-travel{from{transform:translateY(0);opacity:1}to{transform:translateY(21px);opacity:0}}
+ #calc-flow[data-step="4"] .calc-join:before,#calc-flow[data-step="4"] .calc-join:after{
+  content:"";position:absolute;bottom:-6px;width:10px;height:10px;background:var(--link);border-radius:50%;animation:calc-return .95s ease-in-out forwards
+ }
+ #calc-flow[data-step="4"] .calc-join:after{direction:rtl}
+ #calc-flow[data-step="4"] .calc-join+.calc-down:before{animation-delay:.95s;opacity:0}
+ @keyframes calc-return{from{inset-inline-start:0}to{inset-inline-start:calc(50% - 5px);opacity:0}}
+}
+@media(max-width:940px){
+ .top nav{order:1;width:100%}
+}
 @media(max-width:700px){
  body{font-size:16px}
- .top nav{order:1;width:100%}
+ .top nav{gap:0 12px;font-size:.88rem}
+ .top nav a{padding-block:7px 5px}
+ .calc-controls{gap:12px}
+ .calc-controls label{flex:1;min-width:0}
+ .calc-controls select{min-width:0;padding-inline:6px}
+ .calc-controls .choices{width:100%;margin:0}
+ .calc-controls button{flex:1}
+ .calc-node,.calc-object{padding-inline:2px}
+ .calc-node small{min-height:2.8em;display:grid;align-items:center}
+ .calc-graph small{font-size:.84rem}
+ .calc-graph code{font-size:.97rem}
  #tests tr{display:grid;grid-template-columns:repeat(4,1fr)}
  #tests tr>:first-child{grid-column:1/-1;border:0;padding-bottom:0}
  #tests thead th:first-child{display:none}
@@ -128,6 +232,8 @@ footer p{margin:0 0 6px}
   <nav aria-label="Pages">
    <a id="cache-link" href="?tab=cache">Results</a>
    <a id="sustained-link" href="?tab=sustained">Bigger builds</a>
+   <a id="architecture-link" href="?tab=architecture">How Gust works</a>
+   <a id="routing-link" href="?tab=routing">Cache and scheduling</a>
    <a id="caveats-link" href="?tab=caveats">Costs and limits</a>
   </nav>
   <a class="repo" href="https://github.com/ywy50/gust">GitHub</a>
@@ -266,6 +372,96 @@ footer p{margin:0 0 6px}
  </footer>
 </main>
 
+<main id="architecture-view" class="wrap" hidden>
+ <section aria-label="Build one calculator">
+  <div class="calc-controls">
+   <label>Where to compile<select id="calc-route"><option value="remote">Workers first</option><option value="auto">Automatic</option><option value="local">Client only</option></select></label>
+   <label>What to build<select id="calc-code"><option value="original">Original code</option><option value="edit">Edit addition</option></select></label>
+   <div class="choices" role="group" aria-label="Follow the build">
+    <button id="calc-play">Play</button><button id="calc-step">Step</button><button id="calc-reset">Reset</button>
+   </div>
+  </div>
+  <p id="calc-example" class="note"></p>
+  <figure id="calc-flow" aria-label="Two independent objects become one executable">
+   <div class="calc-graph">
+    <b>Client starts one calculator build</b>
+    <div class="calc-paths">
+     <div>
+      <div class="calc-box calc-source"><code>add.zig</code></div>
+      <span class="calc-down"></span>
+      <div class="calc-box calc-node" id="calc-add-site"><b id="calc-add-place"></b><small>Compile addition</small></div>
+      <span class="calc-down"></span>
+      <div class="calc-box calc-object"><b><code>add.o</code></b><small id="calc-add-file"></small></div>
+     </div>
+     <div>
+      <div class="calc-box calc-source"><code>mul.zig</code></div>
+      <span class="calc-down"></span>
+      <div class="calc-box calc-node" id="calc-mul-site"><b id="calc-mul-place"></b><small id="calc-mul-action"></small></div>
+      <span class="calc-down"></span>
+      <div class="calc-box calc-object"><b><code>mul.o</code></b><small id="calc-mul-file"></small></div>
+     </div>
+    </div>
+    <div class="calc-join"></div>
+    <span class="calc-down"></span>
+    <div class="calc-box calc-link">
+     <b>Client verifies both objects</b>
+     Zig links them with <code>main.zig</code> to make <code>calc</code>
+    </div>
+    <span class="calc-down"></span>
+    <div class="calc-box calc-output">Run <code>calc</code> on the client → <strong id="calc-result"></strong></div>
+   </div>
+   <figcaption id="calc-caption" role="status" aria-atomic="true"></figcaption>
+  </figure>
+ </section>
+ <section>
+  <h2>Inside the build</h2>
+  <details id="calc-try">
+   <summary>How do I try this with Zig?</summary>
+   <div class="inside">
+    <p>The <a href="https://github.com/ywy50/gust/blob/main/docs/guides/zig.md#try-the-example">calculator guide</a> shows how to run this example with Zig 0.17.1 and two trusted workers. In the example directory, these settings allow two jobs at once.</p>
+    <p><code id="calc-command"></code></p>
+    <p id="calc-change"></p>
+    <p>The animation illustrates one possible build. It does not run Zig or measure time. <a href="https://github.com/ywy50/gust/blob/main/docs/guides/zig.md#verify-the-build">Check which machines actually compiled your objects</a> and compare the executable with plain Zig.</p>
+   </div>
+  </details>
+  <details id="calc-steps">
+   <summary>What decides which parts can run in parallel?</summary>
+   <div class="inside">
+    <p><b>Zig decides when a job is ready.</b> In <a href="https://github.com/ywy50/gust/blob/main/examples/zig-objects/build.zig">build.zig</a>, each <code>b.addObject</code> creates a separate compiler call. Neither needs the other's output. The executable depends on both. Adding imports inside one compiler call cannot spread it across machines.</p>
+    <p><b>Gust decides where a job runs.</b> A small Zig program called a shim forwards each compiler call to a Go coordinator on the client. Both ship in one executable. The coordinator checks the inputs and cache, chooses a machine if compilation is needed and returns a verified result to Zig.</p>
+    <p>Zig controls installation and runs any tests or programs on the client. Gust never replays test results. <a href="https://github.com/ywy50/gust/blob/main/docs/architecture/build.md">Follow a compiler call through the code</a>.</p>
+   </div>
+  </details>
+  <details id="calc-transfer">
+   <summary>What crosses the network?</summary>
+   <div class="inside">
+    <p>The client checks that the worker has a matching Zig toolchain. For a new compilation it sends the options, target and input hashes. The worker asks for any missing files, compiles and returns the compiler reply and output hashes. The client requests the output bytes it needs.</p>
+    <p>An object file such as <code>add.o</code> contains compiled machine code. It needs the other objects and main program before you can run it. The client checks the reply and file hashes, rechecks its inputs and puts verified outputs where Zig expects them.</p>
+    <p>These checks catch damage or changed inputs. A malicious worker could still send harmful code. Enroll only <a href="https://github.com/ywy50/gust/blob/main/docs/architecture/trust.md">workers you trust</a>. If a connection fails, Gust can try another worker or compile locally.</p>
+   </div>
+  </details>
+  <details id="calc-cache">
+   <summary>What can the next build skip?</summary>
+   <div class="inside">
+    <p>After a worker compiles an object, both machines can keep a copy. Removing Zig's project cache leaves Gust's client cache intact. A matching local copy avoids all worker traffic for that job, even with workers first.</p>
+    <p>If the client has no copy, Gust can find a worker that reported the exact result. It checks the compiler, target, options and inputs. The worker can return that object without receiving sources or starting Zig. A stale record alone can never supply an object.</p>
+    <p>Automatic mode can start a local compile instead of opening a new gateway connection just to search. <a href="?tab=cache#placement">See how Gust finds two objects</a> or <a href="?tab=caveats">compare the cost of a transfer with compiling locally</a>.</p>
+   </div>
+  </details>
+  <details id="calc-scale">
+   <summary>Would ten more workers help this build?</summary>
+   <div class="inside">
+    <p>No. Only two object jobs can run together. The final link has to wait. More workers help when the build has more independent jobs ready and the client can submit them fast enough.</p>
+    <p>Gust opens worker sessions on demand and can carry several jobs over each connection. Through a gateway, a relay can share a single SSH connection across workers. The result directory lets Gust look up a specific result without asking every worker.</p>
+    <p>A <a href="https://github.com/ywy50/gust/blob/main/docs/reports/routing.md#automatic-allocation-with-a-full-client">scheduler simulation</a> assigned jobs to a million worker slots when enough jobs were waiting. No compilers ran in that test. A numeric range above 256 workers can still leave room for just one extra job at the default settings. <a href="?tab=sustained">See what four actual workers did</a>.</p>
+   </div>
+  </details>
+ </section>
+ <footer>
+  <p><a href="https://github.com/ywy50/gust/tree/main/examples/zig-objects">Calculator sources</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/guides/zig.md#in-your-project">Split your own Zig build</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/guides/README.md">Other languages</a></p>
+ </footer>
+</main>
+
 <main id="caveats-view" class="wrap" hidden>
  <div id="study-costs"></div>
  <section><h2>When the client and workers race</h2><p id="screen-cost"></p><p id="screen-directory"></p><a href="?tab=sustained#pilot-details">See the bigger builds and results from each worker</a></section>
@@ -284,6 +480,109 @@ footer p{margin:0 0 6px}
   <p>The real tests used four virtual machines. A billion workers were only simulated, to check that finding the right one stays fast. In a separate test, listing all 1,025 copies of one result took 65 requests. A real build can stop at the first copy that passes its check.</p>
   <p><a href="?route=natural#scale">Lookup costs at each size</a></p>
  </section>
+</main>
+
+<main id="routing-view" class="wrap" hidden>
+ <section aria-label="Interactive routing example">
+  <p class="note">Try the <a href="?tab=architecture">calculator</a> with one worker. Your computer (the client) needs the object file <code>add.o</code> for <code>add.zig</code>.</p>
+  <div class="routing-settings">
+   <label>Route setting
+    <select id="routing-mode">
+     <option value="auto">Automatic</option>
+     <option value="remote">Force remote</option>
+     <option value="local">Local only</option>
+     <option value="flag">--local</option>
+     <option value="off">Workers off</option>
+    </select>
+   </label>
+   <label>Client Gust cache
+    <select id="routing-client">
+     <option value="miss">Empty</option>
+     <option value="hit">Exact copy</option>
+    </select>
+   </label>
+   <label>Worker cache
+    <select id="routing-copy">
+     <option value="listed">Listed copy</option>
+     <option value="empty">No copy</option>
+     <option value="stale">Stale listing</option>
+     <option value="unlisted">Unlisted copy</option>
+    </select>
+   </label>
+   <label>Client capacity
+    <select id="routing-capacity">
+     <option value="busy">All slots busy</option>
+     <option value="free">Slot free</option>
+     <option value="late">Free later</option>
+    </select>
+   </label>
+   <label>Connection
+    <select id="routing-connection">
+     <option value="direct">Direct</option>
+     <option value="cold">Cold gateway</option>
+     <option value="open">Open gateway</option>
+    </select>
+   </label>
+   <label>Worker status
+    <select id="routing-worker">
+     <option value="ready">Available</option>
+     <option value="offline">Unreachable</option>
+     <option value="reject">Restore fails</option>
+    </select>
+   </label>
+  </div>
+  <h2 id="routing-outcome" aria-live="polite"></h2>
+  <ol id="routing-path" aria-label="Select a step to see why it happens"></ol>
+  <div class="routing-playback">
+   <button id="routing-play">Play</button>
+   <button id="routing-back">Back</button>
+   <button id="routing-next">Next</button>
+   <button id="routing-all">Overview</button>
+  </div>
+  <p id="routing-caption" role="status" aria-atomic="true"><span id="routing-current"></span> <span id="routing-why"></span></p>
+  <h3>Try this setting in your Zig project</h3>
+  <p class="routing-command"><code id="routing-command"></code></p>
+  <p class="note">Only the route setting changes the command. The other controls illustrate possible conditions. Look for these fields in the trace for this job.</p>
+  <p><code id="routing-trace"></code></p>
+  <p class="note">Animation speed is illustrative. <a href="?tab=sustained">Compare measured build times</a>.</p>
+ </section>
+ <details id="routing-caches">
+  <summary>Which cache survives a clean build?</summary>
+  <div class="inside">
+   <p>By default, clearing <code>.zig-cache</code> removes Zig’s project cache. The example starts there. A separate Gust store on the client can restore the object even with no workers. That is what the <a href="https://github.com/ywy50/gust/blob/main/docs/reports/warm-builds.md">README measurement</a> shows.</p>
+   <p>If the client’s Gust store is empty too, a worker may still have a copy from an earlier build. Gust looks for a match on the compiler, target, flags and input contents. A filename alone cannot identify the right object.</p>
+   <p>Try <b>Exact copy</b> with <b>Force remote</b>. A verified client hit ends the search in every mode. No compile runs. When nobody has ever built this exact job, choose <b>Empty</b> and <b>No copy</b>.</p>
+  </div>
+ </details>
+ <details id="routing-directory">
+  <summary>How does Gust find and verify a worker copy?</summary>
+  <div class="inside">
+   <p>After a successful worker transfer, Gust records where it got the result. The private directory lives on the client for direct connections and on the gateway for shared connections. It stores locations. The object bytes stay in the caches.</p>
+   <p>A listing lets Gust ask an enrolled worker for the exact result by key. This read cannot start Zig or upload source files. The worker verifies the bytes. The client checks the transfer and compiler reply, rechecks the current inputs and restores the object.</p>
+   <p>A confirmed missing or damaged copy lets Gust remove that version of the listing. A timeout or disconnect leaves it intact. Gust tries other known copies before scheduling a compile. A normal submission can still find an unlisted result on the selected worker.</p>
+   <p>With multiple holders, Gust tries to leave scarce copies available. If both A and B have <code>add.o</code> and only B has <code>mul.o</code>, a batch requesting both can fetch addition from A and multiplication from B. <a href="?tab=cache#placement">See the measured placements</a>.</p>
+  </div>
+ </details>
+ <details id="routing-placement">
+  <summary>When does automatic mode send work away?</summary>
+  <div class="inside">
+   <p>A free slot means room for another local compiler. With a direct connection or an open gateway, Gust can find a worker copy even with a free slot. With a cold SSH gateway, a free client starts locally first. A short queue can wait up to one second before opening the gateway. A longer queue can start connecting immediately.</p>
+   <p>When no copy is found, automatic mode takes a free local slot first. If they are all busy, a local slot can still open while workers connect. This example assumes the worker gets the job first. In a larger pool, Gust considers ready connections, load and input bytes already on each worker.</p>
+   <p>Choose <b>No copy</b> and <b>Free later</b> to see a second chance. After dispatch, an idle client can race a slow worker once queued jobs have priority. Here the client wins. A real worker can also win. The scheduler cannot know in advance which path will finish sooner.</p>
+  </div>
+ </details>
+ <details id="routing-modes">
+  <summary>What does forcing a route actually guarantee?</summary>
+  <div class="inside">
+   <p><code>GUST_ROUTE=remote</code> offers eligible misses to workers without competing for a local slot. A worker can return a verified copy or request missing inputs and compile. No enrolled workers, a failed worker or a failed restore can still lead to local work.</p>
+   <p><code>GUST_ROUTE=local</code>, <code>gust --local</code> and <code>GUST_WORKERS=off</code> skip workers here. All keep the client’s Gust cache. <code>gust --no-cache</code> bypasses Gust entirely for this build. Zig’s own caches still apply.</p>
+   <p>Look for <code>event</code> in the JSON trace. A <code>hit</code> uses the client cache. A <code>local</code> result runs Zig here. For <code>remote</code>, <code>cached</code> tells you whether the worker reused the result. <code>discovered</code> appears for a successful directory fetch.</p>
+  </div>
+ </details>
+ <footer>
+  <p><a href="https://github.com/ywy50/gust/tree/main/examples/zig-objects">Calculator project</a> · <a href="https://github.com/ywy50/gust/blob/main/docs/designs/scheduling.md">Scheduling rules</a> · <a href="https://github.com/ywy50/gust/blob/main/internal/fleet/discovery.go">Worker lookup code</a> · <a href="https://github.com/ywy50/gust/blob/main/internal/fleet/route.go">Placement code</a></p>
+  <p><a href="index.html" download="gust-worker-cache.html">Save the site for offline use</a></p>
+ </footer>
 </main>
 
 <main id="cache-view" class="wrap">
@@ -423,5 +722,6 @@ footer p{margin:0 0 6px}
 /*study*/
 const data=/*observations*/;
 /*render*/
+/*routing*/
 </script>
 </html>
