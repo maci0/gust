@@ -79,6 +79,8 @@ Use the same two revisions, four timed routes, five observers and output checks.
 
 Compare the fraction of programs used from each worker, CPU activity together, client wins, hits, misses, both kinds of traffic, elapsed time and peak memory. A change of optimization mode affects code generation, so attribute speed differences between worker settings only within the same workload. Do not pool these builds with the original pilots.
 
+The [cost calibration](../reports/compilation-cost.md#calibration-for-fewer-large-programs) showed that the first 66-field choice was still relatively inexpensive. Keep that 16-program control. Also run 16 programs with 256 additional fields. Use that heavier shape to size the overflow case. The peak observed in calibration was 635,168 KiB. With 32 local slots that projects to about 19.4 GiB before other processes. Use a 26 GiB headless scope for all routes in the 256-field comparison while keeping the 3,500-task limit. Check available memory before launch. Preserve ordinary compiler parallelism. This changes the safety limit for this separate workload only.
+
 ### Original pilot, retained for reproduction only
 
 The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.
