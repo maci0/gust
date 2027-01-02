@@ -119,6 +119,24 @@ test('candidate controls and local wins survive a build with no new worker resul
   assert.equal(run.rows[3].overlap,0);
   assert.equal(run.result.passes,false);
 });
+test('each fewer-program comparison agrees with the underlying timing records',()=>{
+  const root='docs/reports/cache-discovery/';
+  const profiles=loadProfiles(readFileSync(root+'workloads.jsonl','utf8'));
+  const report=readFileSync('docs/reports/large-programs.md','utf8');
+  const checked=new Set();
+  for(const line of report.split('\n').filter(s=>s.includes('](cache-discovery/observed-'))){
+    const [,size,fields,version,...values]=line.split('|').map(s=>s.trim());
+    const [,file,trial,arm]=version.match(/(observed-(\d+)-(baseline|candidate)\.jsonl)/);
+    const profile=profiles[Number(trial)-1];
+    assert.equal(Number(size),profile.size);
+    assert.equal(Number(fields),(profile.extra+2)*profile.records);
+    const run=liveTimings(readFileSync(root+file,'utf8'),arm,profile.size,profile.trial,profile.workload);
+    assert.deepEqual(values.slice(0,4),run.rows.map(r=>(r.WallUS/1e6).toFixed(3)));
+    assert.equal(Number(values[4]),run.result.remote);
+    checked.add(file);
+  }
+  assert.ok(checked.size>=6);
+});
 test('offline report runs on all phases and routes without an external script',async()=>{
   const html=build();
   assert.doesNotMatch(html,/<script[^>]+src|\/\*observations\*\/|<!--gust-->/);

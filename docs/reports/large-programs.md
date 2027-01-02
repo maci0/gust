@@ -19,7 +19,7 @@ These projects used fast release optimization. Each row gives seconds for one bu
 | 16 | 66 | [New](cache-discovery/observed-2-candidate.jsonl) | 4.163 | 6.610 | 4.057 | 4.030 | 0 |
 | 16 | 258 | [Old](cache-discovery/observed-3-baseline.jsonl) | 13.789 | 14.288 | 13.870 | 13.966 | 0 |
 | 16 | 258 | [New](cache-discovery/observed-3-candidate.jsonl) | 13.620 | 14.326 | 13.663 | 13.897 | 0 |
-| 32 | 258 | [Old](cache-discovery/observed-4-baseline.jsonl) | 27.179 | 31.110 | 22.311 | 28.563 | 0 |
+| 32 | 258 | [Old](cache-discovery/observed-4-baseline.jsonl) | 27.179 | 31.109 | 22.311 | 28.563 | 0 |
 | 32 | 258 | [New](cache-discovery/observed-4-candidate.jsonl) | 27.347 | 27.797 | 29.816 | 22.415 | 0 |
 
 No worker compiler was observed in any of these six automatic builds. No job was reused. The new 32-program build exchanged 871 directory bytes without using a worker result. Timing varied in both directions even though all work finished locally. The observations do not establish a speedup.
