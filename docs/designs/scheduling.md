@@ -110,6 +110,12 @@ Rule 3 eliminates tail latency from slow workers or large downloads without pred
 
 `GUST_ROUTE` (`auto` default, `remote`, `local`), `GUST_LOCAL_JOBS` (positive integer), and `--local`. Overtaken `local` trace events record the reason (e.g., `finished before gust-2`).
 
+### Interactive routing guide
+
+Plan for the [Pages report](../../scripts/cache-report.mjs). Follow one eligible `add.zig` call through to its `add.o` object. Start with an empty Zig project cache. Keep [the actual route setting](../contracts/configuration.md) and a runnable trace command distinct from example conditions. Use [the scheduler’s decision order](../research/zig-and-scheduling.md#which-choice-sends-a-zig-job-to-a-worker). Show client and worker reuse, directory hints, stale entries, the initial gateway delay, ordinary submission, local overtaking and retry. Identify any assumed winner. Link to measurements separately.
+
+Show the whole path immediately. Let readers play, pause and step through its decisions. Recompute the route, animation, explanation and expected trace fields together when settings change. Cancel previous playback, respect reduced motion and keep the diagram legible without motion or network access. Check all input combinations, control changes during playback, keyboard access and narrow screens.
+
 ### Cancellation after dispatch
 
 The [queued handoff](../research/zig-and-scheduling.md#worker-reservations-and-enrollment) transfers ownership when the scheduler delivers a reserved slot. If the receive wins and cancellation is visible before submission, return the unused slot exactly once, without retiring its connection. A failed selection can carry the last failed slot for diagnostics. It grants no reservation. Keep local slot handling independent. Test cancellation on either side of dispatch and verify stream, host and pool counts after shutdown.
