@@ -141,7 +141,9 @@ Include the current architecture and scheduling examples in automated checks whe
 
 [Test the same code again](../designs/sustained-compilation.md#rebuilds-after-distributed-compilation) on both versions after each of trials 7 and 8. Compare local-only recompilation, an empty client with retained worker stores and an empty Zig project cache with retained local Gust results. Tie each worker hit back to the initial supplier and show costs, misses and elapsed time in the report.
 
-[Trial 6](../reports/large-programs.md#four-records-in-one-compilation) measured 16 programs with 1,024 metrics each. Mean plain CPU time was 702.71 seconds. Neither version requested a worker. Continue with the cost-matched wider build.
+[Trial 7](../reports/large-programs.md#similar-total-compiler-work) used 38 and 43 results from workers on 309 larger programs. Total plain Zig CPU cost was within 1% of 8,192 small programs. Only 3 and 1 seconds passed all five CPU checks. Proceed to the rebuild and 8,192 heavier programs.
+
+[Trial 6](../reports/large-programs.md#four-records-in-one-compilation) measured 16 programs with 1,024 metrics each. Mean plain CPU time was 702.71 seconds. Neither version requested a worker.
 
 Run [fewer large programs](../designs/sustained-compilation.md#fewer-large-programs) independently of the many-program workload. Preserve the 16-program result even if all work fits locally. Size the second case from measured plain Zig CPU seconds and compare actual work, timing, worker CPU and accepted results.
 
