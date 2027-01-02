@@ -52,7 +52,7 @@ const pulseFields=['Ticks','ExtraTicks','Peak','Full','Scans','ElapsedMS'];
 const timingFields=['Exit','WallUS','CPUUS','PeakKiB','InBlocks','OutBlocks'];
 function machineSummary(r,size){
   const seen=Array.from({length:5},()=>new Set());
-  let overlap=0, late=0, first=-1, last=-1, allActive=0;
+  let overlap=0, late=0, first=-1, last=-1, allActive=0, clientBusy=0, allSlots=0;
   const ticks=[0,0,0,0,0], peaks=[0,0,0,0,0], samples=[];
   if(!Array.isArray(r.Windows)||!r.Windows.length) throw Error('Missing processor data');
   for(const [index,w] of r.Windows.entries()){
@@ -83,13 +83,16 @@ function machineSummary(r,size){
     const bounded=w.EndUS<=end && r.WallUS>=end;
     if(!bounded)late++;
     if(bounded&&active.every(n=>n>0))allActive++;
-    const busy=bounded&&active[0]>=2720&&active.slice(1).every(n=>n>=50);
+    if(w.Machines[0].Full) allSlots++;
+    const saturated=bounded&&active[0]>=2720;
+    if(saturated)clientBusy++;
+    const busy=saturated&&active.slice(1).every(n=>n>=50);
     if(busy)overlap++;
     samples.push({active,extra,peak,bounded,busy});
   }
   if(!seen[0].size || r.Windows.length<Math.floor(r.WallUS/1e6)) throw Error('Incomplete compiler trace');
   const seconds=Math.max(0,Math.min(last+1,Math.floor(r.WallUS/1e6))-first);
-  return {ticks,peaks,seen:seen.map(s=>s.size),seconds,overlap,allActive,late,samples};
+  return {ticks,peaks,seen:seen.map(s=>s.size),seconds,overlap,allActive,late,clientBusy,allSlots,samples};
 }
 
 export function liveTimings(text,side,size,trial,workload='json'){

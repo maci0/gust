@@ -95,6 +95,8 @@ test('the first automatic build ran work on four workers but used one of their r
   assert.deepEqual(run.result.wins,[36,23,16,14]);
   assert.deepEqual(run.result.places,[8191,0,1,0,0]);
   assert.equal(auto.allActive,3);
+  assert.equal(auto.allSlots,60);
+  assert.equal(auto.clientBusy,0);
   assert.equal(auto.overlap,0);
   assert.equal(run.result.passes,false);
   assert.equal(parse(events.slice(0,-1)).result,undefined);

@@ -170,7 +170,7 @@ footer p{margin:0 0 6px}
     <p class="note">Time runs left to right. Each line goes from zero to the full capacity of that machine. We sample the numbered Zig compilers about every 20 ms. Short compilations and partial lifetimes can be missed. A flat zero means the observer saw no compiler CPU use.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="Measured work by machine"><table id="load-cpu"></table></div>
     <p id="load-busy"></p>
-    <p class="note">To check simultaneous use, all five responses must arrive within the same second. Only CPU ticks inside those requests count toward the requirement. The graphs include extra ticks observed between requests. We retain late samples but give them no credit for simultaneous use.</p>
+    <p class="note">A compiler can be waiting for data. Seeing 32 processes in a scan does not establish that all 32 CPUs were busy. To check simultaneous use, all five responses must arrive within the same second. Only CPU ticks inside those requests count toward the requirement. The graphs include extra ticks observed between requests. We retain late samples but give them no credit for simultaneous use.</p>
     <button id="load-download">Download per-second CPU samples as CSV</button>
    </div>
   </details>

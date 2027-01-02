@@ -90,7 +90,8 @@ function showLiveLoad(runs){
       ['Machine','Programs seen','Peak compilers','Sampled CPU seconds','Results used','Client won'],
       names.map((name,i)=>[name,fmt(r.seen[i]),fmt(r.peaks[i]),fmt(r.ticks[i]/100),
         result?fmt(result.places[i]):r.Phase==='first'||!r.verified?'—':fmt(i?0:r.run.size),result&&i?fmt(result.wins[i-1]):'—']));
-    byId('load-busy').textContent=fmt(r.allActive)+' seconds with observed compilation on all five machines. '+
+    byId('load-busy').textContent='We saw 32 client compilers in '+fmt(r.allSlots)+' sampling intervals. The client met the 85% CPU requirement in '+fmt(r.clientBusy)+' full seconds. '+
+      'All five machines registered compiler CPU use in '+fmt(r.allActive)+' full seconds. '+
       fmt(r.overlap)+' of '+fmt(r.seconds)+' full seconds met the simultaneous CPU requirement. '+fmt(r.late)+' late or partial samples.';
     byId('load-download').onclick=()=>{
       const csv=['Version,Route,Second,Machine,BoundedTicks,OtherTicks,PeakCompilers,OnTime,MeetsCPUThreshold'];
