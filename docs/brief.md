@@ -14,6 +14,7 @@ Gust (**Give Us Spare Threads**) brings ccache/distcc-style transparent caching,
 
 | Requirement | Home |
 | --- | --- |
+| Show whether automatic distribution makes later builds faster. Measure the same code after removing just Zig's project cache and after starting with an empty client Gust store as well. Preserve worker copies. Explain when a free client starts first, when Gust selects a known holder and how many results are reused. Compare verified elapsed time against local compilation. | [Rebuilds after distributed compilation](designs/sustained-compilation.md#rebuilds-after-distributed-compilation) |
 | Run even heavier programs after the 256-field test. Verify the increase in compiler work and keep the number of programs, the amount of code and the scheduling settings explicit. | [Larger records](designs/sustained-compilation.md#multiple-records-per-program) |
 | Test fewer, individually expensive programs as a separate workload. Include a small project and enough heavy jobs to overflow the initiator. Compare against the many-program study at similar measured compilation cost. Preserve all timings, compiler use and placements. | [Fewer large programs](designs/sustained-compilation.md#fewer-large-programs) |
 | Retain plain Zig timings from the first run, rebuild historical baselines from the exact Git revisions and compare with the same Gust build running locally and automatically. Preserve failures. Vary compilation cost and program count independently. | [Measured baselines](designs/sustained-compilation.md#measured-baselines) |

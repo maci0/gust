@@ -99,6 +99,26 @@ The two calibration builds succeeded. The highest observed peak was 943,916 KiB.
 GUST_HEADLESS_MEMORY=26G GUST_HEADLESS_TASKS=3500 scripts/headless.sh go test -timeout 3h -count=1 -v -run '^TestInstrumentedLoad$' ./scripts/projectcheck -args -live-load="$PWD/.scratch/cache-study" -live-trial=6 -live-programs=16 -live-fields=256 -live-records=4 -live-optimization=fast
 ```
 
+### Rebuilds after distributed compilation
+
+**Can a worker send back a result faster than the client can rebuild it?** Test both revisions on exactly the sources of the 309-program builds in trial 7, then repeat on the 8,192-program 66-field workload in trial 8. Preserve the ordinary distribution and retained worker stores from each corresponding first build. Do not preload, clear or arrange any worker results. Retain both old and new misses even if one version makes no connections. These are paired diagnostics. They cannot qualify the 100-pair sample.
+
+For each revision, keep the original program count, seed, optimization, fields, compiler, four workers, gateway and default routing. A client store means the directory of Gust results. The Zig project cache and installed output directory are separate. Keep the global Zig toolchain cache and the worker result directory throughout.
+
+| Order | What changes | What this measures |
+| --- | --- | --- |
+| 1. Original automatic build | New program inputs and empty client result store | Which worker actually supplied each result under load |
+| 2. Plain Zig reference | Same code, separate empty project directory | Elapsed time and reference bytes for verification |
+| 3. Workers off | Same code, another new checkout and empty client result store | Cost of local compilation without worker traffic |
+| 4. Empty client | Same code, new checkout, empty client store, new sessions and retained worker caches | Which exact results automatic routing gets from workers and which jobs it recompiles |
+| 5. Delete only the project's Zig cache and installed files | Keep the client store populated by step 4 and rebuild in the same checkout | Which outputs come directly from the client store as in the README |
+
+Run steps 2 through 5 sequentially, first on the version that ran second in the original pair. Supply all timing and machine counters from the start. Preserve time before output checks. Compare every installed byte and exit to step 2. Retain the historical implementation timing from the first pair alongside its original conditions. The four-step follow-up tests a distinct cache state. It does not replace the original timing controls.
+
+Measure hits and misses over all jobs and separately for numbered programs. For each numbered program compare the original supplier with the new outcome. Report client hits, worker hits found through the directory, ordinary worker hits, new local compilations, new worker compilations and races. Keep per-worker counts and record recovered results by original supplier. A worker may have completed and cached a job after losing the race on the first build. Count those observations separately from known accepted worker results.
+
+Require the last build to restore all eligible programs locally, with no worker requests. Record any deviation. Never infer a directory miss from a client compile alone. A disconnected gateway can be skipped, and entries can go stale. A higher hit rate can still cost time. Compare the measured elapsed time, client and worker CPU and bytes with local-only compilation. Do not infer individual transfer speed from an entire build. Keep slower builds and missing results visible on the [public report](https://ywy50.github.io/gust/?tab=sustained).
+
 ### Original pilot, retained for reproduction only
 
 The procedure below explains the [first measurements](../reports/sustained-compilation.md). Its final size and decision to defer CPU accounting do not apply to the follow-up.
