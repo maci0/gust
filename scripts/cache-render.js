@@ -30,7 +30,7 @@ byId('revisions').innerHTML=armNames.filter(arm=>data.revisions[arm]).map(link).
 byId('pilot-revisions').innerHTML=byId('revisions').innerHTML;
 const pages={
   caveats:['Costs and limits','What got worse, and what these tests cannot tell you.'],
-  sustained:['Did bigger builds keep all four workers busy?','We tested both versions of Gust on one Zig project at four sizes, up to 4,096 programs.']
+  sustained:['Do workers speed up a bigger build?','One project with 8,192 Zig programs, a client and four workers.']
 };
 const requestedPage=new URLSearchParams(location.search).get('tab');
 const page=Object.hasOwn(pages,requestedPage)?requestedPage:'cache';
