@@ -165,11 +165,17 @@ footer p{margin:0 0 6px}
   </details>
  </section>
  <section>
+  <h2>What we will measure next</h2>
+  <p>The first pilot counted results but did not record when all five machines were compiling. The follow-up measures the client and each worker every second from the first run, even when workers return nothing.</p>
+  <p>At the fastest rate seen in the larger builds, two minutes takes 4,387 programs. We start with 8,192. There is no maximum size. If the queue empties too soon, we increase its length. If work stays available but machines are underused, we increase the work per program and the amount of independent work ready at once.</p>
+  <p>We keep measuring when a build falls short. Only the 100 new pairs wait for both versions to qualify. <a href="https://github.com/ywy50/gust/blob/main/docs/designs/sustained-compilation.md#follow-up-with-measurements-on-all-five-machines">Read the full plan</a>.</p>
+ </section>
+ <section>
   <h2>What a build has to show</h2>
   <ol class="checks">
    <li><b>Workers compile at least 25% of the programs.</b> We count only newly compiled programs that the client accepted. Reused results, reserved workers, discarded work and the six supporting jobs do not count.</li>
    <li><b>4 of 4 workers take part.</b> Each one has to deliver a newly compiled program in the same build. The files and exit values must match plain Zig. Each version is checked separately.</li>
-   <li><b>Everyone is busy at the same time.</b> Once the first two checks pass, we measure three more pairs of builds. The client must use at least 85% of its CPU while every worker uses at least half a CPU for compiling. This must hold in at least half of the seconds measured, over 30 seconds or more, in every build.</li>
+   <li><b>Everyone is busy at the same time.</b> The client must use at least 85% of its CPU while every worker uses at least half a CPU for compiling. This must hold in at least half of the seconds measured, over 30 seconds or more, in every build. We confirm all three requirements in three additional pairs.</li>
   </ol>
  </section>
  <section>
